@@ -41,6 +41,6 @@ Nothing is uploaded anywhere.
    .venv/bin/python pipeline/lectern.py "https://mediaserver.unige.ch/play/311754" --language en
    ```
 
-Languages: `en`, `fr`, `de`, `it`. Transcripts go to `~/Documents/Lectern/` (change with `--out`).
+Languages: `en`, `fr`, `de`, `it`. Transcripts go to `~/Documents/Lectern Transcripts/` (change with `--out`).
 
 Only use Lectern on recordings you are allowed to download, for your own study.
