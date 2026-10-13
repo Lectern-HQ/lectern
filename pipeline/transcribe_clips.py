@@ -17,7 +17,7 @@ from mlx_whisper.writers import get_writer
 
 MODEL = "mlx-community/whisper-large-v3-turbo"
 
-# The user's proven settings (see CLAUDE.md, "Proven manual recipe").
+# Settings that stopped the repetition loop on a 1h44 test lecture.
 SETTINGS = dict(
     condition_on_previous_text=False,
     word_timestamps=True,
