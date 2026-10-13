@@ -159,7 +159,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", help="lecture link (https) or local audio/video file")
     parser.add_argument("--language", default="en", choices=sorted(LANGUAGES))
-    parser.add_argument("--out", default=str(Path.home() / "Documents/Lectern"))
+    parser.add_argument("--out", default=str(Path.home() / "Documents/Lectern Transcripts"))
     parser.add_argument("--keep-media", action="store_true")
     args = parser.parse_args()
 
