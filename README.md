@@ -1,0 +1,46 @@
+# Lectern
+
+Turns a university lecture recording you can already watch into a timestamped transcript, fully on your Mac.
+
+Status: early prototype (command line). The desktop app is not built yet.
+
+## What works today
+
+- `spikes/cookie-reader`: reads your login for one lecture site from your browser (Dia for now), only after macOS asks you to allow it. Never prints or stores cookie values.
+- `pipeline/lectern.py`: lecture link (or a local file) in, transcript out (`.txt`, `.srt`, `.vtt`, `.tsv`, `.json`). Downloads with yt-dlp, skips long silences such as the break, transcribes with mlx-whisper on the Mac GPU, then deletes the recording.
+
+Nothing is uploaded anywhere.
+
+## Setup (Apple Silicon Mac)
+
+1. Install the tools:
+
+   ```bash
+   brew install yt-dlp ffmpeg python@3.12 rust
+   ```
+
+2. Create the Python environment (mlx does not support Python 3.14 yet):
+
+   ```bash
+   python3.12 -m venv .venv
+   .venv/bin/pip install mlx-whisper
+   ```
+
+3. Build the cookie reader:
+
+   ```bash
+   cargo build --manifest-path spikes/cookie-reader/Cargo.toml
+   ```
+
+## Use
+
+1. Open the lecture in your browser and make sure you are logged in.
+2. Run:
+
+   ```bash
+   .venv/bin/python pipeline/lectern.py "https://mediaserver.unige.ch/play/311754" --language en
+   ```
+
+Languages: `en`, `fr`, `de`, `it`. Transcripts go to `~/Documents/Lectern/` (change with `--out`).
+
+Only use Lectern on recordings you are allowed to download, for your own study.
