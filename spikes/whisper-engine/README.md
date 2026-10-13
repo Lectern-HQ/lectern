@@ -30,4 +30,12 @@ Models, checked against the SHA-256 that Hugging Face publishes:
 
 ```bash
 .venv/bin/python -m unittest discover -s spikes/whisper-engine/tests
+.venv/bin/python -m unittest discover -s tests
+```
+
+## Comparing the transcripts
+
+```bash
+.venv/bin/python spikes/whisper-engine/compare.py <mlx.json> <mlx seconds> <whisper.cpp.json> <whisper.cpp seconds> \
+  --audio-seconds 6300 --break 2321 3370 --names "Mundell-Fleming,Eichengreen,Temin,Ruggie,Smoot-Hawley"
 ```

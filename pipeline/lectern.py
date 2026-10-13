@@ -138,19 +138,33 @@ def transcribe(wav, language, out_dir, name):
          wav, json.dumps(clips), language, out_dir, name])
 
 
-def loop_report(txt_path):
-    """Warn about the failure modes the user hit: repeated short lines."""
-    lines = [l.strip() for l in txt_path.read_text().splitlines() if l.strip()]
-    counts = collections.Counter(l for l in lines if len(l) <= 20)
-    longest_run, current, previous = 0, 0, None
+def transcript_lines(text):
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def longest_identical_run(lines):
+    """Length of the longest run of one line repeated back to back (the loop symptom)."""
+    longest, current, previous = 0, 0, None
     for line in lines:
         current = current + 1 if line == previous else 1
-        longest_run = max(longest_run, current)
+        longest = max(longest, current)
         previous = line
+    return longest
+
+
+def repeated_short_lines(lines, min_count=5, max_length=20):
+    """Short lines that appear at least min_count times, most frequent first."""
+    counts = collections.Counter(line for line in lines if len(line) <= max_length)
+    return [(text, n) for text, n in counts.most_common() if n >= min_count]
+
+
+def loop_report(txt_path):
+    """Warn about the failure modes the user hit: repeated short lines."""
+    lines = transcript_lines(txt_path.read_text())
+    longest_run = longest_identical_run(lines)
     print(f"\nlines: {len(lines)}  longest run of one identical line: {longest_run}")
-    for text, n in counts.most_common(5):
-        if n >= 5:
-            print(f"  short line repeated {n} times: {text!r}")
+    for text, n in repeated_short_lines(lines)[:5]:
+        print(f"  short line repeated {n} times: {text!r}")
     if longest_run >= 10:
         print("WARNING: possible repetition loop, check the transcript")
 
