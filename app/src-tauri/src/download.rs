@@ -1,24 +1,20 @@
-//! The download step: runs yt-dlp with the lecture's cookie file, reports progress line
-//! by line, and stops it when the user cancels.
+//! The download step: runs yt-dlp with the lecture's cookie file and reports progress.
 //!
-//! Parsing yt-dlp's output and recognising failures are plain functions, tested without
-//! running anything. The runner takes the program's path, so tests run a stand-in script.
+//! Building the arguments, reading yt-dlp's output and recognising failures are plain
+//! functions, tested without running anything.
 
-use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
+
+use crate::process::{self, Cancel, RunError};
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
 const PROGRESS_MARK: &str = "lectern-progress ";
 /// Marks the line with the downloaded file's path, set with `--print`.
 const FILE_MARK: &str = "lectern-file ";
-/// Keep only the end of yt-dlp's error output: the reason is in the last lines.
-const STDERR_KEEP: usize = 4096;
 
-/// How far the download is. Sent to the window as it changes.
+/// How far the download is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
@@ -31,9 +27,7 @@ pub struct Progress {
 pub enum DownloadError {
     /// The site sent yt-dlp to the university login: the browser session has expired.
     SessionExpired,
-    /// The user pressed Cancel.
     Cancelled,
-    /// yt-dlp could not be started.
     CannotStart(String),
     /// yt-dlp stopped with an error; the reason is its last line, links shortened.
     Failed(String),
@@ -102,123 +96,40 @@ pub fn classify_failure(stderr: &str) -> DownloadError {
     if lower.contains("wayf.switch.ch") || lower.contains("shibboleth.sso") {
         return DownloadError::SessionExpired;
     }
-    let last = stderr
-        .lines()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("no reason given")
-        .trim();
-    DownloadError::Failed(shorten_links(last))
+    DownloadError::Failed(process::last_line(stderr))
 }
 
-/// Removes everything after `?` in links: signed links work like short-lived passwords
-/// and must never be shown or logged.
-pub fn shorten_links(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut in_query = false;
-    for c in text.chars() {
-        if in_query {
-            if c.is_whitespace() || c == '"' || c == '\'' {
-                in_query = false;
-                out.push(c);
-            }
-        } else if c == '?' {
-            in_query = true;
-            out.push_str("?…");
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// Stops a running download from another thread.
-#[derive(Clone, Default, Debug)]
-pub struct Cancel(Arc<Mutex<CancelState>>);
-
-#[derive(Default, Debug)]
-struct CancelState {
-    cancelled: bool,
-    child: Option<Child>,
-}
-
-impl Cancel {
-    /// Stops the download if one is running, and makes a download that starts later stop
-    /// at once.
-    pub fn cancel(&self) {
-        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        state.cancelled = true;
-        if let Some(child) = state.child.as_mut() {
-            // The process may have ended on its own just now; nothing left to stop then.
-            let _ = child.kill();
-        }
-    }
-
-    pub fn is_cancelled(&self) -> bool {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).cancelled
-    }
-}
-
-/// Runs `program` (yt-dlp) with `args`, calling `on_progress` for each progress line, and
-/// returns the downloaded file's path.
+/// Runs yt-dlp (`program`) with `args` and returns the downloaded file's path.
 pub fn run(
     program: &Path,
     args: &[String],
     cancel: &Cancel,
     mut on_progress: impl FnMut(Progress),
 ) -> Result<PathBuf, DownloadError> {
-    if cancel.is_cancelled() {
-        return Err(DownloadError::Cancelled);
-    }
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| DownloadError::CannotStart(e.to_string()))?;
-    let stdout = child.stdout.take().expect("stdout is piped");
-    let mut stderr = child.stderr.take().expect("stderr is piped");
-    let stderr_reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = stderr.read_to_string(&mut text);
-        let cut = text.len().saturating_sub(STDERR_KEEP);
-        let cut = (cut..=text.len())
-            .find(|i| text.is_char_boundary(*i))
-            .unwrap_or(0);
-        text.split_off(cut)
-    });
-    cancel.0.lock().unwrap_or_else(|e| e.into_inner()).child = Some(child);
-
     let mut file = None;
-    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        if let Some(progress) = parse_progress(&line) {
-            on_progress(progress);
-        } else if let Some(path) = parse_file(&line) {
-            file = Some(path);
-        }
-    }
-
-    let mut child = cancel
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .child
-        .take()
-        .expect("the child was stored above");
-    let status = child
-        .wait()
-        .map_err(|e| DownloadError::Failed(e.to_string()))?;
-    let stderr = stderr_reader.join().unwrap_or_default();
-    if cancel.is_cancelled() {
-        return Err(DownloadError::Cancelled);
-    }
-    match (status.success(), file) {
+    let finished = process::run(
+        program,
+        args,
+        cancel,
+        |line| {
+            if let Some(progress) = parse_progress(line) {
+                on_progress(progress);
+            } else if let Some(path) = parse_file(line) {
+                file = Some(path);
+            }
+        },
+        |_| {},
+    )
+    .map_err(|e| match e {
+        RunError::Cancelled => DownloadError::Cancelled,
+        RunError::CannotStart(reason) => DownloadError::CannotStart(reason),
+    })?;
+    match (finished.status.success(), file) {
         (true, Some(path)) => Ok(path),
         (true, None) => Err(DownloadError::Failed(
             "yt-dlp did not say where it saved the file".into(),
         )),
-        (false, _) => Err(classify_failure(&stderr)),
+        (false, _) => Err(classify_failure(&finished.stderr_tail)),
     }
 }
 
@@ -286,25 +197,13 @@ mod tests {
     #[test]
     fn other_failures_keep_the_last_line_without_link_queries() {
         let stderr =
-            "WARNING: x\nERROR: HTTP Error 403 for https://cdn.example/v.mp4?sig=SECRET&t=1 \n\n";
+            "WARNING: x\nERROR: HTTP Error 403 for https://cdn.example/v.mp4?sig=SECRET \n";
         let err = classify_failure(stderr);
         assert_eq!(
             err,
             DownloadError::Failed("ERROR: HTTP Error 403 for https://cdn.example/v.mp4?…".into())
         );
         assert!(!err.to_string().contains("SECRET"));
-        assert_eq!(
-            classify_failure(""),
-            DownloadError::Failed("no reason given".into())
-        );
-    }
-
-    #[test]
-    fn link_queries_are_cut_up_to_the_next_space_or_quote() {
-        assert_eq!(
-            shorten_links("a https://x/y?s=1 b 'https://z?k=2' c"),
-            "a https://x/y?… b 'https://z?…' c"
-        );
     }
 
     #[test]
@@ -327,44 +226,33 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_missing_yt_dlp_cannot_start() {
+        let err = run(
+            Path::new("/no/such/yt-dlp"),
+            &[],
+            &Cancel::default(),
+            |_| {},
+        )
+        .unwrap_err();
+        assert!(matches!(err, DownloadError::CannotStart(_)));
+        let cancel = Cancel::default();
+        cancel.cancel();
+        assert_eq!(
+            run(Path::new("/unused"), &[], &cancel, |_| {}).unwrap_err(),
+            DownloadError::Cancelled
+        );
+    }
+
     #[cfg(unix)]
-    mod runner {
+    mod with_a_fake_yt_dlp {
         use super::super::*;
-        use std::os::unix::fs::PermissionsExt;
-        use std::time::{Duration, Instant};
-
-        /// A stand-in for yt-dlp: a shell script in its own folder.
-        struct FakeYtDlp {
-            dir: PathBuf,
-        }
-
-        impl FakeYtDlp {
-            fn new(name: &str, script: &str) -> Self {
-                let dir = std::env::temp_dir()
-                    .join(format!("lectern-fake-ytdlp-{name}-{}", std::process::id()));
-                let _ = std::fs::remove_dir_all(&dir);
-                std::fs::create_dir_all(&dir).unwrap();
-                let path = dir.join("yt-dlp");
-                std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-                Self { dir }
-            }
-
-            fn path(&self) -> PathBuf {
-                self.dir.join("yt-dlp")
-            }
-        }
-
-        impl Drop for FakeYtDlp {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.dir);
-            }
-        }
+        use crate::process::fake::FakeTool;
 
         #[test]
         fn reports_progress_and_returns_the_file() {
-            let fake = FakeYtDlp::new(
-                "ok",
+            let fake = FakeTool::new(
+                "ytdlp-ok",
                 "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-file /work/media.mp4'",
             );
             let mut seen = Vec::new();
@@ -378,8 +266,8 @@ mod tests {
 
         #[test]
         fn a_failure_is_classified_from_the_error_output() {
-            let fake = FakeYtDlp::new(
-                "expired",
+            let fake = FakeTool::new(
+                "ytdlp-expired",
                 "echo 'ERROR: Unsupported URL: https://wayf.switch.ch/x?y=1' >&2\nexit 1",
             );
             let err = run(&fake.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
@@ -388,33 +276,9 @@ mod tests {
 
         #[test]
         fn success_without_a_file_line_is_an_error() {
-            let fake = FakeYtDlp::new("nofile", "exit 0");
+            let fake = FakeTool::new("ytdlp-nofile", "exit 0");
             let err = run(&fake.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
             assert!(matches!(err, DownloadError::Failed(_)));
-        }
-
-        #[test]
-        fn cancel_stops_a_running_download_quickly() {
-            let fake = FakeYtDlp::new("slow", "echo 'lectern-progress 1 100 NA'\nexec sleep 30");
-            let cancel = Cancel::default();
-            let stopper = cancel.clone();
-            let started = Instant::now();
-            let handle = std::thread::spawn(move || {
-                run(&fake.path(), &[], &cancel, |_| {
-                    stopper.cancel();
-                })
-            });
-            let result = handle.join().unwrap();
-            assert_eq!(result, Err(DownloadError::Cancelled));
-            assert!(started.elapsed() < Duration::from_secs(10));
-        }
-
-        #[test]
-        fn a_cancelled_job_does_not_start_the_program() {
-            let cancel = Cancel::default();
-            cancel.cancel();
-            let err = run(Path::new("/does/not/matter"), &[], &cancel, |_| {}).unwrap_err();
-            assert_eq!(err, DownloadError::Cancelled);
         }
 
         /// Runs the real yt-dlp on a video made with ffmpeg, through a `file://` link, so
@@ -427,7 +291,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(dir.join("work")).unwrap();
             let video = dir.join("lecture.mp4");
-            let made = Command::new("ffmpeg")
+            let made = std::process::Command::new("ffmpeg")
                 .args([
                     "-loglevel",
                     "error",
@@ -458,18 +322,6 @@ mod tests {
             let last = seen.last().unwrap();
             assert_eq!(Some(last.downloaded_bytes), last.total_bytes);
             std::fs::remove_dir_all(&dir).unwrap();
-        }
-
-        #[test]
-        fn a_missing_program_cannot_start() {
-            let err = run(
-                Path::new("/no/such/yt-dlp"),
-                &[],
-                &Cancel::default(),
-                |_| {},
-            )
-            .unwrap_err();
-            assert!(matches!(err, DownloadError::CannotStart(_)));
         }
     }
 }
