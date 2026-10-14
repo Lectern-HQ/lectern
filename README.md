@@ -2,11 +2,11 @@
 
 Turns a university lecture recording you can already watch into a timestamped transcript, fully on your Mac.
 
-Status: early prototype (command line). The desktop app is not built yet.
+Status: early prototype. The command line pipeline works; the desktop app in `app/` is being built.
 
 ## What works today
 
-- `spikes/cookie-reader`: reads your login for one lecture site from your browser (Dia for now), only after macOS asks you to allow it. Never prints or stores cookie values.
+- `tools/with-cookies`: runs yt-dlp with your login for one lecture site, read from your browser by the public [lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader) library (pinned to `v0.2.0`). macOS asks you first; the cookie file is deleted as soon as yt-dlp ends. Never prints or stores cookie values.
 - `pipeline/lectern.py`: lecture link (or a local file) in, transcript out (`.txt`, `.srt`, `.vtt`, `.tsv`, `.json`). Downloads with yt-dlp, skips long silences such as the break, transcribes with mlx-whisper on the Mac GPU, then deletes the recording.
 
 Nothing is uploaded anywhere.
@@ -26,10 +26,10 @@ Nothing is uploaded anywhere.
    .venv/bin/pip install mlx-whisper
    ```
 
-3. Build the cookie reader:
+3. Build the cookie tool:
 
    ```bash
-   cargo build --manifest-path spikes/cookie-reader/Cargo.toml
+   cargo build --release --manifest-path tools/with-cookies/Cargo.toml
    ```
 
 ## Use
