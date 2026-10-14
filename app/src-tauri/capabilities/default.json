@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the main window may do. Nothing beyond the core app basics yet; each later step adds only the permission it needs.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:app:allow-name",
+    "core:app:allow-version"
+  ]
+}

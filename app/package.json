@@ -1,0 +1,24 @@
+{
+  "name": "lectern-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsc --noEmit",
+    "tauri": "tauri",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.2",
+    "@vitest/coverage-v8": "5.0.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.7",
+    "vitest": "5.0.3"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.2"
+  }
+}

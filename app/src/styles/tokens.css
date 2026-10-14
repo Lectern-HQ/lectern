@@ -1,0 +1,53 @@
+/* Design tokens from the Lectern design canvas ("Design system: tokens").
+   Light by default; dark follows the system setting. */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f4f1;
+  --surface: #ffffff;
+  --sunken: #e9e9e4;
+  --line: #dadad4;
+  --line-strong: #878a86;
+  --text: #121618;
+  --text2: #41484b;
+  --text3: #596064;
+  --accent: #1d2326;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3e6e7;
+  --ok: #1b6e3f;
+  --warn: #865000;
+  --err: #b3261e;
+  --warn-soft: #fbefd8;
+  --err-soft: #fbe8e6;
+
+  --radius-control: 4px;
+  --radius-dialog: 8px;
+  --radius-window: 10px;
+
+  /* The design uses Bricolage Grotesque and Newsreader. They are bundled with the app
+     in a later step (no fonts are loaded from the network); until then the system
+     fonts below stand in. */
+  --sans: "Bricolage Grotesque", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --serif: "Newsreader", "New York", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101415;
+    --surface: #181d1f;
+    --sunken: #20272a;
+    --line: #2c3437;
+    --line-strong: #7b8589;
+    --text: #e9eeef;
+    --text2: #b2bcbf;
+    --text3: #94a0a4;
+    --accent: #e9eeef;
+    --accent-ink: #101415;
+    --accent-soft: #262e31;
+    --ok: #6fd39a;
+    --warn: #f0bc5e;
+    --err: #ff9c94;
+    --warn-soft: #33270e;
+    --err-soft: #3b1d1b;
+  }
+}

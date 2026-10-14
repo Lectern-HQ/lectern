@@ -4,3 +4,8 @@ spikes/*/target/
 work/
 __pycache__/
 .DS_Store
+app/node_modules/
+app/dist/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/coverage/
