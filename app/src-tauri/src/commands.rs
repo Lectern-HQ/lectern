@@ -7,7 +7,8 @@ use std::sync::Mutex;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use crate::job::{self, JobEvent, Prepared, Tools};
+use crate::job::{self, JobEvent, Tools, Transcript};
+use crate::models;
 use crate::process::Cancel;
 use crate::session;
 use crate::tools::{self, Tool};
@@ -41,30 +42,45 @@ impl Jobs {
     }
 }
 
-/// Runs the job for the lecture at `link`. Step events go to `on_event`; `cancel_job`
-/// stops it. The window never passes file paths: every file stays in the work folder.
+/// Runs the job for the lecture at `link`, transcribed in `language` (`en`, `fr`, `de`,
+/// `it` or `auto`). Step events go to `on_event`; `cancel_job` stops it. The window never
+/// passes file paths: every file stays in the work folder.
 #[tauri::command]
 pub async fn start_job<R: Runtime>(
     app: AppHandle<R>,
     jobs: State<'_, Jobs>,
     link: String,
+    language: String,
     on_event: Channel<JobEvent>,
-) -> Result<Prepared, String> {
+) -> Result<Transcript, String> {
     let cancel = jobs.begin()?;
     let work_dir = work_dir(&app);
+    let models_dirs = app
+        .path()
+        .app_data_dir()
+        .map(|dir| {
+            models::search_folders(
+                &dir,
+                std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from),
+            )
+        })
+        .map_err(|e| format!("no data folder for the app: {e}"));
     let result = tauri::async_runtime::spawn_blocking(move || {
         let tools = Tools {
             yt_dlp: tools::locate(Tool::YtDlp).map_err(|e| e.to_string())?,
             ffmpeg: tools::locate(Tool::Ffmpeg).map_err(|e| e.to_string())?,
+            whisper: tools::locate(Tool::Whisper).map_err(|e| e.to_string())?,
+            models: models::locate_in(&models_dirs?)?,
         };
-        job::prepare(
+        job::run(
             &link,
+            &language,
             &work_dir?,
             &tools,
             &cancel,
             |link| session::cookie_file_for(link).map_err(|e| e.to_string()),
             // The window may have closed; the job goes on until it ends or is cancelled.
-            |event| drop(on_event.send(event)),
+            move |event| drop(on_event.send(event)),
         )
     })
     .await
@@ -144,6 +160,7 @@ mod tests {
             handle.clone(),
             jobs.clone(),
             "https://no-such-site.invalid/x".into(),
+            "en".into(),
             channel.clone(),
         ));
         assert_eq!(refused.unwrap_err(), "a job is already running");
@@ -155,6 +172,7 @@ mod tests {
             handle,
             jobs.clone(),
             "http://not-https.example".into(),
+            "en".into(),
             channel,
         ));
         assert!(failed.is_err());
