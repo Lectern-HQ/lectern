@@ -1,7 +1,6 @@
 .venv/
 */target/
 spikes/*/target/
-tools/*/target/
 work/
 __pycache__/
 .DS_Store
