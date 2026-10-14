@@ -50,11 +50,11 @@ pub fn cancel_job(jobs: State<'_, Jobs>) {
     jobs.cancel();
 }
 
-/// Which browser is logged in to the site of `link`. Reads no cookie values and shows no
-/// permission dialog, so the window can call it while the user types.
+/// Whether `link` can be used and which browser is logged in to its site. Reads no cookie
+/// values and shows no permission dialog, so the window can call it while the user types.
 #[tauri::command]
-pub async fn login_status(link: String) -> Result<session::LoginStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || session::login_status(&link))
+pub async fn check_link(link: String) -> Result<session::LinkCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || session::check_link(&link))
         .await
         .map_err(|e| format!("the check stopped unexpectedly: {e}"))?
         .map_err(|e| e.to_string())
@@ -70,10 +70,10 @@ fn run_job<F: FnMut(JobEvent) + Send + Clone + 'static>(
 ) -> Result<Transcript, String> {
     let locate = |tool| tools::locate(tool).map_err(|e| e.to_string());
     let tools = Tools {
-        yt_dlp: locate(Tool::YtDlp)?,
-        ffmpeg: locate(Tool::Ffmpeg)?,
+        yt_dlp: locate(Tool::YT_DLP)?,
+        ffmpeg: locate(Tool::FFMPEG)?,
         whisper: Whisper {
-            program: locate(Tool::Whisper)?,
+            program: locate(Tool::WHISPER)?,
             models: models::locate_in(&places.models)?,
         },
     };
@@ -100,11 +100,13 @@ mod tests {
     use tauri::Manager;
 
     #[test]
-    fn the_login_status_command_reports_errors_as_text() {
-        let result = tauri::async_runtime::block_on(login_status("ftp://x".into()));
+    fn the_link_check_command_says_why_a_link_is_unusable() {
+        let result = tauri::async_runtime::block_on(check_link("ftp://x".into()));
         assert_eq!(
-            result.unwrap_err(),
-            "only https lecture links can be opened"
+            result.unwrap(),
+            session::LinkCheck::Unusable {
+                problem: "only https links are accepted".into()
+            }
         );
     }
 

@@ -283,13 +283,11 @@ mod tests {
     #[cfg(unix)]
     mod with_fake_tools {
         use super::*;
-        use crate::system::process::fake::FakeTool;
+        use crate::testing::{FakeTool, TempFolder};
 
         #[test]
         fn the_steps_run_in_order_and_the_cookie_file_is_gone_afterwards() {
-            let work = std::env::temp_dir().join(format!("lectern-job-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&work);
-            std::fs::create_dir_all(&work).unwrap();
+            let work = TempFolder::new("job");
             let yt_dlp = FakeTool::new(
                 "job-ytdlp",
                 &format!(
@@ -366,7 +364,6 @@ mod tests {
                     "stepDone", // save
                 ]
             );
-            std::fs::remove_dir_all(&work).unwrap();
         }
 
         #[test]

@@ -1,5 +1,5 @@
 /**
- * The events the Rust side sends while a job runs (`app/src-tauri/src/job.rs`), and how
+ * The events the Rust side sends while a job runs (`app/src-tauri/src/job/events.rs`), and how
  * each one changes the job model.
  */
 
@@ -18,10 +18,7 @@ export type JobEvent =
   | { kind: "stepStarted"; step: StepId }
   | { kind: "progress"; step: StepId; done: number; total: number | null }
   | { kind: "stepDone"; step: StepId }
-  | { kind: "silences"; silences: Silence[] };
-
-/** A silence at least this long is the break (the same rule as the saved .txt). */
-const BREAK_MIN_SECONDS = 5 * 60;
+  | { kind: "silences"; silences: Silence[]; breakMinutes: number | null };
 
 /** The job after one event from the Rust side. */
 export function applyEvent(job: Job, event: JobEvent): Job {
@@ -34,7 +31,7 @@ export function applyEvent(job: Job, event: JobEvent): Job {
       return reportProgress(job, event.step, share, progressDetail(event));
     }
     case "silences":
-      return reportProgress(job, "silence", 1, breakDetail(event.silences));
+      return reportProgress(job, "silence", 1, breakDetail(event.breakMinutes));
     case "stepDone":
       return completeStep(job, event.step);
   }
@@ -54,12 +51,10 @@ function progressDetail(event: { step: StepId; done: number; total: number | nul
   return undefined;
 }
 
-/** "Break skipped, 17 min", or "No break found". */
-export function breakDetail(silences: Silence[]): string {
-  const breaks = silences.filter((s) => s.end !== null && s.end - s.start >= BREAK_MIN_SECONDS);
-  if (breaks.length === 0) return "No break found";
-  const minutes = breaks.reduce((sum, s) => sum + ((s.end ?? s.start) - s.start), 0) / 60;
-  return `Break skipped, ${Math.round(minutes)} min`;
+/** "Break skipped, 17 min", or "No break found". Which silence is the break is decided on
+ * the Rust side (`Silence::is_break`), so the window and the saved `.txt` agree. */
+export function breakDetail(breakMinutes: number | null): string {
+  return breakMinutes === null ? "No break found" : `Break skipped, ${breakMinutes} min`;
 }
 
 /** A size in kB, MB or GB, as shown under the download step. */

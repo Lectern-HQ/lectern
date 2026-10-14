@@ -37,6 +37,37 @@ pub struct Silence {
     pub end: Option<f64>,
 }
 
+/// A silence at least this long, ending before the recording does, is the lecture's break.
+const BREAK_MIN_SECONDS: f64 = 5.0 * 60.0;
+
+impl Silence {
+    /// Whether this silence is a break: the one rule for the saved `.txt` and the window.
+    pub fn is_break(&self) -> bool {
+        self.seconds() >= BREAK_MIN_SECONDS
+    }
+
+    /// The silence's length in seconds; `0` when it runs to the end of the recording.
+    fn seconds(&self) -> f64 {
+        self.end.map_or(0.0, |end| end - self.start)
+    }
+
+    /// The silence's length in whole minutes; `0` when it runs to the end.
+    pub fn minutes(&self) -> u32 {
+        whole_minutes(self.seconds())
+    }
+}
+
+/// The total length in minutes of the breaks among `silences`, or `None` when there is none.
+pub fn break_minutes(silences: &[Silence]) -> Option<u32> {
+    let breaks: Vec<&Silence> = silences.iter().filter(|s| s.is_break()).collect();
+    (!breaks.is_empty()).then(|| whole_minutes(breaks.iter().map(|s| s.seconds()).sum()))
+}
+
+/// `seconds` rounded to whole minutes. A lecture lasts hours, far below `u32::MAX` minutes.
+fn whole_minutes(seconds: f64) -> u32 {
+    (seconds / 60.0).round() as u32
+}
+
 /// Why an audio step failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AudioError {
@@ -236,6 +267,26 @@ mod tests {
     }
 
     #[test]
+    fn a_break_is_a_closed_silence_of_five_minutes_or_more() {
+        let silence = |start, end| Silence { start, end };
+        assert!(silence(100.0, Some(400.0)).is_break());
+        assert!(!silence(100.0, Some(399.0)).is_break());
+        assert!(!silence(100.0, None).is_break());
+        assert_eq!(silence(2321.2, Some(3370.0)).minutes(), 17);
+        assert_eq!(silence(1.0, None).minutes(), 0);
+        assert_eq!(
+            break_minutes(&[
+                silence(0.0, Some(40.0)),
+                silence(1000.0, Some(1600.0)),
+                silence(3000.0, Some(3330.0)),
+                silence(5000.0, None),
+            ]),
+            Some(16)
+        );
+        assert_eq!(break_minutes(&[silence(0.0, Some(40.0))]), None);
+    }
+
+    #[test]
     fn silences_pair_starts_with_ends() {
         let stderr = "\
 [Parsed_silencedetect_0 @ 0x1] silence_start: 0
@@ -290,7 +341,7 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_ffmpeg {
         use super::super::*;
-        use crate::system::process::fake::FakeTool;
+        use crate::testing::{FakeTool, TempFolder};
 
         #[test]
         fn progress_uses_the_duration_from_the_error_output() {
@@ -354,10 +405,7 @@ mod tests {
         #[test]
         #[ignore = "needs ffmpeg installed"]
         fn real_ffmpeg_makes_the_wav_and_finds_the_silence() {
-            let dir =
-                std::env::temp_dir().join(format!("lectern-real-ffmpeg-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
+            let dir = TempFolder::new("real-ffmpeg");
             let media = dir.join("media.m4a");
             let made = std::process::Command::new("ffmpeg")
                 .args([
@@ -387,7 +435,6 @@ mod tests {
             assert_eq!(silences.len(), 1);
             assert!((silences[0].start - 20.0).abs() < 0.5);
             assert!((silences[0].end.unwrap() - 60.0).abs() < 0.5);
-            std::fs::remove_dir_all(&dir).unwrap();
         }
     }
 }

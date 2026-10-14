@@ -242,8 +242,8 @@ dependencies = [
 
 [[package]]
 name = "lectern-cookie-reader"
-version = "0.2.0"
-source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?tag=v0.2.0#7c080a20d9d34873dab10275915bf760163856da"
+version = "0.3.0"
+source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?tag=v0.3.0#45b24087d24052b2a527af34271b8885d8e24f38"
 dependencies = [
  "aes",
  "cbc",

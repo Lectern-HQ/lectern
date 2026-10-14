@@ -24,7 +24,11 @@ describe("job events from the Rust side", () => {
 
     job = [
       { kind: "stepDone", step: "audio" },
-      { kind: "silences", silences: [{ start: 0, end: 47.5 }, { start: 2321.2, end: 3370 }] },
+      {
+        kind: "silences",
+        silences: [{ start: 0, end: 47.5 }, { start: 2321.2, end: 3370 }],
+        breakMinutes: 17,
+      },
       { kind: "stepDone", step: "silence" },
       { kind: "progress", step: "transcribe", done: 0.62, total: 1 },
     ].reduce((j, e) => applyEvent(j, e as JobEvent), job);
@@ -52,10 +56,9 @@ describe("job events from the Rust side", () => {
 });
 
 describe("detail texts", () => {
-  it("name the break only when a silence lasts five minutes or more", () => {
-    expect(breakDetail([{ start: 0, end: 47.5 }])).toBe("No break found");
-    expect(breakDetail([{ start: 6263, end: null }])).toBe("No break found");
-    expect(breakDetail([{ start: 100, end: 1000 }])).toBe("Break skipped, 15 min");
+  it("show the break the Rust side found, or say there is none", () => {
+    expect(breakDetail(null)).toBe("No break found");
+    expect(breakDetail(15)).toBe("Break skipped, 15 min");
   });
 
   it("format sizes in kB, MB and GB", () => {

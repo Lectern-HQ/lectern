@@ -59,12 +59,12 @@ pub fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::TempFolder;
     use formats::tests::seg;
 
     #[test]
     fn writing_creates_four_files_and_never_overwrites() {
-        let dir = std::env::temp_dir().join(format!("lectern-save-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = TempFolder::new("save");
         let segments = [seg(1.0, 2.0, "Hello.")];
         let stem = file_stem(&dir, "2026-10-14", "Macro (1)");
         assert_eq!(stem, "2026-10-14 Macro (1)");
@@ -81,6 +81,5 @@ mod tests {
             file_stem(&dir, "2026-10-14", "Macro (1)"),
             "2026-10-14 Macro (1) (2)"
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

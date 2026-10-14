@@ -1,15 +1,17 @@
 //! The browser session for a lecture: finds the profile logged in to the lecture's site and
-//! writes its cookies to a temporary file that is deleted when dropped.
+//! writes its cookies to a temporary file that is deleted when dropped. Link checking and
+//! the choice of profile come from `lectern-cookie-reader`, so the rules live there once.
 
 use lectern_cookie_reader::{
-    CookieFile, Reason, Scan, default_browser, find_logins, read_cookies, suggest,
+    CookieFile, Error, Profile, Reason, default_browser, find_logins, host_of_link, read_cookies,
+    suggest,
 };
 
 /// Why the browser session could not be used.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionError {
-    /// Lectern only opens `https` links.
-    NotHttps,
+    /// Not a usable lecture link; the reason from the cookie library, never the link.
+    InvalidLink(String),
     /// No browser profile has an unexpired cookie for the site.
     NotLoggedIn {
         /// The lecture's site.
@@ -24,7 +26,7 @@ pub enum SessionError {
 impl std::fmt::Display for SessionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SessionError::NotHttps => write!(f, "only https lecture links can be opened"),
+            SessionError::InvalidLink(reason) => write!(f, "not a usable lecture link: {reason}"),
             SessionError::NotLoggedIn { host, unreadable } => {
                 write!(
                     f,
@@ -44,18 +46,18 @@ impl std::fmt::Display for SessionError {
 
 impl std::error::Error for SessionError {}
 
-/// The host of an `https` link, for example `mediaserver.unige.ch`.
-pub fn host_of(link: &str) -> Result<String, SessionError> {
-    let rest = link
-        .strip_prefix("https://")
-        .ok_or(SessionError::NotHttps)?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority.rsplit('@').next().unwrap_or_default();
-    let host = host.split(':').next().unwrap_or_default();
-    if host.is_empty() || authority.contains('@') {
-        return Err(SessionError::NotHttps);
-    }
-    Ok(host.to_ascii_lowercase())
+/// What the window shows for a pasted link: whether it can be used, decided here once with
+/// the cookie library's rules, so the window has no link rules of its own.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LinkCheck {
+    /// The link can be used; which browser is logged in to its site.
+    Usable(LoginStatus),
+    /// The link cannot be used.
+    Unusable {
+        /// Why, for example `only https links are accepted`.
+        problem: String,
+    },
 }
 
 /// Which browser the job would use for `link`, found without decrypting anything and
@@ -71,77 +73,70 @@ pub struct LoginStatus {
     pub unreadable: Vec<String>,
 }
 
-/// Which browser is logged in to the site of `link`, without decrypting anything.
-pub fn login_status(link: &str) -> Result<LoginStatus, SessionError> {
-    let host = host_of(link)?;
+/// What [`find_login`] found for a link.
+struct Login {
+    /// The lecture's site.
+    host: String,
+    /// The profile logged in to the site, most recently used, if one is.
+    profile: Option<Profile>,
+    /// Browsers that could not be checked, by name.
+    unreadable: Vec<String>,
+}
+
+/// Checks the link, then finds the profile logged in to its site. The one place that does
+/// this, for both the login line and the job.
+fn find_login(link: &str) -> Result<Login, SessionError> {
+    let host = host_of_link(link).map_err(|e| match e {
+        Error::InvalidLink(reason) => SessionError::InvalidLink(reason),
+        other => SessionError::Cookies(other.to_string()),
+    })?;
     let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
-    let browser = match suggest(&scan, default_browser().as_ref()) {
-        Some(s) if s.reason == Reason::LoggedIn => Some(s.profile.browser.name().to_owned()),
-        _ => None,
-    };
-    Ok(LoginStatus {
+    let profile = suggest(&scan, default_browser().as_ref())
+        .filter(|s| s.reason == Reason::LoggedIn)
+        .map(|s| s.profile);
+    let unreadable = scan
+        .skipped
+        .iter()
+        .map(|s| s.browser.name().to_owned())
+        .collect();
+    Ok(Login {
         host,
-        browser,
-        unreadable: scan
-            .skipped
-            .iter()
-            .map(|s| s.browser.name().to_owned())
-            .collect(),
+        profile,
+        unreadable,
     })
+}
+
+/// Whether `link` can be used and, if so, which browser is logged in to its site, without
+/// decrypting anything.
+pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
+    match find_login(link) {
+        Ok(login) => Ok(LinkCheck::Usable(LoginStatus {
+            host: login.host,
+            browser: login.profile.map(|p| p.browser.name().to_owned()),
+            unreadable: login.unreadable,
+        })),
+        Err(SessionError::InvalidLink(problem)) => Ok(LinkCheck::Unusable { problem }),
+        Err(other) => Err(other),
+    }
 }
 
 /// The cookie file for `link`, from the profile logged in to its site.
 pub fn cookie_file_for(link: &str) -> Result<CookieFile, SessionError> {
-    let host = host_of(link)?;
-    let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
-    let profile = match suggest(&scan, default_browser().as_ref()) {
-        Some(s) if s.reason == Reason::LoggedIn => s.profile,
-        _ => return Err(not_logged_in(host, &scan)),
+    let login = find_login(link)?;
+    let Some(profile) = login.profile else {
+        return Err(SessionError::NotLoggedIn {
+            host: login.host,
+            unreadable: login.unreadable,
+        });
     };
     let cookies =
-        read_cookies(&profile, &host).map_err(|e| SessionError::Cookies(e.to_string()))?;
+        read_cookies(&profile, &login.host).map_err(|e| SessionError::Cookies(e.to_string()))?;
     CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))
-}
-
-/// The "not logged in" error, naming the browsers that could not be checked.
-fn not_logged_in(host: String, scan: &Scan) -> SessionError {
-    SessionError::NotLoggedIn {
-        host,
-        unreadable: scan
-            .skipped
-            .iter()
-            .map(|s| s.browser.name().to_owned())
-            .collect(),
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_host_comes_from_an_https_link() {
-        assert_eq!(
-            host_of("https://MediaServer.unige.ch/play/311754?x=1").unwrap(),
-            "mediaserver.unige.ch"
-        );
-        assert_eq!(
-            host_of("https://example.com:8443#top").unwrap(),
-            "example.com"
-        );
-    }
-
-    #[test]
-    fn other_links_are_refused() {
-        for bad in [
-            "http://example.com/",
-            "example.com",
-            "https:///x",
-            "https://u@example.com/",
-        ] {
-            assert_eq!(host_of(bad), Err(SessionError::NotHttps), "{bad}");
-        }
-    }
 
     #[test]
     fn not_logged_in_names_the_site_and_the_browsers_it_could_not_check() {
@@ -152,25 +147,57 @@ mod tests {
         let text = err.to_string();
         assert!(text.contains("no browser is logged in to mediaserver.unige.ch"));
         assert!(text.contains("could not check: Google Chrome"));
-        let scan = Scan {
-            logins: Vec::new(),
-            checked: Vec::new(),
-            skipped: Vec::new(),
+        let alone = SessionError::NotLoggedIn {
+            host: "a.ch".into(),
+            unreadable: Vec::new(),
         };
         assert_eq!(
-            not_logged_in("a.ch".into(), &scan).to_string(),
+            alone.to_string(),
             "no browser is logged in to a.ch; log in there in your browser, then try again"
         );
     }
 
     #[test]
-    fn the_login_status_names_the_host_and_no_browser_for_an_unknown_site() {
-        let status = login_status("https://no-such-site.invalid/x").unwrap();
+    fn a_usable_link_names_the_host_and_no_browser_for_an_unknown_site() {
+        let LinkCheck::Usable(status) = check_link("https://No-Such-Site.invalid/x?sig=1").unwrap()
+        else {
+            panic!("the link should be usable");
+        };
         assert_eq!(status.host, "no-such-site.invalid");
         assert_eq!(status.browser, None);
+    }
+
+    #[test]
+    fn links_are_checked_by_the_cookie_library() {
         assert_eq!(
-            login_status("http://x.ch").unwrap_err(),
-            SessionError::NotHttps
+            check_link("http://x.ch").unwrap(),
+            LinkCheck::Unusable {
+                problem: "only https links are accepted".into()
+            }
+        );
+        assert!(matches!(
+            cookie_file_for("https://user@x.ch/").unwrap_err(),
+            SessionError::InvalidLink(_)
+        ));
+    }
+
+    #[test]
+    fn the_link_check_is_sent_tagged_by_kind() {
+        let unusable = LinkCheck::Unusable {
+            problem: "p".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(unusable).unwrap(),
+            serde_json::json!({"kind": "unusable", "problem": "p"})
+        );
+        let usable = LinkCheck::Usable(LoginStatus {
+            host: "a.ch".into(),
+            browser: Some("Dia".into()),
+            unreadable: Vec::new(),
+        });
+        assert_eq!(
+            serde_json::to_value(usable).unwrap(),
+            serde_json::json!({"kind": "usable", "host": "a.ch", "browser": "Dia", "unreadable": []})
         );
     }
 
@@ -181,15 +208,14 @@ mod tests {
             err,
             SessionError::NotLoggedIn { .. } | SessionError::Cookies(_)
         ));
-        assert_eq!(
-            cookie_file_for("http://x.ch").unwrap_err(),
-            SessionError::NotHttps
-        );
         assert!(
             SessionError::Cookies("denied".into())
                 .to_string()
                 .contains("denied")
         );
-        assert!(SessionError::NotHttps.to_string().contains("https"));
+        assert_eq!(
+            SessionError::InvalidLink("only https links are accepted".into()).to_string(),
+            "not a usable lecture link: only https links are accepted"
+        );
     }
 }

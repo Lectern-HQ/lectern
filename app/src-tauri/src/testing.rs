@@ -1,0 +1,69 @@
+//! Helpers shared by the tests: scratch folders and stand-ins for the real tools.
+
+use std::path::{Path, PathBuf};
+
+/// A fresh, empty folder under the system's temporary folder, removed when dropped. Use it
+/// like a `Path` (`folder.join("a.wav")`).
+pub(crate) struct TempFolder(PathBuf);
+
+impl TempFolder {
+    /// Creates the folder `lectern-<name>-<process id>`, emptied first if a crashed test left it.
+    pub(crate) fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("lectern-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl std::ops::Deref for TempFolder {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A stand-in for a real tool: a shell script in its own folder.
+pub(crate) struct FakeTool(TempFolder);
+
+impl FakeTool {
+    /// A tool that runs `script` with `/bin/sh`.
+    pub(crate) fn new(name: &str, script: &str) -> Self {
+        let folder = TempFolder::new(&format!("fake-tool-{name}"));
+        let path = folder.join("tool");
+        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        Self(folder)
+    }
+
+    /// Where the tool's program is.
+    pub(crate) fn path(&self) -> PathBuf {
+        self.0.join("tool")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_temp_folder_starts_empty_and_is_removed_when_dropped() {
+        let folder = TempFolder::new("testing-self");
+        assert!(folder.is_dir());
+        assert_eq!(std::fs::read_dir(&*folder).unwrap().count(), 0);
+        let path = folder.to_path_buf();
+        drop(folder);
+        assert!(!path.exists());
+    }
+}

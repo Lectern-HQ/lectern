@@ -276,7 +276,7 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_yt_dlp {
         use super::super::*;
-        use crate::system::process::fake::FakeTool;
+        use crate::testing::{FakeTool, TempFolder};
 
         #[test]
         fn reports_progress_and_returns_the_file() {
@@ -316,9 +316,7 @@ mod tests {
         #[test]
         #[ignore = "needs yt-dlp and ffmpeg installed"]
         fn real_yt_dlp_downloads_a_local_file_with_progress() {
-            let dir =
-                std::env::temp_dir().join(format!("lectern-real-ytdlp-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
+            let dir = TempFolder::new("real-ytdlp");
             std::fs::create_dir_all(dir.join("work")).unwrap();
             let video = dir.join("lecture.mp4");
             let made = std::process::Command::new("ffmpeg")
@@ -352,7 +350,6 @@ mod tests {
             assert_eq!(done.title.as_deref(), Some("lecture"));
             let last = seen.last().unwrap();
             assert_eq!(Some(last.downloaded_bytes), last.total_bytes);
-            std::fs::remove_dir_all(&dir).unwrap();
         }
     }
 }

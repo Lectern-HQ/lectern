@@ -12,7 +12,7 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use lectern_cookie_reader::{
-    CookieFile, Reason, Scan, default_browser, find_logins, read_cookies, suggest,
+    CookieFile, Reason, Scan, default_browser, find_logins, host_of_link, read_cookies, suggest,
 };
 
 const PLACEHOLDER: &str = "{cookies}";
@@ -29,7 +29,7 @@ fn main() -> ExitCode {
 
 fn run(args: Vec<OsString>) -> Result<ExitCode, String> {
     let (link, command) = split_args(args)?;
-    let host = host_of(&link)?;
+    let host = host_of_link(&link).map_err(|e| e.to_string())?;
     let scan = find_logins(&host).map_err(|e| e.to_string())?;
     let profile = match suggest(&scan, default_browser().as_ref()) {
         Some(s) if s.reason == Reason::LoggedIn => s.profile,
@@ -68,22 +68,6 @@ fn split_args(args: Vec<OsString>) -> Result<(String, Vec<OsString>), String> {
     Ok((link, command))
 }
 
-/// The host of an `https` link, for example `mediaserver.unige.ch`.
-fn host_of(link: &str) -> Result<String, String> {
-    let rest = link
-        .strip_prefix("https://")
-        .ok_or_else(|| format!("not an https link: {link:?}"))?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.contains('@') {
-        return Err("links with a user name are not accepted".into());
-    }
-    let host = authority.split(':').next().unwrap_or_default();
-    if host.is_empty() {
-        return Err(format!("no host in {link:?}"));
-    }
-    Ok(host.to_ascii_lowercase())
-}
-
 /// Replaces every argument that is exactly `{cookies}` with the cookie file's path.
 fn fill_in(args: &[OsString], cookie_file: &Path) -> Vec<OsString> {
     args.iter()
@@ -117,30 +101,6 @@ mod tests {
 
     fn os(args: &[&str]) -> Vec<OsString> {
         args.iter().map(OsString::from).collect()
-    }
-
-    #[test]
-    fn the_host_comes_from_an_https_link() {
-        assert_eq!(
-            host_of("https://MediaServer.unige.ch/play/311754?x=1").unwrap(),
-            "mediaserver.unige.ch"
-        );
-        assert_eq!(
-            host_of("https://example.com:8443#top").unwrap(),
-            "example.com"
-        );
-    }
-
-    #[test]
-    fn other_links_are_refused() {
-        for bad in [
-            "http://example.com/",
-            "example.com",
-            "https:///play",
-            "https://user@example.com/",
-        ] {
-            assert!(host_of(bad).is_err(), "{bad}");
-        }
     }
 
     #[test]

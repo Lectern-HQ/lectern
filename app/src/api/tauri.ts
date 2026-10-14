@@ -27,6 +27,18 @@ export interface LoginStatus {
   unreadable: string[];
 }
 
+/**
+ * Whether a pasted link can be used, decided on the Rust side with the cookie library's
+ * rules (`LinkCheck` in `app/src-tauri/src/steps/session.rs`); the window has none of its own.
+ */
+export type LinkCheck =
+  | ({ kind: "usable" } & LoginStatus)
+  | {
+      kind: "unusable";
+      /** Why, for example "only https links are accepted". */
+      problem: string;
+    };
+
 /** A finished job: what was transcribed and where it was saved. */
 export interface Transcript {
   /** The lecture's title from the site. */
@@ -47,9 +59,9 @@ export async function appInfo(): Promise<AppInfo> {
   return { name, version };
 }
 
-/** Which browser is logged in to the link's site. Reads no cookie values. */
-export function loginStatus(link: string): Promise<LoginStatus> {
-  return invoke<LoginStatus>("login_status", { link });
+/** Whether `link` can be used, and which browser is logged in to its site. Reads no cookie values. */
+export function checkLink(link: string): Promise<LinkCheck> {
+  return invoke<LinkCheck>("check_link", { link });
 }
 
 /** Runs a job; `onEvent` receives each step event. Rejects with a message for the user. */

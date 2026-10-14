@@ -92,42 +92,35 @@ impl Drop for KeepAwake {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn temp(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("lectern-work-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
+    use crate::testing::TempFolder;
 
     #[cfg(unix)]
     #[test]
     fn the_work_folder_is_private() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = temp("private");
+        let dir = TempFolder::new("work-private");
         create_private_dir(&dir.join("work")).unwrap();
         let mode = std::fs::metadata(dir.join("work"))
             .unwrap()
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o700);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn emptying_removes_files_and_folders_but_keeps_the_folder() {
-        let dir = temp("empty");
+        let dir = TempFolder::new("work-empty");
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("media.mp4"), "x").unwrap();
         std::fs::write(dir.join("sub/audio.wav"), "x").unwrap();
         empty(&dir).unwrap();
         assert!(dir.is_dir());
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 0);
     }
 
     #[test]
     fn a_missing_folder_is_already_empty() {
-        assert!(empty(&temp("missing")).is_ok());
+        assert!(empty(&TempFolder::new("work-missing").join("absent")).is_ok());
     }
 
     #[cfg(target_os = "macos")]
