@@ -3,8 +3,9 @@
 //! The app's name is written in one place only, `productName` in `tauri.conf.json`.
 //! The window title and the name shown in the window are read from it at start.
 
-// Used by the download, audio and transcription steps (issues #34 to #36).
-#[allow(dead_code)]
+mod commands;
+mod download;
+mod session;
 mod tools;
 
 use tauri::Manager;
@@ -12,6 +13,11 @@ use tauri::Manager;
 /// Starts the app and opens its window.
 pub fn run() {
     tauri::Builder::default()
+        .manage(commands::Downloads::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::download,
+            commands::cancel_download
+        ])
         .setup(|app| {
             let name = app.package_info().name.clone();
             if let Some(window) = app.get_webview_window("main") {

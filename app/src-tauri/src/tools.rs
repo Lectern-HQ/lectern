@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+// ffmpeg and whisper.cpp are run by the audio and transcription steps (#35, #36).
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     YtDlp,
@@ -15,6 +17,7 @@ pub enum Tool {
 }
 
 impl Tool {
+    #[cfg(test)]
     pub const ALL: [Tool; 3] = [Tool::YtDlp, Tool::Ffmpeg, Tool::Whisper];
 
     /// The program's file name, with `.exe` on Windows.
