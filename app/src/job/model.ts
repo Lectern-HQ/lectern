@@ -5,14 +5,20 @@
  * interface can redraw from a value and the rules are tested without running anything.
  */
 
+/** The steps' names, the same as on the Rust side (`StepId` in `job/events.rs`). */
 export type StepId = "login" | "download" | "audio" | "silence" | "transcribe" | "save";
 
+/** Where a step is: not started, running, finished, stopped by an error, or cancelled. */
 export type StepState = "waiting" | "running" | "done" | "failed" | "cancelled";
 
+/** Where the whole job is. */
 export type JobState = "running" | "done" | "failed" | "cancelled";
 
+/** One step of a job, as the progress screen shows it. */
 export interface Step {
+  /** Which step this is. */
   readonly id: StepId;
+  /** Where the step is. */
   readonly state: StepState;
   /** 0 to 1, for steps that report it (download, transcription). */
   readonly progress?: number;
@@ -20,12 +26,17 @@ export interface Step {
   readonly detail?: string;
 }
 
+/** One transcription job: its steps in order and the state of each. */
 export interface Job {
+  /** Tells one job from the next, so late events from an old job are ignored. */
   readonly id: string;
   /** The lecture link or the dropped file, as the user gave it. */
   readonly source: string;
+  /** The transcript's language code. */
   readonly language: string;
+  /** Where the whole job is. */
   readonly state: JobState;
+  /** Every step, in the order they run. */
   readonly steps: readonly Step[];
   /** Set when the job failed: what happened, in words the user understands. */
   readonly error?: string;
@@ -117,6 +128,7 @@ export function startNext(current: Job | undefined, next: Job): Job {
   return next;
 }
 
+/** Throws {@link JobError} unless the job is running and `step` is its running step. */
 function requireRunning(job: Job, step: StepId): void {
   if (job.state !== "running") {
     throw new JobError(`job ${job.id} is ${job.state}`);
@@ -127,6 +139,7 @@ function requireRunning(job: Job, step: StepId): void {
   }
 }
 
+/** The job with one step replaced by `change` applied to it. */
 function withStep(job: Job, step: StepId, change: (s: Step) => Step): Job {
   return { ...job, steps: job.steps.map((s) => (s.id === step ? change(s) : s)) };
 }

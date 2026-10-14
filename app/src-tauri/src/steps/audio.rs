@@ -11,13 +11,16 @@ use serde::Serialize;
 
 use crate::system::process::{self, Cancel, RunError};
 
+/// Below this level (in dB) the audio counts as silent.
 const SILENCE_NOISE_DB: i32 = -45;
+/// A silence must last at least this many seconds to be found.
 const SILENCE_MIN_SECONDS: u32 = 30;
 
 /// How far the conversion is, in seconds of audio.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
+    /// Seconds of audio converted so far.
     pub done_seconds: f64,
     /// The recording's length, once ffmpeg has said it.
     pub total_seconds: Option<f64>,
@@ -28,14 +31,20 @@ pub struct Progress {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Silence {
+    /// Where the silence starts, in seconds.
     pub start: f64,
+    /// Where it ends, in seconds, or `None` when it runs to the end of the recording.
     pub end: Option<f64>,
 }
 
+/// Why an audio step failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AudioError {
+    /// The user pressed Cancel.
     Cancelled,
+    /// ffmpeg could not be started; the reason from the operating system.
     CannotStart(String),
+    /// ffmpeg stopped with an error; its last line.
     Failed(String),
 }
 

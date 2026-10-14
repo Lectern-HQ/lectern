@@ -1,9 +1,11 @@
 /** Checks what the user pasted before a job starts. Only `https` links are accepted. */
 
+/** Either the usable link and its host, or why the text is not usable. */
 export type LinkCheck =
   | { ok: true; link: string; host: string }
   | { ok: false; reason: "empty" | "not-https" | "not-a-link" };
 
+/** Whether `text` is a usable lecture link, and its host if so. */
 export function checkLink(text: string): LinkCheck {
   const link = text.trim();
   if (link === "") return { ok: false, reason: "empty" };

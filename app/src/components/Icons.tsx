@@ -1,6 +1,7 @@
 /** Line icons from the design canvas, drawn with the text color. Decorative: hidden from
  *  screen readers, so the text next to each icon carries the meaning. */
 
+/** The drawing of each icon, from the design canvas. */
 const paths = {
   transcribe: <path d="M4 10v4M8.5 6v12M13 9v6M17.5 4v16M21 11v2" />,
   link: (
@@ -31,8 +32,10 @@ const paths = {
   ),
 };
 
+/** The name of one of the design's icons. */
 export type IconName = keyof typeof paths;
 
+/** One icon, 18 px (or 16 px when `small`). */
 export function Icon({ name, small = false }: { name: IconName; small?: boolean }) {
   return (
     <svg className={small ? "ic ic-sm" : "ic"} viewBox="0 0 24 24" aria-hidden="true">

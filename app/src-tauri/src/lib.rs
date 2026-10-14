@@ -1,8 +1,12 @@
 //! The desktop app: the window and the commands the interface calls. The layout of the
 //! modules is described in docs/ARCHITECTURE.md.
 //!
+//! Every item has a doc comment, private ones too: `cargo clippy` fails otherwise. Test
+//! code is exempt, because a test's name says what it checks.
+//!
 //! The app's name is written in one place only, `productName` in `tauri.conf.json`.
 //! The window title and the name shown in the window are read from it at start.
+#![cfg_attr(not(test), deny(clippy::missing_docs_in_private_items))]
 
 mod commands;
 mod job;

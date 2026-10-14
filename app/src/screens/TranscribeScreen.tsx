@@ -7,7 +7,9 @@ import { useLoginStatus } from "../hooks/useLoginStatus";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { checkLink, linkProblem } from "../job/link";
 
+/** Props of {@link TranscribeScreen}. */
 interface Props {
+  /** Called with the link and language when the user presses Transcribe. */
   onTranscribe: (link: string, language: LanguageCode) => void;
 }
 

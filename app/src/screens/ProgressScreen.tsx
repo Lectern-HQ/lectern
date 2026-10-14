@@ -8,10 +8,15 @@ import { StepList } from "../components/StepList";
 import type { Job } from "../job/model";
 import { displayFolder, fileName } from "../job/paths";
 
+/** Props of {@link ProgressScreen}. */
 interface Props {
+  /** The job shown, with the state of each step. */
   job: Job;
+  /** Set once the job is done. */
   transcript?: Transcript;
+  /** Called when the user confirms Cancel. */
   onCancel: () => void;
+  /** Called when the user leaves the screen after the job ended. */
   onDone: () => void;
 }
 
@@ -85,6 +90,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone }: Props) {
   );
 }
 
+/** The screen's title for the job's state. */
 function heading(job: Job, transcript: Transcript | undefined): string {
   if (transcript) return "Your transcript is ready";
   if (job.state === "failed") return "The transcription stopped";

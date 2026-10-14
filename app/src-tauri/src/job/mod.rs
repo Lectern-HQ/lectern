@@ -22,6 +22,7 @@ use crate::system::process::Cancel;
 
 /// What the user asked for, and where the job works and saves.
 pub struct Request<'a> {
+    /// The lecture's https link, as the user pasted it.
     pub link: &'a str,
     /// `en`, `fr`, `de`, `it` or `auto`.
     pub language: &'a str,
@@ -35,14 +36,19 @@ pub struct Request<'a> {
 
 /// The programs a job runs.
 pub struct Tools {
+    /// yt-dlp, which downloads the recording.
     pub yt_dlp: PathBuf,
+    /// ffmpeg, which converts the audio and finds the silences.
     pub ffmpeg: PathBuf,
+    /// whisper.cpp with its two models.
     pub whisper: Whisper,
 }
 
 /// The audio ready for transcription: the WAV file and the long silences in it.
 struct PreparedAudio {
+    /// The 16 kHz mono WAV file in the work folder.
     wav: PathBuf,
+    /// The long silences in it, in seconds from the start.
     silences: Vec<Silence>,
 }
 
@@ -50,10 +56,15 @@ struct PreparedAudio {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transcript {
+    /// The lecture's title from the site, or "lecture" when it gives none.
     pub title: String,
+    /// The language the transcript was made in (`en`, `fr`, `de`, `it` or `auto`).
     pub language: String,
+    /// The long silences found, for the "Break skipped" marker.
     pub silences: Vec<Silence>,
+    /// The transcript, one segment per stretch of speech.
     pub segments: Vec<Segment>,
+    /// The four files the transcript was saved as.
     pub files: SavedFiles,
 }
 
@@ -83,6 +94,7 @@ pub fn run<F: FnMut(JobEvent) + Send + Clone + 'static>(
     })
 }
 
+/// The login step: gets the cookie file for the lecture's site from `session`.
 fn login<F: FnMut(JobEvent) + Send + Clone + 'static>(
     request: &Request,
     session: impl FnOnce(&str) -> Result<CookieFile, String>,
@@ -117,6 +129,7 @@ fn download<F: FnMut(JobEvent) + Send + Clone + 'static>(
     Ok(downloaded)
 }
 
+/// The audio step: converts the downloaded recording into a WAV file.
 fn prepare_audio<F: FnMut(JobEvent) + Send + Clone + 'static>(
     tools: &Tools,
     media: &Path,
@@ -132,6 +145,7 @@ fn prepare_audio<F: FnMut(JobEvent) + Send + Clone + 'static>(
     Ok(wav)
 }
 
+/// The silence step: finds the long silences in the WAV file.
 fn find_silences<F: FnMut(JobEvent) + Send + Clone + 'static>(
     tools: &Tools,
     wav: &Path,
@@ -145,6 +159,7 @@ fn find_silences<F: FnMut(JobEvent) + Send + Clone + 'static>(
     Ok(silences)
 }
 
+/// The transcription step: runs whisper.cpp and reports its progress as a share from 0 to 1.
 fn transcribe<F: FnMut(JobEvent) + Send + Clone + 'static>(
     request: &Request,
     tools: &Tools,
@@ -168,6 +183,7 @@ fn transcribe<F: FnMut(JobEvent) + Send + Clone + 'static>(
     Ok(segments)
 }
 
+/// The save step: writes the four transcript files, never over an existing transcript.
 fn save_files<F: FnMut(JobEvent) + Send + Clone + 'static>(
     request: &Request,
     title: &str,

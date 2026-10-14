@@ -2,10 +2,15 @@ import type { ReactNode } from "react";
 
 import { Icon, type IconName } from "./Icons";
 
+/** Props of {@link Banner}. */
 interface Props {
+  /** `warn` for problems (an alert), `info` for results (a status). */
   tone: "warn" | "info";
+  /** The icon before the title. */
   icon: IconName;
+  /** The first line, in bold. */
   title: string;
+  /** The explanation under the title. */
   children: ReactNode;
 }
 

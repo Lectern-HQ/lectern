@@ -7,10 +7,14 @@
 
 use std::path::{Path, PathBuf};
 
+/// A command line tool bundled with the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
+    /// yt-dlp, the downloader.
     YtDlp,
+    /// ffmpeg, for audio.
     Ffmpeg,
+    /// whisper.cpp's `whisper-cli`, for transcription.
     Whisper,
 }
 
@@ -29,8 +33,10 @@ impl Tool {
     }
 }
 
+/// A tool was not found in any of the folders searched.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ToolNotFound {
+    /// The tool that was looked for.
     pub tool: Tool,
     /// Every folder that was checked, in order.
     pub searched: Vec<PathBuf>,

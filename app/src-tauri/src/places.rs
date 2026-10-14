@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::steps::save;
 use crate::system::{models, work};
 
+/// The folder in the user's Documents folder where transcripts are saved.
 const OUTPUT_FOLDER: &str = "Lectern Transcripts";
 
 /// Where a job works, saves, and finds the speech models.
@@ -20,6 +21,7 @@ pub struct Places {
 }
 
 impl Places {
+    /// The folders for this app, created where needed (the work folder is made private).
     pub fn of<R: Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
         let data = app
             .path()
@@ -59,6 +61,7 @@ fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// `Lectern Transcripts` in the user's Documents folder.
 fn output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
         .document_dir()

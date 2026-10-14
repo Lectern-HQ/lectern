@@ -47,6 +47,7 @@ pub fn to_txt(segments: &[Segment], silences: &[Silence]) -> String {
     out
 }
 
+/// Numbered `.srt` subtitles, times as `HH:MM:SS,mmm`.
 pub fn to_srt(segments: &[Segment]) -> String {
     segments
         .iter()
@@ -64,6 +65,7 @@ pub fn to_srt(segments: &[Segment]) -> String {
         .join("\n")
 }
 
+/// `.vtt` subtitles (WebVTT), times as `HH:MM:SS.mmm`.
 pub fn to_vtt(segments: &[Segment]) -> String {
     let mut out = String::from("WEBVTT\n");
     for s in segments {

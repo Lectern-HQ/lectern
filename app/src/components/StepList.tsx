@@ -1,6 +1,7 @@
 import { STEPS, type Step } from "../job/model";
 import { Icon } from "./Icons";
 
+/** The word shown at the right of each step, for each state. */
 const STATE_LABEL: Record<Step["state"], string> = {
   waiting: "Waiting",
   running: "Running",
@@ -20,6 +21,7 @@ export function StepList({ steps }: { steps: readonly Step[] }) {
   );
 }
 
+/** One step: its icon, name, detail line, progress bar and state. */
 function StepRow({ step }: { step: Step }) {
   const label = STEPS.find((s) => s.id === step.id)?.label ?? step.id;
   const percent = Math.round((step.progress ?? 0) * 100);
@@ -52,6 +54,7 @@ function StepRow({ step }: { step: Step }) {
   );
 }
 
+/** The round icon on the rail: dashed circle, spinner, check mark or warning. */
 function StepIcon({ state }: { state: Step["state"] }) {
   switch (state) {
     case "running":

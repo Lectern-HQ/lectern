@@ -85,3 +85,12 @@ Each folder has one kind of code, so a file does one thing:
 | `commands.rs` | The window's commands, kept thin. | everything above |
 
 Rules: one responsibility per file, no function with more than 5 arguments, no suppressed lint.
+
+## Doc comments
+
+Every item has a doc comment, private ones too: functions, types, struct and interface fields, enum variants, constants and components. Checked automatically:
+
+- Rust: `cargo clippy` fails on a missing `///` (the crate denies `clippy::missing_docs_in_private_items`; test code is exempt).
+- TypeScript: `tests/docs.test.ts` fails on a declaration or interface field without a `/** */` comment right above it.
+
+A comment says what the item is for or why it exists, in plain words, not what the code obviously does.

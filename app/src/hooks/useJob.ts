@@ -6,7 +6,9 @@ import type { LanguageCode } from "../job/languages";
 import { sentence } from "../job/messages";
 import { cancelJob as markCancelled, createJob, currentStep, failStep, type Job } from "../job/model";
 
+/** The job being shown, and its transcript once it is done. */
 export interface RunningJob {
+  /** The job and the state of each step. */
   job: Job;
   /** Set when the job is done. */
   transcript?: Transcript;

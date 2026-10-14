@@ -1,9 +1,11 @@
 import type { LoginStatus } from "../api/tauri";
 import { Icon } from "./Icons";
 
+/** Props of {@link LoginLine}. */
 interface Props {
   /** `undefined` while checking, `null` when the check failed. */
   status: LoginStatus | null | undefined;
+  /** The lecture's site, named when no browser is logged in. */
   host: string;
 }
 
