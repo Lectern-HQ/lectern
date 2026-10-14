@@ -9,6 +9,7 @@ mod download;
 mod job;
 mod models;
 mod process;
+mod save;
 mod session;
 mod tools;
 mod transcribe;
