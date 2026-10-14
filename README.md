@@ -47,14 +47,14 @@ Only use Lectern on recordings you are allowed to download, for your own study.
 
 ## Desktop app (in progress)
 
-The app lives in `app/`: Tauri 2 with a TypeScript front end (Vite, no UI framework).
+The app lives in `app/`: Tauri 2 with a **React and TypeScript** interface (Vite). The full stack is in [docs/decisions/0003-technology-stack.md](docs/decisions/0003-technology-stack.md).
 
 ```bash
 cd app
 npm install
 npm run tauri dev      # opens the app with live reload
 npm run tauri build    # builds Lectern.app (and the DMG)
-npm test               # front-end tests
+npm test               # interface tests (Vitest, React Testing Library)
 npm run coverage       # tests with coverage (fails below 90% of lines)
 ```
 

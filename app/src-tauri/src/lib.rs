@@ -61,7 +61,9 @@ mod tests {
         assert!(capability.get("remote").is_none(), "no remote pages");
     }
 
-    /// Only the app's own files may load; nothing from the network.
+    /// Only the app's own files may load; nothing from the network. (`devCsp`, used only
+    /// by `npm run tauri dev`, also allows the dev server's injected styles and reload
+    /// connection.)
     #[test]
     fn the_content_security_policy_allows_only_the_apps_own_files() {
         let config: serde_json::Value =
