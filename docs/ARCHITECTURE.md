@@ -49,7 +49,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 
 | Part | Location |
 | --- | --- |
-| Interface: screens, job model, design tokens | `app/src`, tests in `app/tests` |
+| Interface (React + TypeScript), tests in `app/tests` | `app/src`, see below |
 | Window commands, one job at a time | `app/src-tauri/src/commands.rs` |
 | Job steps and their events | `app/src-tauri/src/job.rs` |
 | Browser session to cookie file | `app/src-tauri/src/session.rs` |
@@ -61,3 +61,16 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
 | Command line prototype (to be retired) | `pipeline/`, `tools/with-cookies` |
 | Engine comparison tools | `spikes/whisper-engine` |
+
+## Interface layout (`app/src`)
+
+Each folder has one kind of code, so a file does one thing:
+
+| Folder | What goes there | May use |
+| --- | --- | --- |
+| `job/` | Plain TypeScript: the job model, events, link checks, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/` |
+| `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLoginStatus`, `useAppInfo`). | `api/`, `job/` |
+| `components/` | Small pieces drawn from the design canvas (step list, banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/` |
+| `screens/` | One file per screen, built from components and hooks. | all of the above |
+| `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |

@@ -1,40 +1,132 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
+import type { JobEvent } from "../src/job/events";
+import { fake, invoke } from "./fakeTauri";
 
-const { getName, getVersion } = vi.hoisted(() => ({
-  getName: vi.fn<() => Promise<string>>(),
-  getVersion: vi.fn<() => Promise<string>>(),
+vi.mock("@tauri-apps/api/core", async () => {
+  const tauri = await import("./fakeTauri");
+  return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
+});
+vi.mock("@tauri-apps/api/app", () => ({
+  getName: () => Promise.resolve("Lectern"),
+  getVersion: () => Promise.resolve("0.1.0"),
 }));
-vi.mock("@tauri-apps/api/app", () => ({ getName, getVersion }));
+
+const LINK = "https://mediaserver.unige.ch/play/311754";
+
+let finishJob: (value: unknown) => void;
+let failJob: (reason: unknown) => void;
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fake.handlers.clear();
+  fake.handlers.set("login_status", () => ({ host: "mediaserver.unige.ch", browser: "Dia", unreadable: [] }));
+  fake.handlers.set(
+    "start_job",
+    () =>
+      new Promise((resolve, reject) => {
+        finishJob = resolve;
+        failJob = reject;
+      }),
+  );
+  fake.handlers.set("cancel_job", () => undefined);
+});
 
 afterEach(() => {
   cleanup();
-  vi.resetAllMocks();
+  vi.useRealTimers();
+  invoke.mockClear();
 });
 
-describe("the welcome screen", () => {
-  it("shows the name and version from the app", async () => {
-    getName.mockResolvedValue("Lectern");
-    getVersion.mockResolvedValue("0.1.0");
-    render(<App />);
-    expect(await screen.findByRole("heading", { name: "Lectern" })).toBeTruthy();
-    expect(screen.getByText("Version 0.1.0")).toBeTruthy();
-    expect(document.title).toBe("Lectern");
+function send(events: JobEvent[]) {
+  act(() => events.forEach((e) => fake.sendEvent(e)));
+}
+
+async function startTranscribing() {
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: LINK } });
+  fireEvent.change(screen.getByLabelText("Transcript language"), { target: { value: "fr" } });
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
+  await screen.findByRole("heading", { name: "Transcribing your lecture" });
+}
+
+describe("transcribing a lecture", () => {
+  it("starts the job with the link and language, then shows each step", async () => {
+    await startTranscribing();
+    expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
+    await waitFor(() => expect(document.title).toBe("Lectern"));
+
+    send([
+      { kind: "stepDone", step: "login" },
+      { kind: "progress", step: "download", done: 233e6, total: 466e6 },
+    ]);
+    expect(screen.getByText("233 MB of 466 MB")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Downloading" }).getAttribute("aria-valuenow")).toBe("50");
+    expect(screen.getByText(/stays awake/)).toBeTruthy();
   });
 
-  it("says so when opened in a plain browser instead of the app", async () => {
-    getName.mockRejectedValue(new Error("no Tauri"));
-    getVersion.mockRejectedValue(new Error("no Tauri"));
-    render(<App />);
-    expect(await screen.findByText("Preview outside the app")).toBeTruthy();
+  it("shows where the transcript was saved when the job is done", async () => {
+    await startTranscribing();
+    send(
+      (["login", "download", "audio", "silence", "transcribe", "save"] as const).map((step) => ({
+        kind: "stepDone" as const,
+        step,
+      })),
+    );
+    await act(async () =>
+      finishJob({
+        title: "Politics of International Economic Relations (1)",
+        language: "en",
+        silences: [],
+        segments: [],
+        files: {
+          txt: "/Users/luca/Documents/Lectern Transcripts/2026-10-14 Politics.txt",
+          srt: "x.srt",
+          vtt: "x.vtt",
+          json: "x.json",
+        },
+      }),
+    );
+    expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();
+    expect(screen.getByText(/2026-10-14 Politics\.txt/)).toBeTruthy();
+    expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe another lecture" }));
+    expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });
 
-  it("promises that everything stays on the computer", () => {
-    getName.mockReturnValue(new Promise(() => {}));
-    getVersion.mockReturnValue(new Promise(() => {}));
-    render(<App />);
-    expect(screen.getByText(/Everything stays on your computer/)).toBeTruthy();
+  it("shows the reason when a step fails", async () => {
+    await startTranscribing();
+    send([{ kind: "stepDone", step: "login" }]);
+    await act(async () => failJob("your login has expired; open any lecture in your browser, then try again"));
+    expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
+    expect(
+      screen.getByText("Your login has expired; open any lecture in your browser, then try again."),
+    ).toBeTruthy();
+    expect(screen.getByText("Failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
+    expect(screen.getByLabelText("Lecture link")).toBeTruthy();
+  });
+
+  it("asks before cancelling, and stops the job when confirmed", async () => {
+    await startTranscribing();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("alertdialog", { name: "Stop this transcription?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep going" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop and discard" }));
+    expect(invoke).toHaveBeenCalledWith("cancel_job");
+    await act(async () => failJob("the download was cancelled"));
+    expect(screen.getByRole("heading", { name: "Transcription cancelled" })).toBeTruthy();
+    expect(screen.getByText("Stopped")).toBeTruthy();
+  });
+
+  it("reports an unexpected error without a message plainly", async () => {
+    await startTranscribing();
+    await act(async () => failJob({}));
+    expect(screen.getByText("Something went wrong.")).toBeTruthy();
   });
 });

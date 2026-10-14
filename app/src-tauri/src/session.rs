@@ -55,6 +55,36 @@ pub fn host_of(link: &str) -> Result<String, SessionError> {
     Ok(host.to_ascii_lowercase())
 }
 
+/// Which browser the job would use for `link`, found without decrypting anything and
+/// without any permission dialog.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginStatus {
+    pub host: String,
+    /// The browser logged in to the site, if one is.
+    pub browser: Option<String>,
+    /// Browsers that could not be checked (for example macOS refused access).
+    pub unreadable: Vec<String>,
+}
+
+pub fn login_status(link: &str) -> Result<LoginStatus, SessionError> {
+    let host = host_of(link)?;
+    let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
+    let browser = match suggest(&scan, default_browser().as_ref()) {
+        Some(s) if s.reason == Reason::LoggedIn => Some(s.profile.browser.name().to_owned()),
+        _ => None,
+    };
+    Ok(LoginStatus {
+        host,
+        browser,
+        unreadable: scan
+            .skipped
+            .iter()
+            .map(|s| s.browser.name().to_owned())
+            .collect(),
+    })
+}
+
 /// The cookie file for `link`, from the profile logged in to its site.
 pub fn cookie_file_for(link: &str) -> Result<CookieFile, SessionError> {
     let host = host_of(link)?;
@@ -124,6 +154,17 @@ mod tests {
         assert_eq!(
             not_logged_in("a.ch".into(), &scan).to_string(),
             "no browser is logged in to a.ch; log in there in your browser, then try again"
+        );
+    }
+
+    #[test]
+    fn the_login_status_names_the_host_and_no_browser_for_an_unknown_site() {
+        let status = login_status("https://no-such-site.invalid/x").unwrap();
+        assert_eq!(status.host, "no-such-site.invalid");
+        assert_eq!(status.browser, None);
+        assert_eq!(
+            login_status("http://x.ch").unwrap_err(),
+            SessionError::NotHttps
         );
     }
 
