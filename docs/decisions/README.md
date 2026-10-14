@@ -1,0 +1,14 @@
+# Decision records
+
+One short file per decision, so the reasons are not lost. Copy [TEMPLATE.md](TEMPLATE.md) for a new one, with the next number.
+
+| Number | Decision |
+| --- | --- |
+| [1](0001-whisper-engine.md) | Whisper engine: whisper.cpp |
+| [2](0002-tools-run-from-rust.md) | The command line tools are started by the Rust side only |
+| [3](0003-technology-stack.md) | Technology stack (React + TypeScript interface) |
+| [4](0004-no-login-inside-the-app.md) | No login inside the app |
+| [5](0005-own-cookie-reader.md) | Our own cookie reader instead of `rookie` |
+| [6](0006-no-backend.md) | No accounts, no backend, no transcription on a server |
+| [7](0007-open-source-cookie-reader.md) | Open source for the cookie reader only |
+| [8](0008-pricing.md) | Pricing |
