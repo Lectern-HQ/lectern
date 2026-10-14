@@ -1,33 +1,29 @@
-//! The desktop app: the window and, in later steps, the commands the front end calls.
+//! The desktop app: the window and the commands the interface calls. The layout of the
+//! modules is described in docs/ARCHITECTURE.md.
 //!
 //! The app's name is written in one place only, `productName` in `tauri.conf.json`.
 //! The window title and the name shown in the window are read from it at start.
 
-mod audio;
 mod commands;
-mod download;
 mod job;
-mod models;
-mod process;
-mod save;
-mod session;
-mod tools;
-mod transcribe;
-mod work;
+mod jobs;
+mod places;
+mod steps;
+mod system;
 
 use tauri::Manager;
 
 /// Starts the app and opens its window.
 pub fn run() {
     tauri::Builder::default()
-        .manage(commands::Jobs::default())
+        .manage(jobs::Jobs::default())
         .invoke_handler(tauri::generate_handler![
             commands::start_job,
             commands::cancel_job,
             commands::login_status
         ])
         .setup(|app| {
-            commands::clean_work_dir_at_start(app.handle())?;
+            places::clean_work_dir_at_start(app.handle())?;
             let name = app.package_info().name.clone();
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;

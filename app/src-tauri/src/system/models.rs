@@ -4,7 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::transcribe::Models;
+/// The model files whisper.cpp needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Models {
+    pub speech: PathBuf,
+    pub voice_detection: PathBuf,
+}
 
 pub const SPEECH_MODEL: &str = "ggml-large-v3-turbo.bin";
 pub const VOICE_DETECTION_MODEL: &str = "ggml-silero-v5.1.2.bin";

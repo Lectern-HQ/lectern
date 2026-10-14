@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::process::{self, Cancel, RunError};
+use crate::system::process::{self, Cancel, RunError};
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
 const PROGRESS_MARK: &str = "lectern-progress ";
@@ -270,7 +270,7 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_yt_dlp {
         use super::super::*;
-        use crate::process::fake::FakeTool;
+        use crate::system::process::fake::FakeTool;
 
         #[test]
         fn reports_progress_and_returns_the_file() {
