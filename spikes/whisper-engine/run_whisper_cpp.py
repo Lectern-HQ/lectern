@@ -6,7 +6,7 @@ Usage:
 
 `run` writes <out base>.json/.txt/.srt and <out base>.seconds (processing time).
 
-Settings, compared with the mlx-whisper ones in pipeline/transcribe_clips.py:
+Settings, compared with the mlx-whisper ones of the former command line prototype:
 - condition_on_previous_text=False   ->  --max-context 0 (same effect)
 - long silences skipped by ffmpeg    ->  --vad with the Silero model (whisper.cpp's own)
 - compression_ratio_threshold=2.0    ->  no equivalent; whisper.cpp only has an entropy

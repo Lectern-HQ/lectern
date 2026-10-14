@@ -1,0 +1,85 @@
+//! The save step: writes the transcript as `.txt` (with timestamps), `.srt`, `.vtt` and
+//! `.json` into the output folder. The text formats are in `formats`, the file names in
+//! `naming`; only this module touches the disk.
+
+mod formats;
+mod naming;
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::steps::audio::Silence;
+use crate::steps::transcribe::Segment;
+
+use formats::{to_srt, to_txt, to_vtt};
+pub use naming::{date_from_days, file_stem};
+
+/// The files written for one transcript.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedFiles {
+    /// The text with a timestamp on each line.
+    pub txt: PathBuf,
+    /// Subtitles in SubRip format.
+    pub srt: PathBuf,
+    /// Subtitles in WebVTT format.
+    pub vtt: PathBuf,
+    /// The segments and silences as JSON, for the transcript view and other tools.
+    pub json: PathBuf,
+}
+
+/// Writes the four files into `out_dir` (created if needed).
+pub fn write(
+    out_dir: &Path,
+    stem: &str,
+    segments: &[Segment],
+    silences: &[Silence],
+) -> std::io::Result<SavedFiles> {
+    std::fs::create_dir_all(out_dir)?;
+    let path = |ext: &str| out_dir.join(format!("{stem}.{ext}"));
+    let files = SavedFiles {
+        txt: path("txt"),
+        srt: path("srt"),
+        vtt: path("vtt"),
+        json: path("json"),
+    };
+    std::fs::write(&files.txt, to_txt(segments, silences))?;
+    std::fs::write(&files.srt, to_srt(segments))?;
+    std::fs::write(&files.vtt, to_vtt(segments))?;
+    let json = serde_json::to_string_pretty(&serde_json::json!({
+        "segments": segments,
+        "silences": silences,
+    }))
+    .expect("segments always serialise");
+    std::fs::write(&files.json, json)?;
+    Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TempFolder;
+    use formats::tests::seg;
+
+    #[test]
+    fn writing_creates_four_files_and_never_overwrites() {
+        let dir = TempFolder::new("save");
+        let segments = [seg(1.0, 2.0, "Hello.")];
+        let stem = file_stem(&dir, "2026-10-14", "Macro (1)");
+        assert_eq!(stem, "2026-10-14 Macro (1)");
+        let files = write(&dir, &stem, &segments, &[]).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&files.txt).unwrap(),
+            "[0:00:01] Hello.\n"
+        );
+        assert!(files.srt.is_file() && files.vtt.is_file());
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&files.json).unwrap()).unwrap();
+        assert_eq!(json["segments"][0]["text"], "Hello.");
+        assert_eq!(
+            file_stem(&dir, "2026-10-14", "Macro (1)"),
+            "2026-10-14 Macro (1) (2)"
+        );
+    }
+}

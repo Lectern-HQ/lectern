@@ -1,0 +1,20 @@
+# 8. Pricing
+
+Status: accepted, 2026-10-13. Prices to be confirmed with real buyers during the beta.
+
+## Context
+
+Lectern is a paid app with no server costs. Students mostly need it before exams.
+
+## Decision
+
+- Paid app with a free trial: the first 3 lectures are free, counted on the computer.
+- CHF 10 per month, CHF 30 per year, CHF 100 lifetime, with EUR prices shown too.
+- Sold through a merchant of record (payment, VAT and licence keys handled by them; provider still to choose).
+- Monthly and yearly plans check the licence online with an offline grace period; lifetime uses an offline signed key. Only the licence key is ever sent.
+
+## Consequences
+
+- The licence check is the one network call besides downloads and updates, and must be listed in the privacy page.
+- Many students may buy one month per semester; the yearly price is the real offer. A semester pass may fit better: test with real buyers.
+- Reliability (the anti-loop settings, break skipping) is never kept behind the paywall.

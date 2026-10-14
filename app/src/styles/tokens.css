@@ -1,4 +1,4 @@
-/* Design tokens from the Lectern design canvas ("Design system: tokens").
+/* Design tokens from the Lectern design canvas ("Design system: tokens" and lectern.css).
    Light by default; dark follows the system setting. */
 :root {
   color-scheme: light dark;
@@ -13,21 +13,26 @@
   --accent: #1d2326;
   --accent-ink: #ffffff;
   --accent-soft: #e3e6e7;
+  --focus: #1d2326;
   --ok: #1b6e3f;
+  --ok-soft: #e3f2e8;
   --warn: #865000;
-  --err: #b3261e;
   --warn-soft: #fbefd8;
+  --err: #b3261e;
   --err-soft: #fbe8e6;
+  --scrim: rgba(18, 20, 24, 0.4);
+  --shadow: 0 20px 50px rgba(10, 34, 40, 0.2), 0 2px 8px rgba(10, 34, 40, 0.1);
 
-  --radius-control: 4px;
-  --radius-dialog: 8px;
-  --radius-window: 10px;
+  --r-sm: 4px;
+  --r-md: 4px;
+  --r-lg: 8px;
 
-  /* The design uses Bricolage Grotesque and Newsreader. They are bundled with the app
-     in a later step (no fonts are loaded from the network); until then the system
-     fonts below stand in. */
-  --sans: "Bricolage Grotesque", -apple-system, "Segoe UI", system-ui, sans-serif;
-  --serif: "Newsreader", "New York", Georgia, serif;
+  /* The design uses Bricolage Grotesque and Newsreader. They are bundled with the app in a
+     later step (no fonts are loaded from the network); until then system fonts stand in. */
+  --display: "Bricolage Grotesque", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --sans: "Bricolage Grotesque", ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    "Segoe UI", system-ui, sans-serif;
+  --serif: "Newsreader", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
@@ -44,10 +49,14 @@
     --accent: #e9eeef;
     --accent-ink: #101415;
     --accent-soft: #262e31;
+    --focus: #e9eeef;
     --ok: #6fd39a;
+    --ok-soft: #14301f;
     --warn: #f0bc5e;
-    --err: #ff9c94;
     --warn-soft: #33270e;
+    --err: #ff9c94;
     --err-soft: #3b1d1b;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --shadow: 0 20px 50px rgba(0, 8, 10, 0.6), 0 2px 8px rgba(0, 8, 10, 0.45);
   }
 }

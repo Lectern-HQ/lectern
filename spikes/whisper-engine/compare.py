@@ -9,13 +9,9 @@ Prints a Markdown table: speed, words, loops, text inside the break, names found
 
 import argparse
 import re
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "pipeline"))
-
-from lectern import longest_identical_run, repeated_short_lines  # noqa: E402
-from segments import load  # noqa: E402
+from loops import longest_identical_run, repeated_short_lines
+from segments import load
 
 
 def words_between(segments, start, end):

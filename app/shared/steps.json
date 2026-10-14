@@ -1,0 +1,8 @@
+[
+  { "id": "login", "label": "Checking your login", "weight": 2 },
+  { "id": "download", "label": "Downloading", "weight": 15 },
+  { "id": "audio", "label": "Preparing audio", "weight": 3 },
+  { "id": "silence", "label": "Skipping silence and the break", "weight": 2 },
+  { "id": "transcribe", "label": "Transcribing", "weight": 75 },
+  { "id": "save", "label": "Saving", "weight": 3 }
+]

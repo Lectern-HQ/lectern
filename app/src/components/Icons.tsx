@@ -1,0 +1,45 @@
+/** Line icons from the design canvas, drawn with the text color. Decorative: hidden from
+ *  screen readers, so the text next to each icon carries the meaning. */
+
+/** The drawing of each icon, from the design canvas. */
+const paths = {
+  transcribe: <path d="M4 10v4M8.5 6v12M13 9v6M17.5 4v16M21 11v2" />,
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07l-1.41 1.41" />
+      <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07l1.41-1.41" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  chevron: <path d="M6 9l6 6 6-6" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  warning: (
+    <>
+      <path d="M12 3.5l9.5 16.5h-19z" />
+      <path d="M12 10v4.5M12 17.5h.01" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+};
+
+/** The name of one of the design's icons. */
+export type IconName = keyof typeof paths;
+
+/** One icon, 18 px (or 16 px when `small`). */
+export function Icon({ name, small = false }: { name: IconName; small?: boolean }) {
+  return (
+    <svg className={small ? "ic ic-sm" : "ic"} viewBox="0 0 24 24" aria-hidden="true">
+      {paths[name]}
+    </svg>
+  );
+}

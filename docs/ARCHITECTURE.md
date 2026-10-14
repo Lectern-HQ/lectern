@@ -1,0 +1,112 @@
+# Architecture
+
+How the parts of Lectern fit together. The technologies are listed in [decision 3](decisions/0003-technology-stack.md); the reasons for the main choices are in [docs/decisions](decisions/README.md).
+
+## Parts and data flow
+
+```mermaid
+flowchart LR
+    subgraph computer["The student's computer"]
+        ui["Interface<br/>React + TypeScript<br/>app/src"]
+        rust["App core<br/>Rust, Tauri 2<br/>app/src-tauri"]
+        reader["lectern-cookie-reader<br/>public Rust library"]
+        browser[("Browser cookie database<br/>and its key in the Keychain")]
+        tools["yt-dlp · ffmpeg · whisper.cpp<br/>bundled with the app"]
+        work[("Private work folder<br/>emptied after each job")]
+        out[("~/Documents/Lectern Transcripts<br/>.txt .srt .vtt .json")]
+    end
+    site["Lecture site<br/>(e.g. mediaserver.unige.ch)"]
+    updates["Update and licence server<br/>(planned)"]
+
+    ui -- "start job, cancel<br/>(named commands only)" --> rust
+    rust -- "step events" --> ui
+    rust --> reader
+    reader -- "reads only the site's cookies" --> browser
+    rust -- "runs" --> tools
+    tools -- "download with the session" --> site
+    tools --> work
+    rust -- "saves" --> out
+    rust -. "licence key only" .-> updates
+```
+
+## What stays on the computer, and what is sent
+
+- **Stays on the computer:** cookies, the browser's key, recordings, audio, transcripts, word lists, history, settings. Cookies exist on disk only as a `cookies.txt` readable only by the user, for the length of one download.
+- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), update checks, and the licence check, which sends only the licence key ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). There is no Lectern server that receives lectures, cookies or transcripts.
+
+## One job, step by step
+
+1. **Login:** the core finds the browser profile logged in to the lecture's site without decrypting anything, then asks the operating system for the browser's key (on macOS the Keychain may show a dialog) and reads only that site's cookies.
+2. **Download:** yt-dlp downloads the recording with a temporary `cookies.txt`, which is deleted as soon as yt-dlp ends.
+3. **Audio:** ffmpeg makes a 16 kHz mono WAV.
+4. **Silence:** ffmpeg finds silences of 30 seconds or more (the break).
+5. **Transcribe:** whisper.cpp with large-v3-turbo and its voice detection. Segments that start inside a silence are moved to its end.
+6. **Save:** the transcript is written to the output folder; the work folder is emptied.
+
+The interface never runs programs or reads files ([decision 2](decisions/0002-tools-run-from-rust.md)). It sends `start_job(link, language)` and `cancel_job()`, and draws the step events it receives with its job model.
+
+## Where each part lives
+
+| Part | Location |
+| --- | --- |
+| Interface (React + TypeScript), tests in `app/tests` | `app/src`, see below |
+| Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
+| Window commands (thin) | `app/src-tauri/src/commands.rs` |
+| One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
+| The job: steps in order and the events sent to the window | `job/mod.rs`, `job/events.rs` |
+| One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `naming.rs`, `mod.rs` writes) |
+| What the steps need from the computer | `system/process.rs` (running a tool, Cancel), `tools.rs`, `models.rs`, `work.rs` |
+| Window permissions | `app/src-tauri/capabilities/default.json` |
+| Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
+| Engine comparison tools | `spikes/whisper-engine` |
+
+## Interface layout (`app/src`)
+
+Each folder has one kind of code, so a file does one thing:
+
+| Folder | What goes there | May use |
+| --- | --- | --- |
+| `job/` | Plain TypeScript: the job model, events, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
+| `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`). | `api/`, `job/` |
+| `components/` | Small pieces drawn from the design canvas (step list, banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
+| `screens/` | One file per screen, built from components and hooks. | all of the above |
+| `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
+
+## Rust layout (`app/src-tauri/src`)
+
+| Folder or file | What goes there | May use |
+| --- | --- | --- |
+| `steps/` | One module per step of a job. Building a tool's arguments and reading its output are plain functions, tested without running anything. | `system/` |
+| `system/` | Running a program with Cancel, finding the bundled tools and the models, the work folder and keeping the computer awake. | nothing above it |
+| `job/` | Runs the steps in order, one short function per step, and sends the events. Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
+| `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
+| `shared.rs` | The lists read from `app/shared` (languages; steps in a test). | nothing |
+| `commands.rs` | The window's commands, kept thin. | everything above |
+| `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
+
+Rules: one responsibility per file, no function with more than 5 arguments, no suppressed lint.
+
+## One place for each list and rule
+
+A list or a rule is written once, and everything else reads it. Adding an entry is a change to one file:
+
+| What | The one place | Read by |
+| --- | --- | --- |
+| Transcript languages | `app/shared/languages.json` | the picker (`job/languages.ts`) and the job's check (`shared.rs`) |
+| Steps, labels, progress weights | `app/shared/steps.json` | the job model (`job/model.ts`); `StepId` is tested against it |
+| Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules) |
+| Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
+| Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
+| Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
+
+Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.
+
+## Doc comments
+
+Every item has a doc comment, private ones too: functions, types, struct and interface fields, enum variants, constants and components. Checked automatically:
+
+- Rust: `cargo clippy` fails on a missing `///` (the crate denies `clippy::missing_docs_in_private_items`; test code is exempt).
+- TypeScript: `tests/docs.test.ts` fails on a declaration or interface field without a `/** */` comment right above it.
+
+A comment says what the item is for or why it exists, in plain words, not what the code obviously does.

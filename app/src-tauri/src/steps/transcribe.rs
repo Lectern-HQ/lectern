@@ -1,0 +1,513 @@
+//! The transcription step: whisper.cpp with the large-v3-turbo model and its own voice
+//! detection (docs/decisions/0001-whisper-engine.md).
+//!
+//! whisper.cpp sometimes starts a segment inside a long silence, so a subtitle would show
+//! during the break. `fix_starts_in_silence` moves such starts to the end of the silence,
+//! using the silences the audio step found.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::shared::is_offered_language;
+use crate::steps::audio::Silence;
+use crate::system::models::Models;
+use crate::system::process::{self, Cancel, RunError};
+
+/// One stretch of speech, in seconds from the start of the recording.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Segment {
+    /// Where the speech starts, in seconds.
+    pub start: f64,
+    /// Where it ends, in seconds.
+    pub end: f64,
+    /// What was said, without surrounding spaces.
+    pub text: String,
+}
+
+/// Why the transcription failed.
+#[derive(Debug, PartialEq, Eq)]
+pub enum TranscribeError {
+    /// The window asked for a language the app does not offer.
+    UnknownLanguage(String),
+    /// The user pressed Cancel.
+    Cancelled,
+    /// whisper.cpp could not be started; the reason from the operating system.
+    CannotStart(String),
+    /// whisper.cpp stopped with an error, or its output could not be read.
+    Failed(String),
+}
+
+impl std::fmt::Display for TranscribeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TranscribeError::UnknownLanguage(l) => write!(f, "language {l:?} is not offered"),
+            TranscribeError::Cancelled => write!(f, "the transcription was cancelled"),
+            TranscribeError::CannotStart(reason) => {
+                write!(f, "whisper.cpp could not start: {reason}")
+            }
+            TranscribeError::Failed(reason) => write!(f, "the transcription failed: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for TranscribeError {}
+
+impl From<RunError> for TranscribeError {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::Cancelled => TranscribeError::Cancelled,
+            RunError::CannotStart(reason) => TranscribeError::CannotStart(reason),
+        }
+    }
+}
+
+/// Arguments for one transcription. The output is `<out_base>.json`.
+pub fn arguments(models: &Models, wav: &Path, language: &str, out_base: &Path) -> Vec<String> {
+    vec![
+        "--model".into(),
+        models.speech.display().to_string(),
+        "--file".into(),
+        wav.display().to_string(),
+        "--language".into(),
+        language.into(),
+        "--vad".into(),
+        "--vad-model".into(),
+        models.voice_detection.display().to_string(),
+        // No text from earlier segments as context: this is what stopped the loops.
+        "--max-context".into(),
+        "0".into(),
+        "--suppress-nst".into(),
+        "--print-progress".into(),
+        "--output-json".into(),
+        "--output-file".into(),
+        out_base.display().to_string(),
+    ]
+}
+
+/// `whisper_print_progress_callback: progress =  45%` gives 0.45.
+pub fn parse_progress(line: &str) -> Option<f64> {
+    let rest = &line[line.find("progress =")? + "progress =".len()..];
+    let percent: f64 = rest.trim().trim_end_matches('%').trim().parse().ok()?;
+    Some((percent / 100.0).clamp(0.0, 1.0))
+}
+
+/// whisper.cpp's JSON output, only the parts the app reads.
+#[derive(Deserialize)]
+struct Output {
+    /// One entry per segment.
+    transcription: Vec<OutputSegment>,
+}
+
+/// One segment in whisper.cpp's JSON output.
+#[derive(Deserialize)]
+struct OutputSegment {
+    /// Where the segment starts and ends.
+    offsets: Offsets,
+    /// The segment's text, with a leading space.
+    text: String,
+}
+
+/// Start and end of a segment, in milliseconds.
+#[derive(Deserialize)]
+struct Offsets {
+    /// Start, in milliseconds.
+    from: u64,
+    /// End, in milliseconds.
+    to: u64,
+}
+
+/// Reads whisper.cpp's JSON output; empty segments are left out.
+pub fn parse_output(json: &str) -> Result<Vec<Segment>, TranscribeError> {
+    let output: Output = serde_json::from_str(json)
+        .map_err(|e| TranscribeError::Failed(format!("unreadable output: {e}")))?;
+    Ok(output
+        .transcription
+        .into_iter()
+        .map(|s| Segment {
+            start: s.offsets.from as f64 / 1000.0,
+            end: s.offsets.to as f64 / 1000.0,
+            text: s.text.trim().to_owned(),
+        })
+        .filter(|s| !s.text.is_empty())
+        .collect())
+}
+
+/// Moves the start of a segment that begins inside a long silence to the end of that
+/// silence. Segments that end inside a silence keep their end: speech before a pause is
+/// timed correctly.
+pub fn fix_starts_in_silence(segments: Vec<Segment>, silences: &[Silence]) -> Vec<Segment> {
+    segments
+        .into_iter()
+        .map(|mut segment| {
+            let containing = silences
+                .iter()
+                .find(|s| segment.start >= s.start && s.end.is_some_and(|end| segment.start < end));
+            if let Some(end) = containing.and_then(|s| s.end) {
+                if end < segment.end {
+                    segment.start = end;
+                }
+            }
+            segment
+        })
+        .collect()
+}
+
+/// whisper.cpp and the models it reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Whisper {
+    /// The `whisper-cli` program.
+    pub program: PathBuf,
+    /// The speech and voice detection models it reads.
+    pub models: Models,
+}
+
+impl Whisper {
+    /// Transcribes `wav` and returns its segments, corrected with `silences`.
+    pub fn transcribe(
+        &self,
+        wav: &Path,
+        language: &str,
+        silences: &[Silence],
+        cancel: &Cancel,
+        mut on_progress: impl FnMut(f64) + Send + 'static,
+    ) -> Result<Vec<Segment>, TranscribeError> {
+        if !is_offered_language(language) {
+            return Err(TranscribeError::UnknownLanguage(language.into()));
+        }
+        let out_base = wav.with_file_name("transcript");
+        let finished = process::run(
+            &self.program,
+            &arguments(&self.models, wav, language, &out_base),
+            cancel,
+            |_| {},
+            move |line| {
+                if let Some(fraction) = parse_progress(line) {
+                    on_progress(fraction);
+                }
+            },
+        )?;
+        if !finished.status.success() {
+            return Err(TranscribeError::Failed(process::last_line(
+                &finished.stderr_tail,
+            )));
+        }
+        let json = std::fs::read_to_string(out_base.with_extension("json"))
+            .map_err(|e| TranscribeError::Failed(format!("no output file: {e}")))?;
+        Ok(fix_starts_in_silence(parse_output(&json)?, silences))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn segment(start: f64, end: f64) -> Segment {
+        Segment {
+            start,
+            end,
+            text: "x".into(),
+        }
+    }
+
+    fn models() -> Models {
+        Models {
+            speech: "/m/ggml-large-v3-turbo.bin".into(),
+            voice_detection: "/m/ggml-silero-v5.1.2.bin".into(),
+        }
+    }
+
+    #[test]
+    fn progress_lines_give_a_fraction() {
+        assert_eq!(
+            parse_progress("whisper_print_progress_callback: progress =  45%"),
+            Some(0.45)
+        );
+        assert_eq!(
+            parse_progress("whisper_print_progress_callback: progress = 100%"),
+            Some(1.0)
+        );
+        assert_eq!(
+            parse_progress("whisper_init_from_file: loading model"),
+            None
+        );
+        assert_eq!(parse_progress("progress = soon"), None);
+    }
+
+    #[test]
+    fn the_output_gives_segments_in_seconds_without_empty_ones() {
+        let json = r#"{"transcription": [
+            {"offsets": {"from": 0, "to": 4220}, "text": " Good morning."},
+            {"offsets": {"from": 4540, "to": 4600}, "text": "  "},
+            {"offsets": {"from": 38790, "to": 46530}, "text": " After the break."}
+        ]}"#;
+        assert_eq!(
+            parse_output(json).unwrap(),
+            [
+                Segment {
+                    start: 0.0,
+                    end: 4.22,
+                    text: "Good morning.".into()
+                },
+                Segment {
+                    start: 38.79,
+                    end: 46.53,
+                    text: "After the break.".into()
+                },
+            ]
+        );
+        assert!(matches!(parse_output("{"), Err(TranscribeError::Failed(_))));
+    }
+
+    /// The numbers measured on generated speech with a 35 s gap: the silence ends at
+    /// 42.31 s, but whisper.cpp started the next segment at 38.79 s.
+    #[test]
+    fn a_segment_that_starts_inside_a_silence_starts_when_the_silence_ends() {
+        let silences = [Silence {
+            start: 7.09,
+            end: Some(42.31),
+        }];
+        let fixed = fix_starts_in_silence(
+            vec![
+                segment(0.0, 4.22),
+                segment(4.54, 6.92),
+                segment(38.79, 46.53),
+            ],
+            &silences,
+        );
+        assert_eq!(
+            fixed,
+            [
+                segment(0.0, 4.22),
+                segment(4.54, 6.92),
+                segment(42.31, 46.53)
+            ]
+        );
+    }
+
+    #[test]
+    fn segments_outside_silences_or_inside_an_open_ending_one_are_kept() {
+        let silences = [
+            Silence {
+                start: 10.0,
+                end: Some(20.0),
+            },
+            Silence {
+                start: 100.0,
+                end: None,
+            },
+        ];
+        let kept = vec![
+            segment(5.0, 12.0),
+            segment(20.0, 25.0),
+            segment(101.0, 102.0),
+        ];
+        assert_eq!(fix_starts_in_silence(kept.clone(), &silences), kept);
+        // A segment wholly inside a silence is kept as it is rather than made negative.
+        assert_eq!(
+            fix_starts_in_silence(vec![segment(12.0, 15.0)], &silences),
+            [segment(12.0, 15.0)]
+        );
+    }
+
+    #[test]
+    fn arguments_use_the_models_the_language_and_no_previous_text() {
+        let args = arguments(
+            &models(),
+            Path::new("/w/audio.wav"),
+            "fr",
+            Path::new("/w/transcript"),
+        );
+        let at = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
+        assert_eq!(at("--model"), "/m/ggml-large-v3-turbo.bin");
+        assert_eq!(at("--vad-model"), "/m/ggml-silero-v5.1.2.bin");
+        assert_eq!(at("--language"), "fr");
+        assert_eq!(at("--max-context"), "0");
+        assert_eq!(at("--output-file"), "/w/transcript");
+    }
+
+    #[test]
+    fn only_the_offered_languages_are_accepted() {
+        let whisper = Whisper {
+            program: "/unused".into(),
+            models: models(),
+        };
+        let err = whisper
+            .transcribe(
+                Path::new("/w/audio.wav"),
+                "xx; rm -rf",
+                &[],
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+        assert_eq!(err, TranscribeError::UnknownLanguage("xx; rm -rf".into()));
+    }
+
+    #[test]
+    fn errors_say_which_step_failed() {
+        assert!(TranscribeError::Cancelled.to_string().contains("cancelled"));
+        assert!(
+            TranscribeError::CannotStart("x".into())
+                .to_string()
+                .contains("whisper.cpp")
+        );
+        assert!(
+            TranscribeError::Failed("x".into())
+                .to_string()
+                .contains("transcription")
+        );
+        assert!(
+            TranscribeError::UnknownLanguage("xx".into())
+                .to_string()
+                .contains("xx")
+        );
+        assert_eq!(
+            TranscribeError::from(RunError::Cancelled),
+            TranscribeError::Cancelled
+        );
+    }
+
+    #[cfg(unix)]
+    mod with_a_fake_whisper {
+        use super::super::*;
+        use crate::testing::{FakeTool, TempFolder};
+        use std::sync::{Arc, Mutex};
+
+        #[test]
+        fn reports_progress_reads_the_output_and_fixes_starts() {
+            let dir = TempFolder::new("transcribe-ok");
+            let json =
+                r#"{"transcription":[{"offsets":{"from":38790,"to":46530},"text":" After."}]}"#;
+            let fake = FakeTool::new(
+                "whisper-ok",
+                &format!(
+                    "echo 'whisper_print_progress_callback: progress =  50%' >&2\ncat > {}/transcript.json <<'JSON'\n{json}\nJSON",
+                    dir.display()
+                ),
+            );
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let progress = seen.clone();
+            let whisper = Whisper {
+                program: fake.path(),
+                models: Models {
+                    speech: "/m/a".into(),
+                    voice_detection: "/m/b".into(),
+                },
+            };
+            let segments = whisper
+                .transcribe(
+                    &dir.join("audio.wav"),
+                    "en",
+                    &[Silence {
+                        start: 7.0,
+                        end: Some(42.31),
+                    }],
+                    &Cancel::default(),
+                    move |f| progress.lock().unwrap().push(f),
+                )
+                .unwrap();
+            assert_eq!(segments[0].start, 42.31);
+            assert_eq!(*seen.lock().unwrap(), [0.5]);
+        }
+
+        /// The real whisper.cpp on speech made with macOS `say`, a 35 s gap, and the same
+        /// speech again. Needs ffmpeg, `LECTERN_WHISPER` (path to whisper-cli) and
+        /// `LECTERN_MODELS_DIR` (folder with both models): `cargo test -- --ignored`.
+        #[cfg(target_os = "macos")]
+        #[test]
+        #[ignore = "needs whisper.cpp, its models and ffmpeg"]
+        fn real_whisper_transcribes_speech_and_the_start_after_the_gap_is_fixed() {
+            let whisper = std::env::var("LECTERN_WHISPER").expect("set LECTERN_WHISPER");
+            let models_dir = std::env::var("LECTERN_MODELS_DIR").expect("set LECTERN_MODELS_DIR");
+            let models = crate::system::models::locate_in(&[PathBuf::from(models_dir)]).unwrap();
+            let dir = TempFolder::new("transcribe-real");
+            let speech = dir.join("speech.aiff");
+            let said = std::process::Command::new("say")
+                .args(["-o"])
+                .arg(&speech)
+                .arg("Good morning. Today we look at fixed exchange rates.")
+                .status()
+                .unwrap();
+            assert!(said.success());
+            let wav = dir.join("audio.wav");
+            let joined = std::process::Command::new("ffmpeg")
+                .args(["-loglevel", "error", "-i"])
+                .arg(&speech)
+                .args([
+                    "-f",
+                    "lavfi",
+                    "-t",
+                    "35",
+                    "-i",
+                    "anullsrc=r=22050:cl=mono",
+                    "-i",
+                ])
+                .arg(&speech)
+                .args(["-filter_complex", "[0][1][2]concat=n=3:v=0:a=1"])
+                .args(["-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"])
+                .arg(&wav)
+                .status()
+                .unwrap();
+            assert!(joined.success());
+            let ffmpeg = Path::new("ffmpeg");
+            let silences =
+                crate::steps::audio::find_silences(ffmpeg, &wav, &Cancel::default()).unwrap();
+            assert_eq!(silences.len(), 1);
+            let silence_end = silences[0].end.unwrap();
+
+            let whisper = Whisper {
+                program: whisper.into(),
+                models,
+            };
+            let segments = whisper
+                .transcribe(&wav, "en", &silences, &Cancel::default(), |_| {})
+                .unwrap();
+
+            let text: String = segments.iter().map(|s| s.text.as_str()).collect();
+            assert!(text.to_lowercase().contains("exchange rates"), "{text}");
+            let after_gap = segments.iter().find(|s| s.end > silence_end).unwrap();
+            assert!(
+                after_gap.start >= silence_end,
+                "{after_gap:?} starts in the silence"
+            );
+        }
+
+        #[test]
+        fn a_failing_run_or_a_missing_output_is_an_error() {
+            let dir = TempFolder::new("transcribe-bad");
+            let models = Models {
+                speech: "/m/a".into(),
+                voice_detection: "/m/b".into(),
+            };
+            let failing = FakeTool::new("whisper-bad", "echo 'failed to load model' >&2\nexit 1");
+            let err = Whisper {
+                program: failing.path(),
+                models: models.clone(),
+            }
+            .transcribe(
+                &dir.join("audio.wav"),
+                "en",
+                &[],
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err, TranscribeError::Failed("failed to load model".into()));
+            let silent = FakeTool::new("whisper-nofile", "exit 0");
+            let err = Whisper {
+                program: silent.path(),
+                models,
+            }
+            .transcribe(
+                &dir.join("audio.wav"),
+                "en",
+                &[],
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+            assert!(matches!(err, TranscribeError::Failed(r) if r.starts_with("no output file")));
+        }
+    }
+}
