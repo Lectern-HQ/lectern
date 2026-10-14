@@ -7,29 +7,27 @@
 
 use std::path::{Path, PathBuf};
 
-/// A command line tool bundled with the app.
+/// A command line tool bundled with the app, known by its program's name. Adding a tool is
+/// one more constant here; nothing else lists the tools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tool {
-    /// yt-dlp, the downloader.
-    YtDlp,
-    /// ffmpeg, for audio.
-    Ffmpeg,
-    /// whisper.cpp's `whisper-cli`, for transcription.
-    Whisper,
+pub struct Tool {
+    /// The program's file name without the platform's suffix, for example `ffmpeg`.
+    program: &'static str,
 }
 
 impl Tool {
-    #[cfg(test)]
-    pub const ALL: [Tool; 3] = [Tool::YtDlp, Tool::Ffmpeg, Tool::Whisper];
+    /// yt-dlp, the downloader.
+    pub const YT_DLP: Tool = Tool { program: "yt-dlp" };
+    /// ffmpeg, for audio.
+    pub const FFMPEG: Tool = Tool { program: "ffmpeg" };
+    /// whisper.cpp's `whisper-cli`, for transcription.
+    pub const WHISPER: Tool = Tool {
+        program: "whisper-cli",
+    };
 
     /// The program's file name, with `.exe` on Windows.
     pub fn file_name(self) -> String {
-        let stem = match self {
-            Tool::YtDlp => "yt-dlp",
-            Tool::Ffmpeg => "ffmpeg",
-            Tool::Whisper => "whisper-cli",
-        };
-        format!("{stem}{}", std::env::consts::EXE_SUFFIX)
+        format!("{}{}", self.program, std::env::consts::EXE_SUFFIX)
     }
 }
 
@@ -94,63 +92,46 @@ pub fn locate(tool: Tool) -> Result<PathBuf, ToolNotFound> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::TempFolder;
     use std::fs;
 
-    /// A folder under the system's temporary folder, removed when dropped.
-    struct TempFolder(PathBuf);
-
-    impl TempFolder {
-        fn new(name: &str) -> Self {
-            let path = std::env::temp_dir()
-                .join(format!("lectern-tools-test-{name}-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&path);
-            fs::create_dir_all(&path).unwrap();
-            Self(path)
-        }
-
-        fn with_tool(self, tool: Tool) -> Self {
-            fs::write(self.0.join(tool.file_name()), "").unwrap();
-            self
-        }
-    }
-
-    impl Drop for TempFolder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+    /// A scratch folder holding an empty file named like `tool`'s program.
+    fn folder_with(name: &str, tool: Tool) -> TempFolder {
+        let folder = TempFolder::new(&format!("tools-{name}"));
+        fs::write(folder.join(tool.file_name()), "").unwrap();
+        folder
     }
 
     #[test]
-    fn every_tool_has_its_own_file_name() {
-        let names: Vec<_> = Tool::ALL.iter().map(|t| t.file_name()).collect();
-        assert_eq!(names.len(), 3);
-        assert!(names[0].starts_with("yt-dlp"));
-        assert!(names[1].starts_with("ffmpeg"));
-        assert!(names[2].starts_with("whisper-cli"));
+    fn a_file_name_is_the_program_with_the_platforms_suffix() {
+        let suffix = std::env::consts::EXE_SUFFIX;
+        assert_eq!(Tool::YT_DLP.file_name(), format!("yt-dlp{suffix}"));
+        assert_eq!(Tool::FFMPEG.file_name(), format!("ffmpeg{suffix}"));
+        assert_eq!(Tool::WHISPER.file_name(), format!("whisper-cli{suffix}"));
     }
 
     #[test]
     fn the_first_folder_with_the_tool_wins() {
-        let app = TempFolder::new("app").with_tool(Tool::Ffmpeg);
-        let other = TempFolder::new("other").with_tool(Tool::Ffmpeg);
-        let found = locate_in(Tool::Ffmpeg, &[app.0.clone(), other.0.clone()]).unwrap();
-        assert_eq!(found, app.0.join(Tool::Ffmpeg.file_name()));
+        let app = folder_with("app", Tool::FFMPEG);
+        let other = folder_with("other", Tool::FFMPEG);
+        let found = locate_in(Tool::FFMPEG, &[app.to_path_buf(), other.to_path_buf()]).unwrap();
+        assert_eq!(found, app.join(Tool::FFMPEG.file_name()));
     }
 
     #[test]
     fn a_missing_tool_names_every_folder_searched() {
-        let empty = TempFolder::new("empty");
-        let err = locate_in(Tool::Whisper, std::slice::from_ref(&empty.0)).unwrap_err();
-        assert_eq!(err.searched, vec![empty.0.clone()]);
+        let empty = TempFolder::new("tools-empty");
+        let err = locate_in(Tool::WHISPER, &[empty.to_path_buf()]).unwrap_err();
+        assert_eq!(err.searched, vec![empty.to_path_buf()]);
         assert!(err.to_string().contains("whisper-cli"));
-        assert!(err.to_string().contains(&empty.0.display().to_string()));
+        assert!(err.to_string().contains(&empty.display().to_string()));
     }
 
     #[test]
     fn a_folder_with_the_tools_name_is_not_a_tool() {
-        let app = TempFolder::new("dir");
-        fs::create_dir(app.0.join(Tool::YtDlp.file_name())).unwrap();
-        assert!(locate_in(Tool::YtDlp, std::slice::from_ref(&app.0)).is_err());
+        let app = TempFolder::new("tools-dir");
+        fs::create_dir(app.join(Tool::YT_DLP.file_name())).unwrap();
+        assert!(locate_in(Tool::YT_DLP, &[app.to_path_buf()]).is_err());
     }
 
     #[test]
@@ -175,7 +156,7 @@ mod tests {
     #[test]
     fn locate_reports_where_it_looked() {
         // The test runner has no bundled tools next to it; the error must say so plainly.
-        if let Err(err) = locate(Tool::Whisper) {
+        if let Err(err) = locate(Tool::WHISPER) {
             assert!(!err.searched.is_empty());
         }
     }

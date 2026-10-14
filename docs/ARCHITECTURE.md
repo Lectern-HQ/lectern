@@ -67,9 +67,9 @@ Each folder has one kind of code, so a file does one thing:
 
 | Folder | What goes there | May use |
 | --- | --- | --- |
-| `job/` | Plain TypeScript: the job model, events, link checks, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/` |
+| `job/` | Plain TypeScript: the job model, events, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
-| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLoginStatus`, `useAppInfo`). | `api/`, `job/` |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`). | `api/`, `job/` |
 | `components/` | Small pieces drawn from the design canvas (step list, banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
 | `screens/` | One file per screen, built from components and hooks. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
@@ -82,9 +82,26 @@ Each folder has one kind of code, so a file does one thing:
 | `system/` | Running a program with Cancel, finding the bundled tools and the models, the work folder and keeping the computer awake. | nothing above it |
 | `job/` | Runs the steps in order, one short function per step, and sends the events. Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
+| `shared.rs` | The lists read from `app/shared` (languages; steps in a test). | nothing |
 | `commands.rs` | The window's commands, kept thin. | everything above |
+| `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
 
 Rules: one responsibility per file, no function with more than 5 arguments, no suppressed lint.
+
+## One place for each list and rule
+
+A list or a rule is written once, and everything else reads it. Adding an entry is a change to one file:
+
+| What | The one place | Read by |
+| --- | --- | --- |
+| Transcript languages | `app/shared/languages.json` | the picker (`job/languages.ts`) and the job's check (`shared.rs`) |
+| Steps, labels, progress weights | `app/shared/steps.json` | the job model (`job/model.ts`); `StepId` is tested against it |
+| Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules), `tools/with-cookies` |
+| Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
+| Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
+| Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
+
+Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.
 
 ## Doc comments
 

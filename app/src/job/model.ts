@@ -5,8 +5,10 @@
  * interface can redraw from a value and the rules are tested without running anything.
  */
 
-/** The steps' names, the same as on the Rust side (`StepId` in `job/events.rs`). */
-export type StepId = "login" | "download" | "audio" | "silence" | "transcribe" | "save";
+import shared from "../../shared/steps.json";
+
+/** A step's name, from `app/shared/steps.json` (the Rust side's `StepId` is tested against it). */
+export type StepId = string;
 
 /** Where a step is: not started, running, finished, stopped by an error, or cancelled. */
 export type StepState = "waiting" | "running" | "done" | "failed" | "cancelled";
@@ -42,15 +44,18 @@ export interface Job {
   readonly error?: string;
 }
 
-/** The steps in the order they run, with the label the design uses. */
-export const STEPS: readonly { id: StepId; label: string; weight: number }[] = [
-  { id: "login", label: "Checking your login", weight: 2 },
-  { id: "download", label: "Downloading", weight: 15 },
-  { id: "audio", label: "Preparing audio", weight: 3 },
-  { id: "silence", label: "Skipping silence and the break", weight: 2 },
-  { id: "transcribe", label: "Transcribing", weight: 75 },
-  { id: "save", label: "Saving", weight: 3 },
-];
+/** One step as `app/shared/steps.json` describes it. */
+export interface StepInfo {
+  /** The step's name. */
+  readonly id: StepId;
+  /** The label the design uses. */
+  readonly label: string;
+  /** Its share of the whole job's time, for the overall progress bar. */
+  readonly weight: number;
+}
+
+/** The steps in the order they run, from `app/shared/steps.json`. */
+export const STEPS: readonly StepInfo[] = shared;
 
 /** A change that the current state does not allow, which is always a bug in the caller. */
 export class JobError extends Error {}

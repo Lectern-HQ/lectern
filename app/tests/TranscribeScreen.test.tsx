@@ -25,34 +25,39 @@ function type(text: string) {
 }
 
 describe("the main screen", () => {
-  it("keeps Transcribe off until an https link is pasted, and explains why", () => {
+  it("keeps Transcribe off while empty or when the Rust side finds the link unusable", async () => {
+    fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "only https links are accepted" }));
     render(<TranscribeScreen onTranscribe={() => {}} />);
     const button = screen.getByRole("button", { name: "Transcribe" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(screen.getByText(/copy its address from the top bar/)).toBeTruthy();
     type("http://mediaserver.unige.ch/play/1");
-    expect(screen.getByRole("alert").textContent).toMatch(/https links only/);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Only https links are accepted. Copy the lecture's address from your browser's top bar.",
+    );
     expect(button.disabled).toBe(true);
+    expect(screen.queryByText(/logged in/)).toBeNull();
   });
 
   it("names the browser that is logged in to the site", async () => {
-    fake.handlers.set("login_status", () => ({ host: "mediaserver.unige.ch", browser: "Dia", unreadable: [] }));
+    fake.handlers.set("check_link", () => ({ kind: "usable", host: "mediaserver.unige.ch", browser: "Dia", unreadable: [] }));
     render(<TranscribeScreen onTranscribe={() => {}} />);
     type("https://mediaserver.unige.ch/play/1");
     expect(screen.getByText("Checking which browser is logged in…")).toBeTruthy();
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(screen.getByText("Using your Dia login")).toBeTruthy();
-    expect(invoke).toHaveBeenCalledWith("login_status", { link: "https://mediaserver.unige.ch/play/1" });
+    expect(invoke).toHaveBeenCalledWith("check_link", { link: "https://mediaserver.unige.ch/play/1" });
   });
 
   it("says when no browser is logged in, and stays quiet if the check fails", async () => {
-    fake.handlers.set("login_status", () => ({ host: "a.ch", browser: null, unreadable: [] }));
+    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: null, unreadable: [] }));
     render(<TranscribeScreen onTranscribe={() => {}} />);
     type("https://a.ch/1");
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(screen.getByText(/No browser is logged in to a\.ch/)).toBeTruthy();
 
-    fake.handlers.set("login_status", () => {
+    fake.handlers.set("check_link", () => {
       throw new Error("failed");
     });
     type("https://b.ch/1");
@@ -61,7 +66,7 @@ describe("the main screen", () => {
   });
 
   it("checks only the last link typed", async () => {
-    fake.handlers.set("login_status", ({ link }) => ({ host: "x", browser: String(link), unreadable: [] }));
+    fake.handlers.set("check_link", ({ link }) => ({ kind: "usable", host: "x", browser: String(link), unreadable: [] }));
     render(<TranscribeScreen onTranscribe={() => {}} />);
     type("https://a.ch/1");
     type("https://a.ch/12");
@@ -71,7 +76,7 @@ describe("the main screen", () => {
 
   it("transcribes in the chosen language, English by default", () => {
     const onTranscribe = vi.fn();
-    fake.handlers.set("login_status", () => ({ host: "a.ch", browser: "Dia", unreadable: [] }));
+    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [] }));
     render(<TranscribeScreen onTranscribe={onTranscribe} />);
     type("https://a.ch/1");
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));

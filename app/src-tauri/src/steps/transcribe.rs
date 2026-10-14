@@ -9,12 +9,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::shared::is_offered_language;
 use crate::steps::audio::Silence;
 use crate::system::models::Models;
 use crate::system::process::{self, Cancel, RunError};
-
-/// The languages the app offers; `auto` lets whisper.cpp detect it.
-pub const LANGUAGES: [&str; 5] = ["en", "fr", "de", "it", "auto"];
 
 /// One stretch of speech, in seconds from the start of the recording.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -174,7 +172,7 @@ impl Whisper {
         cancel: &Cancel,
         mut on_progress: impl FnMut(f64) + Send + 'static,
     ) -> Result<Vec<Segment>, TranscribeError> {
-        if !LANGUAGES.contains(&language) {
+        if !is_offered_language(language) {
             return Err(TranscribeError::UnknownLanguage(language.into()));
         }
         let out_base = wav.with_file_name("transcript");
@@ -373,20 +371,12 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_whisper {
         use super::super::*;
-        use crate::system::process::fake::FakeTool;
+        use crate::testing::{FakeTool, TempFolder};
         use std::sync::{Arc, Mutex};
-
-        fn work_dir(name: &str) -> PathBuf {
-            let dir = std::env::temp_dir()
-                .join(format!("lectern-transcribe-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            dir
-        }
 
         #[test]
         fn reports_progress_reads_the_output_and_fixes_starts() {
-            let dir = work_dir("ok");
+            let dir = TempFolder::new("transcribe-ok");
             let json =
                 r#"{"transcription":[{"offsets":{"from":38790,"to":46530},"text":" After."}]}"#;
             let fake = FakeTool::new(
@@ -419,7 +409,6 @@ mod tests {
                 .unwrap();
             assert_eq!(segments[0].start, 42.31);
             assert_eq!(*seen.lock().unwrap(), [0.5]);
-            std::fs::remove_dir_all(&dir).unwrap();
         }
 
         /// The real whisper.cpp on speech made with macOS `say`, a 35 s gap, and the same
@@ -432,7 +421,7 @@ mod tests {
             let whisper = std::env::var("LECTERN_WHISPER").expect("set LECTERN_WHISPER");
             let models_dir = std::env::var("LECTERN_MODELS_DIR").expect("set LECTERN_MODELS_DIR");
             let models = crate::system::models::locate_in(&[PathBuf::from(models_dir)]).unwrap();
-            let dir = work_dir("real");
+            let dir = TempFolder::new("transcribe-real");
             let speech = dir.join("speech.aiff");
             let said = std::process::Command::new("say")
                 .args(["-o"])
@@ -482,12 +471,11 @@ mod tests {
                 after_gap.start >= silence_end,
                 "{after_gap:?} starts in the silence"
             );
-            std::fs::remove_dir_all(&dir).unwrap();
         }
 
         #[test]
         fn a_failing_run_or_a_missing_output_is_an_error() {
-            let dir = work_dir("bad");
+            let dir = TempFolder::new("transcribe-bad");
             let models = Models {
                 speech: "/m/a".into(),
                 voice_detection: "/m/b".into(),
@@ -520,7 +508,6 @@ mod tests {
             )
             .unwrap_err();
             assert!(matches!(err, TranscribeError::Failed(r) if r.starts_with("no output file")));
-            std::fs::remove_dir_all(&dir).unwrap();
         }
     }
 }

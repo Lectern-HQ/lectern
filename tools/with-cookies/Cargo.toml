@@ -7,4 +7,4 @@ publish = false
 description = "Runs a downloader with the login cookies of one lecture site, in a file deleted right after."
 
 [dependencies]
-lectern-cookie-reader = { git = "https://github.com/Lectern-HQ/lectern-cookie-reader", tag = "v0.2.0" }
+lectern-cookie-reader = { git = "https://github.com/Lectern-HQ/lectern-cookie-reader", tag = "v0.3.0" }

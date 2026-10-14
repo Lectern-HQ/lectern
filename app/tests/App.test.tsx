@@ -22,7 +22,7 @@ let failJob: (reason: unknown) => void;
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fake.handlers.clear();
-  fake.handlers.set("login_status", () => ({ host: "mediaserver.unige.ch", browser: "Dia", unreadable: [] }));
+  fake.handlers.set("check_link", () => ({ kind: "usable", host: "mediaserver.unige.ch", browser: "Dia", unreadable: [] }));
   fake.handlers.set(
     "start_job",
     () =>

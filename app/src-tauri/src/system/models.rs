@@ -52,12 +52,11 @@ pub fn search_folders(app_data_dir: &Path, dev_dir: Option<PathBuf>) -> Vec<Path
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::TempFolder;
 
-    fn folder(name: &str, files: &[&str]) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("lectern-models-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+    /// A scratch folder holding empty files with these names.
+    fn folder(name: &str, files: &[&str]) -> TempFolder {
+        let dir = TempFolder::new(&format!("models-{name}"));
         for file in files {
             std::fs::write(dir.join(file), "").unwrap();
         }
@@ -68,21 +67,17 @@ mod tests {
     fn the_first_folder_with_both_models_is_used() {
         let half = folder("half", &[SPEECH_MODEL]);
         let full = folder("full", &[SPEECH_MODEL, VOICE_DETECTION_MODEL]);
-        let models = locate_in(&[half.clone(), full.clone()]).unwrap();
+        let models = locate_in(&[half.to_path_buf(), full.to_path_buf()]).unwrap();
         assert_eq!(models.speech, full.join(SPEECH_MODEL));
         assert_eq!(models.voice_detection, full.join(VOICE_DETECTION_MODEL));
-        for dir in [half, full] {
-            std::fs::remove_dir_all(dir).unwrap();
-        }
     }
 
     #[test]
     fn missing_models_say_where_they_were_looked_for() {
         let empty = folder("empty", &[]);
-        let err = locate_in(std::slice::from_ref(&empty)).err().unwrap();
+        let err = locate_in(&[empty.to_path_buf()]).err().unwrap();
         assert!(err.starts_with("the speech model is not installed yet"));
         assert!(err.contains(&empty.display().to_string()));
-        std::fs::remove_dir_all(empty).unwrap();
     }
 
     #[test]

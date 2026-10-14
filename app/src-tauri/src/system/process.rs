@@ -169,44 +169,6 @@ pub fn last_line(stderr: &str) -> String {
 }
 
 #[cfg(test)]
-pub(crate) mod fake {
-    //! Stand-ins for the real tools: shell scripts in their own folder.
-
-    use std::path::PathBuf;
-
-    pub struct FakeTool {
-        dir: PathBuf,
-    }
-
-    impl FakeTool {
-        pub fn new(name: &str, script: &str) -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("lectern-fake-tool-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            let path = dir.join("tool");
-            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
-            Self { dir }
-        }
-
-        pub fn path(&self) -> PathBuf {
-            self.dir.join("tool")
-        }
-    }
-
-    impl Drop for FakeTool {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.dir);
-        }
-    }
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -256,8 +218,8 @@ mod tests {
 
     #[cfg(unix)]
     mod with_a_fake_tool {
-        use super::super::fake::FakeTool;
         use super::super::*;
+        use crate::testing::FakeTool;
         use std::time::{Duration, Instant};
 
         #[test]

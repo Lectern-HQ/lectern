@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::steps::audio::Silence;
+use crate::steps::audio::{Silence, break_minutes};
 
 /// The steps of a job, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -51,10 +51,12 @@ pub enum JobEvent {
         /// The step that finished.
         step: StepId,
     },
-    /// The long silences found, for the "Break skipped" marker in the transcript.
+    /// The long silences found, and the break among them, for the silence step's line.
     Silences {
         /// Each silence, in seconds from the start of the recording.
         silences: Vec<Silence>,
+        /// The break's length in minutes, or `None` when there is no break.
+        break_minutes: Option<u32>,
     },
 }
 
@@ -87,6 +89,7 @@ impl<F: FnMut(JobEvent) + Send + Clone + 'static> Events<F> {
     pub fn silences(&mut self, silences: &[Silence]) {
         (self.0)(JobEvent::Silences {
             silences: silences.to_vec(),
+            break_minutes: break_minutes(silences),
         });
     }
 }
@@ -119,7 +122,7 @@ mod tests {
             [
                 serde_json::json!({"kind": "stepStarted", "step": "transcribe"}),
                 serde_json::json!({"kind": "progress", "step": "download", "done": 5.0, "total": null}),
-                serde_json::json!({"kind": "silences", "silences": [{"start": 1.0, "end": null}]}),
+                serde_json::json!({"kind": "silences", "silences": [{"start": 1.0, "end": null}], "breakMinutes": null}),
                 serde_json::json!({"kind": "stepDone", "step": "save"}),
             ]
         );

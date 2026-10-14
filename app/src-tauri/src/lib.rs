@@ -12,8 +12,11 @@ mod commands;
 mod job;
 mod jobs;
 mod places;
+mod shared;
 mod steps;
 mod system;
+#[cfg(test)]
+mod testing;
 
 use tauri::Manager;
 
@@ -24,7 +27,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::start_job,
             commands::cancel_job,
-            commands::login_status
+            commands::check_link
         ])
         .setup(|app| {
             places::clean_work_dir_at_start(app.handle())?;

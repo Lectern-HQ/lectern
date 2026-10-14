@@ -3,14 +3,12 @@ import { Icon } from "./Icons";
 
 /** Props of {@link LoginLine}. */
 interface Props {
-  /** `undefined` while checking, `null` when the check failed. */
+  /** `undefined` while checking, `null` when the check failed or the link is unusable. */
   status: LoginStatus | null | undefined;
-  /** The lecture's site, named when no browser is logged in. */
-  host: string;
 }
 
 /** "Using your Dia login", or what to do when no browser is logged in. */
-export function LoginLine({ status, host }: Props) {
+export function LoginLine({ status }: Props) {
   if (status === undefined) return <span>Checking which browser is logged in…</span>;
   if (status === null) return null;
   if (status.browser) {
@@ -24,7 +22,7 @@ export function LoginLine({ status, host }: Props) {
   return (
     <>
       <Icon name="warning" small />
-      <span>No browser is logged in to {host}. Log in there in your browser, then come back.</span>
+      <span>No browser is logged in to {status.host}. Log in there in your browser, then come back.</span>
     </>
   );
 }

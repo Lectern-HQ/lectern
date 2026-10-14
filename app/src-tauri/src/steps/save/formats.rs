@@ -4,9 +4,6 @@
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
 
-/// A silence at least this long is shown as one "Break skipped" line in the `.txt`.
-const BREAK_MIN_SECONDS: f64 = 5.0 * 60.0;
-
 /// `3725.5` seconds as `1:02:05`, for the `.txt`.
 pub fn clock(seconds: f64) -> String {
     let s = seconds.max(0.0) as u64;
@@ -27,19 +24,16 @@ pub fn subtitle_time(seconds: f64, decimal_mark: char) -> String {
 
 /// One line per segment with its start time, and one line for each long break.
 pub fn to_txt(segments: &[Segment], silences: &[Silence]) -> String {
-    let mut breaks: Vec<&Silence> = silences
-        .iter()
-        .filter(|s| s.end.is_some_and(|end| end - s.start >= BREAK_MIN_SECONDS))
-        .collect();
+    let mut breaks: Vec<&Silence> = silences.iter().filter(|s| s.is_break()).collect();
     breaks.sort_by(|a, b| a.start.total_cmp(&b.start));
     let mut breaks = breaks.into_iter().peekable();
     let mut out = String::new();
     for segment in segments {
         while let Some(b) = breaks.next_if(|b| b.start <= segment.start) {
-            let minutes = ((b.end.unwrap_or(b.start) - b.start) / 60.0).round();
             out.push_str(&format!(
-                "[{}] Break skipped, {minutes} min\n",
-                clock(b.start)
+                "[{}] Break skipped, {} min\n",
+                clock(b.start),
+                b.minutes()
             ));
         }
         out.push_str(&format!("[{}] {}\n", clock(segment.start), segment.text));
