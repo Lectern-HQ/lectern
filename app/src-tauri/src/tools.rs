@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-// ffmpeg and whisper.cpp are run by the audio and transcription steps (#35, #36).
+// whisper.cpp is run by the transcription step (#36).
 #[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {

@@ -3,8 +3,11 @@
 //! The app's name is written in one place only, `productName` in `tauri.conf.json`.
 //! The window title and the name shown in the window are read from it at start.
 
+mod audio;
 mod commands;
 mod download;
+mod job;
+mod process;
 mod session;
 mod tools;
 
@@ -13,10 +16,10 @@ use tauri::Manager;
 /// Starts the app and opens its window.
 pub fn run() {
     tauri::Builder::default()
-        .manage(commands::Downloads::default())
+        .manage(commands::Jobs::default())
         .invoke_handler(tauri::generate_handler![
-            commands::download,
-            commands::cancel_download
+            commands::start_job,
+            commands::cancel_job
         ])
         .setup(|app| {
             let name = app.package_info().name.clone();
