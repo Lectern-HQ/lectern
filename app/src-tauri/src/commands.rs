@@ -7,9 +7,10 @@ use std::sync::Mutex;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use crate::job::{self, JobEvent, Tools, Transcript};
+use crate::job::{self, JobEvent, Output, Tools, Transcript};
 use crate::models;
 use crate::process::Cancel;
+use crate::save;
 use crate::session;
 use crate::tools::{self, Tool};
 
@@ -55,6 +56,7 @@ pub async fn start_job<R: Runtime>(
 ) -> Result<Transcript, String> {
     let cancel = jobs.begin()?;
     let work_dir = work_dir(&app);
+    let out_dir = output_dir(&app);
     let models_dirs = app
         .path()
         .app_data_dir()
@@ -76,6 +78,10 @@ pub async fn start_job<R: Runtime>(
             &link,
             &language,
             &work_dir?,
+            &Output {
+                folder: &out_dir?,
+                date: &today(),
+            },
             &tools,
             &cancel,
             |link| session::cookie_file_for(link).map_err(|e| e.to_string()),
@@ -93,6 +99,24 @@ pub async fn start_job<R: Runtime>(
 #[tauri::command]
 pub fn cancel_job(jobs: State<'_, Jobs>) {
     jobs.cancel();
+}
+
+/// Where transcripts are saved: `Lectern Transcripts` in the user's Documents folder.
+fn output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .document_dir()
+        .map(|dir| dir.join(OUTPUT_FOLDER))
+        .map_err(|e| format!("no Documents folder: {e}"))
+}
+
+const OUTPUT_FOLDER: &str = "Lectern Transcripts";
+
+/// Today's date (UTC) as `YYYY-MM-DD`.
+fn today() -> String {
+    let days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / 86_400);
+    save::date_from_days(days as i64)
 }
 
 /// The app's private work folder, created readable only by the user.
@@ -130,6 +154,15 @@ mod tests {
         assert!(first.is_cancelled());
         jobs.end();
         assert!(!jobs.begin().unwrap().is_cancelled());
+    }
+
+    #[test]
+    fn transcripts_go_to_lectern_transcripts_in_documents() {
+        let app = tauri::test::mock_app();
+        let dir = output_dir(app.handle()).unwrap();
+        assert!(dir.ends_with("Lectern Transcripts"));
+        assert_eq!(today().len(), 10);
+        assert!(today().starts_with("20"));
     }
 
     #[test]

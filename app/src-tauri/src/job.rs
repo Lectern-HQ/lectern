@@ -12,9 +12,10 @@ use serde::Serialize;
 use crate::audio::{self, Silence};
 use crate::download;
 use crate::process::Cancel;
+use crate::save::{self, SavedFiles};
 use crate::transcribe::{self, Models, Segment};
 
-/// The steps run on this side; saving the transcript follows.
+/// The steps of a job, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StepId {
@@ -23,6 +24,7 @@ pub enum StepId {
     Audio,
     Silence,
     Transcribe,
+    Save,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -63,17 +65,28 @@ pub struct Tools {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transcript {
+    pub title: String,
     pub language: String,
     pub silences: Vec<Silence>,
     pub segments: Vec<Segment>,
+    pub files: SavedFiles,
 }
 
-/// Runs the steps up to the transcription. `cookie_file` gives the browser session for
-/// the link; it is deleted as soon as the download has ended, whatever the result.
+/// Where and under which date the transcript is saved.
+pub struct Output<'a> {
+    pub folder: &'a Path,
+    /// `YYYY-MM-DD`, the first part of the file names.
+    pub date: &'a str,
+}
+
+/// Runs every step of a job. `cookie_file` gives the browser session for the link; it is
+/// deleted as soon as the download has ended, whatever the result.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     link: &str,
     language: &str,
     work_dir: &Path,
+    output: &Output,
     tools: &Tools,
     cancel: &Cancel,
     cookie_file: impl FnOnce(&str) -> Result<CookieFile, String>,
@@ -99,7 +112,9 @@ pub fn run(
         })
     });
     drop(cookies);
-    let media = media.map_err(|e| e.to_string())?;
+    let downloaded = media.map_err(|e| e.to_string())?;
+    let media = downloaded.file;
+    let title = downloaded.title.unwrap_or_else(|| "lecture".into());
     emit(JobEvent::StepDone {
         step: StepId::Download,
     });
@@ -154,10 +169,22 @@ pub fn run(
         step: StepId::Transcribe,
     });
 
+    emit(JobEvent::StepStarted { step: StepId::Save });
+    let stem = save::file_stem(output.folder, output.date, &title);
+    let files = save::write(output.folder, &stem, &segments, &silences).map_err(|e| {
+        format!(
+            "the transcript could not be saved in {}: {e}",
+            output.folder.display()
+        )
+    })?;
+    emit(JobEvent::StepDone { step: StepId::Save });
+
     Ok(Transcript {
+        title,
         language: language.into(),
         silences,
         segments,
+        files,
     })
 }
 
@@ -240,6 +267,10 @@ mod tests {
             "https://a.ch/1",
             "en",
             Path::new("/unused"),
+            &Output {
+                folder: Path::new("/unused"),
+                date: "2026-10-14",
+            },
             &unused_tools(),
             &Cancel::default(),
             |_| Err("no browser is logged in to a.ch".into()),
@@ -264,7 +295,7 @@ mod tests {
             let yt_dlp = FakeTool::new(
                 "job-ytdlp",
                 &format!(
-                    "echo 'lectern-progress 100 100 NA'\necho 'lectern-file {}/media.mp4'",
+                    "echo 'lectern-progress 100 100 NA'\necho 'lectern-title Macro (1)'\necho 'lectern-file {}/media.mp4'",
                     work.display()
                 ),
             );
@@ -287,10 +318,15 @@ mod tests {
             };
             let mut cookie_path = None;
             let events = Events::default();
+            let out = work.join("out");
             let transcript = run(
                 "https://a.ch/1",
                 "en",
                 &work,
+                &Output {
+                    folder: &out,
+                    date: "2026-10-14",
+                },
                 &tools,
                 &Cancel::default(),
                 |_| {
@@ -303,6 +339,12 @@ mod tests {
             .unwrap();
 
             assert_eq!(transcript.language, "en");
+            assert_eq!(transcript.title, "Macro (1)");
+            assert_eq!(transcript.files.txt, out.join("2026-10-14 Macro (1).txt"));
+            assert_eq!(
+                std::fs::read_to_string(&transcript.files.txt).unwrap(),
+                "[0:00:50] Hello.\n"
+            );
             assert_eq!(
                 transcript.silences,
                 [Silence {
@@ -333,6 +375,8 @@ mod tests {
                     "stepStarted",
                     "progress",
                     "stepDone", // transcribe
+                    "stepStarted",
+                    "stepDone", // save
                 ]
             );
             std::fs::remove_dir_all(&work).unwrap();
@@ -350,6 +394,10 @@ mod tests {
                 "https://a.ch/1",
                 "en",
                 Path::new("/w"),
+                &Output {
+                    folder: Path::new("/unused"),
+                    date: "2026-10-14",
+                },
                 &tools,
                 &Cancel::default(),
                 |_| {

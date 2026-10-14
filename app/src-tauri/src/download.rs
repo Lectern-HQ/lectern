@@ -13,6 +13,8 @@ use crate::process::{self, Cancel, RunError};
 const PROGRESS_MARK: &str = "lectern-progress ";
 /// Marks the line with the downloaded file's path, set with `--print`.
 const FILE_MARK: &str = "lectern-file ";
+/// Marks the line with the lecture's title, set with `--print`.
+const TITLE_MARK: &str = "lectern-title ";
 
 /// How far the download is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -64,6 +66,8 @@ pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path) -> Vec<String>
             "download:{PROGRESS_MARK}%(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"
         ),
         "--print".into(),
+        format!("after_move:{TITLE_MARK}%(title)s"),
+        "--print".into(),
         format!("after_move:{FILE_MARK}%(filepath)s"),
         "-o".into(),
         work_dir.join("media.%(ext)s").display().to_string(),
@@ -90,6 +94,18 @@ pub fn parse_file(line: &str) -> Option<PathBuf> {
     line.strip_prefix(FILE_MARK).map(PathBuf::from)
 }
 
+/// Reads the line with the lecture's title.
+pub fn parse_title(line: &str) -> Option<String> {
+    line.strip_prefix(TITLE_MARK).map(|t| t.trim().to_owned())
+}
+
+/// What a download leaves: the file, and the lecture's title if the site gives one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Downloaded {
+    pub file: PathBuf,
+    pub title: Option<String>,
+}
+
 /// Why yt-dlp failed, from the end of its error output.
 pub fn classify_failure(stderr: &str) -> DownloadError {
     let lower = stderr.to_ascii_lowercase();
@@ -99,14 +115,15 @@ pub fn classify_failure(stderr: &str) -> DownloadError {
     DownloadError::Failed(process::last_line(stderr))
 }
 
-/// Runs yt-dlp (`program`) with `args` and returns the downloaded file's path.
+/// Runs yt-dlp (`program`) with `args` and returns the downloaded file and title.
 pub fn run(
     program: &Path,
     args: &[String],
     cancel: &Cancel,
     mut on_progress: impl FnMut(Progress),
-) -> Result<PathBuf, DownloadError> {
+) -> Result<Downloaded, DownloadError> {
     let mut file = None;
+    let mut title = None;
     let finished = process::run(
         program,
         args,
@@ -116,6 +133,8 @@ pub fn run(
                 on_progress(progress);
             } else if let Some(path) = parse_file(line) {
                 file = Some(path);
+            } else if let Some(t) = parse_title(line).filter(|t| !t.is_empty() && t != "NA") {
+                title = Some(t);
             }
         },
         |_| {},
@@ -125,7 +144,7 @@ pub fn run(
         RunError::CannotStart(reason) => DownloadError::CannotStart(reason),
     })?;
     match (finished.status.success(), file) {
-        (true, Some(path)) => Ok(path),
+        (true, Some(file)) => Ok(Downloaded { file, title }),
         (true, None) => Err(DownloadError::Failed(
             "yt-dlp did not say where it saved the file".into(),
         )),
@@ -169,6 +188,10 @@ mod tests {
             Some(PathBuf::from("/work/media.mp4"))
         );
         assert_eq!(parse_file("something else"), None);
+        assert_eq!(
+            parse_title("lectern-title Politics of International Economic Relations (1) "),
+            Some("Politics of International Economic Relations (1)".into())
+        );
     }
 
     #[test]
@@ -253,11 +276,12 @@ mod tests {
         fn reports_progress_and_returns_the_file() {
             let fake = FakeTool::new(
                 "ytdlp-ok",
-                "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-file /work/media.mp4'",
+                "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-title Macro (1)'\necho 'lectern-file /work/media.mp4'",
             );
             let mut seen = Vec::new();
-            let file = run(&fake.path(), &[], &Cancel::default(), |p| seen.push(p)).unwrap();
-            assert_eq!(file, PathBuf::from("/work/media.mp4"));
+            let done = run(&fake.path(), &[], &Cancel::default(), |p| seen.push(p)).unwrap();
+            assert_eq!(done.file, PathBuf::from("/work/media.mp4"));
+            assert_eq!(done.title.as_deref(), Some("Macro (1)"));
             assert_eq!(
                 seen.iter().map(|p| p.downloaded_bytes).collect::<Vec<_>>(),
                 [50, 200]
@@ -312,13 +336,14 @@ mod tests {
             args.insert(0, "--enable-file-urls".into());
 
             let mut seen = Vec::new();
-            let file = run(Path::new("yt-dlp"), &args, &Cancel::default(), |p| {
+            let done = run(Path::new("yt-dlp"), &args, &Cancel::default(), |p| {
                 seen.push(p)
             })
             .unwrap();
 
-            assert_eq!(file, dir.join("work/media.mp4"));
-            assert!(file.is_file());
+            assert_eq!(done.file, dir.join("work/media.mp4"));
+            assert!(done.file.is_file());
+            assert_eq!(done.title.as_deref(), Some("lecture"));
             let last = seen.last().unwrap();
             assert_eq!(Some(last.downloaded_bytes), last.total_bytes);
             std::fs::remove_dir_all(&dir).unwrap();
