@@ -12,8 +12,9 @@ use serde::Serialize;
 use crate::audio::{self, Silence};
 use crate::download;
 use crate::process::Cancel;
+use crate::transcribe::{self, Models, Segment};
 
-/// The steps done on this side so far; transcription and saving follow (#36).
+/// The steps run on this side; saving the transcript follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StepId {
@@ -21,6 +22,7 @@ pub enum StepId {
     Download,
     Audio,
     Silence,
+    Transcribe,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -33,7 +35,8 @@ pub enum JobEvent {
     StepStarted {
         step: StepId,
     },
-    /// `done` and `total` are bytes for the download and seconds of audio for the audio.
+    /// `done` and `total` are bytes for the download, seconds of audio for the audio step,
+    /// and a share from 0 to 1 for the transcription.
     Progress {
         step: StepId,
         done: f64,
@@ -48,31 +51,34 @@ pub enum JobEvent {
     },
 }
 
-/// Where the tools are.
+/// Where the tools and models are.
 pub struct Tools {
     pub yt_dlp: PathBuf,
     pub ffmpeg: PathBuf,
+    pub whisper: PathBuf,
+    pub models: Models,
 }
 
-/// What the first steps leave in the work folder.
+/// What a job produces.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Prepared {
-    pub media: PathBuf,
-    pub wav: PathBuf,
+pub struct Transcript {
+    pub language: String,
     pub silences: Vec<Silence>,
+    pub segments: Vec<Segment>,
 }
 
-/// Runs the steps up to the silence search. `cookie_file` gives the browser session for
+/// Runs the steps up to the transcription. `cookie_file` gives the browser session for
 /// the link; it is deleted as soon as the download has ended, whatever the result.
-pub fn prepare(
+pub fn run(
     link: &str,
+    language: &str,
     work_dir: &Path,
     tools: &Tools,
     cancel: &Cancel,
     cookie_file: impl FnOnce(&str) -> Result<CookieFile, String>,
-    mut emit: impl FnMut(JobEvent),
-) -> Result<Prepared, String> {
+    mut emit: impl FnMut(JobEvent) + Send + Clone + 'static,
+) -> Result<Transcript, String> {
     emit(JobEvent::StepStarted {
         step: StepId::Login,
     });
@@ -124,16 +130,78 @@ pub fn prepare(
         step: StepId::Silence,
     });
 
-    Ok(Prepared {
-        media,
-        wav,
+    emit(JobEvent::StepStarted {
+        step: StepId::Transcribe,
+    });
+    let mut on_progress = emit.clone();
+    let segments = transcribe::run(
+        &tools.whisper,
+        &tools.models,
+        &wav,
+        language,
+        &silences,
+        cancel,
+        move |share| {
+            on_progress(JobEvent::Progress {
+                step: StepId::Transcribe,
+                done: share,
+                total: Some(1.0),
+            })
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    emit(JobEvent::StepDone {
+        step: StepId::Transcribe,
+    });
+
+    Ok(Transcript {
+        language: language.into(),
         silences,
+        segments,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// Collects the events a job sends.
+    #[derive(Clone, Default)]
+    struct Events(Arc<Mutex<Vec<JobEvent>>>);
+
+    impl Events {
+        fn sink(&self) -> impl FnMut(JobEvent) + Send + Clone + 'static {
+            let events = self.0.clone();
+            move |e| events.lock().unwrap().push(e)
+        }
+
+        fn kinds(&self) -> Vec<String> {
+            self.0
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|e| {
+                    serde_json::to_value(e).unwrap()["kind"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned()
+                })
+                .collect()
+        }
+    }
+
+    fn unused_tools() -> Tools {
+        Tools {
+            yt_dlp: "/unused".into(),
+            ffmpeg: "/unused".into(),
+            whisper: "/unused".into(),
+            models: Models {
+                speech: "/unused".into(),
+                voice_detection: "/unused".into(),
+            },
+        }
+    }
 
     #[test]
     fn events_are_sent_in_the_shape_the_interface_reads() {
@@ -148,10 +216,10 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(JobEvent::StepStarted {
-                step: StepId::Silence
+                step: StepId::Transcribe
             })
             .unwrap(),
-            serde_json::json!({"kind": "stepStarted", "step": "silence"})
+            serde_json::json!({"kind": "stepStarted", "step": "transcribe"})
         );
         let silences = JobEvent::Silences {
             silences: vec![Silence {
@@ -167,53 +235,62 @@ mod tests {
 
     #[test]
     fn a_missing_login_stops_the_job_before_any_download() {
-        let tools = Tools {
-            yt_dlp: "/unused".into(),
-            ffmpeg: "/unused".into(),
-        };
-        let mut events = Vec::new();
-        let err = prepare(
+        let events = Events::default();
+        let err = run(
             "https://a.ch/1",
+            "en",
             Path::new("/unused"),
-            &tools,
+            &unused_tools(),
             &Cancel::default(),
             |_| Err("no browser is logged in to a.ch".into()),
-            |e| events.push(e),
+            events.sink(),
         )
         .unwrap_err();
         assert_eq!(err, "no browser is logged in to a.ch");
-        assert_eq!(
-            events,
-            [JobEvent::StepStarted {
-                step: StepId::Login
-            }]
-        );
+        assert_eq!(events.kinds(), ["stepStarted"]);
     }
 
     #[cfg(unix)]
     mod with_fake_tools {
         use super::super::*;
+        use super::{Events, unused_tools};
         use crate::process::fake::FakeTool;
 
         #[test]
         fn the_steps_run_in_order_and_the_cookie_file_is_gone_afterwards() {
+            let work = std::env::temp_dir().join(format!("lectern-job-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&work);
+            std::fs::create_dir_all(&work).unwrap();
             let yt_dlp = FakeTool::new(
                 "job-ytdlp",
-                "echo 'lectern-progress 100 100 NA'\necho 'lectern-file /w/media.mp4'",
+                &format!(
+                    "echo 'lectern-progress 100 100 NA'\necho 'lectern-file {}/media.mp4'",
+                    work.display()
+                ),
             );
             let ffmpeg = FakeTool::new(
                 "job-ffmpeg",
                 "echo '  Duration: 00:01:00.00, x' >&2\necho out_time_us=60000000\necho '[s @ 0x1] silence_start: 10' >&2\necho '[s @ 0x1] silence_end: 50 | d' >&2",
             );
+            let whisper = FakeTool::new(
+                "job-whisper",
+                &format!(
+                    "echo 'whisper_print_progress_callback: progress = 100%' >&2\necho '{{\"transcription\":[{{\"offsets\":{{\"from\":30000,\"to\":55000}},\"text\":\" Hello.\"}}]}}' > {}/transcript.json",
+                    work.display()
+                ),
+            );
             let tools = Tools {
                 yt_dlp: yt_dlp.path(),
                 ffmpeg: ffmpeg.path(),
+                whisper: whisper.path(),
+                ..unused_tools()
             };
             let mut cookie_path = None;
-            let mut events = Vec::new();
-            let prepared = prepare(
+            let events = Events::default();
+            let transcript = run(
                 "https://a.ch/1",
-                Path::new("/w"),
+                "en",
+                &work,
                 &tools,
                 &Cancel::default(),
                 |_| {
@@ -221,31 +298,26 @@ mod tests {
                     cookie_path = Some(file.path().to_owned());
                     Ok(file)
                 },
-                |e| events.push(e),
+                events.sink(),
             )
             .unwrap();
 
-            assert_eq!(prepared.media, PathBuf::from("/w/media.mp4"));
-            assert_eq!(prepared.wav, PathBuf::from("/w/audio.wav"));
+            assert_eq!(transcript.language, "en");
             assert_eq!(
-                prepared.silences,
+                transcript.silences,
                 [Silence {
                     start: 10.0,
                     end: Some(50.0)
                 }]
             );
-            assert!(!cookie_path.unwrap().exists(), "the cookie file is deleted");
-            let kinds: Vec<String> = events
-                .iter()
-                .map(|e| {
-                    serde_json::to_value(e).unwrap()["kind"]
-                        .as_str()
-                        .unwrap()
-                        .to_owned()
-                })
-                .collect();
+            assert_eq!(transcript.segments.len(), 1);
             assert_eq!(
-                kinds,
+                transcript.segments[0].start, 50.0,
+                "start moved out of the silence"
+            );
+            assert!(!cookie_path.unwrap().exists(), "the cookie file is deleted");
+            assert_eq!(
+                events.kinds(),
                 [
                     "stepStarted",
                     "stepDone", // login
@@ -258,8 +330,12 @@ mod tests {
                     "stepStarted",
                     "silences",
                     "stepDone", // silence
+                    "stepStarted",
+                    "progress",
+                    "stepDone", // transcribe
                 ]
             );
+            std::fs::remove_dir_all(&work).unwrap();
         }
 
         #[test]
@@ -267,11 +343,12 @@ mod tests {
             let yt_dlp = FakeTool::new("job-ytdlp-fail", "echo 'ERROR: 404' >&2\nexit 1");
             let tools = Tools {
                 yt_dlp: yt_dlp.path(),
-                ffmpeg: "/unused".into(),
+                ..unused_tools()
             };
             let mut cookie_path = None;
-            let err = prepare(
+            let err = run(
                 "https://a.ch/1",
+                "en",
                 Path::new("/w"),
                 &tools,
                 &Cancel::default(),
@@ -280,7 +357,7 @@ mod tests {
                     cookie_path = Some(file.path().to_owned());
                     Ok(file)
                 },
-                |_| {},
+                Events::default().sink(),
             )
             .unwrap_err();
             assert_eq!(err, "the download failed: ERROR: 404");

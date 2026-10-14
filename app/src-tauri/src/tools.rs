@@ -7,8 +7,6 @@
 
 use std::path::{Path, PathBuf};
 
-// whisper.cpp is run by the transcription step (#36).
-#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     YtDlp,

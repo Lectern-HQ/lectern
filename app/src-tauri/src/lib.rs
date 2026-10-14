@@ -7,9 +7,11 @@ mod audio;
 mod commands;
 mod download;
 mod job;
+mod models;
 mod process;
 mod session;
 mod tools;
+mod transcribe;
 
 use tauri::Manager;
 
