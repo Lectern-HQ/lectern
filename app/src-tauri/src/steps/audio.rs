@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
-use crate::system::process::{self, Cancel, RunError};
+use crate::system::process::{self, Cancel, RunError, ToolFailure};
 
 /// Below this level (in dB) the audio counts as silent.
 const SILENCE_NOISE_DB: i32 = -45;
@@ -75,6 +75,8 @@ pub enum AudioError {
     Cancelled,
     /// ffmpeg could not be started; the reason from the operating system.
     CannotStart(String),
+    /// The disk is full.
+    DiskFull,
     /// ffmpeg stopped with an error; its last line.
     Failed(String),
 }
@@ -84,12 +86,22 @@ impl std::fmt::Display for AudioError {
         match self {
             AudioError::Cancelled => write!(f, "the audio step was cancelled"),
             AudioError::CannotStart(reason) => write!(f, "ffmpeg could not start: {reason}"),
+            AudioError::DiskFull => write!(f, "the disk is full"),
             AudioError::Failed(reason) => write!(f, "the audio could not be prepared: {reason}"),
         }
     }
 }
 
 impl std::error::Error for AudioError {}
+
+impl From<ToolFailure> for AudioError {
+    fn from(failure: ToolFailure) -> Self {
+        match failure {
+            ToolFailure::DiskFull => AudioError::DiskFull,
+            ToolFailure::Stopped(reason) => AudioError::Failed(reason),
+        }
+    }
+}
 
 impl From<RunError> for AudioError {
     fn from(error: RunError) -> Self {
@@ -207,9 +219,7 @@ pub fn make_wav(
         },
     )?;
     if !finished.status.success() {
-        return Err(AudioError::Failed(process::last_line(
-            &finished.stderr_tail,
-        )));
+        return Err(process::failure(&finished.stderr_tail).into());
     }
     Ok(wav)
 }
@@ -236,9 +246,7 @@ pub fn find_silences(
         },
     )?;
     if !finished.status.success() {
-        return Err(AudioError::Failed(process::last_line(
-            &finished.stderr_tail,
-        )));
+        return Err(process::failure(&finished.stderr_tail).into());
     }
     let text = lines.lock().unwrap_or_else(|e| e.into_inner());
     Ok(parse_silences(&text))
@@ -336,6 +344,11 @@ mod tests {
         );
         assert!(AudioError::Failed("x".into()).to_string().contains("audio"));
         assert_eq!(AudioError::from(RunError::Cancelled), AudioError::Cancelled);
+        assert_eq!(
+            AudioError::from(ToolFailure::DiskFull),
+            AudioError::DiskFull
+        );
+        assert!(AudioError::DiskFull.to_string().contains("disk is full"));
     }
 
     #[cfg(unix)]
@@ -381,6 +394,22 @@ mod tests {
             let err =
                 find_silences(&fake.path(), Path::new("/w/a.wav"), &Cancel::default()).unwrap_err();
             assert_eq!(err, AudioError::Failed("Invalid data found".into()));
+        }
+
+        #[test]
+        fn a_full_disk_is_recognised_above_ffmpegs_last_line() {
+            let fake = FakeTool::new(
+                "ffmpeg-full",
+                "echo 'Error writing trailer: No space left on device' >&2\necho 'Conversion failed!' >&2\nexit 1",
+            );
+            let err = make_wav(
+                &fake.path(),
+                Path::new("/w/m.mp4"),
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err, AudioError::DiskFull);
         }
 
         #[test]

@@ -86,7 +86,7 @@ describe("steps", () => {
     const job = newJob();
     expect(() => completeStep(job, "download")).toThrow(JobError);
     expect(() => reportProgress(job, "transcribe", 0.1)).toThrow("step transcribe is not running");
-    expect(() => failStep(job, "save", "x")).toThrow(JobError);
+    expect(() => failStep(job, "save", { kind: "diskFull" })).toThrow(JobError);
   });
 
   it("leave the original job unchanged", () => {
@@ -99,9 +99,9 @@ describe("steps", () => {
 describe("a failed step", () => {
   it("stops the job with the reason and leaves later steps waiting", () => {
     let job = completeStep(newJob(), "login");
-    job = failStep(job, "download", "Your login has expired.");
+    job = failStep(job, "download", { kind: "sessionExpired", browser: "Dia" });
     expect(job.state).toBe("failed");
-    expect(job.error).toBe("Your login has expired.");
+    expect(job.failure).toEqual({ kind: "sessionExpired", browser: "Dia" });
     expect(states(job)).toEqual([
       "login:done",
       "download:failed",
@@ -150,6 +150,6 @@ describe("one job at a time", () => {
     const next = newJob("b");
     expect(startNext(undefined, next)).toBe(next);
     expect(startNext(cancelJob(newJob("a")), next)).toBe(next);
-    expect(startNext(failStep(newJob("a"), "login", "x"), next)).toBe(next);
+    expect(startNext(failStep(newJob("a"), "login", { kind: "other", detail: "x" }), next)).toBe(next);
   });
 });

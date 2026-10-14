@@ -1,0 +1,57 @@
+[
+  {
+    "kind": "notLoggedIn",
+    "title": "You are not logged in",
+    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then retry.[ Lectern could not check {unreadable}.]",
+    "defaults": { "browser": "your browser" },
+    "retry": true
+  },
+  {
+    "kind": "sessionExpired",
+    "title": "Your login has expired",
+    "body": "Open any lecture in {browser}, then retry. If you just logged in, wait a few seconds before you retry.",
+    "retry": true
+  },
+  {
+    "kind": "unsupportedSite",
+    "title": "This site is not supported",
+    "body": "Lectern cannot download recordings from this site. Check that the link opens a lecture recording.",
+    "retry": false
+  },
+  {
+    "kind": "protectedStream",
+    "title": "This recording is protected",
+    "body": "The site protects this recording against downloading, so Lectern cannot transcribe it.",
+    "retry": false
+  },
+  {
+    "kind": "diskFull",
+    "title": "Your disk is full",
+    "body": "Free some space on your disk, then retry.",
+    "retry": true
+  },
+  {
+    "kind": "toolMissing",
+    "title": "Lectern is incomplete",
+    "body": "Part of the app is missing ({tool}). Install Lectern again.",
+    "retry": false
+  },
+  {
+    "kind": "modelMissing",
+    "title": "The speech model is missing",
+    "body": "The speech model is not installed yet.",
+    "retry": false
+  },
+  {
+    "kind": "cancelled",
+    "title": "Transcription cancelled",
+    "body": "You stopped the transcription.",
+    "retry": false
+  },
+  {
+    "kind": "other",
+    "title": "The transcription stopped",
+    "body": "{detail}",
+    "retry": true
+  }
+]

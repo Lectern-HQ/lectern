@@ -3,8 +3,10 @@ import { useState } from "react";
 import type { Transcript } from "../api/tauri";
 import { Banner } from "../components/Banner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { FailureBanner } from "../components/FailureBanner";
 import { Icon } from "../components/Icons";
 import { StepList } from "../components/StepList";
+import { failureMessage } from "../job/failures";
 import type { Job } from "../job/model";
 import { displayFolder, fileName } from "../job/paths";
 
@@ -18,12 +20,15 @@ interface Props {
   onCancel: () => void;
   /** Called when the user leaves the screen after the job ended. */
   onDone: () => void;
+  /** Called when the user runs the same job again after it failed. */
+  onRetry: () => void;
 }
 
 /** One job's steps, with progress, Cancel, and what happened at the end. */
-export function ProgressScreen({ job, transcript, onCancel, onDone }: Props) {
+export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: Props) {
   const [confirming, setConfirming] = useState(false);
   const running = job.state === "running" && !transcript;
+  const failure = job.state === "failed" ? job.failure : undefined;
 
   return (
     <>
@@ -34,11 +39,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone }: Props) {
 
       <StepList steps={job.steps} />
 
-      {job.state === "failed" && job.error && (
-        <Banner tone="warn" icon="warning" title="The transcription stopped">
-          {job.error}
-        </Banner>
-      )}
+      {failure && <FailureBanner failure={failure} />}
       {transcript && (
         <Banner tone="info" icon="check" title={transcript.title}>
           Saved as {fileName(transcript.files.txt)} and as subtitles (.srt, .vtt) in{" "}
@@ -67,9 +68,16 @@ export function ProgressScreen({ job, transcript, onCancel, onDone }: Props) {
             Cancel
           </button>
         ) : (
-          <button className="btn" type="button" onClick={onDone}>
-            {transcript ? "Transcribe another lecture" : "Back to start"}
-          </button>
+          <div className="foot-actions">
+            <button className="btn" type="button" onClick={onDone}>
+              {transcript ? "Transcribe another lecture" : "Back to start"}
+            </button>
+            {failure && failureMessage(failure).retry && (
+              <button className="btn btn-primary" type="button" onClick={onRetry}>
+                Retry
+              </button>
+            )}
+          </div>
         )}
       </footer>
 

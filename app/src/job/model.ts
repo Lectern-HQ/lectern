@@ -6,6 +6,7 @@
  */
 
 import shared from "../../shared/steps.json";
+import type { JobFailure } from "./failures";
 
 /** A step's name, from `app/shared/steps.json` (the Rust side's `StepId` is tested against it). */
 export type StepId = string;
@@ -40,8 +41,8 @@ export interface Job {
   readonly state: JobState;
   /** Every step, in the order they run. */
   readonly steps: readonly Step[];
-  /** Set when the job failed: what happened, in words the user understands. */
-  readonly error?: string;
+  /** Set when the job failed: why, as the Rust side reported it. */
+  readonly failure?: JobFailure;
 }
 
 /** One step as `app/shared/steps.json` describes it. */
@@ -97,10 +98,10 @@ export function completeStep(job: Job, step: StepId): Job {
 }
 
 /** Marks the running step failed and stops the job. Later steps stay waiting. */
-export function failStep(job: Job, step: StepId, error: string): Job {
+export function failStep(job: Job, step: StepId, failure: JobFailure): Job {
   requireRunning(job, step);
   const failed = withStep(job, step, (s) => ({ ...s, state: "failed" }));
-  return { ...failed, state: "failed", error };
+  return { ...failed, state: "failed", failure };
 }
 
 /** Stops a running job at the user's request. Finished jobs are returned unchanged. */

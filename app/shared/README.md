@@ -7,3 +7,4 @@ lives here once and both sides read it, so adding an entry is a change to one fi
 |---|---|---|
 | `languages.json` | `src/job/languages.ts`: the language picker and its default | `src-tauri/src/shared.rs`: the languages a job accepts |
 | `steps.json` | `src/job/model.ts`: step order, labels and progress weights | `src-tauri/src/shared.rs`: a test that `StepId` has the same steps, in order |
+| `failures.json` | `src/job/failures.ts`: what the window says for each reason a job stopped, and whether it offers Retry | `src-tauri/src/shared.rs`: a test that `JobFailure` has the same kinds |

@@ -6,19 +6,28 @@
 //! stand-in tools.
 
 mod events;
+mod failure;
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use lectern_cookie_reader::CookieFile;
 use serde::Serialize;
 
 pub use events::{Events, JobEvent, StepId};
+pub use failure::JobFailure;
 
 use crate::steps::audio::{self, Silence};
-use crate::steps::download::{self, Downloaded};
+use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, SavedFiles};
+use crate::steps::session::{BrowserLogin, SessionError};
 use crate::steps::transcribe::{Segment, Whisper};
 use crate::system::process::Cancel;
+
+/// How long to wait before reading the session again when the site says it has expired. A
+/// browser saves new cookies to disk a few seconds after the user logs in, so a job started
+/// right after logging in may first read the old ones.
+pub const SESSION_SETTLE: Duration = Duration::from_secs(5);
 
 /// What the user asked for, and where the job works and saves.
 pub struct Request<'a> {
@@ -42,6 +51,25 @@ pub struct Tools {
     pub ffmpeg: PathBuf,
     /// whisper.cpp with its two models.
     pub whisper: Whisper,
+}
+
+/// Where a job gets the browser session for its link.
+pub struct Session<L> {
+    /// Reads the cookie file for a link from the browser profile logged in to its site.
+    pub login: L,
+    /// How long to wait before reading it again when the site says it has expired
+    /// ([`SESSION_SETTLE`] in the app).
+    pub settle: Duration,
+}
+
+/// What every step of one job uses: the request, the tools and the job's Cancel.
+struct Context<'a> {
+    /// What the user asked for.
+    request: &'a Request<'a>,
+    /// The programs the steps run.
+    tools: &'a Tools,
+    /// Stops the running tool and every later step.
+    cancel: &'a Cancel,
 }
 
 /// The audio ready for transcription: the WAV file and the long silences in it.
@@ -68,21 +96,30 @@ pub struct Transcript {
     pub files: SavedFiles,
 }
 
-/// Runs every step of a job. `session` gives the browser session's cookie file for the
-/// link; it is deleted as soon as the download has ended, whatever the result.
-pub fn run<F: FnMut(JobEvent) + Send + Clone + 'static>(
+/// Runs every step of a job. Each cookie file the session gives is deleted as soon as its
+/// download has ended, whatever the result.
+pub fn run<L, F>(
     request: &Request,
     tools: &Tools,
     cancel: &Cancel,
-    session: impl FnOnce(&str) -> Result<CookieFile, String>,
+    mut session: Session<L>,
     events: &mut Events<F>,
-) -> Result<Transcript, String> {
-    let cookies = login(request, session, events)?;
-    let downloaded = download(request, tools, cancel, cookies, events)?;
-    let wav = prepare_audio(tools, &downloaded.file, cancel, events)?;
-    let silences = find_silences(tools, &wav, cancel, events)?;
+) -> Result<Transcript, JobFailure>
+where
+    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+    F: FnMut(JobEvent) + Send + Clone + 'static,
+{
+    let job = Context {
+        request,
+        tools,
+        cancel,
+    };
+    let login = log_in(&job, &mut session, events)?;
+    let downloaded = download(&job, &mut session, login, events)?;
+    let wav = prepare_audio(&job, &downloaded.file, events)?;
+    let silences = find_silences(&job, &wav, events)?;
     let audio = PreparedAudio { wav, silences };
-    let segments = transcribe(request, tools, &audio, cancel, events)?;
+    let segments = transcribe(&job, &audio, events)?;
     let title = downloaded.title.unwrap_or_else(|| "lecture".into());
     let files = save_files(request, &title, &segments, &audio.silences, events)?;
     Ok(Transcript {
@@ -94,29 +131,59 @@ pub fn run<F: FnMut(JobEvent) + Send + Clone + 'static>(
     })
 }
 
-/// The login step: gets the cookie file for the lecture's site from `session`.
-fn login<F: FnMut(JobEvent) + Send + Clone + 'static>(
-    request: &Request,
-    session: impl FnOnce(&str) -> Result<CookieFile, String>,
+/// The login step: gets the cookie file for the lecture's site from the session.
+fn log_in<L, F>(
+    job: &Context,
+    session: &mut Session<L>,
     events: &mut Events<F>,
-) -> Result<CookieFile, String> {
+) -> Result<BrowserLogin, JobFailure>
+where
+    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+    F: FnMut(JobEvent) + Send + Clone + 'static,
+{
     events.started(StepId::Login);
-    let cookies = session(request.link)?;
+    let login = (session.login)(job.request.link)?;
     events.done(StepId::Login);
-    Ok(cookies)
+    Ok(login)
 }
 
-/// Takes the cookie file by value, so it is deleted here as soon as yt-dlp has ended.
-fn download<F: FnMut(JobEvent) + Send + Clone + 'static>(
-    request: &Request,
-    tools: &Tools,
-    cancel: &Cancel,
+/// The download step. If the site says the session has expired, the browser may not have
+/// saved a login made just now: waits, reads the session again and downloads once more.
+fn download<L, F>(
+    job: &Context,
+    session: &mut Session<L>,
+    login: BrowserLogin,
+    events: &mut Events<F>,
+) -> Result<Downloaded, JobFailure>
+where
+    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+    F: FnMut(JobEvent) + Send + Clone + 'static,
+{
+    events.started(StepId::Download);
+    let downloaded = match fetch(job, login.cookies, events) {
+        Err(DownloadError::SessionExpired) => {
+            if !job.cancel.wait(session.settle) {
+                return Err(JobFailure::Cancelled);
+            }
+            let again = (session.login)(job.request.link)?;
+            fetch(job, again.cookies, events)
+                .map_err(|e| JobFailure::of_download(e, &again.browser))?
+        }
+        result => result.map_err(|e| JobFailure::of_download(e, &login.browser))?,
+    };
+    events.done(StepId::Download);
+    Ok(downloaded)
+}
+
+/// One run of yt-dlp. Takes the cookie file by value, so it is deleted here as soon as
+/// yt-dlp has ended.
+fn fetch<F: FnMut(JobEvent) + Send + Clone + 'static>(
+    job: &Context,
     cookies: CookieFile,
     events: &mut Events<F>,
-) -> Result<Downloaded, String> {
-    events.started(StepId::Download);
-    let args = download::arguments(request.link, cookies.path(), request.work_dir);
-    let result = download::run(&tools.yt_dlp, &args, cancel, |p| {
+) -> Result<Downloaded, DownloadError> {
+    let args = download::arguments(job.request.link, cookies.path(), job.request.work_dir);
+    let result = download::run(&job.tools.yt_dlp, &args, job.cancel, |p| {
         events.progress(
             StepId::Download,
             p.downloaded_bytes as f64,
@@ -124,36 +191,31 @@ fn download<F: FnMut(JobEvent) + Send + Clone + 'static>(
         )
     });
     drop(cookies);
-    let downloaded = result.map_err(|e| e.to_string())?;
-    events.done(StepId::Download);
-    Ok(downloaded)
+    result
 }
 
 /// The audio step: converts the downloaded recording into a WAV file.
 fn prepare_audio<F: FnMut(JobEvent) + Send + Clone + 'static>(
-    tools: &Tools,
+    job: &Context,
     media: &Path,
-    cancel: &Cancel,
     events: &mut Events<F>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, JobFailure> {
     events.started(StepId::Audio);
-    let wav = audio::make_wav(&tools.ffmpeg, media, cancel, |p| {
+    let wav = audio::make_wav(&job.tools.ffmpeg, media, job.cancel, |p| {
         events.progress(StepId::Audio, p.done_seconds, p.total_seconds)
-    })
-    .map_err(|e| e.to_string())?;
+    })?;
     events.done(StepId::Audio);
     Ok(wav)
 }
 
 /// The silence step: finds the long silences in the WAV file.
 fn find_silences<F: FnMut(JobEvent) + Send + Clone + 'static>(
-    tools: &Tools,
+    job: &Context,
     wav: &Path,
-    cancel: &Cancel,
     events: &mut Events<F>,
-) -> Result<Vec<Silence>, String> {
+) -> Result<Vec<Silence>, JobFailure> {
     events.started(StepId::Silence);
-    let silences = audio::find_silences(&tools.ffmpeg, wav, cancel).map_err(|e| e.to_string())?;
+    let silences = audio::find_silences(&job.tools.ffmpeg, wav, job.cancel)?;
     events.silences(&silences);
     events.done(StepId::Silence);
     Ok(silences)
@@ -161,24 +223,19 @@ fn find_silences<F: FnMut(JobEvent) + Send + Clone + 'static>(
 
 /// The transcription step: runs whisper.cpp and reports its progress as a share from 0 to 1.
 fn transcribe<F: FnMut(JobEvent) + Send + Clone + 'static>(
-    request: &Request,
-    tools: &Tools,
+    job: &Context,
     audio: &PreparedAudio,
-    cancel: &Cancel,
     events: &mut Events<F>,
-) -> Result<Vec<Segment>, String> {
+) -> Result<Vec<Segment>, JobFailure> {
     events.started(StepId::Transcribe);
     let mut progress = events.clone();
-    let segments = tools
-        .whisper
-        .transcribe(
-            &audio.wav,
-            request.language,
-            &audio.silences,
-            cancel,
-            move |share| progress.progress(StepId::Transcribe, share, Some(1.0)),
-        )
-        .map_err(|e| e.to_string())?;
+    let segments = job.tools.whisper.transcribe(
+        &audio.wav,
+        job.request.language,
+        &audio.silences,
+        job.cancel,
+        move |share| progress.progress(StepId::Transcribe, share, Some(1.0)),
+    )?;
     events.done(StepId::Transcribe);
     Ok(segments)
 }
@@ -190,15 +247,11 @@ fn save_files<F: FnMut(JobEvent) + Send + Clone + 'static>(
     segments: &[Segment],
     silences: &[Silence],
     events: &mut Events<F>,
-) -> Result<SavedFiles, String> {
+) -> Result<SavedFiles, JobFailure> {
     events.started(StepId::Save);
     let stem = save::file_stem(request.output_dir, request.date, title);
-    let files = save::write(request.output_dir, &stem, segments, silences).map_err(|e| {
-        format!(
-            "the transcript could not be saved in {}: {e}",
-            request.output_dir.display()
-        )
-    })?;
+    let files = save::write(request.output_dir, &stem, segments, silences)
+        .map_err(|e| JobFailure::of_saving(e, request.output_dir))?;
     events.done(StepId::Save);
     Ok(files)
 }
@@ -258,25 +311,42 @@ mod tests {
         }
     }
 
-    /// A cookie file whose path is remembered, to check that it was deleted.
-    fn remembered_cookie_file(path: &mut Option<PathBuf>) -> Result<CookieFile, String> {
-        let file = CookieFile::create(&[]).map_err(|e| e.to_string())?;
-        *path = Some(file.path().to_owned());
-        Ok(file)
+    /// A login from Arc whose cookie file's path is added to `paths`, to check that it was
+    /// deleted.
+    fn remembered_login(paths: &mut Vec<PathBuf>) -> Result<BrowserLogin, SessionError> {
+        let cookies = CookieFile::create(&[]).unwrap();
+        paths.push(cookies.path().to_owned());
+        Ok(BrowserLogin {
+            cookies,
+            browser: "Arc".into(),
+        })
+    }
+
+    /// A session that does not wait before reading the login again.
+    fn session<L>(login: L) -> Session<L> {
+        Session {
+            login,
+            settle: Duration::ZERO,
+        }
     }
 
     #[test]
     fn a_missing_login_stops_the_job_before_any_download() {
         let sent = Sent::default();
+        let not_logged_in = || SessionError::NotLoggedIn {
+            host: "a.ch".into(),
+            browser: Some("Arc".into()),
+            unreadable: Vec::new(),
+        };
         let err = run(
             &request(Path::new("/unused"), Path::new("/unused")),
             &unused_tools(),
             &Cancel::default(),
-            |_| Err("no browser is logged in to a.ch".into()),
+            session(|_: &str| Err(not_logged_in())),
             &mut sent.events(),
         )
         .unwrap_err();
-        assert_eq!(err, "no browser is logged in to a.ch");
+        assert_eq!(err, JobFailure::from(not_logged_in()));
         assert_eq!(sent.kinds(), ["stepStarted"]);
     }
 
@@ -311,14 +381,14 @@ mod tests {
             tools.ffmpeg = ffmpeg.path();
             tools.whisper.program = whisper.path();
             let out = work.join("out");
-            let mut cookie_path = None;
+            let mut cookie_paths = Vec::new();
             let sent = Sent::default();
 
             let transcript = run(
                 &request(&work, &out),
                 &tools,
                 &Cancel::default(),
-                |_| remembered_cookie_file(&mut cookie_path),
+                session(|_: &str| remembered_login(&mut cookie_paths)),
                 &mut sent.events(),
             )
             .unwrap();
@@ -342,7 +412,8 @@ mod tests {
                 transcript.segments[0].start, 50.0,
                 "start moved out of the silence"
             );
-            assert!(!cookie_path.unwrap().exists(), "the cookie file is deleted");
+            assert_eq!(cookie_paths.len(), 1);
+            assert!(!cookie_paths[0].exists(), "the cookie file is deleted");
             assert_eq!(
                 sent.kinds(),
                 [
@@ -371,17 +442,135 @@ mod tests {
             let yt_dlp = FakeTool::new("job-ytdlp-fail", "echo 'ERROR: 404' >&2\nexit 1");
             let mut tools = unused_tools();
             tools.yt_dlp = yt_dlp.path();
-            let mut cookie_path = None;
+            let mut cookie_paths = Vec::new();
             let err = run(
                 &request(Path::new("/w"), Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
-                |_| remembered_cookie_file(&mut cookie_path),
+                session(|_: &str| remembered_login(&mut cookie_paths)),
                 &mut Sent::default().events(),
             )
             .unwrap_err();
-            assert_eq!(err, "the download failed: ERROR: 404");
-            assert!(!cookie_path.unwrap().exists());
+            assert_eq!(err, JobFailure::other("the download failed: ERROR: 404"));
+            assert_eq!(cookie_paths.len(), 1, "no retry for other failures");
+            assert!(!cookie_paths[0].exists());
+        }
+
+        /// The sign that the site sent yt-dlp to the university login.
+        const EXPIRED: &str =
+            "echo 'ERROR: Unsupported URL: https://wayf.switch.ch/x?y=1' >&2\nexit 1";
+
+        #[test]
+        fn an_expired_session_is_read_again_and_the_download_retried_once() {
+            let work = TempFolder::new("job-retry");
+            let marker = work.join("tried");
+            let yt_dlp = FakeTool::new(
+                "job-ytdlp-retry",
+                &format!(
+                    "if [ ! -e {m} ]; then touch {m}; {EXPIRED}; fi\necho 'lectern-file {w}/media.mp4'",
+                    m = marker.display(),
+                    w = work.display()
+                ),
+            );
+            let ffmpeg = FakeTool::new("job-retry-ffmpeg", "exit 1");
+            let mut tools = unused_tools();
+            tools.yt_dlp = yt_dlp.path();
+            tools.ffmpeg = ffmpeg.path();
+            let mut cookie_paths = Vec::new();
+            let sent = Sent::default();
+
+            let err = run(
+                &request(&work, Path::new("/unused")),
+                &tools,
+                &Cancel::default(),
+                session(|_: &str| remembered_login(&mut cookie_paths)),
+                &mut sent.events(),
+            )
+            .unwrap_err();
+
+            assert!(
+                matches!(err, JobFailure::Other { .. }),
+                "the job went on to the audio step: {err:?}"
+            );
+            assert_eq!(cookie_paths.len(), 2, "the session was read again");
+            assert!(cookie_paths.iter().all(|p| !p.exists()));
+            assert_eq!(
+                sent.kinds(),
+                [
+                    "stepStarted",
+                    "stepDone",
+                    "stepStarted",
+                    "stepDone",
+                    "stepStarted"
+                ],
+                "one download step, retried inside it"
+            );
+        }
+
+        #[test]
+        fn a_session_still_expired_after_the_retry_names_the_browser() {
+            let yt_dlp = FakeTool::new("job-ytdlp-expired", EXPIRED);
+            let mut tools = unused_tools();
+            tools.yt_dlp = yt_dlp.path();
+            let mut cookie_paths = Vec::new();
+            let err = run(
+                &request(Path::new("/w"), Path::new("/unused")),
+                &tools,
+                &Cancel::default(),
+                session(|_: &str| remembered_login(&mut cookie_paths)),
+                &mut Sent::default().events(),
+            )
+            .unwrap_err();
+            assert_eq!(
+                err,
+                JobFailure::SessionExpired {
+                    browser: "Arc".into()
+                }
+            );
+            assert_eq!(cookie_paths.len(), 2);
+            assert!(cookie_paths.iter().all(|p| !p.exists()));
+        }
+
+        #[test]
+        fn cancel_during_the_wait_stops_the_job_without_reading_the_session_again() {
+            let work = TempFolder::new("job-wait");
+            let marker = work.join("ran");
+            let yt_dlp = FakeTool::new(
+                "job-ytdlp-wait",
+                &format!("touch {}\n{EXPIRED}", marker.display()),
+            );
+            let mut tools = unused_tools();
+            tools.yt_dlp = yt_dlp.path();
+            let cancel = Cancel::default();
+            let stopper = cancel.clone();
+            // Cancels once yt-dlp has run and ended, while the job waits for the browser.
+            let canceller = std::thread::spawn(move || {
+                while !marker.exists() {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                std::thread::sleep(Duration::from_millis(500));
+                stopper.cancel();
+            });
+            let mut logins = 0;
+            let started = std::time::Instant::now();
+            let err = run(
+                &request(&work, Path::new("/unused")),
+                &tools,
+                &cancel,
+                Session {
+                    login: |_: &str| {
+                        logins += 1;
+                        remembered_login(&mut Vec::new())
+                    },
+                    settle: Duration::from_secs(30),
+                },
+                &mut Sent::default().events(),
+            )
+            .unwrap_err();
+            canceller.join().unwrap();
+            assert_eq!(err, JobFailure::Cancelled);
+            assert_eq!(logins, 1);
+            assert!(started.elapsed() < Duration::from_secs(10));
         }
     }
 }

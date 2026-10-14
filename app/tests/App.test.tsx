@@ -96,17 +96,34 @@ describe("transcribing a lecture", () => {
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });
 
-  it("shows the reason when a step fails", async () => {
+  it("shows why a step failed and what to do, and retries the same job", async () => {
     await startTranscribing();
     send([{ kind: "stepDone", step: "login" }]);
-    await act(async () => failJob("your login has expired; open any lecture in your browser, then try again"));
+    await act(async () => failJob({ kind: "sessionExpired", browser: "Dia" }));
     expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
-    expect(
-      screen.getByText("Your login has expired; open any lecture in your browser, then try again."),
-    ).toBeTruthy();
+    expect(screen.getByText("Your login has expired")).toBeTruthy();
+    expect(screen.getByText(/^Open any lecture in Dia, then retry\./)).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
+
+    invoke.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
+    await screen.findByRole("heading", { name: "Transcribing your lecture" });
+  });
+
+  it("offers no Retry when trying again cannot help", async () => {
+    await startTranscribing();
+    await act(async () => failJob({ kind: "protectedStream" }));
+    expect(screen.getByText("This recording is protected")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
+  });
+
+  it("shows a plain message from the Rust side as a sentence", async () => {
+    await startTranscribing();
+    await act(async () => failJob("a job is already running"));
+    expect(screen.getByText("A job is already running.")).toBeTruthy();
   });
 
   it("asks before cancelling, and stops the job when confirmed", async () => {
@@ -119,7 +136,7 @@ describe("transcribing a lecture", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop and discard" }));
     expect(invoke).toHaveBeenCalledWith("cancel_job");
-    await act(async () => failJob("the download was cancelled"));
+    await act(async () => failJob({ kind: "cancelled" }));
     expect(screen.getByRole("heading", { name: "Transcription cancelled" })).toBeTruthy();
     expect(screen.getByText("Stopped")).toBeTruthy();
   });

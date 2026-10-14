@@ -9,7 +9,7 @@ import { TranscribeScreen } from "./screens/TranscribeScreen";
 /** The whole window: the main screen, or the progress of the running job. */
 export function App() {
   const info = useAppInfo();
-  const { state, start, cancel, reset } = useJob();
+  const { state, start, cancel, reset, retry } = useJob();
 
   useEffect(() => {
     if (info) document.title = info.name;
@@ -18,7 +18,13 @@ export function App() {
   return (
     <AppShell>
       {state ? (
-        <ProgressScreen job={state.job} transcript={state.transcript} onCancel={cancel} onDone={reset} />
+        <ProgressScreen
+          job={state.job}
+          transcript={state.transcript}
+          onCancel={cancel}
+          onDone={reset}
+          onRetry={retry}
+        />
       ) : (
         <TranscribeScreen onTranscribe={start} />
       )}

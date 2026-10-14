@@ -3,8 +3,8 @@
 //! the choice of profile come from `lectern-cookie-reader`, so the rules live there once.
 
 use lectern_cookie_reader::{
-    CookieFile, Error, Profile, Reason, default_browser, find_logins, host_of_link, read_cookies,
-    suggest,
+    CookieFile, Error, Reason, Suggestion, default_browser, find_logins, host_of_link,
+    read_cookies, suggest,
 };
 
 /// Why the browser session could not be used.
@@ -16,6 +16,8 @@ pub enum SessionError {
     NotLoggedIn {
         /// The lecture's site.
         host: String,
+        /// The browser to log in with: the default one, else the one used most recently.
+        browser: Option<String>,
         /// Browsers that could not be checked, by name.
         unreadable: Vec<String>,
     },
@@ -27,10 +29,15 @@ impl std::fmt::Display for SessionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SessionError::InvalidLink(reason) => write!(f, "not a usable lecture link: {reason}"),
-            SessionError::NotLoggedIn { host, unreadable } => {
+            SessionError::NotLoggedIn {
+                host,
+                browser,
+                unreadable,
+            } => {
+                let browser = browser.as_deref().unwrap_or("your browser");
                 write!(
                     f,
-                    "no browser is logged in to {host}; log in there in your browser, then try again"
+                    "no browser is logged in to {host}; log in there in {browser}, then try again"
                 )?;
                 if !unreadable.is_empty() {
                     write!(f, " (could not check: {})", unreadable.join(", "))?;
@@ -73,14 +80,32 @@ pub struct LoginStatus {
     pub unreadable: Vec<String>,
 }
 
+/// The cookie file for a lecture's site, and the browser it was read from.
+pub struct BrowserLogin {
+    /// The site's cookies, in a file deleted when this is dropped.
+    pub cookies: CookieFile,
+    /// The browser's name, for example `Google Chrome`, so messages can name it.
+    pub browser: String,
+}
+
 /// What [`find_login`] found for a link.
 struct Login {
     /// The lecture's site.
     host: String,
-    /// The profile logged in to the site, most recently used, if one is.
-    profile: Option<Profile>,
+    /// The profile logged in to the site, else the one to log in with, if any was checked.
+    suggestion: Option<Suggestion>,
     /// Browsers that could not be checked, by name.
     unreadable: Vec<String>,
+}
+
+impl Login {
+    /// The suggested profile's browser if it is logged in to the site.
+    fn logged_in_browser(&self) -> Option<String> {
+        self.suggestion
+            .as_ref()
+            .filter(|s| s.reason == Reason::LoggedIn)
+            .map(|s| s.profile.browser.name().to_owned())
+    }
 }
 
 /// Checks the link, then finds the profile logged in to its site. The one place that does
@@ -91,9 +116,7 @@ fn find_login(link: &str) -> Result<Login, SessionError> {
         other => SessionError::Cookies(other.to_string()),
     })?;
     let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
-    let profile = suggest(&scan, default_browser().as_ref())
-        .filter(|s| s.reason == Reason::LoggedIn)
-        .map(|s| s.profile);
+    let suggestion = suggest(&scan, default_browser().as_ref());
     let unreadable = scan
         .skipped
         .iter()
@@ -101,7 +124,7 @@ fn find_login(link: &str) -> Result<Login, SessionError> {
         .collect();
     Ok(Login {
         host,
-        profile,
+        suggestion,
         unreadable,
     })
 }
@@ -111,8 +134,8 @@ fn find_login(link: &str) -> Result<Login, SessionError> {
 pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
     match find_login(link) {
         Ok(login) => Ok(LinkCheck::Usable(LoginStatus {
+            browser: login.logged_in_browser(),
             host: login.host,
-            browser: login.profile.map(|p| p.browser.name().to_owned()),
             unreadable: login.unreadable,
         })),
         Err(SessionError::InvalidLink(problem)) => Ok(LinkCheck::Unusable { problem }),
@@ -121,17 +144,24 @@ pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
 }
 
 /// The cookie file for `link`, from the profile logged in to its site.
-pub fn cookie_file_for(link: &str) -> Result<CookieFile, SessionError> {
+pub fn cookie_file_for(link: &str) -> Result<BrowserLogin, SessionError> {
     let login = find_login(link)?;
-    let Some(profile) = login.profile else {
-        return Err(SessionError::NotLoggedIn {
-            host: login.host,
-            unreadable: login.unreadable,
-        });
+    let profile = match login.suggestion {
+        Some(s) if s.reason == Reason::LoggedIn => s.profile,
+        other => {
+            return Err(SessionError::NotLoggedIn {
+                host: login.host,
+                browser: other.map(|s| s.profile.browser.name().to_owned()),
+                unreadable: login.unreadable,
+            });
+        }
     };
     let cookies =
         read_cookies(&profile, &login.host).map_err(|e| SessionError::Cookies(e.to_string()))?;
-    CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))
+    Ok(BrowserLogin {
+        cookies: CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?,
+        browser: profile.browser.name().to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -142,13 +172,16 @@ mod tests {
     fn not_logged_in_names_the_site_and_the_browsers_it_could_not_check() {
         let err = SessionError::NotLoggedIn {
             host: "mediaserver.unige.ch".into(),
+            browser: Some("Arc".into()),
             unreadable: vec!["Google Chrome".into()],
         };
         let text = err.to_string();
         assert!(text.contains("no browser is logged in to mediaserver.unige.ch"));
+        assert!(text.contains("log in there in Arc"));
         assert!(text.contains("could not check: Google Chrome"));
         let alone = SessionError::NotLoggedIn {
             host: "a.ch".into(),
+            browser: None,
             unreadable: Vec::new(),
         };
         assert_eq!(
@@ -176,7 +209,7 @@ mod tests {
             }
         );
         assert!(matches!(
-            cookie_file_for("https://user@x.ch/").unwrap_err(),
+            cookie_file_for("https://user@x.ch/").err().unwrap(),
             SessionError::InvalidLink(_)
         ));
     }
@@ -203,7 +236,9 @@ mod tests {
 
     #[test]
     fn a_site_nobody_is_logged_in_to_is_reported() {
-        let err = cookie_file_for("https://no-such-site.invalid/x").unwrap_err();
+        let err = cookie_file_for("https://no-such-site.invalid/x")
+            .err()
+            .unwrap();
         assert!(matches!(
             err,
             SessionError::NotLoggedIn { .. } | SessionError::Cookies(_)

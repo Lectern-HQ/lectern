@@ -53,7 +53,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
 | Window commands (thin) | `app/src-tauri/src/commands.rs` |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
-| The job: steps in order and the events sent to the window | `job/mod.rs`, `job/events.rs` |
+| The job: steps in order, the events sent to the window, and why a job stopped | `job/mod.rs`, `job/events.rs`, `job/failure.rs` |
 | One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `naming.rs`, `mod.rs` writes) |
 | What the steps need from the computer | `system/process.rs` (running a tool, Cancel), `tools.rs`, `models.rs`, `work.rs` |
 | Window permissions | `app/src-tauri/capabilities/default.json` |
@@ -69,7 +69,7 @@ Each folder has one kind of code, so a file does one thing:
 | `job/` | Plain TypeScript: the job model, events, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
 | `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`). | `api/`, `job/` |
-| `components/` | Small pieces drawn from the design canvas (step list, banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
+| `components/` | Small pieces drawn from the design canvas (step list, banner, failure banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
 | `screens/` | One file per screen, built from components and hooks. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
 
@@ -81,7 +81,7 @@ Each folder has one kind of code, so a file does one thing:
 | `system/` | Running a program with Cancel, finding the bundled tools and the models, the work folder and keeping the computer awake. | nothing above it |
 | `job/` | Runs the steps in order, one short function per step, and sends the events. Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
-| `shared.rs` | The lists read from `app/shared` (languages; steps in a test). | nothing |
+| `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
 | `commands.rs` | The window's commands, kept thin. | everything above |
 | `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
 
@@ -98,6 +98,9 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules) |
 | Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
 | Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
+| Why a job stopped: each kind, what the window says, whether it offers Retry | `app/shared/failures.json` | the failure banner (`job/failures.ts`); `JobFailure` is tested against it (`shared.rs`), and every step error is mapped to a kind in `job/failure.rs` |
+| Which tool output means an expired session, an unsupported site or a protected recording | the constants in `steps/download.rs` | `classify_failure` |
+| What the system says when the disk is full | `DISK_FULL` in `system/process.rs` | every step that runs a tool, and the save step |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.

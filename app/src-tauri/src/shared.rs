@@ -38,7 +38,7 @@ pub fn is_offered_language(code: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::job::StepId;
+    use crate::job::{JobFailure, StepId};
 
     /// One entry of `app/shared/steps.json`; only the id matters here.
     #[derive(Deserialize)]
@@ -56,6 +56,67 @@ mod tests {
         StepId::Transcribe,
         StepId::Save,
     ];
+
+    /// One entry of `app/shared/failures.json`; only the kind matters here.
+    #[derive(Deserialize)]
+    struct Failure {
+        /// The kind, as `JobFailure` is tagged in JSON.
+        kind: String,
+    }
+
+    /// One `JobFailure` of each kind, in the order of the shared list.
+    fn every_failure() -> Vec<JobFailure> {
+        vec![
+            JobFailure::NotLoggedIn {
+                host: String::new(),
+                browser: None,
+                unreadable: Vec::new(),
+            },
+            JobFailure::SessionExpired {
+                browser: String::new(),
+            },
+            JobFailure::UnsupportedSite,
+            JobFailure::ProtectedStream,
+            JobFailure::DiskFull,
+            JobFailure::ToolMissing {
+                tool: String::new(),
+            },
+            JobFailure::ModelMissing,
+            JobFailure::Cancelled,
+            JobFailure::other(""),
+        ]
+    }
+
+    #[test]
+    fn the_failure_kinds_match_the_shared_list() {
+        let shared: Vec<Failure> =
+            serde_json::from_str(include_str!("../../shared/failures.json")).unwrap();
+        let shared: Vec<String> = shared.into_iter().map(|f| f.kind).collect();
+        let ours: Vec<String> = every_failure()
+            .iter()
+            .map(|f| {
+                serde_json::to_value(f).unwrap()["kind"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(ours, shared);
+        for failure in every_failure() {
+            // A new variant must be added above, or this match stops compiling.
+            match failure {
+                JobFailure::NotLoggedIn { .. }
+                | JobFailure::SessionExpired { .. }
+                | JobFailure::UnsupportedSite
+                | JobFailure::ProtectedStream
+                | JobFailure::DiskFull
+                | JobFailure::ToolMissing { .. }
+                | JobFailure::ModelMissing
+                | JobFailure::Cancelled
+                | JobFailure::Other { .. } => {}
+            }
+        }
+    }
 
     #[test]
     fn the_offered_languages_come_from_the_shared_list() {

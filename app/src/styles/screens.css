@@ -16,3 +16,4 @@
 .foot-line { display: flex; gap: 8px; align-items: center; }
 .foot-times { padding-left: 24px; }
 .dialog-body { margin: 0; }
+.foot-actions { display: flex; gap: 8px; }
