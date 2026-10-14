@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::audio::Silence;
-use crate::process::{self, Cancel, RunError};
+use crate::steps::audio::Silence;
+use crate::system::models::Models;
+use crate::system::process::{self, Cancel, RunError};
 
 /// The languages the app offers; `auto` lets whisper.cpp detect it.
 pub const LANGUAGES: [&str; 5] = ["en", "fr", "de", "it", "auto"];
@@ -53,12 +54,6 @@ impl From<RunError> for TranscribeError {
             RunError::CannotStart(reason) => TranscribeError::CannotStart(reason),
         }
     }
-}
-
-/// The model files whisper.cpp needs.
-pub struct Models {
-    pub speech: PathBuf,
-    pub voice_detection: PathBuf,
 }
 
 /// Arguments for one transcription. The output is `<out_base>.json`.
@@ -144,39 +139,47 @@ pub fn fix_starts_in_silence(segments: Vec<Segment>, silences: &[Silence]) -> Ve
         .collect()
 }
 
-/// Transcribes `wav` and returns its segments, corrected with `silences`.
-pub fn run(
-    whisper: &Path,
-    models: &Models,
-    wav: &Path,
-    language: &str,
-    silences: &[Silence],
-    cancel: &Cancel,
-    mut on_progress: impl FnMut(f64) + Send + 'static,
-) -> Result<Vec<Segment>, TranscribeError> {
-    if !LANGUAGES.contains(&language) {
-        return Err(TranscribeError::UnknownLanguage(language.into()));
+/// whisper.cpp and the models it reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Whisper {
+    pub program: PathBuf,
+    pub models: Models,
+}
+
+impl Whisper {
+    /// Transcribes `wav` and returns its segments, corrected with `silences`.
+    pub fn transcribe(
+        &self,
+        wav: &Path,
+        language: &str,
+        silences: &[Silence],
+        cancel: &Cancel,
+        mut on_progress: impl FnMut(f64) + Send + 'static,
+    ) -> Result<Vec<Segment>, TranscribeError> {
+        if !LANGUAGES.contains(&language) {
+            return Err(TranscribeError::UnknownLanguage(language.into()));
+        }
+        let out_base = wav.with_file_name("transcript");
+        let finished = process::run(
+            &self.program,
+            &arguments(&self.models, wav, language, &out_base),
+            cancel,
+            |_| {},
+            move |line| {
+                if let Some(fraction) = parse_progress(line) {
+                    on_progress(fraction);
+                }
+            },
+        )?;
+        if !finished.status.success() {
+            return Err(TranscribeError::Failed(process::last_line(
+                &finished.stderr_tail,
+            )));
+        }
+        let json = std::fs::read_to_string(out_base.with_extension("json"))
+            .map_err(|e| TranscribeError::Failed(format!("no output file: {e}")))?;
+        Ok(fix_starts_in_silence(parse_output(&json)?, silences))
     }
-    let out_base = wav.with_file_name("transcript");
-    let finished = process::run(
-        whisper,
-        &arguments(models, wav, language, &out_base),
-        cancel,
-        |_| {},
-        move |line| {
-            if let Some(fraction) = parse_progress(line) {
-                on_progress(fraction);
-            }
-        },
-    )?;
-    if !finished.status.success() {
-        return Err(TranscribeError::Failed(process::last_line(
-            &finished.stderr_tail,
-        )));
-    }
-    let json = std::fs::read_to_string(out_base.with_extension("json"))
-        .map_err(|e| TranscribeError::Failed(format!("no output file: {e}")))?;
-    Ok(fix_starts_in_silence(parse_output(&json)?, silences))
 }
 
 #[cfg(test)]
@@ -309,16 +312,19 @@ mod tests {
 
     #[test]
     fn only_the_offered_languages_are_accepted() {
-        let err = run(
-            Path::new("/unused"),
-            &models(),
-            Path::new("/w/audio.wav"),
-            "xx; rm -rf",
-            &[],
-            &Cancel::default(),
-            |_| {},
-        )
-        .unwrap_err();
+        let whisper = Whisper {
+            program: "/unused".into(),
+            models: models(),
+        };
+        let err = whisper
+            .transcribe(
+                Path::new("/w/audio.wav"),
+                "xx; rm -rf",
+                &[],
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
         assert_eq!(err, TranscribeError::UnknownLanguage("xx; rm -rf".into()));
     }
 
@@ -349,7 +355,7 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_whisper {
         use super::super::*;
-        use crate::process::fake::FakeTool;
+        use crate::system::process::fake::FakeTool;
         use std::sync::{Arc, Mutex};
 
         fn work_dir(name: &str) -> PathBuf {
@@ -374,22 +380,25 @@ mod tests {
             );
             let seen = Arc::new(Mutex::new(Vec::new()));
             let progress = seen.clone();
-            let segments = run(
-                &fake.path(),
-                &Models {
+            let whisper = Whisper {
+                program: fake.path(),
+                models: Models {
                     speech: "/m/a".into(),
                     voice_detection: "/m/b".into(),
                 },
-                &dir.join("audio.wav"),
-                "en",
-                &[Silence {
-                    start: 7.0,
-                    end: Some(42.31),
-                }],
-                &Cancel::default(),
-                move |f| progress.lock().unwrap().push(f),
-            )
-            .unwrap();
+            };
+            let segments = whisper
+                .transcribe(
+                    &dir.join("audio.wav"),
+                    "en",
+                    &[Silence {
+                        start: 7.0,
+                        end: Some(42.31),
+                    }],
+                    &Cancel::default(),
+                    move |f| progress.lock().unwrap().push(f),
+                )
+                .unwrap();
             assert_eq!(segments[0].start, 42.31);
             assert_eq!(*seen.lock().unwrap(), [0.5]);
             std::fs::remove_dir_all(&dir).unwrap();
@@ -404,7 +413,7 @@ mod tests {
         fn real_whisper_transcribes_speech_and_the_start_after_the_gap_is_fixed() {
             let whisper = std::env::var("LECTERN_WHISPER").expect("set LECTERN_WHISPER");
             let models_dir = std::env::var("LECTERN_MODELS_DIR").expect("set LECTERN_MODELS_DIR");
-            let models = crate::models::locate_in(&[PathBuf::from(models_dir)]).unwrap();
+            let models = crate::system::models::locate_in(&[PathBuf::from(models_dir)]).unwrap();
             let dir = work_dir("real");
             let speech = dir.join("speech.aiff");
             let said = std::process::Command::new("say")
@@ -435,20 +444,18 @@ mod tests {
                 .unwrap();
             assert!(joined.success());
             let ffmpeg = Path::new("ffmpeg");
-            let silences = crate::audio::find_silences(ffmpeg, &wav, &Cancel::default()).unwrap();
+            let silences =
+                crate::steps::audio::find_silences(ffmpeg, &wav, &Cancel::default()).unwrap();
             assert_eq!(silences.len(), 1);
             let silence_end = silences[0].end.unwrap();
 
-            let segments = run(
-                Path::new(&whisper),
-                &models,
-                &wav,
-                "en",
-                &silences,
-                &Cancel::default(),
-                |_| {},
-            )
-            .unwrap();
+            let whisper = Whisper {
+                program: whisper.into(),
+                models,
+            };
+            let segments = whisper
+                .transcribe(&wav, "en", &silences, &Cancel::default(), |_| {})
+                .unwrap();
 
             let text: String = segments.iter().map(|s| s.text.as_str()).collect();
             assert!(text.to_lowercase().contains("exchange rates"), "{text}");
@@ -468,9 +475,11 @@ mod tests {
                 voice_detection: "/m/b".into(),
             };
             let failing = FakeTool::new("whisper-bad", "echo 'failed to load model' >&2\nexit 1");
-            let err = run(
-                &failing.path(),
-                &models,
+            let err = Whisper {
+                program: failing.path(),
+                models: models.clone(),
+            }
+            .transcribe(
                 &dir.join("audio.wav"),
                 "en",
                 &[],
@@ -480,9 +489,11 @@ mod tests {
             .unwrap_err();
             assert_eq!(err, TranscribeError::Failed("failed to load model".into()));
             let silent = FakeTool::new("whisper-nofile", "exit 0");
-            let err = run(
-                &silent.path(),
-                &models,
+            let err = Whisper {
+                program: silent.path(),
+                models,
+            }
+            .transcribe(
                 &dir.join("audio.wav"),
                 "en",
                 &[],

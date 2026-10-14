@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
-use crate::process::{self, Cancel, RunError};
+use crate::system::process::{self, Cancel, RunError};
 
 const SILENCE_NOISE_DB: i32 = -45;
 const SILENCE_MIN_SECONDS: u32 = 30;
@@ -281,7 +281,7 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_ffmpeg {
         use super::super::*;
-        use crate::process::fake::FakeTool;
+        use crate::system::process::fake::FakeTool;
 
         #[test]
         fn progress_uses_the_duration_from_the_error_output() {
