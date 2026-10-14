@@ -19,16 +19,24 @@ pub const LANGUAGES: [&str; 5] = ["en", "fr", "de", "it", "auto"];
 /// One stretch of speech, in seconds from the start of the recording.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Segment {
+    /// Where the speech starts, in seconds.
     pub start: f64,
+    /// Where it ends, in seconds.
     pub end: f64,
+    /// What was said, without surrounding spaces.
     pub text: String,
 }
 
+/// Why the transcription failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum TranscribeError {
+    /// The window asked for a language the app does not offer.
     UnknownLanguage(String),
+    /// The user pressed Cancel.
     Cancelled,
+    /// whisper.cpp could not be started; the reason from the operating system.
     CannotStart(String),
+    /// whisper.cpp stopped with an error, or its output could not be read.
     Failed(String),
 }
 
@@ -86,20 +94,28 @@ pub fn parse_progress(line: &str) -> Option<f64> {
     Some((percent / 100.0).clamp(0.0, 1.0))
 }
 
+/// whisper.cpp's JSON output, only the parts the app reads.
 #[derive(Deserialize)]
 struct Output {
+    /// One entry per segment.
     transcription: Vec<OutputSegment>,
 }
 
+/// One segment in whisper.cpp's JSON output.
 #[derive(Deserialize)]
 struct OutputSegment {
+    /// Where the segment starts and ends.
     offsets: Offsets,
+    /// The segment's text, with a leading space.
     text: String,
 }
 
+/// Start and end of a segment, in milliseconds.
 #[derive(Deserialize)]
 struct Offsets {
+    /// Start, in milliseconds.
     from: u64,
+    /// End, in milliseconds.
     to: u64,
 }
 
@@ -142,7 +158,9 @@ pub fn fix_starts_in_silence(segments: Vec<Segment>, silences: &[Silence]) -> Ve
 /// whisper.cpp and the models it reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Whisper {
+    /// The `whisper-cli` program.
     pub program: PathBuf,
+    /// The speech and voice detection models it reads.
     pub models: Models,
 }
 

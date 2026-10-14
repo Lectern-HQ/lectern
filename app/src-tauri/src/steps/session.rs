@@ -5,13 +5,16 @@ use lectern_cookie_reader::{
     CookieFile, Reason, Scan, default_browser, find_logins, read_cookies, suggest,
 };
 
+/// Why the browser session could not be used.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SessionError {
     /// Lectern only opens `https` links.
     NotHttps,
     /// No browser profile has an unexpired cookie for the site.
     NotLoggedIn {
+        /// The lecture's site.
         host: String,
+        /// Browsers that could not be checked, by name.
         unreadable: Vec<String>,
     },
     /// Reading the cookies failed (for example the Keychain dialog was denied).
@@ -60,6 +63,7 @@ pub fn host_of(link: &str) -> Result<String, SessionError> {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginStatus {
+    /// The lecture's site, for example `mediaserver.unige.ch`.
     pub host: String,
     /// The browser logged in to the site, if one is.
     pub browser: Option<String>,
@@ -67,6 +71,7 @@ pub struct LoginStatus {
     pub unreadable: Vec<String>,
 }
 
+/// Which browser is logged in to the site of `link`, without decrypting anything.
 pub fn login_status(link: &str) -> Result<LoginStatus, SessionError> {
     let host = host_of(link)?;
     let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
@@ -98,6 +103,7 @@ pub fn cookie_file_for(link: &str) -> Result<CookieFile, SessionError> {
     CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))
 }
 
+/// The "not logged in" error, naming the browsers that could not be checked.
 fn not_logged_in(host: String, scan: &Scan) -> SessionError {
     SessionError::NotLoggedIn {
         host,

@@ -7,11 +7,15 @@ use std::path::{Path, PathBuf};
 /// The model files whisper.cpp needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Models {
+    /// The speech model (large-v3-turbo).
     pub speech: PathBuf,
+    /// The voice detection model (Silero), used to skip silence.
     pub voice_detection: PathBuf,
 }
 
+/// File name of the speech model.
 pub const SPEECH_MODEL: &str = "ggml-large-v3-turbo.bin";
+/// File name of the voice detection model.
 pub const VOICE_DETECTION_MODEL: &str = "ggml-silero-v5.1.2.bin";
 
 /// The first folder in `folders` that holds both models.

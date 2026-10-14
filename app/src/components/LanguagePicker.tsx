@@ -1,11 +1,15 @@
 import { LANGUAGES, type LanguageCode } from "../job/languages";
 import { Icon } from "./Icons";
 
+/** Props of {@link LanguagePicker}. */
 interface Props {
+  /** The selected language. */
   value: LanguageCode;
+  /** Called with the new language when the user picks one. */
   onChange: (value: LanguageCode) => void;
 }
 
+/** The picker for the transcript's language, English by default. */
 export function LanguagePicker({ value, onChange }: Props) {
   return (
     <label className="field field-lg language-picker">

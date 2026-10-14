@@ -19,9 +19,13 @@ pub use naming::{date_from_days, file_stem};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedFiles {
+    /// The text with a timestamp on each line.
     pub txt: PathBuf,
+    /// Subtitles in SubRip format.
     pub srt: PathBuf,
+    /// Subtitles in WebVTT format.
     pub vtt: PathBuf,
+    /// The segments and silences as JSON, for the transcript view and other tools.
     pub json: PathBuf,
 }
 

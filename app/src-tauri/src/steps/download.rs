@@ -20,16 +20,20 @@ const TITLE_MARK: &str = "lectern-title ";
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
+    /// Bytes downloaded so far.
     pub downloaded_bytes: u64,
     /// The size if the site says it, else yt-dlp's estimate, else `None`.
     pub total_bytes: Option<u64>,
 }
 
+/// Why the download failed.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DownloadError {
     /// The site sent yt-dlp to the university login: the browser session has expired.
     SessionExpired,
+    /// The user pressed Cancel.
     Cancelled,
+    /// yt-dlp could not be started; the reason from the operating system.
     CannotStart(String),
     /// yt-dlp stopped with an error; the reason is its last line, links shortened.
     Failed(String),
@@ -102,7 +106,9 @@ pub fn parse_title(line: &str) -> Option<String> {
 /// What a download leaves: the file, and the lecture's title if the site gives one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Downloaded {
+    /// The downloaded recording, in the work folder.
     pub file: PathBuf,
+    /// The lecture's title, if the site gives one.
     pub title: Option<String>,
 }
 

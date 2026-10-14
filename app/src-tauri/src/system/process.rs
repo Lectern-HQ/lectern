@@ -14,13 +14,17 @@ const STDERR_KEEP: usize = 4096;
 #[derive(Clone, Default, Debug)]
 pub struct Cancel(Arc<Mutex<CancelState>>);
 
+/// What `Cancel` shares between the job's thread and the window's command.
 #[derive(Default, Debug)]
 struct CancelState {
+    /// Set once the user pressed Cancel; no later step starts.
     cancelled: bool,
+    /// The tool that is running, so Cancel can stop it.
     child: Option<Child>,
 }
 
 impl Cancel {
+    /// Stops the running tool, if any, and every later step.
     pub fn cancel(&self) {
         let mut state = self.lock();
         state.cancelled = true;
@@ -30,24 +34,30 @@ impl Cancel {
         }
     }
 
+    /// Whether the user pressed Cancel.
     pub fn is_cancelled(&self) -> bool {
         self.lock().cancelled
     }
 
+    /// The shared state, usable even if another thread panicked while holding it.
     fn lock(&self) -> std::sync::MutexGuard<'_, CancelState> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
+/// Why a tool did not run to the end.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RunError {
+    /// The user pressed Cancel.
     Cancelled,
+    /// The program could not be started; the reason from the operating system.
     CannotStart(String),
 }
 
 /// How a tool ended.
 #[derive(Debug)]
 pub struct Finished {
+    /// The program's exit status.
     pub status: ExitStatus,
     /// The last few kilobytes of its error output.
     pub stderr_tail: String,

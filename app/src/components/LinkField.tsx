@@ -2,8 +2,11 @@ import { useId } from "react";
 
 import { Icon } from "./Icons";
 
+/** Props of {@link LinkField}. */
 interface Props {
+  /** The text in the field. */
   value: string;
+  /** Called with the new text on each change. */
   onChange: (value: string) => void;
   /** Shown under the line, as an alert, when the text is not a usable link. */
   problem?: string;

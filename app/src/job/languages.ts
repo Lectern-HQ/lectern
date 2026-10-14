@@ -7,6 +7,8 @@ export const LANGUAGES = [
   { code: "auto", label: "Detect automatically" },
 ] as const;
 
+/** The code of an offered language, as the Rust side expects it. */
 export type LanguageCode = (typeof LANGUAGES)[number]["code"];
 
+/** The language selected when the app opens. */
 export const DEFAULT_LANGUAGE: LanguageCode = "en";

@@ -6,6 +6,7 @@ import { useJob } from "./hooks/useJob";
 import { ProgressScreen } from "./screens/ProgressScreen";
 import { TranscribeScreen } from "./screens/TranscribeScreen";
 
+/** The whole window: the main screen, or the progress of the running job. */
 export function App() {
   const info = useAppInfo();
   const { state, start, cancel, reset } = useJob();

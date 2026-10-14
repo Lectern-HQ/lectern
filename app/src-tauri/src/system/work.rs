@@ -40,11 +40,13 @@ pub fn empty(dir: &Path) -> std::io::Result<()> {
 /// `caffeinate`, tied to this app's process so the hold also ends if the app crashes.
 /// Other systems: nothing yet (Windows comes with #21).
 pub struct KeepAwake {
+    /// The running `caffeinate`, if it could be started.
     #[cfg(target_os = "macos")]
     child: Option<std::process::Child>,
 }
 
 impl KeepAwake {
+    /// Starts keeping the computer awake until the value is dropped.
     pub fn start() -> Self {
         #[cfg(target_os = "macos")]
         {

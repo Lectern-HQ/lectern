@@ -5,11 +5,15 @@
 
 import { completeStep, reportProgress, type Job, type StepId } from "./model";
 
+/** A long silence, in seconds from the start of the recording. */
 export interface Silence {
+  /** Where the silence starts, in seconds. */
   start: number;
+  /** Where it ends, or `null` when it runs to the end of the recording. */
   end: number | null;
 }
 
+/** One event from the Rust side, matching `JobEvent` in `app/src-tauri/src/job/events.rs`. */
 export type JobEvent =
   | { kind: "stepStarted"; step: StepId }
   | { kind: "progress"; step: StepId; done: number; total: number | null }
@@ -19,6 +23,7 @@ export type JobEvent =
 /** A silence at least this long is the break (the same rule as the saved .txt). */
 const BREAK_MIN_SECONDS = 5 * 60;
 
+/** The job after one event from the Rust side. */
 export function applyEvent(job: Job, event: JobEvent): Job {
   switch (event.kind) {
     case "stepStarted":
@@ -35,6 +40,7 @@ export function applyEvent(job: Job, event: JobEvent): Job {
   }
 }
 
+/** The detail line under a step for a progress event, in the design's words. */
 function progressDetail(event: { step: StepId; done: number; total: number | null }): string | undefined {
   if (event.step === "download") {
     return event.total ? `${formatBytes(event.done)} of ${formatBytes(event.total)}` : formatBytes(event.done);
@@ -56,6 +62,7 @@ export function breakDetail(silences: Silence[]): string {
   return `Break skipped, ${Math.round(minutes)} min`;
 }
 
+/** A size in kB, MB or GB, as shown under the download step. */
 export function formatBytes(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
