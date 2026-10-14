@@ -16,9 +16,15 @@ const FILE_MARK: &str = "lectern-file ";
 /// Marks the line with the lecture's title, set with `--print`.
 const TITLE_MARK: &str = "lectern-title ";
 
-/// Where a lecture site sends a visitor whose session has expired: the Swiss university
-/// login (SWITCH WAYF) and the Shibboleth login page. Lower case.
-const LOGIN_PAGES: &[&str] = &["wayf.switch.ch", "shibboleth.sso"];
+/// Where a lecture site sends a visitor whose session has expired, in lower case: the
+/// Swiss university login (SWITCH WAYF, then SWITCH edu-ID), Shibboleth's login page, and
+/// UNIGE's own step before them (`/shiblogin`).
+const LOGIN_PAGES: &[&str] = &[
+    "wayf.switch.ch",
+    "login.eduid.ch",
+    "shibboleth.sso",
+    "/shiblogin?",
+];
 /// What yt-dlp says when it has no way to read a site. Lower case.
 const UNSUPPORTED_SITE: &str = "unsupported url";
 /// What yt-dlp says about a recording protected against downloading. Lower case; whole
@@ -251,6 +257,16 @@ mod tests {
     fn a_redirect_to_the_university_login_means_the_session_expired() {
         let stderr = "ERROR: Unsupported URL: https://wayf.switch.ch/SWITCHaai/WAYF?entityID=x";
         assert_eq!(classify_failure(stderr), DownloadError::SessionExpired);
+        for page in [
+            "https://login.eduid.ch/idp/profile/SAML2/Redirect/SSO?x=1",
+            "https://mediaserver.unige.ch/shiblogin?target=x",
+        ] {
+            assert_eq!(
+                classify_failure(&format!("ERROR: Unsupported URL: {page}\n")),
+                DownloadError::SessionExpired,
+                "{page}"
+            );
+        }
     }
 
     #[test]
