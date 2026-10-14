@@ -54,6 +54,8 @@ cd app
 npm install
 npm run tauri dev      # opens the app with live reload
 npm run tauri build    # builds Lectern.app (and the DMG)
+npm test               # front-end tests
+npm run coverage       # tests with coverage (fails below 90% of lines)
 ```
 
 Needs Node 20 or newer and Rust. The app name and bundle id are in `app/src-tauri/tauri.conf.json`.
