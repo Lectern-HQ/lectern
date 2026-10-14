@@ -1,8 +1,8 @@
 """Lectern pipeline, command line version.
 
 Lecture link (or local file) in, transcript out:
-  1. read the session for the lecture's site from the browser (spikes/cookie-reader)
-  2. download with yt-dlp, then delete the cookie file
+  1-2. download with yt-dlp, run through tools/with-cookies: it reads the session for the
+       lecture's site from the browser and deletes the cookie file when yt-dlp ends
   3. extract 16 kHz mono audio with ffmpeg
   4. transcribe with mlx-whisper, using the settings that fixed the loops
   5. write .txt .srt .vtt .tsv .json, report loop warnings, delete the media
@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COOKIE_READER = ROOT / "spikes/cookie-reader/target/debug/cookie-reader"
+WITH_COOKIES = ROOT / "tools/with-cookies/target/release/with-cookies"
 VENV_BIN = ROOT / ".venv/bin"
 WORK_DIR = Path.home() / "Library/Caches/Lectern/work"
 TRANSCRIBE_CLIPS = ROOT / "pipeline/transcribe_clips.py"
@@ -52,20 +52,16 @@ def safe_name(text):
 
 
 def download(url):
-    """Returns (media path, title). The cookie file exists only during the download."""
-    jar = WORK_DIR / "cookies.txt"
-    try:
-        run([COOKIE_READER, "export", url, WORK_DIR])
-        result = run(
-            [
-                "yt-dlp", "--cookies", jar, "--no-simulate", "--no-progress",
-                "--print", "%(title)s [%(id)s]",
-                "-o", str(WORK_DIR / "media.%(ext)s"), url,
-            ],
-            capture_output=True, text=True,
-        )
-    finally:
-        jar.unlink(missing_ok=True)
+    """Returns (media path, title). The cookie file exists only while yt-dlp runs."""
+    result = run(
+        [
+            WITH_COOKIES, url, "--",
+            "yt-dlp", "--cookies", "{cookies}", "--no-simulate", "--no-progress",
+            "--print", "%(title)s [%(id)s]",
+            "-o", str(WORK_DIR / "media.%(ext)s"), url,
+        ],
+        stdout=subprocess.PIPE, text=True,
+    )
     title = result.stdout.strip().splitlines()[-1] if result.stdout.strip() else "lecture"
     media = next(WORK_DIR.glob("media.*"))
     return media, title
