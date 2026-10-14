@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Lectern",
+        "label": "main",
         "width": 960,
         "height": 640,
         "minWidth": 720,
@@ -25,7 +25,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg", "nsis"],
+    "targets": [
+      "app",
+      "dmg",
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

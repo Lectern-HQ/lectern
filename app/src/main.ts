@@ -1,15 +1,18 @@
-import { getVersion } from "@tauri-apps/api/app";
+import { getName, getVersion } from "@tauri-apps/api/app";
 
-// Shows the app version, which proves the front end can talk to the Rust side.
-async function showVersion(): Promise<void> {
-  const label = document.querySelector<HTMLElement>("#version");
-  if (!label) return;
+// The app's name comes from tauri.conf.json (productName), the only place it is written.
+async function showAppInfo(): Promise<void> {
+  const name = document.querySelector<HTMLElement>("#app-name");
+  const version = document.querySelector<HTMLElement>("#version");
   try {
-    label.textContent = `Version ${await getVersion()}`;
+    const appName = await getName();
+    document.title = appName;
+    if (name) name.textContent = appName;
+    if (version) version.textContent = `Version ${await getVersion()}`;
   } catch {
     // Opened in a plain browser (npm run dev) rather than inside the app.
-    label.textContent = "Preview outside the app";
+    if (version) version.textContent = "Preview outside the app";
   }
 }
 
-void showVersion();
+void showAppInfo();
