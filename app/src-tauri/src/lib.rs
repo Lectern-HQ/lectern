@@ -3,6 +3,10 @@
 //! The app's name is written in one place only, `productName` in `tauri.conf.json`.
 //! The window title and the name shown in the window are read from it at start.
 
+// Used by the download, audio and transcription steps (issues #34 to #36).
+#[allow(dead_code)]
+mod tools;
+
 use tauri::Manager;
 
 /// Starts the app and opens its window.
@@ -30,7 +34,44 @@ mod tests {
         let id = config["identifier"].as_str().unwrap();
         assert!(!name.is_empty());
         assert_eq!(id.split('.').count(), 3, "reverse domain name: {id}");
-        assert!(id.chars().all(|c| c.is_ascii_lowercase() || c == '.'), "{id}");
+        assert!(
+            id.chars().all(|c| c.is_ascii_lowercase() || c == '.'),
+            "{id}"
+        );
         assert!(config["app"]["windows"][0].get("title").is_none());
+    }
+
+    /// The window may only read the app's name and version. It must never be able to run
+    /// programs or reach files: tools are started by the Rust side only.
+    #[test]
+    fn the_window_has_only_the_permissions_listed_here() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let permissions: Vec<&str> = capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().expect("permissions are plain names"))
+            .collect();
+        assert_eq!(
+            permissions,
+            ["core:app:allow-name", "core:app:allow-version"]
+        );
+        assert_eq!(capability["windows"], serde_json::json!(["main"]));
+        assert!(capability.get("remote").is_none(), "no remote pages");
+    }
+
+    /// Only the app's own files may load; nothing from the network.
+    #[test]
+    fn the_content_security_policy_allows_only_the_apps_own_files() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        assert!(csp.starts_with("default-src 'self'"));
+        // Tauri's own channel between the window and the Rust side (used on Windows).
+        let csp = csp.replace("http://ipc.localhost", "");
+        for forbidden in ["http:", "https:", "unsafe-eval", "unsafe-inline", "*"] {
+            assert!(!csp.contains(forbidden), "{forbidden} in {csp}");
+        }
     }
 }
