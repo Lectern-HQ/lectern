@@ -1,0 +1,99 @@
+/* Components from the Lectern design canvas (lectern.css), without the canvas's drawing of
+   a window frame: the real window has its own. Class names match the canvas, so screens
+   can be built from its markup. */
+
+/* Type */
+.t-display { font-family: var(--display); font-size: 30px; line-height: 1.08; font-weight: 600; letter-spacing: -0.03em; margin: 0; }
+.t-title { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 0; text-wrap: balance; }
+.t-lead { font-size: 16px; line-height: 1.5; margin: 0; text-wrap: pretty; }
+.t-small { font-size: 13px; line-height: 1.5; }
+.t-cap { font-size: 12px; line-height: 1.4; color: var(--text3); }
+.strong { font-weight: 600; }
+.text2 { color: var(--text2); }
+.text3 { color: var(--text3); }
+.code { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.between { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ic-sm { width: 16px; height: 16px; }
+
+/* App frame: sidebar and main area */
+.app { height: 100%; display: flex; min-height: 0; position: relative; }
+.side { width: 188px; flex: none; background: var(--sunken); border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.nav { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); text-decoration: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.nav[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; }
+.nav[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 5px; background: var(--accent); clip-path: polygon(0 0, 100% 24%, 100% 100%, 0 100%); }
+.nav:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--text); }
+.side-foot { margin-top: auto; padding: 10px; font-size: 12px; color: var(--text3); }
+.main { flex: 1; min-width: 0; padding: 32px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--r-sm); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-danger { color: var(--err); border-color: var(--err); }
+.btn-lg { height: 48px; padding: 0 22px; font-size: 15px; border-radius: var(--r-md); }
+.btn-sm { height: 30px; padding: 0 12px; font-size: 13px; }
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--sunken); color: var(--text3); border-color: var(--line); cursor: default; }
+.btn:not(:disabled):hover { background: var(--sunken); }
+.btn-primary:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 80%, var(--text3)); }
+.btn-danger:not(:disabled):hover { background: var(--err-soft); }
+.btn:not(:disabled):active { transform: translateY(1px); }
+.lnk { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; font: inherit; padding: 0; cursor: pointer; }
+
+/* Fields */
+.field { height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); padding: 0 12px; display: flex; align-items: center; gap: 8px; color: var(--text); }
+.field-lg { height: 48px; border-radius: var(--r-md); }
+.field:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bare { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--text); outline: none; appearance: none; -webkit-appearance: none; padding: 0; }
+.bare::placeholder { color: var(--text3); opacity: 1; }
+
+/* The link line: a ruled line, like paper */
+.hero-field { display: flex; align-items: center; gap: 14px; padding: 0 0 14px; border-bottom: 2px solid var(--line-strong); color: var(--text2); }
+.hero-field:focus-within { border-bottom-color: var(--accent); }
+.hero-field .bare { font-family: var(--display); letter-spacing: -0.02em; font-size: 26px; line-height: 1.25; }
+.hero-field .ic { width: 22px; height: 22px; }
+.hero-row { display: flex; align-items: center; gap: 12px; }
+.quiet-line { display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 13px; }
+
+/* Banners */
+.banner { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--surface); }
+.banner-warn { background: var(--warn-soft); border-color: var(--warn); }
+.banner-warn > .ic { color: var(--warn); }
+.banner > .ic { margin-top: 2px; width: 20px; height: 20px; }
+.banner-title { font-weight: 600; }
+.banner-body { color: var(--text2); margin-top: 2px; text-wrap: pretty; }
+.banner-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+
+/* Steps: a rail, like a tape counter */
+.steps { display: flex; flex-direction: column; }
+.step { display: grid; grid-template-columns: 26px 1fr auto; gap: 14px; align-items: center; padding: 9px 0; position: relative; }
+.step::before { content: ""; position: absolute; left: 12px; top: 0; bottom: 0; width: 2px; background: var(--line-strong); opacity: 0.5; }
+.step:first-child::before { top: 50%; }
+.step:last-child::before { bottom: 50%; }
+.step > * { position: relative; z-index: 1; }
+.step-run .step-name, .step-fail .step-name { font-weight: 600; }
+.step-name { font-weight: 500; }
+.step-note { font-size: 13px; color: var(--text2); }
+.step-state { font-size: 12px; font-weight: 600; color: var(--text2); text-align: right; min-width: 64px; }
+.si { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); }
+.si-wait { border: 2px dashed var(--line-strong); }
+.si-done { background: var(--ok); color: var(--surface); }
+.si-done .ic { width: 14px; height: 14px; stroke-width: 2.5; }
+.si-fail { color: var(--warn); }
+.si-fail .ic { width: 22px; height: 22px; }
+.spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--accent); border-right-color: transparent; background: var(--bg); animation: lx-spin 1s linear infinite; }
+@keyframes lx-spin { to { transform: rotate(360deg); } }
+.bar { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+
+/* Dialog */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 5; }
+.dialog { width: 440px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+.btn, .nav, .lnk { transition: background-color 0.12s ease-out, border-color 0.12s ease-out, color 0.12s ease-out, transform 0.12s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+  .btn, .nav, .lnk { transition: none; }
+  .btn:active { transform: none; }
+}

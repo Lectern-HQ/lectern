@@ -132,6 +132,16 @@ pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
     work::empty(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
 
+/// Which browser is logged in to the site of `link`. Reads no cookie values and shows no
+/// permission dialog, so the window can call it while the user types.
+#[tauri::command]
+pub async fn login_status(link: String) -> Result<session::LoginStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || session::login_status(&link))
+        .await
+        .map_err(|e| format!("the check stopped unexpectedly: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
 /// Stops the running job, if any.
 #[tauri::command]
 pub fn cancel_job(jobs: State<'_, Jobs>) {
@@ -198,6 +208,15 @@ mod tests {
         std::fs::write(dir.join("left-over.mp4"), "x").unwrap();
         clean_work_dir_at_start(app.handle()).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn the_login_status_command_reports_errors_as_text() {
+        let result = tauri::async_runtime::block_on(login_status("ftp://x".into()));
+        assert_eq!(
+            result.unwrap_err(),
+            "only https lecture links can be opened"
+        );
     }
 
     #[test]

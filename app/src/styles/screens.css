@@ -1,0 +1,18 @@
+/* Layout of the screens: spacing and arrangement only. Colors and shapes are in
+   components.css, values in tokens.css. */
+
+.transcribe { padding: 40px 24px 0; display: flex; flex-direction: column; gap: 24px; }
+.link-group { display: flex; flex-direction: column; gap: 10px; }
+.login-line { flex: 1; }
+.language-picker { width: 190px; }
+
+.screen-sub { margin-top: 2px; }
+.steps { margin: 0; padding: 0; list-style: none; }
+.step-icon { display: grid; place-items: center; }
+.step-text { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.step-bar { margin-top: 8px; }
+.screen-foot { align-items: flex-end; margin-top: auto; }
+.foot-notes { display: flex; flex-direction: column; gap: 4px; }
+.foot-line { display: flex; gap: 8px; align-items: center; }
+.foot-times { padding-left: 24px; }
+.dialog-body { margin: 0; }
