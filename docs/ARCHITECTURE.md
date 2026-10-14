@@ -58,7 +58,6 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | What the steps need from the computer | `system/process.rs` (running a tool, Cancel), `tools.rs`, `models.rs`, `work.rs` |
 | Window permissions | `app/src-tauri/capabilities/default.json` |
 | Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
-| Command line prototype (to be retired) | `pipeline/`, `tools/with-cookies` |
 | Engine comparison tools | `spikes/whisper-engine` |
 
 ## Interface layout (`app/src`)
@@ -96,7 +95,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | --- | --- | --- |
 | Transcript languages | `app/shared/languages.json` | the picker (`job/languages.ts`) and the job's check (`shared.rs`) |
 | Steps, labels, progress weights | `app/shared/steps.json` | the job model (`job/model.ts`); `StepId` is tested against it |
-| Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules), `tools/with-cookies` |
+| Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules) |
 | Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
 | Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |

@@ -34,25 +34,6 @@ jobs:
       - name: Test
         run: cargo test --locked
 
-  with-cookies:
-    name: with-cookies
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: tools/with-cookies
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: tools/with-cookies
-      - name: Lint
-        run: cargo clippy --all-targets --locked -- -D warnings
-      - name: Test
-        run: cargo test --locked
-
   app-ui:
     name: app-ui
     runs-on: macos-latest
