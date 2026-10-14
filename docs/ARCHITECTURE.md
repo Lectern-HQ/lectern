@@ -1,0 +1,63 @@
+# Architecture
+
+How the parts of Lectern fit together. The technologies are listed in [decision 3](decisions/0003-technology-stack.md); the reasons for the main choices are in [docs/decisions](decisions/README.md).
+
+## Parts and data flow
+
+```mermaid
+flowchart LR
+    subgraph computer["The student's computer"]
+        ui["Interface<br/>React + TypeScript<br/>app/src"]
+        rust["App core<br/>Rust, Tauri 2<br/>app/src-tauri"]
+        reader["lectern-cookie-reader<br/>public Rust library"]
+        browser[("Browser cookie database<br/>and its key in the Keychain")]
+        tools["yt-dlp · ffmpeg · whisper.cpp<br/>bundled with the app"]
+        work[("Private work folder<br/>emptied after each job")]
+        out[("~/Documents/Lectern Transcripts<br/>.txt .srt .vtt .json")]
+    end
+    site["Lecture site<br/>(e.g. mediaserver.unige.ch)"]
+    updates["Update and licence server<br/>(planned)"]
+
+    ui -- "start job, cancel<br/>(named commands only)" --> rust
+    rust -- "step events" --> ui
+    rust --> reader
+    reader -- "reads only the site's cookies" --> browser
+    rust -- "runs" --> tools
+    tools -- "download with the session" --> site
+    tools --> work
+    rust -- "saves" --> out
+    rust -. "licence key only" .-> updates
+```
+
+## What stays on the computer, and what is sent
+
+- **Stays on the computer:** cookies, the browser's key, recordings, audio, transcripts, word lists, history, settings. Cookies exist on disk only as a `cookies.txt` readable only by the user, for the length of one download.
+- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), update checks, and the licence check, which sends only the licence key ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). There is no Lectern server that receives lectures, cookies or transcripts.
+
+## One job, step by step
+
+1. **Login:** the core finds the browser profile logged in to the lecture's site without decrypting anything, then asks the operating system for the browser's key (on macOS the Keychain may show a dialog) and reads only that site's cookies.
+2. **Download:** yt-dlp downloads the recording with a temporary `cookies.txt`, which is deleted as soon as yt-dlp ends.
+3. **Audio:** ffmpeg makes a 16 kHz mono WAV.
+4. **Silence:** ffmpeg finds silences of 30 seconds or more (the break).
+5. **Transcribe:** whisper.cpp with large-v3-turbo and its voice detection. Segments that start inside a silence are moved to its end.
+6. **Save:** the transcript is written to the output folder; the work folder is emptied.
+
+The interface never runs programs or reads files ([decision 2](decisions/0002-tools-run-from-rust.md)). It sends `start_job(link, language)` and `cancel_job()`, and draws the step events it receives with its job model.
+
+## Where each part lives
+
+| Part | Location |
+| --- | --- |
+| Interface: screens, job model, design tokens | `app/src`, tests in `app/tests` |
+| Window commands, one job at a time | `app/src-tauri/src/commands.rs` |
+| Job steps and their events | `app/src-tauri/src/job.rs` |
+| Browser session to cookie file | `app/src-tauri/src/session.rs` |
+| Download, audio and silence, transcription, saving | `download.rs`, `audio.rs`, `transcribe.rs`, `save.rs` in `app/src-tauri/src` |
+| Running a tool with Cancel | `app/src-tauri/src/process.rs` |
+| Finding the bundled tools and the models | `tools.rs`, `models.rs` |
+| Work folder and keeping the computer awake | `work.rs` |
+| Window permissions | `app/src-tauri/capabilities/default.json` |
+| Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
+| Command line prototype (to be retired) | `pipeline/`, `tools/with-cookies` |
+| Engine comparison tools | `spikes/whisper-engine` |
