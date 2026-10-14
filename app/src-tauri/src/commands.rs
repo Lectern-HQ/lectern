@@ -1,7 +1,7 @@
 //! The commands the window may call. They are the only way the interface reaches the
 //! browser session, the tools and the disk (docs/decisions/0002-tools-run-from-rust.md).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use tauri::ipc::Channel;
@@ -13,6 +13,7 @@ use crate::process::Cancel;
 use crate::save;
 use crate::session;
 use crate::tools::{self, Tool};
+use crate::work::{self, KeepAwake};
 
 /// The job that is running, if any: one job at a time.
 #[derive(Default)]
@@ -54,45 +55,81 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobEvent>,
 ) -> Result<Transcript, String> {
+    let places = Places::of(&app)?;
     let cancel = jobs.begin()?;
-    let work_dir = work_dir(&app);
-    let out_dir = output_dir(&app);
-    let models_dirs = app
-        .path()
-        .app_data_dir()
-        .map(|dir| {
-            models::search_folders(
-                &dir,
-                std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from),
-            )
-        })
-        .map_err(|e| format!("no data folder for the app: {e}"));
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let tools = Tools {
-            yt_dlp: tools::locate(Tool::YtDlp).map_err(|e| e.to_string())?,
-            ffmpeg: tools::locate(Tool::Ffmpeg).map_err(|e| e.to_string())?,
-            whisper: tools::locate(Tool::Whisper).map_err(|e| e.to_string())?,
-            models: models::locate_in(&models_dirs?)?,
-        };
-        job::run(
-            &link,
-            &language,
-            &work_dir?,
-            &Output {
-                folder: &out_dir?,
-                date: &today(),
-            },
-            &tools,
-            &cancel,
-            |link| session::cookie_file_for(link).map_err(|e| e.to_string()),
+        let _awake = KeepAwake::start();
+        let result = run_job_in(&places, &link, &language, &cancel, move |event| {
             // The window may have closed; the job goes on until it ends or is cancelled.
-            move |event| drop(on_event.send(event)),
-        )
+            drop(on_event.send(event))
+        });
+        // The transcript is saved elsewhere; nothing in the work folder is kept.
+        let cleaned = work::empty(&places.work)
+            .map_err(|e| format!("the work folder could not be emptied: {e}"));
+        result.and_then(|transcript| cleaned.map(|()| transcript))
     })
     .await
     .unwrap_or_else(|e| Err(format!("the job stopped unexpectedly: {e}")));
     jobs.end();
     result
+}
+
+/// The folders a job uses.
+struct Places {
+    work: PathBuf,
+    output: PathBuf,
+    models: Vec<PathBuf>,
+}
+
+impl Places {
+    fn of<R: Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
+        let data = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| format!("no data folder for the app: {e}"))?;
+        let dev_models = std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from);
+        Ok(Self {
+            work: work_dir(app)?,
+            output: output_dir(app)?,
+            models: models::search_folders(&data, dev_models),
+        })
+    }
+}
+
+/// Finds the tools and models, then runs the job's steps.
+fn run_job_in(
+    places: &Places,
+    link: &str,
+    language: &str,
+    cancel: &Cancel,
+    emit: impl FnMut(JobEvent) + Send + Clone + 'static,
+) -> Result<Transcript, String> {
+    let tools = Tools {
+        yt_dlp: tools::locate(Tool::YtDlp).map_err(|e| e.to_string())?,
+        ffmpeg: tools::locate(Tool::Ffmpeg).map_err(|e| e.to_string())?,
+        whisper: tools::locate(Tool::Whisper).map_err(|e| e.to_string())?,
+        models: models::locate_in(&places.models)?,
+    };
+    let output = Output {
+        folder: &places.output,
+        date: &today(),
+    };
+    job::run(
+        link,
+        language,
+        &places.work,
+        &output,
+        &tools,
+        cancel,
+        |link| session::cookie_file_for(link).map_err(|e| e.to_string()),
+        emit,
+    )
+}
+
+/// Empties the work folder when the app starts, in case a crash left files behind.
+pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let dir = work_dir(app)?;
+    work::empty(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
 
 /// Stops the running job, if any.
@@ -126,19 +163,8 @@ fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
         .app_cache_dir()
         .map_err(|e| format!("no cache folder for the app: {e}"))?
         .join("work");
-    create_private_dir(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    work::create_private_dir(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     Ok(dir)
-}
-
-fn create_private_dir(dir: &Path) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(dir)
 }
 
 #[cfg(test)]
@@ -163,6 +189,15 @@ mod tests {
         assert!(dir.ends_with("Lectern Transcripts"));
         assert_eq!(today().len(), 10);
         assert!(today().starts_with("20"));
+    }
+
+    #[test]
+    fn the_work_folder_is_emptied_at_start() {
+        let app = tauri::test::mock_app();
+        let dir = work_dir(app.handle()).unwrap();
+        std::fs::write(dir.join("left-over.mp4"), "x").unwrap();
+        clean_work_dir_at_start(app.handle()).unwrap();
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 
     #[test]
@@ -213,20 +248,5 @@ mod tests {
             jobs.begin().is_ok(),
             "the slot is free again after a failure"
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_work_folder_is_private() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("lectern-work-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        create_private_dir(&dir.join("work")).unwrap();
-        let mode = std::fs::metadata(dir.join("work"))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o700);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

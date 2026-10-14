@@ -13,6 +13,7 @@ mod save;
 mod session;
 mod tools;
 mod transcribe;
+mod work;
 
 use tauri::Manager;
 
@@ -25,6 +26,7 @@ pub fn run() {
             commands::cancel_job
         ])
         .setup(|app| {
+            commands::clean_work_dir_at_start(app.handle())?;
             let name = app.package_info().name.clone();
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;
