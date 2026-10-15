@@ -39,6 +39,9 @@
       "icons/icon.ico"
     ],
     "category": "Education",
+    "macOS": {
+      "minimumSystemVersion": "13.0"
+    },
     "shortDescription": "Local transcripts of recorded lectures"
   }
 }
