@@ -1,0 +1,455 @@
+//! Installing the speech models on first run: check the free space, download each missing
+//! model into a `.part` file (`system::fetch`), and move it into place only once its size
+//! and SHA-256 are right. Stopping halfway keeps what was downloaded; the next install
+//! continues from there.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::system::fetch::{self, Expected, FetchError};
+use crate::system::http::Client;
+use crate::system::models::Model;
+use crate::system::process::Cancel;
+
+/// Space kept free on top of the download, so the disk is never filled to the last byte.
+const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
+/// Progress is sent each time this share of the download is done (here 0.1%), so a
+/// 1.6 GB download sends about a thousand updates, not one per chunk.
+const STEPS: u64 = 1000;
+/// The end of an unfinished download's file name.
+const PART_SUFFIX: &str = ".part";
+
+/// Whether the models are installed, for the first run screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// Whether every model is in place.
+    pub installed: bool,
+    /// Bytes still to download (an earlier, interrupted download counts as done).
+    pub download_bytes: u64,
+    /// Free space on the disk that holds the models, if the system says.
+    pub free_bytes: Option<u64>,
+}
+
+/// How far the install is, sent to the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    /// Bytes of the missing models present so far.
+    pub done: u64,
+    /// Bytes of the missing models in all.
+    pub total: u64,
+}
+
+/// Why the models could not be installed.
+#[derive(Debug)]
+pub enum InstallError {
+    /// The disk does not have room for the download.
+    NotEnoughSpace {
+        /// Bytes needed, with a margin.
+        needed: u64,
+        /// Bytes free.
+        free: u64,
+    },
+    /// A model could not be downloaded.
+    Fetch(FetchError),
+    /// The models folder could not be prepared or the model moved into it.
+    Folder(std::io::Error),
+}
+
+impl std::fmt::Display for InstallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            InstallError::NotEnoughSpace { needed, free } => write!(
+                f,
+                "the model needs {} MB of free space and the disk has {} MB",
+                needed / 1_000_000,
+                free / 1_000_000
+            ),
+            InstallError::Fetch(e) => write!(f, "{e}"),
+            InstallError::Folder(e) => write!(f, "the models folder could not be written: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for InstallError {}
+
+impl From<std::io::Error> for InstallError {
+    fn from(error: std::io::Error) -> Self {
+        InstallError::Folder(error)
+    }
+}
+
+/// Whether `models` are installed in one of `folders`, and if not, how much is left to
+/// download into the first one (the app's own) and how much space its disk has.
+pub fn status(folders: &[PathBuf], models: &[Model]) -> Result<Status, InstallError> {
+    let (dir, missing) = to_download(folders, models)?;
+    Ok(Status {
+        installed: missing.is_empty(),
+        download_bytes: left_to_download(dir, &missing),
+        free_bytes: free_space(dir),
+    })
+}
+
+/// Downloads the models of `models` that none of `folders` has complete, into the first
+/// folder. `on_progress` receives the progress over all of them.
+pub fn install(
+    client: &Client,
+    folders: &[PathBuf],
+    models: &[Model],
+    cancel: &Cancel,
+    on_progress: &mut dyn FnMut(Progress),
+) -> Result<(), InstallError> {
+    let (dir, missing) = to_download(folders, models)?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir)?;
+    remove_unknown_files(dir, models)?;
+    let left = left_to_download(dir, &missing);
+    if let Some(free) = free_space(dir) {
+        check_space(left, free)?;
+    }
+    let mut reporter = Reporter::new(missing.iter().map(|m| m.bytes).sum(), on_progress);
+    let mut before = 0;
+    for model in missing {
+        let part = part_path(dir, model);
+        let expected = Expected {
+            url: &model.url,
+            bytes: model.bytes,
+            sha256: &model.sha256,
+        };
+        fetch::fetch(client, expected, &part, cancel, &mut |have| {
+            reporter.report(before + have)
+        })
+        .map_err(InstallError::Fetch)?;
+        std::fs::rename(&part, dir.join(&model.file))?;
+        before += model.bytes;
+    }
+    reporter.report(before);
+    Ok(())
+}
+
+/// Where models are downloaded (the first of `folders`, the app's own), and which of
+/// `models` to download there: none when one of `folders` already has them all.
+fn to_download<'a, 'm>(
+    folders: &'a [PathBuf],
+    models: &'m [Model],
+) -> Result<(&'a Path, Vec<&'m Model>), InstallError> {
+    let home = folders.first().ok_or_else(|| {
+        InstallError::Folder(std::io::Error::other("the app has no models folder"))
+    })?;
+    let complete = |dir: &PathBuf| models.iter().all(|m| m.is_in(dir));
+    let missing = if folders.iter().any(complete) {
+        Vec::new()
+    } else {
+        models.iter().filter(|m| !m.is_in(home)).collect()
+    };
+    Ok((home, missing))
+}
+
+/// Bytes still to download for `missing`, counting what their `.part` files hold.
+fn left_to_download(dir: &Path, missing: &[&Model]) -> u64 {
+    missing
+        .iter()
+        .map(|m| {
+            let have = std::fs::metadata(part_path(dir, m)).map_or(0, |meta| meta.len());
+            m.bytes.saturating_sub(have)
+        })
+        .sum()
+}
+
+/// Refuses to start when `left` bytes (plus the margin) do not fit in `free`.
+fn check_space(left: u64, free: u64) -> Result<(), InstallError> {
+    let needed = left + SPACE_MARGIN;
+    if free < needed {
+        return Err(InstallError::NotEnoughSpace { needed, free });
+    }
+    Ok(())
+}
+
+/// Free space on the disk that holds `dir` (or its nearest existing parent).
+fn free_space(dir: &Path) -> Option<u64> {
+    dir.ancestors()
+        .find(|d| d.exists())
+        .and_then(|d| fs4::available_space(d).ok())
+}
+
+/// The unfinished download of `model`. The name holds the start of its SHA-256, so a
+/// download of an older version is never continued with bytes of a newer one.
+fn part_path(dir: &Path, model: &Model) -> PathBuf {
+    dir.join(format!(
+        "{}.{}{PART_SUFFIX}",
+        model.file,
+        &model.sha256[..12]
+    ))
+}
+
+/// Deletes the files in the app's models folder that belong to no model of `models`:
+/// models replaced in a newer version of the app, and their unfinished downloads, so they
+/// do not keep taking space. The folder is the app's own; nothing else is kept there.
+fn remove_unknown_files(dir: &Path, models: &[Model]) -> std::io::Result<()> {
+    let keep: Vec<PathBuf> = models
+        .iter()
+        .flat_map(|m| [dir.join(&m.file), part_path(dir, m)])
+        .collect();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && !keep.contains(&entry.path()) {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Sends progress only when it moved by at least one step, and always at the end.
+struct Reporter<'a> {
+    /// Bytes in all.
+    total: u64,
+    /// The last step sent, if any.
+    last: Option<u64>,
+    /// Where progress goes.
+    send: &'a mut dyn FnMut(Progress),
+}
+
+impl<'a> Reporter<'a> {
+    /// A reporter for a download of `total` bytes.
+    fn new(total: u64, send: &'a mut dyn FnMut(Progress)) -> Self {
+        Self {
+            total,
+            last: None,
+            send,
+        }
+    }
+
+    /// Reports `done` bytes, if that is a new step.
+    fn report(&mut self, done: u64) {
+        let step = done * STEPS / self.total.max(1);
+        if self.last != Some(step) {
+            self.last = Some(step);
+            (self.send)(Progress {
+                done,
+                total: self.total,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::system::models::{Role, fakes};
+    use crate::testing::TempFolder;
+    use crate::testing::server::{Behaviour, Server};
+    use sha2::{Digest, Sha256};
+
+    /// A model of `body` served by `server`, named `file`.
+    fn model_on(server: &Server, file: &str, body: &[u8]) -> Model {
+        Model {
+            role: Role::Speech,
+            file: file.into(),
+            url: server.url(),
+            bytes: body.len() as u64,
+            sha256: format!("{:x}", Sha256::digest(body)),
+        }
+    }
+
+    /// Installs `models` into `dir`; returns the result and every progress sent.
+    fn run(dir: &Path, models: &[Model]) -> (Result<(), InstallError>, Vec<Progress>) {
+        let mut sent = Vec::new();
+        let result = install(
+            &Client::plain(),
+            &[dir.to_path_buf()],
+            models,
+            &Cancel::default(),
+            &mut |p| sent.push(p),
+        );
+        (result, sent)
+    }
+
+    #[test]
+    fn missing_models_are_downloaded_and_moved_into_place() {
+        let (small, large) = (vec![1; 1000], vec![2; 300_000]);
+        let (a, b) = (
+            Server::serving(small.clone()),
+            Server::serving(large.clone()),
+        );
+        let models = [model_on(&a, "a.bin", &small), model_on(&b, "b.bin", &large)];
+        let dir = TempFolder::new("install-both");
+        let folder = dir.join("models");
+
+        let before = status(std::slice::from_ref(&folder), &models).unwrap();
+        assert!(!before.installed);
+        assert_eq!(before.download_bytes, 301_000);
+        assert!(before.free_bytes.is_some());
+
+        let (result, sent) = run(&folder, &models);
+        result.unwrap();
+        assert_eq!(std::fs::read(folder.join("b.bin")).unwrap(), large);
+        assert!(models.iter().all(|m| m.is_in(&folder)));
+        assert_eq!(
+            std::fs::read_dir(&folder).unwrap().count(),
+            2,
+            "no .part left"
+        );
+        let last = sent.last().unwrap();
+        assert_eq!((last.done, last.total), (301_000, 301_000));
+        assert!(sent.len() <= STEPS as usize + 1);
+        assert!(sent.windows(2).all(|w| w[0].done < w[1].done));
+
+        let after = status(std::slice::from_ref(&folder), &models).unwrap();
+        assert!(after.installed);
+        assert_eq!(after.download_bytes, 0);
+    }
+
+    #[test]
+    fn installed_models_are_not_downloaded_again() {
+        let server = Server::new(Vec::new(), Behaviour::Status(500));
+        let model = model_on(&server, "a.bin", &[7; 10]);
+        let dir = TempFolder::new("install-present");
+        fakes::place(&dir, &model);
+        let (result, sent) = run(&dir, std::slice::from_ref(&model));
+        result.unwrap();
+        assert!(server.ranges().is_empty());
+        assert!(sent.is_empty());
+    }
+
+    #[test]
+    fn models_in_a_later_folder_count_as_installed() {
+        let server = Server::new(Vec::new(), Behaviour::Status(500));
+        let model = model_on(&server, "a.bin", &[7; 10]);
+        let (home, other) = (
+            TempFolder::new("install-home"),
+            TempFolder::new("install-dev"),
+        );
+        fakes::place(&other, &model);
+        let folders = [home.to_path_buf(), other.to_path_buf()];
+        assert!(
+            status(&folders, std::slice::from_ref(&model))
+                .unwrap()
+                .installed
+        );
+        install(
+            &Client::plain(),
+            &folders,
+            std::slice::from_ref(&model),
+            &Cancel::default(),
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(server.ranges().is_empty());
+        assert!(!model.is_in(&home));
+    }
+
+    #[test]
+    fn an_interrupted_install_continues_from_its_part_file() {
+        let body = vec![3; 50_000];
+        let server = Server::serving(body.clone());
+        let model = model_on(&server, "a.bin", &body);
+        let dir = TempFolder::new("install-resume");
+        std::fs::write(part_path(&dir, &model), &body[..20_000]).unwrap();
+        assert_eq!(
+            status(&[dir.to_path_buf()], std::slice::from_ref(&model))
+                .unwrap()
+                .download_bytes,
+            30_000
+        );
+        run(&dir, std::slice::from_ref(&model)).0.unwrap();
+        assert_eq!(server.ranges(), [Some("bytes=20000-".into())]);
+    }
+
+    #[test]
+    fn replaced_models_and_their_parts_are_deleted() {
+        let body = vec![4; 100];
+        let server = Server::serving(body.clone());
+        let model = model_on(&server, "a.bin", &body);
+        let dir = TempFolder::new("install-old-files");
+        std::fs::write(dir.join("a.bin.0123456789ab.part"), "old").unwrap();
+        std::fs::write(dir.join("old-model.bin"), "old").unwrap();
+        std::fs::create_dir(dir.join("sub")).unwrap();
+        run(&dir, std::slice::from_ref(&model)).0.unwrap();
+        let left: Vec<String> = std::fs::read_dir(&*dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left.len(), 2, "{left:?}");
+        assert!(model.is_in(&dir) && dir.join("sub").is_dir());
+    }
+
+    #[test]
+    fn a_failed_download_keeps_the_model_out_of_place() {
+        let body = vec![5; 100];
+        let server = Server::serving(vec![6; 100]);
+        let model = model_on(&server, "a.bin", &body);
+        let dir = TempFolder::new("install-corrupt");
+        let (result, _) = run(&dir, std::slice::from_ref(&model));
+        assert!(matches!(
+            result,
+            Err(InstallError::Fetch(FetchError::Corrupt))
+        ));
+        assert!(!model.is_in(&dir));
+    }
+
+    #[test]
+    fn the_space_check_keeps_a_margin() {
+        assert!(check_space(100, 100 + SPACE_MARGIN).is_ok());
+        let error = check_space(2_000_000_000, 1_000_000_000).unwrap_err();
+        assert!(matches!(
+            error,
+            InstallError::NotEnoughSpace {
+                free: 1_000_000_000,
+                ..
+            }
+        ));
+        assert_eq!(
+            error.to_string(),
+            "the model needs 2268 MB of free space and the disk has 1000 MB"
+        );
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_made_is_reported() {
+        let dir = TempFolder::new("install-blocked");
+        std::fs::write(dir.join("file"), "x").unwrap();
+        let model = Model {
+            role: Role::Speech,
+            file: "a.bin".into(),
+            url: "http://127.0.0.1:1/a.bin".into(),
+            bytes: 1,
+            sha256: "00".into(),
+        };
+        let (result, _) = run(
+            &dir.join("file").join("models"),
+            std::slice::from_ref(&model),
+        );
+        let error = result.unwrap_err();
+        assert!(matches!(error, InstallError::Folder(_)));
+        assert!(
+            error
+                .to_string()
+                .starts_with("the models folder could not be written")
+        );
+    }
+
+    #[test]
+    fn without_a_models_folder_nothing_is_touched() {
+        let error = status(&[], &[]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "the models folder could not be written: the app has no models folder"
+        );
+        let installed = install(&Client::plain(), &[], &[], &Cancel::default(), &mut |_| {});
+        assert!(matches!(installed, Err(InstallError::Folder(_))));
+    }
+
+    #[test]
+    fn progress_is_sent_once_per_step() {
+        let mut sent = Vec::new();
+        let mut send = |p: Progress| sent.push(p.done);
+        let mut reporter = Reporter::new(10_000, &mut send);
+        for done in [0, 5, 9, 10, 15, 20, 10_000] {
+            reporter.report(done);
+        }
+        assert_eq!(sent, [0, 10, 20, 10_000]);
+    }
+}

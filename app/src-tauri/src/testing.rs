@@ -1,4 +1,7 @@
-//! Helpers shared by the tests: scratch folders and stand-ins for the real tools.
+//! Helpers shared by the tests: scratch folders and stand-ins for the real tools and for
+//! a download server.
+
+pub(crate) mod server;
 
 use std::path::{Path, PathBuf};
 

@@ -32,6 +32,7 @@ beforeEach(() => {
       }),
   );
   fake.handlers.set("cancel_job", () => undefined);
+  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
 });
 
 afterEach(() => {
@@ -46,7 +47,7 @@ function send(events: JobEvent[]) {
 
 async function startTranscribing() {
   render(<App />);
-  fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: LINK } });
+  fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
   fireEvent.change(screen.getByLabelText("Transcript language"), { target: { value: "fr" } });
   fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
   await screen.findByRole("heading", { name: "Transcribing your lecture" });

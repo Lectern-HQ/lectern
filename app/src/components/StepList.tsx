@@ -1,5 +1,6 @@
 import { STEPS, type Step } from "../job/model";
 import { Icon } from "./Icons";
+import { ProgressBar } from "./ProgressBar";
 
 /** The word shown at the right of each step, for each state. */
 const STATE_LABEL: Record<Step["state"], string> = {
@@ -24,7 +25,6 @@ export function StepList({ steps }: { steps: readonly Step[] }) {
 /** One step: its icon, name, detail line, progress bar and state. */
 function StepRow({ step }: { step: Step }) {
   const label = STEPS.find((s) => s.id === step.id)?.label ?? step.id;
-  const percent = Math.round((step.progress ?? 0) * 100);
   const className = step.state === "running" ? "step step-run" : step.state === "failed" ? "step step-fail" : "step";
   return (
     <li className={className}>
@@ -37,16 +37,7 @@ function StepRow({ step }: { step: Step }) {
           {step.detail && <span className="step-note">{step.detail}</span>}
         </div>
         {step.state === "running" && step.progress !== undefined && (
-          <div
-            className="bar step-bar"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-            aria-label={label}
-          >
-            <i style={{ width: `${percent}%` }} />
-          </div>
+          <ProgressBar share={step.progress} label={label} className="step-bar" />
         )}
       </div>
       <div className="step-state">{STATE_LABEL[step.state]}</div>

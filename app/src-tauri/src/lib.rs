@@ -27,7 +27,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::start_job,
             commands::cancel_job,
-            commands::check_link
+            commands::check_link,
+            commands::model_status,
+            commands::install_models
         ])
         .setup(|app| {
             places::clean_work_dir_at_start(app.handle())?;

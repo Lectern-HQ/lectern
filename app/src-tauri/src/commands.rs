@@ -10,7 +10,9 @@ use crate::jobs::Jobs;
 use crate::places::{self, Places};
 use crate::steps::session;
 use crate::steps::transcribe::Whisper;
-use crate::system::models;
+use crate::system::http::Client;
+use crate::system::install::{self, Progress, Status};
+use crate::system::models::{self, catalog};
 use crate::system::process::Cancel;
 use crate::system::tools::{self, Tool};
 use crate::system::work::{self, KeepAwake};
@@ -48,7 +50,51 @@ pub async fn start_job<R: Runtime>(
     result
 }
 
-/// Stops the running job, if any.
+/// Whether the speech models are installed, and if not, the download's size and the free
+/// space, for the first run screen.
+#[tauri::command]
+pub async fn model_status<R: Runtime>(app: AppHandle<R>) -> Result<Status, JobFailure> {
+    let places = Places::of(&app).map_err(JobFailure::other)?;
+    tauri::async_runtime::spawn_blocking(move || install::status(&places.models, catalog()))
+        .await
+        .map_err(|e| JobFailure::other(format!("the check stopped unexpectedly: {e}")))?
+        .map_err(JobFailure::from)
+}
+
+/// Downloads the missing speech models, sending progress to `on_progress`. It takes the
+/// job's place, so a job and a download never run together; `cancel_job` stops it and
+/// keeps what was downloaded for the next try.
+#[tauri::command]
+pub async fn install_models<R: Runtime>(
+    app: AppHandle<R>,
+    jobs: State<'_, Jobs>,
+    on_progress: Channel<Progress>,
+) -> Result<(), JobFailure> {
+    let places = Places::of(&app).map_err(JobFailure::other)?;
+    let cancel = jobs.begin().map_err(JobFailure::other)?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let _awake = KeepAwake::start();
+        let mut send = |progress| drop(on_progress.send(progress));
+        install::install(
+            &Client::secure(),
+            &places.models,
+            catalog(),
+            &cancel,
+            &mut send,
+        )
+        .map_err(JobFailure::from)
+    })
+    .await
+    .unwrap_or_else(|e| {
+        Err(JobFailure::other(format!(
+            "the download stopped unexpectedly: {e}"
+        )))
+    });
+    jobs.end();
+    result
+}
+
+/// Stops the running job or model download, if any.
 #[tauri::command]
 pub fn cancel_job(jobs: State<'_, Jobs>) {
     jobs.cancel();
@@ -149,5 +195,30 @@ mod tests {
             jobs.begin().is_ok(),
             "the slot is free again after a failure"
         );
+    }
+
+    #[test]
+    fn the_model_commands_report_status_and_share_the_job_slot() {
+        let app = tauri::test::mock_builder()
+            .manage(Jobs::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let handle = app.handle().clone();
+        let jobs = app.state::<Jobs>();
+
+        let status = tauri::async_runtime::block_on(model_status(handle.clone())).unwrap();
+        assert_eq!(status.installed, status.download_bytes == 0);
+
+        let _running = jobs.begin().unwrap();
+        let refused = tauri::async_runtime::block_on(install_models(
+            handle,
+            jobs.clone(),
+            Channel::new(|_| Ok(())),
+        ));
+        assert_eq!(
+            refused.unwrap_err(),
+            JobFailure::other("a job is already running")
+        );
+        jobs.end();
     }
 }

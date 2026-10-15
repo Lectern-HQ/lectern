@@ -17,3 +17,5 @@
 .foot-times { padding-left: 24px; }
 .dialog-body { margin: 0; }
 .foot-actions { display: flex; gap: 8px; }
+.setup-sizes { display: flex; gap: 24px; }
+.setup-progress { display: flex; flex-direction: column; gap: 8px; }
