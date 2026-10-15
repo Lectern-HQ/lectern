@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
-
 import { checkLink, type LinkCheck } from "../api/tauri";
+import { useLoaded } from "./useLoaded";
 
 /** Wait this long after the last key before checking the link. */
 export const LINK_CHECK_DELAY_MS = 400;
@@ -11,20 +10,5 @@ export const LINK_CHECK_DELAY_MS = 400;
  * the user goes ahead.
  */
 export function useLinkCheck(link: string | undefined): LinkCheck | null | undefined {
-  const [check, setCheck] = useState<LinkCheck | null | undefined>(undefined);
-  useEffect(() => {
-    setCheck(undefined);
-    if (!link) return;
-    let current = true;
-    const timer = setTimeout(() => {
-      checkLink(link)
-        .then((c) => current && setCheck(c))
-        .catch(() => current && setCheck(null));
-    }, LINK_CHECK_DELAY_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [link]);
-  return check;
+  return useLoaded(link, checkLink, LINK_CHECK_DELAY_MS);
 }

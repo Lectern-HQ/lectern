@@ -88,9 +88,7 @@ export function startJob(
   language: LanguageCode,
   onEvent: (event: JobEvent) => void,
 ): Promise<Transcript> {
-  const channel = new Channel<JobEvent>();
-  channel.onmessage = onEvent;
-  return invoke<Transcript>("start_job", { link, language, onEvent: channel });
+  return invokeStreaming<Transcript, JobEvent>("start_job", { link, language }, "onEvent", onEvent);
 }
 
 /** Stops the running job, if any. The job's promise then rejects. */
@@ -108,7 +106,20 @@ export function modelStatus(): Promise<ModelStatus> {
  * failure; `cancelJob` stops it and keeps what was downloaded, so the next call resumes.
  */
 export function installModels(onProgress: (progress: ModelProgress) => void): Promise<void> {
-  const channel = new Channel<ModelProgress>();
-  channel.onmessage = onProgress;
-  return invoke("install_models", { onProgress: channel });
+  return invokeStreaming<void, ModelProgress>("install_models", {}, "onProgress", onProgress);
+}
+
+/**
+ * Calls `command` with `args` plus a channel passed as `name`, whose messages go to
+ * `onMessage` while the command runs.
+ */
+function invokeStreaming<T, M>(
+  command: string,
+  args: Record<string, unknown>,
+  name: string,
+  onMessage: (message: M) => void,
+): Promise<T> {
+  const channel = new Channel<M>();
+  channel.onmessage = onMessage;
+  return invoke<T>(command, { ...args, [name]: channel });
 }

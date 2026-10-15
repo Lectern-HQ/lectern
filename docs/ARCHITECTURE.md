@@ -71,8 +71,8 @@ Each folder has one kind of code, so a file does one thing:
 | --- | --- | --- |
 | `job/` | Plain TypeScript: the job model, events, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
-| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`, `useModels`). | `api/`, `job/` |
-| `components/` | Small pieces drawn from the design canvas (step list, progress bar, banner, failure banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`, `useModels`; `useLoaded` is the one way to load a value and ignore late answers). | `api/`, `job/` |
+| `components/` | Small pieces drawn from the design canvas (step list, progress bar, awake note, banner, failure banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
 | `screens/` | One file per screen, built from components and hooks. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
 
@@ -97,7 +97,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | What | The one place | Read by |
 | --- | --- | --- |
 | Transcript languages | `app/shared/languages.json` | the picker (`job/languages.ts`) and the job's check (`shared.rs`) |
-| Steps, labels, progress weights | `app/shared/steps.json` | the job model (`job/model.ts`); `StepId` is tested against it |
+| Steps, labels, progress weights, what each step's progress counts | `app/shared/steps.json` | the job model (`job/model.ts`) and the detail lines (`job/units.ts`); `StepId` is tested against it |
 | Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules) |
 | Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
 | Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |

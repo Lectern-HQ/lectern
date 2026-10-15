@@ -1,7 +1,7 @@
+import { AwakeNote } from "../components/AwakeNote";
 import { FailureBanner } from "../components/FailureBanner";
-import { Icon } from "../components/Icons";
 import { ProgressBar } from "../components/ProgressBar";
-import { formatBytes } from "../job/events";
+import { formatBytes } from "../job/units";
 import type { ModelSetup } from "../hooks/useModels";
 
 /** Props of {@link SetupScreen}. */
@@ -48,10 +48,7 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
       <footer className="between screen-foot">
         <div className="t-small text2 foot-notes">
           {downloading ? (
-            <div className="foot-line">
-              <Icon name="clock" small />
-              Your computer stays awake while Lectern downloads.
-            </div>
+            <AwakeNote activity="downloads" />
           ) : (
             progress && !failure && <div>Paused. Lectern continues where it stopped.</div>
           )}
