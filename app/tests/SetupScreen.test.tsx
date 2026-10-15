@@ -1,0 +1,119 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "../src/App";
+import { fake, invoke } from "./fakeTauri";
+
+vi.mock("@tauri-apps/api/core", async () => {
+  const tauri = await import("./fakeTauri");
+  return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
+});
+vi.mock("@tauri-apps/api/app", () => ({
+  getName: () => Promise.resolve("Lectern"),
+  getVersion: () => Promise.resolve("0.1.0"),
+}));
+
+/** What `model_status` answers next. */
+let status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
+let finish: (value?: unknown) => void;
+let fail: (reason: unknown) => void;
+
+beforeEach(() => {
+  status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
+  fake.handlers.clear();
+  fake.handlers.set("model_status", () => status);
+  fake.handlers.set(
+    "install_models",
+    () =>
+      new Promise((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      }),
+  );
+  fake.handlers.set("cancel_job", () => undefined);
+  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
+});
+
+afterEach(() => {
+  cleanup();
+  invoke.mockClear();
+});
+
+async function startDownload() {
+  render(<App />);
+  await screen.findByRole("heading", { name: "Download the speech model" });
+  fireEvent.click(screen.getByRole("button", { name: "Download" }));
+  await screen.findByRole("button", { name: "Pause" });
+}
+
+describe("the first run", () => {
+  it("shows the download's size and the free space", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Download the speech model" });
+    expect(screen.getByText("To download: 1.6 GB")).toBeTruthy();
+    expect(screen.getByText("Free on your disk: 50.0 GB")).toBeTruthy();
+  });
+
+  it("leaves out the free space when the system does not say", async () => {
+    status = { ...status, freeBytes: null as unknown as number };
+    render(<App />);
+    await screen.findByText("To download: 1.6 GB");
+    expect(screen.queryByText(/Free on your disk/)).toBeNull();
+  });
+
+  it("shows progress, then the main screen once the models are in place", async () => {
+    await startDownload();
+    expect(screen.getByText(/stays awake/)).toBeTruthy();
+    act(() => fake.sendProgress({ done: 812_500_000, total: 1_625_000_000 }));
+    expect(screen.getByRole("progressbar", { name: "Speech model" }).getAttribute("aria-valuenow")).toBe("50");
+    expect(screen.getByText("813 MB of 1.6 GB")).toBeTruthy();
+    status = { installed: true, downloadBytes: 0, freeBytes: null as unknown as number };
+    await act(async () => finish());
+    await screen.findByLabelText("Lecture link");
+  });
+
+  it("pauses, then resumes where it stopped", async () => {
+    await startDownload();
+    act(() => fake.sendProgress({ done: 100_000_000, total: 1_625_000_000 }));
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    expect(invoke).toHaveBeenCalledWith("cancel_job");
+    await act(async () => fail({ kind: "cancelled" }));
+    expect(screen.getByText("Paused. Lectern continues where it stopped.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Resume download" }));
+    await screen.findByRole("button", { name: "Pause" });
+    expect(invoke.mock.calls.filter(([c]) => c === "install_models")).toHaveLength(2);
+  });
+
+  it("says why a download failed and offers Retry", async () => {
+    await startDownload();
+    await act(async () => fail({ kind: "modelDownloadFailed", detail: "the connection timed out" }));
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("The speech model could not be downloaded");
+    expect(alert.textContent).toContain("Check your internet connection, then retry. What happened: the connection timed out.");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByRole("button", { name: "Pause" });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the download again when a job finds the model missing", async () => {
+    status = { installed: true, downloadBytes: 0, freeBytes: null as unknown as number };
+    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [] }));
+    fake.handlers.set("start_job", () => Promise.reject({ kind: "modelMissing" }));
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: "https://a.ch/play/1" } });
+    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Go back to the start to download it.");
+    status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: null as unknown as number };
+    fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
+    await screen.findByRole("heading", { name: "Download the speech model" });
+  });
+
+  it("shows the main screen when the check cannot run (outside the app)", async () => {
+    fake.handlers.set("model_status", () => {
+      throw new Error("no app");
+    });
+    render(<App />);
+    await screen.findByLabelText("Lecture link");
+  });
+});

@@ -39,8 +39,14 @@
   {
     "kind": "modelMissing",
     "title": "The speech model is missing",
-    "body": "The speech model is not installed yet.",
+    "body": "The speech model is not installed yet. Go back to the start to download it.",
     "retry": false
+  },
+  {
+    "kind": "modelDownloadFailed",
+    "title": "The speech model could not be downloaded",
+    "body": "Check your internet connection, then retry.[ What happened: {detail}.]",
+    "retry": true
   },
   {
     "kind": "cancelled",

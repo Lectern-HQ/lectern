@@ -82,6 +82,9 @@ mod tests {
                 tool: String::new(),
             },
             JobFailure::ModelMissing,
+            JobFailure::ModelDownloadFailed {
+                detail: String::new(),
+            },
             JobFailure::Cancelled,
             JobFailure::other(""),
         ]
@@ -112,6 +115,7 @@ mod tests {
                 | JobFailure::DiskFull
                 | JobFailure::ToolMissing { .. }
                 | JobFailure::ModelMissing
+                | JobFailure::ModelDownloadFailed { .. }
                 | JobFailure::Cancelled
                 | JobFailure::Other { .. } => {}
             }

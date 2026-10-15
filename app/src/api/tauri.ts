@@ -53,6 +53,24 @@ export interface Transcript {
   files: { txt: string; srt: string; vtt: string; json: string };
 }
 
+/** Whether the speech models are installed (`Status` in `app/src-tauri/src/system/install.rs`). */
+export interface ModelStatus {
+  /** Whether every model is in place. */
+  installed: boolean;
+  /** Bytes still to download; an interrupted download counts what it already has. */
+  downloadBytes: number;
+  /** Free space on the disk that holds the models, or null when the system does not say. */
+  freeBytes: number | null;
+}
+
+/** How far the model download is, in bytes over all missing models. */
+export interface ModelProgress {
+  /** Bytes present so far. */
+  done: number;
+  /** Bytes in all. */
+  total: number;
+}
+
 /** The app's name and version from the Rust side. Rejects outside the app. */
 export async function appInfo(): Promise<AppInfo> {
   const [name, version] = await Promise.all([getName(), getVersion()]);
@@ -78,4 +96,19 @@ export function startJob(
 /** Stops the running job, if any. The job's promise then rejects. */
 export function cancelJob(): Promise<void> {
   return invoke("cancel_job");
+}
+
+/** Whether the speech models are installed, and the download's size if not. */
+export function modelStatus(): Promise<ModelStatus> {
+  return invoke<ModelStatus>("model_status");
+}
+
+/**
+ * Downloads the missing speech models; `onProgress` receives the progress. Rejects with a
+ * failure; `cancelJob` stops it and keeps what was downloaded, so the next call resumes.
+ */
+export function installModels(onProgress: (progress: ModelProgress) => void): Promise<void> {
+  const channel = new Channel<ModelProgress>();
+  channel.onmessage = onProgress;
+  return invoke("install_models", { onProgress: channel });
 }

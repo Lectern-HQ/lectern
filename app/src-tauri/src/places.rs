@@ -23,9 +23,11 @@ pub struct Places {
 impl Places {
     /// The folders for this app, created where needed (the work folder is made private).
     pub fn of<R: Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
+        // The local data folder: on Windows %LOCALAPPDATA%, which is not copied between
+        // computers, as 1.6 GB of models should not be.
         let data = app
             .path()
-            .app_data_dir()
+            .app_local_data_dir()
             .map_err(|e| format!("no data folder for the app: {e}"))?;
         let dev_models = std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from);
         Ok(Self {

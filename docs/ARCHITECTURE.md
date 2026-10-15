@@ -27,12 +27,14 @@ flowchart LR
     tools --> work
     rust -- "saves" --> out
     rust -. "licence key only" .-> updates
+    models["Model host<br/>(huggingface.co)"]
+    rust -. "first run: speech models,<br/>pinned and checked" .-> models
 ```
 
 ## What stays on the computer, and what is sent
 
 - **Stays on the computer:** cookies, the browser's key, recordings, audio, transcripts, word lists, history, settings. Cookies exist on disk only as a `cookies.txt` readable only by the user, for the length of one download.
-- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), update checks, and the licence check, which sends only the licence key ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). There is no Lectern server that receives lectures, cookies or transcripts.
+- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), the speech models on first run (HTTPS, pinned links, checked SHA-256; nothing is sent but the request), update checks, and the licence check, which sends only the licence key ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). There is no Lectern server that receives lectures, cookies or transcripts.
 
 ## One job, step by step
 
@@ -56,6 +58,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | The job: steps in order, the events sent to the window, and why a job stopped | `job/mod.rs`, `job/events.rs`, `job/failure.rs` |
 | One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `naming.rs`, `mod.rs` writes) |
 | What the steps need from the computer | `system/process.rs` (running a tool, Cancel), `tools.rs`, `models.rs`, `work.rs` |
+| Downloading the speech models on first run | `system/install.rs` (free space, which models, moving them into place), `fetch.rs` (one resumable, checked download), `http.rs` (HTTPS on its own thread) |
 | Window permissions | `app/src-tauri/capabilities/default.json` |
 | Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
 | Engine comparison tools | `spikes/whisper-engine` |
@@ -68,8 +71,8 @@ Each folder has one kind of code, so a file does one thing:
 | --- | --- | --- |
 | `job/` | Plain TypeScript: the job model, events, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
-| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`). | `api/`, `job/` |
-| `components/` | Small pieces drawn from the design canvas (step list, banner, failure banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`, `useModels`). | `api/`, `job/` |
+| `components/` | Small pieces drawn from the design canvas (step list, progress bar, banner, failure banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
 | `screens/` | One file per screen, built from components and hooks. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
 
@@ -78,7 +81,7 @@ Each folder has one kind of code, so a file does one thing:
 | Folder or file | What goes there | May use |
 | --- | --- | --- |
 | `steps/` | One module per step of a job. Building a tool's arguments and reading its output are plain functions, tested without running anything. | `system/` |
-| `system/` | Running a program with Cancel, finding the bundled tools and the models, the work folder and keeping the computer awake. | nothing above it |
+| `system/` | Running a program with Cancel, finding the bundled tools and the models, downloading the models, the work folder and keeping the computer awake. | nothing above it |
 | `job/` | Runs the steps in order, one short function per step, and sends the events. Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
 | `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
@@ -102,6 +105,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Which tool output means an expired session, an unsupported site or a protected recording | the constants in `steps/download.rs` | `classify_failure` |
 | What the system says when the disk is full | `DISK_FULL` in `system/process.rs` | every step that runs a tool, and the save step |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
+| Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.
 

@@ -10,6 +10,8 @@ use crate::steps::audio::AudioError;
 use crate::steps::download::DownloadError;
 use crate::steps::session::SessionError;
 use crate::steps::transcribe::TranscribeError;
+use crate::system::fetch::FetchError;
+use crate::system::install::InstallError;
 use crate::system::models::ModelsMissing;
 use crate::system::process;
 use crate::system::tools::ToolNotFound;
@@ -48,8 +50,13 @@ pub enum JobFailure {
         /// The program's file name, for example `ffmpeg`.
         tool: String,
     },
-    /// The speech model is not installed yet (the first run downloads it, #11).
+    /// The speech model is not installed yet (the first run downloads it).
     ModelMissing,
+    /// The speech model could not be downloaded; what was downloaded is kept for Retry.
+    ModelDownloadFailed {
+        /// What happened, in words without any link.
+        detail: String,
+    },
     /// The user pressed Cancel.
     Cancelled,
     /// Anything else, in words from the step that failed. Never holds cookie values or
@@ -84,9 +91,7 @@ impl JobFailure {
 
     /// The save step's failure: writing the transcript into `folder` failed.
     pub fn of_saving(error: std::io::Error, folder: &Path) -> Self {
-        if error.kind() == std::io::ErrorKind::StorageFull
-            || process::says_disk_full(&error.to_string())
-        {
+        if is_disk_full(&error) {
             return JobFailure::DiskFull;
         }
         JobFailure::other(format!(
@@ -94,6 +99,11 @@ impl JobFailure {
             folder.display()
         ))
     }
+}
+
+/// Whether a file error means the disk is full.
+fn is_disk_full(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::StorageFull || process::says_disk_full(&error.to_string())
 }
 
 impl From<SessionError> for JobFailure {
@@ -137,6 +147,23 @@ impl From<ToolNotFound> for JobFailure {
     fn from(error: ToolNotFound) -> Self {
         JobFailure::ToolMissing {
             tool: error.tool.file_name(),
+        }
+    }
+}
+
+impl From<InstallError> for JobFailure {
+    fn from(error: InstallError) -> Self {
+        match error {
+            InstallError::NotEnoughSpace { .. } => JobFailure::DiskFull,
+            InstallError::Fetch(FetchError::Cancelled) => JobFailure::Cancelled,
+            InstallError::Fetch(FetchError::File(e)) | InstallError::Folder(e)
+                if is_disk_full(&e) =>
+            {
+                JobFailure::DiskFull
+            }
+            other => JobFailure::ModelDownloadFailed {
+                detail: other.to_string(),
+            },
         }
     }
 }
@@ -260,5 +287,34 @@ mod tests {
             panic!("a refused write is not a full disk");
         };
         assert!(detail.starts_with("the transcript could not be saved in /out"));
+    }
+
+    #[test]
+    fn model_download_errors_map_to_their_kinds() {
+        let full = || std::io::Error::from(std::io::ErrorKind::StorageFull);
+        let of = |e: InstallError| JobFailure::from(e);
+        assert_eq!(
+            of(InstallError::NotEnoughSpace { needed: 2, free: 1 }),
+            JobFailure::DiskFull
+        );
+        assert_eq!(
+            of(InstallError::Fetch(FetchError::Cancelled)),
+            JobFailure::Cancelled
+        );
+        assert_eq!(
+            of(InstallError::Fetch(FetchError::File(full()))),
+            JobFailure::DiskFull
+        );
+        assert_eq!(of(InstallError::Folder(full())), JobFailure::DiskFull);
+        assert_eq!(
+            of(InstallError::Fetch(FetchError::Status(503))),
+            JobFailure::ModelDownloadFailed {
+                detail: "the server answered with error 503".into()
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(of(InstallError::Fetch(FetchError::Stalled))).unwrap(),
+            json!({"kind": "modelDownloadFailed", "detail": "the download stopped receiving data"})
+        );
     }
 }
