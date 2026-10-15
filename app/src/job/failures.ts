@@ -1,0 +1,103 @@
+/**
+ * Why a job stopped (`JobFailure` in `app/src-tauri/src/job/failure.rs`), and what the window
+ * says about it. The words and whether Retry is offered come from `app/shared/failures.json`,
+ * the list the Rust side's kinds are tested against.
+ */
+
+import shared from "../../shared/failures.json";
+import { sentence } from "./messages";
+
+/** Why a job stopped, tagged by `kind`, as the Rust side sends it. */
+export type JobFailure =
+  | {
+      kind: "notLoggedIn";
+      /** The lecture's site. */
+      host: string;
+      /** The browser to log in with, or null when none could be suggested. */
+      browser: string | null;
+      /** Browsers that could not be checked. */
+      unreadable: string[];
+    }
+  | {
+      kind: "sessionExpired";
+      /** The browser whose login has expired. */
+      browser: string;
+    }
+  | { kind: "unsupportedSite" | "protectedStream" | "diskFull" | "modelMissing" | "cancelled" }
+  | {
+      kind: "toolMissing";
+      /** The missing program, for example `ffmpeg`. */
+      tool: string;
+    }
+  | {
+      kind: "other";
+      /** What happened, in words from the step that failed. */
+      detail: string;
+    };
+
+/** One entry of `app/shared/failures.json`. */
+interface FailureText {
+  /** The failure's kind. */
+  readonly kind: string;
+  /** The banner's first line. */
+  readonly title: string;
+  /**
+   * The explanation, with `{field}` filled from the failure. A part in `[...]` is left out
+   * when a field in it is empty.
+   */
+  readonly body: string;
+  /** Words used for a field the failure leaves empty, for example "your browser". */
+  readonly defaults?: Readonly<Record<string, string>>;
+  /** Whether trying again may help, so the screen offers Retry. */
+  readonly retry: boolean;
+}
+
+/** What the window shows for a failure. */
+export interface FailureMessage {
+  /** The banner's first line. */
+  title: string;
+  /** The explanation, as full sentences. */
+  body: string;
+  /** Whether the screen offers Retry. */
+  retry: boolean;
+}
+
+/** Every failure's words, from the shared list. */
+const TEXTS: readonly FailureText[] = shared;
+
+/** Any `{field}` in a body. */
+const FIELD = /\{(\w+)\}/g;
+/** A part of a body left out when one of its fields is empty. */
+const OPTIONAL = /\[([^\]]*)\]/g;
+
+/** The failure the Rust side sent, or `other` for anything that is not one (no kind). */
+export function toFailure(error: unknown): JobFailure {
+  if (typeof error === "object" && error !== null && "kind" in error && byKind(String(error.kind))) {
+    return error as JobFailure;
+  }
+  const detail = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+  return { kind: "other", detail };
+}
+
+/** The title, sentences and Retry choice for `failure`. */
+export function failureMessage(failure: JobFailure): FailureMessage {
+  const text = byKind(failure.kind) ?? byKind("other")!;
+  const value = (field: string) => fieldText(failure, field) || text.defaults?.[field] || "";
+  const template = text.body.replace(OPTIONAL, (_, part: string) =>
+    [...part.matchAll(FIELD)].every(([, field]) => value(field)) ? part : "",
+  );
+  const body = template.replace(FIELD, (_, field: string) => value(field));
+  return { title: text.title, body: sentence(body), retry: text.retry };
+}
+
+/** The shared list's entry for `kind`, if it has one. */
+function byKind(kind: string): FailureText | undefined {
+  return TEXTS.find((t) => t.kind === kind);
+}
+
+/** A field of the failure as words: lists joined with commas, missing fields empty. */
+function fieldText(failure: JobFailure, field: string): string {
+  const raw: unknown = (failure as Record<string, unknown>)[field];
+  if (Array.isArray(raw)) return raw.join(", ");
+  return typeof raw === "string" ? raw : "";
+}

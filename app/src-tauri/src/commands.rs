@@ -5,7 +5,7 @@
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
-use crate::job::{self, Events, JobEvent, Request, Tools, Transcript};
+use crate::job::{self, Events, JobEvent, JobFailure, Request, Session, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
 use crate::steps::session;
@@ -25,9 +25,9 @@ pub async fn start_job<R: Runtime>(
     link: String,
     language: String,
     on_event: Channel<JobEvent>,
-) -> Result<Transcript, String> {
-    let places = Places::of(&app)?;
-    let cancel = jobs.begin()?;
+) -> Result<Transcript, JobFailure> {
+    let places = Places::of(&app).map_err(JobFailure::other)?;
+    let cancel = jobs.begin().map_err(JobFailure::other)?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         let _awake = KeepAwake::start();
         // The window may have closed; the job goes on until it ends or is cancelled.
@@ -35,11 +35,15 @@ pub async fn start_job<R: Runtime>(
         let result = run_job(&places, &link, &language, &cancel, &mut events);
         // The transcript is saved elsewhere; nothing in the work folder is kept.
         let cleaned = work::empty(&places.work)
-            .map_err(|e| format!("the work folder could not be emptied: {e}"));
+            .map_err(|e| JobFailure::other(format!("the work folder could not be emptied: {e}")));
         result.and_then(|transcript| cleaned.map(|()| transcript))
     })
     .await
-    .unwrap_or_else(|e| Err(format!("the job stopped unexpectedly: {e}")));
+    .unwrap_or_else(|e| {
+        Err(JobFailure::other(format!(
+            "the job stopped unexpectedly: {e}"
+        )))
+    });
     jobs.end();
     result
 }
@@ -67,13 +71,12 @@ fn run_job<F: FnMut(JobEvent) + Send + Clone + 'static>(
     language: &str,
     cancel: &Cancel,
     events: &mut Events<F>,
-) -> Result<Transcript, String> {
-    let locate = |tool| tools::locate(tool).map_err(|e| e.to_string());
+) -> Result<Transcript, JobFailure> {
     let tools = Tools {
-        yt_dlp: locate(Tool::YT_DLP)?,
-        ffmpeg: locate(Tool::FFMPEG)?,
+        yt_dlp: tools::locate(Tool::YT_DLP)?,
+        ffmpeg: tools::locate(Tool::FFMPEG)?,
         whisper: Whisper {
-            program: locate(Tool::WHISPER)?,
+            program: tools::locate(Tool::WHISPER)?,
             models: models::locate_in(&places.models)?,
         },
     };
@@ -85,13 +88,11 @@ fn run_job<F: FnMut(JobEvent) + Send + Clone + 'static>(
         output_dir: &places.output,
         date: &date,
     };
-    job::run(
-        &request,
-        &tools,
-        cancel,
-        |link| session::cookie_file_for(link).map_err(|e| e.to_string()),
-        events,
-    )
+    let session = Session {
+        login: session::cookie_file_for,
+        settle: job::SESSION_SETTLE,
+    };
+    job::run(&request, &tools, cancel, session, events)
 }
 
 #[cfg(test)]
@@ -128,7 +129,10 @@ mod tests {
             "en".into(),
             channel.clone(),
         ));
-        assert_eq!(refused.unwrap_err(), "a job is already running");
+        assert_eq!(
+            refused.unwrap_err(),
+            JobFailure::other("a job is already running")
+        );
         cancel_job(jobs.clone());
         assert!(running.is_cancelled());
         jobs.end();

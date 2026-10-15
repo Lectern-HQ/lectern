@@ -18,8 +18,31 @@ pub const SPEECH_MODEL: &str = "ggml-large-v3-turbo.bin";
 /// File name of the voice detection model.
 pub const VOICE_DETECTION_MODEL: &str = "ggml-silero-v5.1.2.bin";
 
+/// The models are not in any of the folders searched (the first run downloads them, #11).
+#[derive(Debug, PartialEq, Eq)]
+pub struct ModelsMissing {
+    /// Every folder that was checked, in order.
+    pub searched: Vec<PathBuf>,
+}
+
+impl std::fmt::Display for ModelsMissing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the speech model is not installed yet; looked in {}",
+            self.searched
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    }
+}
+
+impl std::error::Error for ModelsMissing {}
+
 /// The first folder in `folders` that holds both models.
-pub fn locate_in(folders: &[PathBuf]) -> Result<Models, String> {
+pub fn locate_in(folders: &[PathBuf]) -> Result<Models, ModelsMissing> {
     folders
         .iter()
         .find(|dir| dir.join(SPEECH_MODEL).is_file() && dir.join(VOICE_DETECTION_MODEL).is_file())
@@ -27,15 +50,8 @@ pub fn locate_in(folders: &[PathBuf]) -> Result<Models, String> {
             speech: dir.join(SPEECH_MODEL),
             voice_detection: dir.join(VOICE_DETECTION_MODEL),
         })
-        .ok_or_else(|| {
-            format!(
-                "the speech model is not installed yet; looked in {}",
-                folders
-                    .iter()
-                    .map(|f| f.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
+        .ok_or_else(|| ModelsMissing {
+            searched: folders.to_vec(),
         })
 }
 
@@ -75,7 +91,7 @@ mod tests {
     #[test]
     fn missing_models_say_where_they_were_looked_for() {
         let empty = folder("empty", &[]);
-        let err = locate_in(&[empty.to_path_buf()]).err().unwrap();
+        let err = locate_in(&[empty.to_path_buf()]).err().unwrap().to_string();
         assert!(err.starts_with("the speech model is not installed yet"));
         assert!(err.contains(&empty.display().to_string()));
     }

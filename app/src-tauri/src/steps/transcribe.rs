@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::shared::is_offered_language;
 use crate::steps::audio::Silence;
 use crate::system::models::Models;
-use crate::system::process::{self, Cancel, RunError};
+use crate::system::process::{self, Cancel, RunError, ToolFailure};
 
 /// One stretch of speech, in seconds from the start of the recording.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -34,6 +34,8 @@ pub enum TranscribeError {
     Cancelled,
     /// whisper.cpp could not be started; the reason from the operating system.
     CannotStart(String),
+    /// The disk is full.
+    DiskFull,
     /// whisper.cpp stopped with an error, or its output could not be read.
     Failed(String),
 }
@@ -46,12 +48,22 @@ impl std::fmt::Display for TranscribeError {
             TranscribeError::CannotStart(reason) => {
                 write!(f, "whisper.cpp could not start: {reason}")
             }
+            TranscribeError::DiskFull => write!(f, "the disk is full"),
             TranscribeError::Failed(reason) => write!(f, "the transcription failed: {reason}"),
         }
     }
 }
 
 impl std::error::Error for TranscribeError {}
+
+impl From<ToolFailure> for TranscribeError {
+    fn from(failure: ToolFailure) -> Self {
+        match failure {
+            ToolFailure::DiskFull => TranscribeError::DiskFull,
+            ToolFailure::Stopped(reason) => TranscribeError::Failed(reason),
+        }
+    }
+}
 
 impl From<RunError> for TranscribeError {
     fn from(error: RunError) -> Self {
@@ -188,9 +200,7 @@ impl Whisper {
             },
         )?;
         if !finished.status.success() {
-            return Err(TranscribeError::Failed(process::last_line(
-                &finished.stderr_tail,
-            )));
+            return Err(process::failure(&finished.stderr_tail).into());
         }
         let json = std::fs::read_to_string(out_base.with_extension("json"))
             .map_err(|e| TranscribeError::Failed(format!("no output file: {e}")))?;
@@ -366,6 +376,11 @@ mod tests {
             TranscribeError::from(RunError::Cancelled),
             TranscribeError::Cancelled
         );
+        assert_eq!(
+            TranscribeError::from(ToolFailure::DiskFull),
+            TranscribeError::DiskFull
+        );
+        assert!(TranscribeError::DiskFull.to_string().contains("disk"));
     }
 
     #[cfg(unix)]
@@ -494,6 +509,23 @@ mod tests {
             )
             .unwrap_err();
             assert_eq!(err, TranscribeError::Failed("failed to load model".into()));
+            let full = FakeTool::new(
+                "whisper-full",
+                "echo 'failed to write: No space left on device' >&2\necho 'error: failed' >&2\nexit 1",
+            );
+            let err = Whisper {
+                program: full.path(),
+                models: models.clone(),
+            }
+            .transcribe(
+                &dir.join("audio.wav"),
+                "en",
+                &[],
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err, TranscribeError::DiskFull);
             let silent = FakeTool::new("whisper-nofile", "exit 0");
             let err = Whisper {
                 program: silent.path(),

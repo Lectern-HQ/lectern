@@ -5,9 +5,20 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Keep only the end of a tool's error output: the reason is in the last lines.
 const STDERR_KEEP: usize = 4096;
+
+/// How often a wait checks whether the user pressed Cancel.
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
+
+/// What the operating system says when the disk is full, in lower case: macOS and Linux,
+/// then Windows.
+const DISK_FULL: &[&str] = &[
+    "no space left on device",
+    "there is not enough space on the disk",
+];
 
 /// Stops the running tool from another thread. One `Cancel` covers a whole job: once
 /// cancelled, no later step starts.
@@ -39,6 +50,19 @@ impl Cancel {
         self.lock().cancelled
     }
 
+    /// Waits `time` unless the user presses Cancel first. Returns `false` if cancelled.
+    pub fn wait(&self, time: Duration) -> bool {
+        let end = Instant::now() + time;
+        while !self.is_cancelled() {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return true;
+            }
+            std::thread::sleep(left.min(CANCEL_CHECK));
+        }
+        false
+    }
+
     /// The shared state, usable even if another thread panicked while holding it.
     fn lock(&self) -> std::sync::MutexGuard<'_, CancelState> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -52,6 +76,15 @@ pub enum RunError {
     Cancelled,
     /// The program could not be started; the reason from the operating system.
     CannotStart(String),
+}
+
+/// Why a tool that ran stopped with an error, read from its error output.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ToolFailure {
+    /// The disk is full.
+    DiskFull,
+    /// Any other reason: the last line of its error output, links shortened.
+    Stopped(String),
 }
 
 /// How a tool ended.
@@ -168,6 +201,22 @@ pub fn last_line(stderr: &str) -> String {
     shorten_links(line)
 }
 
+/// Why a tool failed. The whole tail is searched for a full disk, because tools such as
+/// ffmpeg end with a general line ("Conversion failed!") under the real reason.
+pub fn failure(stderr: &str) -> ToolFailure {
+    if says_disk_full(stderr) {
+        ToolFailure::DiskFull
+    } else {
+        ToolFailure::Stopped(last_line(stderr))
+    }
+}
+
+/// Whether `text` (a tool's error output or an error message) says the disk is full.
+pub fn says_disk_full(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    DISK_FULL.iter().any(|words| lower.contains(words))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +236,29 @@ mod tests {
             "ERROR: 403 https://a/b?…"
         );
         assert_eq!(last_line(""), "no reason given");
+    }
+
+    #[test]
+    fn a_full_disk_is_found_above_the_last_line() {
+        let ffmpeg =
+            "[out#0/wav] Error writing trailer: No space left on device\nConversion failed!\n";
+        assert_eq!(failure(ffmpeg), ToolFailure::DiskFull);
+        assert!(says_disk_full("There is not enough space on the disk."));
+        assert_eq!(
+            failure("ERROR: 403 https://a/b?sig=1\n"),
+            ToolFailure::Stopped("ERROR: 403 https://a/b?…".into())
+        );
+    }
+
+    #[test]
+    fn a_wait_ends_on_time_or_at_cancel() {
+        let cancel = Cancel::default();
+        assert!(cancel.wait(Duration::ZERO));
+        assert!(cancel.wait(Duration::from_millis(1)));
+        let stopper = cancel.clone();
+        let waiter = std::thread::spawn(move || cancel.wait(Duration::from_secs(30)));
+        stopper.cancel();
+        assert!(!waiter.join().unwrap());
     }
 
     #[test]
@@ -220,7 +292,6 @@ mod tests {
     mod with_a_fake_tool {
         use super::super::*;
         use crate::testing::FakeTool;
-        use std::time::{Duration, Instant};
 
         #[test]
         fn output_lines_go_to_the_callbacks_and_the_error_tail_is_kept() {

@@ -6,11 +6,10 @@ import { displayFolder, fileName } from "../src/job/paths";
 describe("error sentences", () => {
   it("start with a capital and end with a full stop", () => {
     expect(sentence("your login has expired")).toBe("Your login has expired.");
-    expect(sentence(new Error("Not found!"))).toBe("Not found!");
+    expect(sentence("Not found!")).toBe("Not found!");
   });
 
   it("say something even without a message", () => {
-    expect(sentence({})).toBe("Something went wrong.");
     expect(sentence("")).toBe("Something went wrong.");
   });
 });

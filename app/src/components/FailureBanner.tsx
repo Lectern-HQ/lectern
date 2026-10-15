@@ -1,0 +1,18 @@
+import { failureMessage, type JobFailure } from "../job/failures";
+import { Banner } from "./Banner";
+
+/** Props of {@link FailureBanner}. */
+interface Props {
+  /** Why the job stopped, as the Rust side reported it. */
+  failure: JobFailure;
+}
+
+/** Why a job stopped and what to do about it, in the words of `app/shared/failures.json`. */
+export function FailureBanner({ failure }: Props) {
+  const message = failureMessage(failure);
+  return (
+    <Banner tone="warn" icon="warning" title={message.title}>
+      {message.body}
+    </Banner>
+  );
+}
