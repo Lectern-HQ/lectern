@@ -12,3 +12,4 @@ One short file per decision, so the reasons are not lost. Copy [TEMPLATE.md](TEM
 | [6](0006-no-backend.md) | No accounts, no backend, no transcription on a server |
 | [7](0007-open-source-cookie-reader.md) | Open source for the cookie reader only |
 | [8](0008-pricing.md) | Pricing |
+| [9](0009-supported-computers.md) | Supported computers: Apple Silicon on macOS 13 or later, Windows x64 |
