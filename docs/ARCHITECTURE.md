@@ -57,7 +57,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
 | The job: steps in order, the events sent to the window, and why a job stopped | `job/mod.rs`, `job/events.rs`, `job/failure.rs` |
 | One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `naming.rs`, `mod.rs` writes) |
-| What the steps need from the computer | `system/process.rs` (running a tool, Cancel), `tools.rs`, `models.rs`, `work.rs` |
+| What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `tools.rs`, `models.rs`, `work.rs`; `system/mod.rs` (where to look for tools and models) |
 | Downloading the speech models on first run | `system/install.rs` (free space, which models, moving them into place), `fetch.rs` (one resumable, checked download), `http.rs` (HTTPS on its own thread) |
 | Window permissions | `app/src-tauri/capabilities/default.json` |
 | Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
@@ -102,7 +102,10 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
 | Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
 | Why a job stopped: each kind, what the window says, whether it offers Retry | `app/shared/failures.json` | the failure banner (`job/failures.ts`); `JobFailure` is tested against it (`shared.rs`), and every step error is mapped to a kind in `job/failure.rs` |
-| Which tool output means an expired session, an unsupported site or a protected recording | the constants in `steps/download.rs` | `classify_failure` |
+| Which tool output means an expired session, an unsupported site or a protected recording | the constants in `steps/download.rs` | `site_reason` |
+| Why a tool did not do its work (cancelled, cannot start, disk full, stopped) | `ToolError` in `system/process.rs` | every step that runs a tool; mapped to a kind once in `job/failure.rs` |
+| The transcript's file formats and the fallback title | `SavedFiles::at` and `FALLBACK_TITLE` in `steps/save` | writing the files, the free-name check, the job's title |
+| Where tools and models are looked for (own folder, development folders only in development builds) | `search_folders` in `system/mod.rs` | `tools.rs`, `models.rs` |
 | What the system says when the disk is full | `DISK_FULL` in `system/process.rs` | every step that runs a tool, and the save step |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
 | Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |

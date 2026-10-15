@@ -88,11 +88,7 @@ impl std::fmt::Display for ModelsMissing {
         write!(
             f,
             "the speech model is not installed yet; looked in {}",
-            self.searched
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
+            super::folder_list(&self.searched)
         )
     }
 }
@@ -127,11 +123,7 @@ fn locate(folders: &[PathBuf], models: &[Model]) -> Result<Models, ModelsMissing
 /// The folders to look in: the app's own, then, in development builds only, the one named
 /// by `dev_dir` (from `LECTERN_MODELS_DIR`).
 pub fn search_folders(app_data_dir: &Path, dev_dir: Option<PathBuf>) -> Vec<PathBuf> {
-    let mut folders = vec![app_data_dir.join("models")];
-    if cfg!(debug_assertions) {
-        folders.extend(dev_dir);
-    }
-    folders
+    super::search_folders(app_data_dir.join("models"), dev_dir)
 }
 
 /// Test helpers: model files of the right size, without their real content.

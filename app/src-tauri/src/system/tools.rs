@@ -46,11 +46,7 @@ impl std::fmt::Display for ToolNotFound {
             f,
             "{} was not found; looked in {}",
             self.tool.file_name(),
-            self.searched
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
+            super::folder_list(&self.searched)
         )
     }
 }
@@ -72,11 +68,8 @@ pub fn locate_in(tool: Tool, folders: &[PathBuf]) -> Result<PathBuf, ToolNotFoun
 /// The folders searched for tools: next to the app's program, then, in development
 /// builds only, the folders on `PATH`.
 pub fn search_folders(app_dir: &Path, path_var: Option<&std::ffi::OsStr>) -> Vec<PathBuf> {
-    let mut folders = vec![app_dir.to_owned()];
-    if cfg!(debug_assertions) {
-        folders.extend(path_var.map(std::env::split_paths).into_iter().flatten());
-    }
-    folders
+    let path = path_var.map(std::env::split_paths).into_iter().flatten();
+    super::search_folders(app_dir.to_owned(), path)
 }
 
 /// Finds `tool` for this running app.

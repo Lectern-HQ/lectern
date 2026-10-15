@@ -60,11 +60,17 @@ pub enum JobEvent {
     },
 }
 
+/// What delivers a job's events: the window's channel, or a test's list. Cloned for steps
+/// whose tool reports progress on another thread.
+pub trait Sink: FnMut(JobEvent) + Send + Clone + 'static {}
+
+impl<T: FnMut(JobEvent) + Send + Clone + 'static> Sink for T {}
+
 /// Sends a job's events. Cloned for steps whose tool reports progress on another thread.
 #[derive(Clone)]
 pub struct Events<F>(F);
 
-impl<F: FnMut(JobEvent) + Send + Clone + 'static> Events<F> {
+impl<F: Sink> Events<F> {
     /// Wraps the function that delivers each event (the window's channel, or a test's list).
     pub fn new(send: F) -> Self {
         Self(send)

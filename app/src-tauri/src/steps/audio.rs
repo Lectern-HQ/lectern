@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
-use crate::system::process::{self, Cancel, RunError, ToolFailure};
+use crate::system::process::{self, Cancel, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
 const SILENCE_NOISE_DB: i32 = -45;
@@ -66,50 +66,6 @@ pub fn break_minutes(silences: &[Silence]) -> Option<u32> {
 /// `seconds` rounded to whole minutes. A lecture lasts hours, far below `u32::MAX` minutes.
 fn whole_minutes(seconds: f64) -> u32 {
     (seconds / 60.0).round() as u32
-}
-
-/// Why an audio step failed.
-#[derive(Debug, PartialEq, Eq)]
-pub enum AudioError {
-    /// The user pressed Cancel.
-    Cancelled,
-    /// ffmpeg could not be started; the reason from the operating system.
-    CannotStart(String),
-    /// The disk is full.
-    DiskFull,
-    /// ffmpeg stopped with an error; its last line.
-    Failed(String),
-}
-
-impl std::fmt::Display for AudioError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            AudioError::Cancelled => write!(f, "the audio step was cancelled"),
-            AudioError::CannotStart(reason) => write!(f, "ffmpeg could not start: {reason}"),
-            AudioError::DiskFull => write!(f, "the disk is full"),
-            AudioError::Failed(reason) => write!(f, "the audio could not be prepared: {reason}"),
-        }
-    }
-}
-
-impl std::error::Error for AudioError {}
-
-impl From<ToolFailure> for AudioError {
-    fn from(failure: ToolFailure) -> Self {
-        match failure {
-            ToolFailure::DiskFull => AudioError::DiskFull,
-            ToolFailure::Stopped(reason) => AudioError::Failed(reason),
-        }
-    }
-}
-
-impl From<RunError> for AudioError {
-    fn from(error: RunError) -> Self {
-        match error {
-            RunError::Cancelled => AudioError::Cancelled,
-            RunError::CannotStart(reason) => AudioError::CannotStart(reason),
-        }
-    }
 }
 
 /// Arguments to convert `media` into `wav`, with progress written to the output.
@@ -192,11 +148,11 @@ pub fn make_wav(
     media: &Path,
     cancel: &Cancel,
     mut on_progress: impl FnMut(Progress),
-) -> Result<PathBuf, AudioError> {
+) -> Result<PathBuf, ToolError> {
     let wav = media.with_file_name("audio.wav");
     let total = Arc::new(Mutex::new(None));
     let found = total.clone();
-    let finished = process::run(
+    process::run_to_success(
         ffmpeg,
         &wav_arguments(media, &wav),
         cancel,
@@ -218,9 +174,6 @@ pub fn make_wav(
             }
         },
     )?;
-    if !finished.status.success() {
-        return Err(process::failure(&finished.stderr_tail).into());
-    }
     Ok(wav)
 }
 
@@ -229,10 +182,10 @@ pub fn find_silences(
     ffmpeg: &Path,
     wav: &Path,
     cancel: &Cancel,
-) -> Result<Vec<Silence>, AudioError> {
+) -> Result<Vec<Silence>, ToolError> {
     let lines = Arc::new(Mutex::new(String::new()));
     let collected = lines.clone();
-    let finished = process::run(
+    process::run_to_success(
         ffmpeg,
         &silence_arguments(wav),
         cancel,
@@ -245,9 +198,6 @@ pub fn find_silences(
             }
         },
     )?;
-    if !finished.status.success() {
-        return Err(process::failure(&finished.stderr_tail).into());
-    }
     let text = lines.lock().unwrap_or_else(|e| e.into_inner());
     Ok(parse_silences(&text))
 }
@@ -334,27 +284,18 @@ mod tests {
         assert!(silence.contains(&"silencedetect=noise=-45dB:d=30".to_string()));
     }
 
-    #[test]
-    fn errors_say_which_step_failed() {
-        assert!(AudioError::Cancelled.to_string().contains("cancelled"));
-        assert!(
-            AudioError::CannotStart("x".into())
-                .to_string()
-                .contains("ffmpeg")
-        );
-        assert!(AudioError::Failed("x".into()).to_string().contains("audio"));
-        assert_eq!(AudioError::from(RunError::Cancelled), AudioError::Cancelled);
-        assert_eq!(
-            AudioError::from(ToolFailure::DiskFull),
-            AudioError::DiskFull
-        );
-        assert!(AudioError::DiskFull.to_string().contains("disk is full"));
-    }
-
     #[cfg(unix)]
     mod with_a_fake_ffmpeg {
         use super::super::*;
         use crate::testing::{FakeTool, TempFolder};
+
+        /// How the fake ffmpeg (a program named `tool`) stops with `reason`.
+        fn stopped(reason: &str) -> ToolError {
+            ToolError::Stopped {
+                tool: "tool".into(),
+                reason: reason.into(),
+            }
+        }
 
         #[test]
         fn progress_uses_the_duration_from_the_error_output() {
@@ -390,10 +331,10 @@ mod tests {
                 |_| {},
             )
             .unwrap_err();
-            assert_eq!(err, AudioError::Failed("Invalid data found".into()));
+            assert_eq!(err, stopped("Invalid data found"));
             let err =
                 find_silences(&fake.path(), Path::new("/w/a.wav"), &Cancel::default()).unwrap_err();
-            assert_eq!(err, AudioError::Failed("Invalid data found".into()));
+            assert_eq!(err, stopped("Invalid data found"));
         }
 
         #[test]
@@ -409,7 +350,7 @@ mod tests {
                 |_| {},
             )
             .unwrap_err();
-            assert_eq!(err, AudioError::DiskFull);
+            assert_eq!(err, ToolError::DiskFull);
         }
 
         #[test]

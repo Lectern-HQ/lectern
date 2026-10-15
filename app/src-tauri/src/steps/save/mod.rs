@@ -13,7 +13,7 @@ use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
 
 use formats::{to_srt, to_txt, to_vtt};
-pub use naming::{date_from_days, file_stem};
+pub use naming::{FALLBACK_TITLE, date_from_days, file_stem};
 
 /// The files written for one transcript.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -29,6 +29,24 @@ pub struct SavedFiles {
     pub json: PathBuf,
 }
 
+impl SavedFiles {
+    /// The four files named `stem` in `dir`. The one place that lists the formats' extensions.
+    pub fn at(dir: &Path, stem: &str) -> Self {
+        let path = |ext: &str| dir.join(format!("{stem}.{ext}"));
+        Self {
+            txt: path("txt"),
+            srt: path("srt"),
+            vtt: path("vtt"),
+            json: path("json"),
+        }
+    }
+
+    /// Every file, for checks that apply to all of them.
+    pub fn all(&self) -> [&Path; 4] {
+        [&self.txt, &self.srt, &self.vtt, &self.json]
+    }
+}
+
 /// Writes the four files into `out_dir` (created if needed).
 pub fn write(
     out_dir: &Path,
@@ -37,13 +55,7 @@ pub fn write(
     silences: &[Silence],
 ) -> std::io::Result<SavedFiles> {
     std::fs::create_dir_all(out_dir)?;
-    let path = |ext: &str| out_dir.join(format!("{stem}.{ext}"));
-    let files = SavedFiles {
-        txt: path("txt"),
-        srt: path("srt"),
-        vtt: path("vtt"),
-        json: path("json"),
-    };
+    let files = SavedFiles::at(out_dir, stem);
     std::fs::write(&files.txt, to_txt(segments, silences))?;
     std::fs::write(&files.srt, to_srt(segments))?;
     std::fs::write(&files.vtt, to_vtt(segments))?;

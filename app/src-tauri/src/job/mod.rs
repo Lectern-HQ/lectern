@@ -14,7 +14,7 @@ use std::time::Duration;
 use lectern_cookie_reader::CookieFile;
 use serde::Serialize;
 
-pub use events::{Events, JobEvent, StepId};
+pub use events::{Events, JobEvent, Sink, StepId};
 pub use failure::JobFailure;
 
 use crate::steps::audio::{self, Silence};
@@ -84,7 +84,7 @@ struct PreparedAudio {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transcript {
-    /// The lecture's title from the site, or "lecture" when it gives none.
+    /// The lecture's title from the site, or [`save::FALLBACK_TITLE`] when it gives none.
     pub title: String,
     /// The language the transcript was made in (`en`, `fr`, `de`, `it` or `auto`).
     pub language: String,
@@ -107,7 +107,7 @@ pub fn run<L, F>(
 ) -> Result<Transcript, JobFailure>
 where
     L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
-    F: FnMut(JobEvent) + Send + Clone + 'static,
+    F: Sink,
 {
     let job = Context {
         request,
@@ -120,7 +120,9 @@ where
     let silences = find_silences(&job, &wav, events)?;
     let audio = PreparedAudio { wav, silences };
     let segments = transcribe(&job, &audio, events)?;
-    let title = downloaded.title.unwrap_or_else(|| "lecture".into());
+    let title = downloaded
+        .title
+        .unwrap_or_else(|| save::FALLBACK_TITLE.into());
     let files = save_files(request, &title, &segments, &audio.silences, events)?;
     Ok(Transcript {
         title,
@@ -139,7 +141,7 @@ fn log_in<L, F>(
 ) -> Result<BrowserLogin, JobFailure>
 where
     L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
-    F: FnMut(JobEvent) + Send + Clone + 'static,
+    F: Sink,
 {
     events.started(StepId::Login);
     let login = (session.login)(job.request.link)?;
@@ -157,7 +159,7 @@ fn download<L, F>(
 ) -> Result<Downloaded, JobFailure>
 where
     L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
-    F: FnMut(JobEvent) + Send + Clone + 'static,
+    F: Sink,
 {
     events.started(StepId::Download);
     let downloaded = match fetch(job, login.cookies, events) {
@@ -177,7 +179,7 @@ where
 
 /// One run of yt-dlp. Takes the cookie file by value, so it is deleted here as soon as
 /// yt-dlp has ended.
-fn fetch<F: FnMut(JobEvent) + Send + Clone + 'static>(
+fn fetch<F: Sink>(
     job: &Context,
     cookies: CookieFile,
     events: &mut Events<F>,
@@ -195,7 +197,7 @@ fn fetch<F: FnMut(JobEvent) + Send + Clone + 'static>(
 }
 
 /// The audio step: converts the downloaded recording into a WAV file.
-fn prepare_audio<F: FnMut(JobEvent) + Send + Clone + 'static>(
+fn prepare_audio<F: Sink>(
     job: &Context,
     media: &Path,
     events: &mut Events<F>,
@@ -209,7 +211,7 @@ fn prepare_audio<F: FnMut(JobEvent) + Send + Clone + 'static>(
 }
 
 /// The silence step: finds the long silences in the WAV file.
-fn find_silences<F: FnMut(JobEvent) + Send + Clone + 'static>(
+fn find_silences<F: Sink>(
     job: &Context,
     wav: &Path,
     events: &mut Events<F>,
@@ -222,7 +224,7 @@ fn find_silences<F: FnMut(JobEvent) + Send + Clone + 'static>(
 }
 
 /// The transcription step: runs whisper.cpp and reports its progress as a share from 0 to 1.
-fn transcribe<F: FnMut(JobEvent) + Send + Clone + 'static>(
+fn transcribe<F: Sink>(
     job: &Context,
     audio: &PreparedAudio,
     events: &mut Events<F>,
@@ -241,7 +243,7 @@ fn transcribe<F: FnMut(JobEvent) + Send + Clone + 'static>(
 }
 
 /// The save step: writes the four transcript files, never over an existing transcript.
-fn save_files<F: FnMut(JobEvent) + Send + Clone + 'static>(
+fn save_files<F: Sink>(
     request: &Request,
     title: &str,
     segments: &[Segment],
@@ -267,7 +269,7 @@ mod tests {
     struct Sent(Arc<Mutex<Vec<JobEvent>>>);
 
     impl Sent {
-        fn events(&self) -> Events<impl FnMut(JobEvent) + Send + Clone + 'static> {
+        fn events(&self) -> Events<impl Sink> {
             let sent = self.0.clone();
             Events::new(move |e| sent.lock().unwrap().push(e))
         }
@@ -451,7 +453,8 @@ mod tests {
                 &mut Sent::default().events(),
             )
             .unwrap_err();
-            assert_eq!(err, JobFailure::other("the download failed: ERROR: 404"));
+            // The fake yt-dlp is a program named `tool`.
+            assert_eq!(err, JobFailure::other("tool stopped: ERROR: 404"));
             assert_eq!(cookie_paths.len(), 1, "no retry for other failures");
             assert!(!cookie_paths[0].exists());
         }

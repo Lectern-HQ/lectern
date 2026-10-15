@@ -3,7 +3,7 @@
 //! the choice of profile come from `lectern-cookie-reader`, so the rules live there once.
 
 use lectern_cookie_reader::{
-    CookieFile, Error, Reason, Suggestion, default_browser, find_logins, host_of_link,
+    CookieFile, Error, Profile, Reason, Suggestion, default_browser, find_logins, host_of_link,
     read_cookies, suggest,
 };
 
@@ -29,20 +29,8 @@ impl std::fmt::Display for SessionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SessionError::InvalidLink(reason) => write!(f, "not a usable lecture link: {reason}"),
-            SessionError::NotLoggedIn {
-                host,
-                browser,
-                unreadable,
-            } => {
-                let browser = browser.as_deref().unwrap_or("your browser");
-                write!(
-                    f,
-                    "no browser is logged in to {host}; log in there in {browser}, then try again"
-                )?;
-                if !unreadable.is_empty() {
-                    write!(f, " (could not check: {})", unreadable.join(", "))?;
-                }
-                Ok(())
+            SessionError::NotLoggedIn { host, .. } => {
+                write!(f, "no browser is logged in to {host}")
             }
             SessionError::Cookies(reason) => {
                 write!(f, "your browser login could not be read: {reason}")
@@ -99,13 +87,19 @@ struct Login {
 }
 
 impl Login {
-    /// The suggested profile's browser if it is logged in to the site.
-    fn logged_in_browser(&self) -> Option<String> {
+    /// The suggested profile, if it is logged in to the site: the one rule for "logged in",
+    /// used by the login line and by the job.
+    fn logged_in(&self) -> Option<&Profile> {
         self.suggestion
             .as_ref()
             .filter(|s| s.reason == Reason::LoggedIn)
-            .map(|s| s.profile.browser.name().to_owned())
+            .map(|s| &s.profile)
     }
+}
+
+/// The name of the browser `profile` belongs to, for example `Google Chrome`.
+fn browser_name(profile: &Profile) -> String {
+    profile.browser.name().to_owned()
 }
 
 /// Checks the link, then finds the profile logged in to its site. The one place that does
@@ -134,7 +128,7 @@ fn find_login(link: &str) -> Result<Login, SessionError> {
 pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
     match find_login(link) {
         Ok(login) => Ok(LinkCheck::Usable(LoginStatus {
-            browser: login.logged_in_browser(),
+            browser: login.logged_in().map(browser_name),
             host: login.host,
             unreadable: login.unreadable,
         })),
@@ -146,21 +140,18 @@ pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
 /// The cookie file for `link`, from the profile logged in to its site.
 pub fn cookie_file_for(link: &str) -> Result<BrowserLogin, SessionError> {
     let login = find_login(link)?;
-    let profile = match login.suggestion {
-        Some(s) if s.reason == Reason::LoggedIn => s.profile,
-        other => {
-            return Err(SessionError::NotLoggedIn {
-                host: login.host,
-                browser: other.map(|s| s.profile.browser.name().to_owned()),
-                unreadable: login.unreadable,
-            });
-        }
+    let Some(profile) = login.logged_in() else {
+        return Err(SessionError::NotLoggedIn {
+            browser: login.suggestion.as_ref().map(|s| browser_name(&s.profile)),
+            host: login.host,
+            unreadable: login.unreadable,
+        });
     };
     let cookies =
-        read_cookies(&profile, &login.host).map_err(|e| SessionError::Cookies(e.to_string()))?;
+        read_cookies(profile, &login.host).map_err(|e| SessionError::Cookies(e.to_string()))?;
     Ok(BrowserLogin {
         cookies: CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?,
-        browser: profile.browser.name().to_owned(),
+        browser: browser_name(profile),
     })
 }
 
@@ -168,25 +159,17 @@ pub fn cookie_file_for(link: &str) -> Result<BrowserLogin, SessionError> {
 mod tests {
     use super::*;
 
+    /// What the window says is in `app/shared/failures.json`; this text is for logs only.
     #[test]
-    fn not_logged_in_names_the_site_and_the_browsers_it_could_not_check() {
+    fn not_logged_in_names_the_site() {
         let err = SessionError::NotLoggedIn {
             host: "mediaserver.unige.ch".into(),
             browser: Some("Arc".into()),
             unreadable: vec!["Google Chrome".into()],
         };
-        let text = err.to_string();
-        assert!(text.contains("no browser is logged in to mediaserver.unige.ch"));
-        assert!(text.contains("log in there in Arc"));
-        assert!(text.contains("could not check: Google Chrome"));
-        let alone = SessionError::NotLoggedIn {
-            host: "a.ch".into(),
-            browser: None,
-            unreadable: Vec::new(),
-        };
         assert_eq!(
-            alone.to_string(),
-            "no browser is logged in to a.ch; log in there in your browser, then try again"
+            err.to_string(),
+            "no browser is logged in to mediaserver.unige.ch"
         );
     }
 

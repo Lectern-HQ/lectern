@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::system::process::{self, Cancel, RunError, ToolFailure};
+use crate::system::process::{self, Cancel, ToolError};
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
 const PROGRESS_MARK: &str = "lectern-progress ";
@@ -50,36 +50,31 @@ pub enum DownloadError {
     UnsupportedSite,
     /// The recording is protected against downloading (DRM).
     ProtectedStream,
-    /// The disk is full.
-    DiskFull,
-    /// The user pressed Cancel.
-    Cancelled,
-    /// yt-dlp could not be started; the reason from the operating system.
-    CannotStart(String),
-    /// yt-dlp stopped with an error; the reason is its last line, links shortened.
-    Failed(String),
+    /// yt-dlp ended without saying where it saved the file.
+    NoFile,
+    /// yt-dlp did not run to the end, for a reason that is not the site's.
+    Tool(ToolError),
 }
 
 impl std::fmt::Display for DownloadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DownloadError::SessionExpired => write!(
-                f,
-                "your login has expired; open any lecture in your browser, then try again"
-            ),
-            DownloadError::UnsupportedSite => write!(f, "this site is not supported"),
-            DownloadError::ProtectedStream => {
-                write!(f, "this recording is protected against downloading")
-            }
-            DownloadError::DiskFull => write!(f, "the disk is full"),
-            DownloadError::Cancelled => write!(f, "the download was cancelled"),
-            DownloadError::CannotStart(reason) => write!(f, "yt-dlp could not start: {reason}"),
-            DownloadError::Failed(reason) => write!(f, "the download failed: {reason}"),
+            DownloadError::SessionExpired => write!(f, "the site sent the download to its login"),
+            DownloadError::UnsupportedSite => write!(f, "yt-dlp does not support this site"),
+            DownloadError::ProtectedStream => write!(f, "the recording is DRM protected"),
+            DownloadError::NoFile => write!(f, "yt-dlp did not say where it saved the file"),
+            DownloadError::Tool(e) => write!(f, "{e}"),
         }
     }
 }
 
 impl std::error::Error for DownloadError {}
+
+impl From<ToolError> for DownloadError {
+    fn from(error: ToolError) -> Self {
+        DownloadError::Tool(error)
+    }
+}
 
 /// The arguments for one download into `work_dir`.
 pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path) -> Vec<String> {
@@ -138,22 +133,20 @@ pub struct Downloaded {
     pub title: Option<String>,
 }
 
-/// Why yt-dlp failed, from the end of its error output. The login check comes first: an
-/// expired session also makes yt-dlp say "Unsupported URL", about the login page.
-pub fn classify_failure(stderr: &str) -> DownloadError {
+/// The site's reason for a failed download, read from the end of yt-dlp's error output, or
+/// `None` when the reason is not the site's. The login check comes first: an expired
+/// session also makes yt-dlp say "Unsupported URL", about the login page.
+pub fn site_reason(stderr: &str) -> Option<DownloadError> {
     let lower = stderr.to_lowercase();
     let says = |words: &[&str]| words.iter().any(|w| lower.contains(w));
     if says(LOGIN_PAGES) {
-        DownloadError::SessionExpired
+        Some(DownloadError::SessionExpired)
     } else if says(&[UNSUPPORTED_SITE]) {
-        DownloadError::UnsupportedSite
+        Some(DownloadError::UnsupportedSite)
     } else if says(PROTECTED) {
-        DownloadError::ProtectedStream
+        Some(DownloadError::ProtectedStream)
     } else {
-        match process::failure(stderr) {
-            ToolFailure::DiskFull => DownloadError::DiskFull,
-            ToolFailure::Stopped(reason) => DownloadError::Failed(reason),
-        }
+        None
     }
 }
 
@@ -180,17 +173,12 @@ pub fn run(
             }
         },
         |_| {},
-    )
-    .map_err(|e| match e {
-        RunError::Cancelled => DownloadError::Cancelled,
-        RunError::CannotStart(reason) => DownloadError::CannotStart(reason),
-    })?;
+    )?;
     match (finished.status.success(), file) {
         (true, Some(file)) => Ok(Downloaded { file, title }),
-        (true, None) => Err(DownloadError::Failed(
-            "yt-dlp did not say where it saved the file".into(),
-        )),
-        (false, _) => Err(classify_failure(&finished.stderr_tail)),
+        (true, None) => Err(DownloadError::NoFile),
+        (false, _) => Err(site_reason(&finished.stderr_tail)
+            .unwrap_or_else(|| process::failure(program, &finished.stderr_tail).into())),
     }
 }
 
@@ -256,79 +244,60 @@ mod tests {
     #[test]
     fn a_redirect_to_the_university_login_means_the_session_expired() {
         let stderr = "ERROR: Unsupported URL: https://wayf.switch.ch/SWITCHaai/WAYF?entityID=x";
-        assert_eq!(classify_failure(stderr), DownloadError::SessionExpired);
+        assert_eq!(site_reason(stderr), Some(DownloadError::SessionExpired));
         for page in [
             "https://login.eduid.ch/idp/profile/SAML2/Redirect/SSO?x=1",
             "https://mediaserver.unige.ch/shiblogin?target=x",
         ] {
             assert_eq!(
-                classify_failure(&format!("ERROR: Unsupported URL: {page}\n")),
-                DownloadError::SessionExpired,
+                site_reason(&format!("ERROR: Unsupported URL: {page}\n")),
+                Some(DownloadError::SessionExpired),
                 "{page}"
             );
         }
     }
 
     #[test]
-    fn unsupported_sites_protected_recordings_and_full_disks_are_recognised() {
+    fn unsupported_sites_and_protected_recordings_are_the_sites_reasons() {
         assert_eq!(
-            classify_failure("ERROR: Unsupported URL: https://example.com/x\n"),
-            DownloadError::UnsupportedSite
+            site_reason("ERROR: Unsupported URL: https://example.com/x\n"),
+            Some(DownloadError::UnsupportedSite)
         );
         assert_eq!(
-            classify_failure("ERROR: [generic] x: This video is DRM protected\n"),
-            DownloadError::ProtectedStream
+            site_reason("ERROR: [generic] x: This video is DRM protected\n"),
+            Some(DownloadError::ProtectedStream)
         );
         assert_eq!(
-            classify_failure("ERROR: unable to write data: [Errno 28] No space left on device\n"),
-            DownloadError::DiskFull
+            site_reason("ERROR: unable to write data: [Errno 28] No space left on device\n"),
+            None
         );
-        assert!(matches!(
-            classify_failure("ERROR: HTTP Error 404 https://cdn.example/drm/v.mp4\n"),
-            DownloadError::Failed(_)
-        ));
-    }
-
-    #[test]
-    fn other_failures_keep_the_last_line_without_link_queries() {
-        let stderr =
-            "WARNING: x\nERROR: HTTP Error 403 for https://cdn.example/v.mp4?sig=SECRET \n";
-        let err = classify_failure(stderr);
         assert_eq!(
-            err,
-            DownloadError::Failed("ERROR: HTTP Error 403 for https://cdn.example/v.mp4?…".into())
+            site_reason("ERROR: HTTP Error 404 https://cdn.example/drm/v.mp4\n"),
+            None
         );
-        assert!(!err.to_string().contains("SECRET"));
     }
 
     #[test]
     fn every_error_says_what_happened() {
-        assert!(
-            DownloadError::SessionExpired
-                .to_string()
-                .contains("expired")
-        );
-        assert!(DownloadError::Cancelled.to_string().contains("cancelled"));
-        assert!(
-            DownloadError::UnsupportedSite
-                .to_string()
-                .contains("not supported")
-        );
-        assert!(
-            DownloadError::ProtectedStream
-                .to_string()
-                .contains("protected")
-        );
-        assert!(DownloadError::DiskFull.to_string().contains("disk"));
-        assert!(
-            DownloadError::CannotStart("x".into())
-                .to_string()
-                .contains("could not start")
-        );
-        assert!(
-            DownloadError::Failed("x".into())
-                .to_string()
-                .contains("failed")
+        let words: Vec<String> = [
+            DownloadError::SessionExpired,
+            DownloadError::UnsupportedSite,
+            DownloadError::ProtectedStream,
+            DownloadError::NoFile,
+            DownloadError::from(ToolError::DiskFull),
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            words,
+            [
+                "the site sent the download to its login",
+                "yt-dlp does not support this site",
+                "the recording is DRM protected",
+                "yt-dlp did not say where it saved the file",
+                "the disk is full"
+            ]
         );
     }
 
@@ -341,12 +310,15 @@ mod tests {
             |_| {},
         )
         .unwrap_err();
-        assert!(matches!(err, DownloadError::CannotStart(_)));
+        assert!(matches!(
+            err,
+            DownloadError::Tool(ToolError::CannotStart { tool, .. }) if tool == "yt-dlp"
+        ));
         let cancel = Cancel::default();
         cancel.cancel();
         assert_eq!(
             run(Path::new("/unused"), &[], &cancel, |_| {}).unwrap_err(),
-            DownloadError::Cancelled
+            DownloadError::Tool(ToolError::Cancelled)
         );
     }
 
@@ -382,10 +354,33 @@ mod tests {
         }
 
         #[test]
+        fn other_failures_keep_the_last_line_without_link_queries() {
+            let fake = FakeTool::new(
+                "ytdlp-403",
+                "echo 'WARNING: x' >&2\necho 'ERROR: HTTP Error 403 for https://cdn.example/v.mp4?sig=SECRET ' >&2\nexit 1",
+            );
+            let err = run(&fake.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
+            assert_eq!(
+                err,
+                DownloadError::Tool(ToolError::Stopped {
+                    tool: "tool".into(),
+                    reason: "ERROR: HTTP Error 403 for https://cdn.example/v.mp4?…".into()
+                })
+            );
+            assert!(!err.to_string().contains("SECRET"));
+            let full = FakeTool::new(
+                "ytdlp-full",
+                "echo 'ERROR: unable to write data: [Errno 28] No space left on device' >&2\nexit 1",
+            );
+            let err = run(&full.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
+            assert_eq!(err, DownloadError::Tool(ToolError::DiskFull));
+        }
+
+        #[test]
         fn success_without_a_file_line_is_an_error() {
             let fake = FakeTool::new("ytdlp-nofile", "exit 0");
             let err = run(&fake.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
-            assert!(matches!(err, DownloadError::Failed(_)));
+            assert_eq!(err, DownloadError::NoFile);
         }
 
         /// Runs the real yt-dlp on a video made with ffmpeg, through a `file://` link, so
