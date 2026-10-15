@@ -45,6 +45,9 @@ export interface Job {
   readonly failure?: JobFailure;
 }
 
+/** What a step's progress counts: bytes downloaded, seconds of audio, or a share from 0 to 1. */
+export type ProgressUnit = "bytes" | "seconds" | "share";
+
 /** One step as `app/shared/steps.json` describes it. */
 export interface StepInfo {
   /** The step's name. */
@@ -53,10 +56,12 @@ export interface StepInfo {
   readonly label: string;
   /** Its share of the whole job's time, for the overall progress bar. */
   readonly weight: number;
+  /** What its progress events count; absent for steps that report none. */
+  readonly unit?: ProgressUnit;
 }
 
-/** The steps in the order they run, from `app/shared/steps.json`. */
-export const STEPS: readonly StepInfo[] = shared;
+/** The steps in the order they run, from `app/shared/steps.json` (a test checks each unit). */
+export const STEPS = shared as readonly StepInfo[];
 
 /** A change that the current state does not allow, which is always a bug in the caller. */
 export class JobError extends Error {}

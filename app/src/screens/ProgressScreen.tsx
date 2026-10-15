@@ -1,10 +1,10 @@
 import { useState } from "react";
 
 import type { Transcript } from "../api/tauri";
+import { AwakeNote } from "../components/AwakeNote";
 import { Banner } from "../components/Banner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { FailureBanner } from "../components/FailureBanner";
-import { Icon } from "../components/Icons";
 import { StepList } from "../components/StepList";
 import { failureMessage } from "../job/failures";
 import type { Job } from "../job/model";
@@ -51,10 +51,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
         <div className="t-small text2 foot-notes">
           {running ? (
             <>
-              <div className="foot-line">
-                <Icon name="clock" small />
-                Your computer stays awake while Lectern works.
-              </div>
+              <AwakeNote activity="works" />
               <div className="t-cap foot-times">
                 Typical times: download under a minute, transcription 4 to 6 minutes for a 1h45 lecture.
               </div>

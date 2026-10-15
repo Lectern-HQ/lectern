@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { applyEvent, breakDetail, formatBytes, type JobEvent } from "../src/job/events";
+import { applyEvent, breakDetail, type JobEvent } from "../src/job/events";
+import { STEPS } from "../src/job/model";
+import { formatBytes, progressDetail } from "../src/job/units";
 import { createJob, currentStep } from "../src/job/model";
 
 const run = (events: JobEvent[]) =>
@@ -65,5 +67,13 @@ describe("detail texts", () => {
     expect(formatBytes(2048)).toBe("2 kB");
     expect(formatBytes(466e6)).toBe("466 MB");
     expect(formatBytes(1.1e9)).toBe("1.1 GB");
+  });
+
+  it("follow each step's unit from the shared list", () => {
+    expect(STEPS.map((s) => s.unit ?? "none")).toEqual(["none", "bytes", "seconds", "none", "share", "none"]);
+    expect(progressDetail("bytes", 212e6, null)).toBe("212 MB");
+    expect(progressDetail("seconds", 600, null)).toBeUndefined();
+    expect(progressDetail("share", 0.5, null)).toBe("50%");
+    expect(progressDetail(undefined, 1, 1)).toBeUndefined();
   });
 });

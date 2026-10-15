@@ -3,7 +3,8 @@
  * each one changes the job model.
  */
 
-import { completeStep, reportProgress, type Job, type StepId } from "./model";
+import { completeStep, reportProgress, STEPS, type Job, type StepId } from "./model";
+import { progressDetail } from "./units";
 
 /** A long silence, in seconds from the start of the recording. */
 export interface Silence {
@@ -28,7 +29,8 @@ export function applyEvent(job: Job, event: JobEvent): Job {
       return job;
     case "progress": {
       const share = event.total ? event.done / event.total : 0;
-      return reportProgress(job, event.step, share, progressDetail(event));
+      const unit = STEPS.find((s) => s.id === event.step)?.unit;
+      return reportProgress(job, event.step, share, progressDetail(unit, event.done, event.total));
     }
     case "silences":
       return reportProgress(job, "silence", 1, breakDetail(event.breakMinutes));
@@ -37,29 +39,8 @@ export function applyEvent(job: Job, event: JobEvent): Job {
   }
 }
 
-/** The detail line under a step for a progress event, in the design's words. */
-function progressDetail(event: { step: StepId; done: number; total: number | null }): string | undefined {
-  if (event.step === "download") {
-    return event.total ? `${formatBytes(event.done)} of ${formatBytes(event.total)}` : formatBytes(event.done);
-  }
-  if (event.step === "audio" && event.total) {
-    return `${Math.round(event.done / 60)} of ${Math.round(event.total / 60)} min`;
-  }
-  if (event.step === "transcribe") {
-    return `${Math.round(event.done * 100)}%`;
-  }
-  return undefined;
-}
-
 /** "Break skipped, 17 min", or "No break found". Which silence is the break is decided on
  * the Rust side (`Silence::is_break`), so the window and the saved `.txt` agree. */
 export function breakDetail(breakMinutes: number | null): string {
   return breakMinutes === null ? "No break found" : `Break skipped, ${breakMinutes} min`;
-}
-
-/** A size in kB, MB or GB, as shown under the download step. */
-export function formatBytes(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
-  return `${Math.round(bytes / 1e3)} kB`;
 }
