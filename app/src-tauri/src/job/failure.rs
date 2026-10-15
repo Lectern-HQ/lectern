@@ -6,14 +6,13 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::steps::audio::AudioError;
 use crate::steps::download::DownloadError;
 use crate::steps::session::SessionError;
 use crate::steps::transcribe::TranscribeError;
 use crate::system::fetch::FetchError;
 use crate::system::install::InstallError;
 use crate::system::models::ModelsMissing;
-use crate::system::process;
+use crate::system::process::{self, ToolError};
 use crate::system::tools::ToolNotFound;
 
 /// Why a job stopped, tagged by `kind` in JSON.
@@ -83,9 +82,8 @@ impl JobFailure {
             },
             DownloadError::UnsupportedSite => JobFailure::UnsupportedSite,
             DownloadError::ProtectedStream => JobFailure::ProtectedStream,
-            DownloadError::DiskFull => JobFailure::DiskFull,
-            DownloadError::Cancelled => JobFailure::Cancelled,
-            other => JobFailure::other(other),
+            DownloadError::Tool(e) => e.into(),
+            other => JobFailure::other(format!("the download failed: {other}")),
         }
     }
 
@@ -123,11 +121,11 @@ impl From<SessionError> for JobFailure {
     }
 }
 
-impl From<AudioError> for JobFailure {
-    fn from(error: AudioError) -> Self {
+impl From<ToolError> for JobFailure {
+    fn from(error: ToolError) -> Self {
         match error {
-            AudioError::Cancelled => JobFailure::Cancelled,
-            AudioError::DiskFull => JobFailure::DiskFull,
+            ToolError::Cancelled => JobFailure::Cancelled,
+            ToolError::DiskFull => JobFailure::DiskFull,
             other => JobFailure::other(other),
         }
     }
@@ -136,8 +134,7 @@ impl From<AudioError> for JobFailure {
 impl From<TranscribeError> for JobFailure {
     fn from(error: TranscribeError) -> Self {
         match error {
-            TranscribeError::Cancelled => JobFailure::Cancelled,
-            TranscribeError::DiskFull => JobFailure::DiskFull,
+            TranscribeError::Tool(e) => e.into(),
             other => JobFailure::other(other),
         }
     }
@@ -218,11 +215,24 @@ mod tests {
             of(DownloadError::ProtectedStream),
             JobFailure::ProtectedStream
         );
-        assert_eq!(of(DownloadError::DiskFull), JobFailure::DiskFull);
-        assert_eq!(of(DownloadError::Cancelled), JobFailure::Cancelled);
         assert_eq!(
-            of(DownloadError::Failed("ERROR: 404".into())),
-            JobFailure::other("the download failed: ERROR: 404")
+            of(DownloadError::Tool(ToolError::DiskFull)),
+            JobFailure::DiskFull
+        );
+        assert_eq!(
+            of(DownloadError::Tool(ToolError::Cancelled)),
+            JobFailure::Cancelled
+        );
+        assert_eq!(
+            of(DownloadError::Tool(ToolError::Stopped {
+                tool: "yt-dlp".into(),
+                reason: "ERROR: 404".into()
+            })),
+            JobFailure::other("yt-dlp stopped: ERROR: 404")
+        );
+        assert_eq!(
+            of(DownloadError::NoFile),
+            JobFailure::other("the download failed: yt-dlp did not say where it saved the file")
         );
     }
 
@@ -232,27 +242,26 @@ mod tests {
             JobFailure::from(SessionError::Cookies("denied".into())),
             JobFailure::other("your browser login could not be read: denied")
         );
-        assert_eq!(JobFailure::from(AudioError::DiskFull), JobFailure::DiskFull);
+        assert_eq!(JobFailure::from(ToolError::DiskFull), JobFailure::DiskFull);
         assert_eq!(
-            JobFailure::from(AudioError::Cancelled),
+            JobFailure::from(ToolError::Cancelled),
             JobFailure::Cancelled
         );
-        assert!(matches!(
-            JobFailure::from(AudioError::Failed("x".into())),
-            JobFailure::Other { .. }
-        ));
         assert_eq!(
-            JobFailure::from(TranscribeError::DiskFull),
+            JobFailure::from(ToolError::Stopped {
+                tool: "ffmpeg".into(),
+                reason: "Invalid data".into()
+            }),
+            JobFailure::other("ffmpeg stopped: Invalid data")
+        );
+        assert_eq!(
+            JobFailure::from(TranscribeError::Tool(ToolError::DiskFull)),
             JobFailure::DiskFull
         );
         assert_eq!(
-            JobFailure::from(TranscribeError::Cancelled),
-            JobFailure::Cancelled
+            JobFailure::from(TranscribeError::Output("x".into())),
+            JobFailure::other("the transcription could not be read: x")
         );
-        assert!(matches!(
-            JobFailure::from(TranscribeError::Failed("x".into())),
-            JobFailure::Other { .. }
-        ));
         assert_eq!(
             JobFailure::from(ModelsMissing {
                 searched: Vec::new()

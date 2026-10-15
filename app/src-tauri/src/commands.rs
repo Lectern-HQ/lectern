@@ -5,7 +5,7 @@
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
-use crate::job::{self, Events, JobEvent, JobFailure, Request, Session, Tools, Transcript};
+use crate::job::{self, Events, JobEvent, JobFailure, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
 use crate::steps::session;
@@ -28,10 +28,7 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobEvent>,
 ) -> Result<Transcript, JobFailure> {
-    let places = Places::of(&app).map_err(JobFailure::other)?;
-    let cancel = jobs.begin().map_err(JobFailure::other)?;
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let _awake = KeepAwake::start();
+    exclusive(&app, &jobs, move |places, cancel| {
         // The window may have closed; the job goes on until it ends or is cancelled.
         let mut events = Events::new(move |event| drop(on_event.send(event)));
         let result = run_job(&places, &link, &language, &cancel, &mut events);
@@ -41,13 +38,6 @@ pub async fn start_job<R: Runtime>(
         result.and_then(|transcript| cleaned.map(|()| transcript))
     })
     .await
-    .unwrap_or_else(|e| {
-        Err(JobFailure::other(format!(
-            "the job stopped unexpectedly: {e}"
-        )))
-    });
-    jobs.end();
-    result
 }
 
 /// Whether the speech models are installed, and if not, the download's size and the free
@@ -55,9 +45,9 @@ pub async fn start_job<R: Runtime>(
 #[tauri::command]
 pub async fn model_status<R: Runtime>(app: AppHandle<R>) -> Result<Status, JobFailure> {
     let places = Places::of(&app).map_err(JobFailure::other)?;
-    tauri::async_runtime::spawn_blocking(move || install::status(&places.models, catalog()))
+    in_background(move || install::status(&places.models, catalog()))
         .await
-        .map_err(|e| JobFailure::other(format!("the check stopped unexpectedly: {e}")))?
+        .map_err(JobFailure::other)?
         .map_err(JobFailure::from)
 }
 
@@ -70,10 +60,7 @@ pub async fn install_models<R: Runtime>(
     jobs: State<'_, Jobs>,
     on_progress: Channel<Progress>,
 ) -> Result<(), JobFailure> {
-    let places = Places::of(&app).map_err(JobFailure::other)?;
-    let cancel = jobs.begin().map_err(JobFailure::other)?;
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        let _awake = KeepAwake::start();
+    exclusive(&app, &jobs, move |places, cancel| {
         let mut send = |progress| drop(on_progress.send(progress));
         install::install(
             &Client::secure(),
@@ -85,13 +72,6 @@ pub async fn install_models<R: Runtime>(
         .map_err(JobFailure::from)
     })
     .await
-    .unwrap_or_else(|e| {
-        Err(JobFailure::other(format!(
-            "the download stopped unexpectedly: {e}"
-        )))
-    });
-    jobs.end();
-    result
 }
 
 /// Stops the running job or model download, if any.
@@ -104,14 +84,44 @@ pub fn cancel_job(jobs: State<'_, Jobs>) {
 /// values and shows no permission dialog, so the window can call it while the user types.
 #[tauri::command]
 pub async fn check_link(link: String) -> Result<session::LinkCheck, String> {
-    tauri::async_runtime::spawn_blocking(move || session::check_link(&link))
-        .await
-        .map_err(|e| format!("the check stopped unexpectedly: {e}"))?
+    in_background(move || session::check_link(&link))
+        .await?
         .map_err(|e| e.to_string())
 }
 
+/// Runs `work` as the one job allowed at a time (a transcription or the model download):
+/// takes the job slot, keeps the computer awake, runs on a worker thread, and frees the
+/// slot at the end whatever the result. `cancel_job` stops it.
+async fn exclusive<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    jobs: &Jobs,
+    work: impl FnOnce(Places, Cancel) -> Result<T, JobFailure> + Send + 'static,
+) -> Result<T, JobFailure> {
+    // Before the slot is taken, so an early error never leaves it taken.
+    let places = Places::of(app).map_err(JobFailure::other)?;
+    let cancel = jobs.begin().map_err(JobFailure::other)?;
+    let result = in_background(move || {
+        let _awake = KeepAwake::start();
+        work(places, cancel)
+    })
+    .await
+    .unwrap_or_else(|e| Err(JobFailure::other(e)));
+    jobs.end();
+    result
+}
+
+/// Runs `work` on a worker thread, so the window stays responsive while it reads the disk
+/// or runs a tool. Fails only if the thread stopped unexpectedly.
+async fn in_background<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| format!("the work stopped unexpectedly: {e}"))
+}
+
 /// Finds the bundled tools and the models, then runs the job's steps.
-fn run_job<F: FnMut(JobEvent) + Send + Clone + 'static>(
+fn run_job<F: Sink>(
     places: &Places,
     link: &str,
     language: &str,

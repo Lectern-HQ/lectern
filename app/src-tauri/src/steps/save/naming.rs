@@ -3,6 +3,11 @@
 
 use std::path::Path;
 
+use super::SavedFiles;
+
+/// The title used when the site gives none, or none of it is safe in a file name.
+pub const FALLBACK_TITLE: &str = "lecture";
+
 /// File names are cut at this many characters.
 const NAME_MAX_CHARS: usize = 120;
 
@@ -23,7 +28,7 @@ pub fn safe_name(title: &str) -> String {
     let name: String = name.chars().take(NAME_MAX_CHARS).collect();
     let name = name.trim().to_owned();
     if name.is_empty() {
-        "lecture".into()
+        FALLBACK_TITLE.into()
     } else {
         name
     }
@@ -47,9 +52,10 @@ pub fn date_from_days(days: i64) -> String {
 pub fn file_stem(out_dir: &Path, date: &str, title: &str) -> String {
     let base = format!("{date} {}", safe_name(title));
     let taken = |stem: &str| {
-        ["txt", "srt", "vtt", "json"]
+        SavedFiles::at(out_dir, stem)
+            .all()
             .iter()
-            .any(|ext| out_dir.join(format!("{stem}.{ext}")).exists())
+            .any(|p| p.exists())
     };
     if !taken(&base) {
         return base;
