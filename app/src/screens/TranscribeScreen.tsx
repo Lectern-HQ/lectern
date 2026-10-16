@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { LinkCheck } from "../api/tauri";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { LinkField } from "../components/LinkField";
 import { LoginLine } from "../components/LoginLine";
@@ -14,17 +15,19 @@ interface Props {
   onTranscribe: (link: string, language: LanguageCode) => void;
 }
 
-/** The main screen: paste a lecture link, pick the language, transcribe. */
+/** The main screen: paste a lecture link, pick the language, transcribe. Before each
+ *  download it asks whether the teacher allows it, as Lectern cannot check that yet. */
 export function TranscribeScreen({ onTranscribe }: Props) {
   const [text, setText] = useState("");
   const [language, setLanguage] = useState<LanguageCode>(DEFAULT_LANGUAGE);
+  const [asking, setAsking] = useState(false);
   const link = text.trim();
   const check = useLinkCheck(link || undefined);
   const unusable = check?.kind === "unusable";
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (link && !unusable) onTranscribe(link, language);
+    if (link && !unusable) setAsking(true);
   }
 
   return (
@@ -39,6 +42,21 @@ export function TranscribeScreen({ onTranscribe }: Props) {
           Transcribe
         </button>
       </div>
+
+      {asking && (
+        <ConfirmDialog
+          title="Does your teacher allow downloads?"
+          body="Your teacher decides for each recording whether it may be downloaded, and Lectern cannot check it yet. Continue only if the recording offers a download or your teacher said it is allowed."
+          confirmLabel="It is allowed"
+          confirmTone="primary"
+          keepLabel="Cancel"
+          onConfirm={() => {
+            setAsking(false);
+            onTranscribe(link, language);
+          }}
+          onKeep={() => setAsking(false)}
+        />
+      )}
     </form>
   );
 }

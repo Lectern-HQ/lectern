@@ -80,9 +80,25 @@ describe("the main screen", () => {
     render(<TranscribeScreen onTranscribe={onTranscribe} />);
     type("https://a.ch/1");
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "en");
     fireEvent.change(screen.getByLabelText("Transcript language"), { target: { value: "auto" } });
     fireEvent.submit(screen.getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "auto");
+  });
+
+  it("asks whether the teacher allows downloads, and Cancel starts nothing", () => {
+    const onTranscribe = vi.fn();
+    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
+    render(<TranscribeScreen onTranscribe={onTranscribe} />);
+    type("https://a.ch/1");
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    expect(screen.getByRole("alertdialog", { name: "Does your teacher allow downloads?" })).toBeTruthy();
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onTranscribe).not.toHaveBeenCalled();
   });
 });
