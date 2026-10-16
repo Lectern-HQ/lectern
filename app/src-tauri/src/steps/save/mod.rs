@@ -1,6 +1,7 @@
 //! The save step: writes the transcript as `.txt` (with timestamps), `.srt`, `.vtt` and
-//! `.json` into the output folder. The text formats are in `formats`, the file names in
-//! `naming`; only this module touches the disk.
+//! `.json` into the output folder, and moves the recording there if the user keeps it. The
+//! text formats are in `formats`, the file names in `naming`; only this module touches the
+//! disk.
 
 mod formats;
 mod naming;
@@ -68,9 +69,50 @@ pub fn write(
     Ok(files)
 }
 
+/// Moves the downloaded recording `media` into `out_dir` as `stem` with its own extension,
+/// next to the transcript. Never replaces a file: an existing one is an error. Across disks,
+/// it is copied, then removed.
+pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<PathBuf> {
+    let name = match media.extension() {
+        Some(ext) => format!("{stem}.{}", ext.to_string_lossy()),
+        None => stem.to_owned(),
+    };
+    let kept = out_dir.join(name);
+    if kept.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{} already exists", kept.display()),
+        ));
+    }
+    if std::fs::rename(media, &kept).is_err() {
+        std::fs::copy(media, &kept)?;
+        std::fs::remove_file(media)?;
+    }
+    Ok(kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_kept_recording_takes_the_transcripts_name_and_never_replaces_a_file() {
+        let dir = crate::testing::TempFolder::new("keep-media");
+        let media = dir.join("media.mp4");
+        std::fs::write(&media, b"video").unwrap();
+        let kept = keep_media(&media, &dir, "2026-10-14 Macro").unwrap();
+        assert_eq!(kept, dir.join("2026-10-14 Macro.mp4"));
+        assert_eq!(std::fs::read(&kept).unwrap(), b"video");
+        assert!(!media.exists());
+        std::fs::write(&media, b"other").unwrap();
+        let err = keep_media(&media, &dir, "2026-10-14 Macro").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&kept).unwrap(), b"video", "not replaced");
+        let bare = dir.join("media");
+        std::fs::write(&bare, b"x").unwrap();
+        assert_eq!(keep_media(&bare, &dir, "s").unwrap(), dir.join("s"));
+        assert!(keep_media(&dir.join("gone.mp4"), &dir, "t").is_err());
+    }
     use crate::testing::TempFolder;
     use formats::tests::seg;
 

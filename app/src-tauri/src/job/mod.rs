@@ -48,6 +48,8 @@ pub struct Request<'a> {
     pub output_shown: &'a str,
     /// `YYYY-MM-DD`, the first part of the file names.
     pub date: &'a str,
+    /// Whether to keep the downloaded recording next to the transcript.
+    pub keep_media: bool,
 }
 
 /// The programs a job runs.
@@ -103,6 +105,8 @@ pub struct Transcript {
     pub segments: Vec<Segment>,
     /// The four files the transcript was saved as.
     pub files: SavedFiles,
+    /// Where the recording was kept, if the user keeps recordings.
+    pub media: Option<PathBuf>,
     /// The folder they were saved in, as the window shows it (`~/Documents/...`).
     pub folder: String,
 }
@@ -135,12 +139,15 @@ where
         .title
         .unwrap_or_else(|| save::FALLBACK_TITLE.into());
     let files = save_files(request, &title, &segments, &audio.silences, events)?;
+    let media = keep_recording(request, &downloaded.file, &files)?;
+    events.done(StepId::Save);
     Ok(Transcript {
         title,
         language: request.language.into(),
         silences: audio.silences,
         segments,
         files,
+        media,
         folder: request.output_shown.into(),
     })
 }
@@ -308,7 +315,7 @@ fn transcribe<F: Sink>(
     Ok(segments)
 }
 
-/// The save step: writes the four transcript files, never over an existing transcript.
+/// The save step's start: writes the four transcript files, never over an existing transcript.
 fn save_files<F: Sink>(
     request: &Request,
     title: &str,
@@ -318,10 +325,24 @@ fn save_files<F: Sink>(
 ) -> Result<SavedFiles, JobFailure> {
     events.started(StepId::Save);
     let stem = save::file_stem(request.output_dir, request.date, title);
-    let files = save::write(request.output_dir, &stem, segments, silences)
-        .map_err(|e| JobFailure::of_saving(e, request.output_dir))?;
-    events.done(StepId::Save);
-    Ok(files)
+    save::write(request.output_dir, &stem, segments, silences)
+        .map_err(|e| JobFailure::of_saving(e, request.output_dir))
+}
+
+/// The end of the save step: if the user keeps recordings, moves the downloaded `media`
+/// next to the transcript `files`, under the same name.
+fn keep_recording(
+    request: &Request,
+    media: &Path,
+    files: &SavedFiles,
+) -> Result<Option<PathBuf>, JobFailure> {
+    if !request.keep_media {
+        return Ok(None);
+    }
+    let stem = files.txt.file_stem().unwrap_or_default().to_string_lossy();
+    save::keep_media(media, request.output_dir, &stem)
+        .map(Some)
+        .map_err(|e| JobFailure::of_saving(e, request.output_dir))
 }
 
 #[cfg(test)]
@@ -388,6 +409,7 @@ mod tests {
             output_dir,
             date: "2026-10-14",
             output_shown: "~/out",
+            keep_media: false,
         }
     }
 
@@ -468,22 +490,23 @@ mod tests {
         use super::*;
         use crate::testing::{FakeTool, TempFolder};
 
-        #[test]
-        fn the_steps_run_in_order_and_the_cookie_file_is_gone_afterwards() {
-            let work = TempFolder::new("job");
+        /// Fake yt-dlp, ffmpeg and whisper.cpp that work in `work`, named after `test` so
+        /// tests running side by side keep their own, kept alive by the returned list, and
+        /// the tools that run them. yt-dlp leaves `media.mp4` there.
+        fn fake_tools(test: &str, work: &Path) -> (Vec<FakeTool>, Tools) {
             let yt_dlp = FakeTool::new(
-                "job-ytdlp",
+                &format!("{test}-ytdlp"),
                 &format!(
-                    "echo 'lectern-progress 100 100 NA'\necho 'lectern-done {{\"title\": \"Macro (1)\", \"filepath\": \"{}/media.mp4\"}}'",
-                    work.display()
+                    "touch {w}/media.mp4\necho 'lectern-progress 100 100 NA'\necho 'lectern-done {{\"title\": \"Macro (1)\", \"filepath\": \"{w}/media.mp4\"}}'",
+                    w = work.display()
                 ),
             );
             let ffmpeg = FakeTool::new(
-                "job-ffmpeg",
+                &format!("{test}-ffmpeg"),
                 "echo '  Duration: 00:01:00.00, x' >&2\necho out_time_us=60000000\necho '[s @ 0x1] silence_start: 10' >&2\necho '[s @ 0x1] silence_end: 50 | d' >&2",
             );
             let whisper = FakeTool::new(
-                "job-whisper",
+                &format!("{test}-whisper"),
                 &format!(
                     "echo 'whisper_print_progress_callback: progress = 100%' >&2\necho '{{\"transcription\":[{{\"offsets\":{{\"from\":30000,\"to\":55000}},\"text\":\" Hello.\"}}]}}' > {}/transcript.json",
                     work.display()
@@ -493,6 +516,36 @@ mod tests {
             tools.yt_dlp = yt_dlp.path();
             tools.ffmpeg = ffmpeg.path();
             tools.whisper.program = whisper.path();
+            (vec![yt_dlp, ffmpeg, whisper], tools)
+        }
+
+        #[test]
+        fn a_kept_recording_moves_next_to_the_transcript() {
+            let work = TempFolder::new("job-keep");
+            let (_fakes, tools) = fake_tools("job-keep", &work);
+            let out = work.join("out");
+            let mut asked = request(&work, &out);
+            asked.keep_media = true;
+            let transcript = run(
+                &asked,
+                &tools,
+                &Cancel::default(),
+                session(|_: &str| remembered_login(&mut Vec::new())),
+                &mut Sent::default().events(),
+            )
+            .unwrap();
+            assert_eq!(
+                transcript.media.as_deref(),
+                Some(&*out.join("2026-10-14 Macro (1).mp4"))
+            );
+            assert!(out.join("2026-10-14 Macro (1).mp4").is_file());
+            assert!(!work.join("media.mp4").exists());
+        }
+
+        #[test]
+        fn the_steps_run_in_order_and_the_cookie_file_is_gone_afterwards() {
+            let work = TempFolder::new("job");
+            let (_fakes, tools) = fake_tools("job", &work);
             let out = work.join("out");
             let mut cookie_paths = Vec::new();
             let sent = Sent::default();
@@ -509,6 +562,10 @@ mod tests {
             assert_eq!(transcript.language, "en");
             assert_eq!(transcript.title, "Macro (1)");
             assert_eq!(transcript.files.txt, out.join("2026-10-14 Macro (1).txt"));
+            assert_eq!(
+                transcript.media, None,
+                "the recording is not kept by default"
+            );
             assert_eq!(
                 std::fs::read_to_string(&transcript.files.txt).unwrap(),
                 "[0:00:50] Hello.\n"

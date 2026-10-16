@@ -47,6 +47,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
         <Banner tone="info" icon="check" title={transcript.title}>
           Saved as {fileName(transcript.files.txt)} and as subtitles (
           {[transcript.files.srt, transcript.files.vtt].map(extension).join(", ")}) in {transcript.folder}.
+          {transcript.media && ` The recording is kept as ${fileName(transcript.media)}.`}
         </Banner>
       )}
 

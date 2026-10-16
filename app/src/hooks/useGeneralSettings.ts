@@ -1,6 +1,12 @@
 import { useCallback } from "react";
 
-import { chooseLanguage, chooseOutputFolder, generalSettings, type GeneralSettings } from "../api/tauri";
+import {
+  chooseKeepMedia,
+  chooseLanguage,
+  chooseOutputFolder,
+  generalSettings,
+  type GeneralSettings,
+} from "../api/tauri";
 import type { LanguageCode } from "../job/languages";
 import { useSaved } from "./useSaved";
 
@@ -18,6 +24,8 @@ export interface General {
    * refused the folder, else to nothing.
    */
   chooseOutputFolder: () => Promise<string | undefined>;
+  /** Saves whether the downloaded recording is kept. A failed save keeps the old setting. */
+  chooseKeepMedia: (keep: boolean) => Promise<void>;
 }
 
 /** The default transcript language and the output folder. */
@@ -25,5 +33,6 @@ export function useGeneralSettings(): General {
   const { value, save } = useSaved(GENERAL, generalSettings);
   const language = useCallback((code: LanguageCode) => save(chooseLanguage(code)).then(() => undefined), [save]);
   const folder = useCallback(() => save(chooseOutputFolder()), [save]);
-  return { general: value, chooseLanguage: language, chooseOutputFolder: folder };
+  const keep = useCallback((on: boolean) => save(chooseKeepMedia(on)).then(() => undefined), [save]);
+  return { general: value, chooseLanguage: language, chooseOutputFolder: folder, chooseKeepMedia: keep };
 }

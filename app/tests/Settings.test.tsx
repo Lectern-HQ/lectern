@@ -23,7 +23,7 @@ beforeEach(() => {
     ],
     guess: "safari",
   };
-  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts" };
+  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false };
   fake.handlers.clear();
   fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
   fake.handlers.set("watch_quit", () => undefined);
@@ -32,6 +32,7 @@ beforeEach(() => {
   fake.handlers.set("choose_browser", (args) => (choice = { ...choice, chosen: args.id as string }));
   fake.handlers.set("general_settings", () => general);
   fake.handlers.set("choose_language", (args) => (general = { ...general, language: args.code as string }));
+  fake.handlers.set("choose_keep_media", (args) => (general = { ...general, keepMedia: args.keep as boolean }));
 });
 
 afterEach(() => {
@@ -140,6 +141,17 @@ describe("Settings", () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("choose_output_folder"));
     expect(screen.getByText("~/Documents/Lectern Transcripts")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the downloaded media only once the user turns it on", async () => {
+    await openSettings();
+    const toggle = screen.getByRole("switch", { name: /Keep the downloaded media/ }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText(/^Off\. Lectern deletes the video and audio/)).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(invoke).toHaveBeenCalledWith("choose_keep_media", { keep: true });
+    await waitFor(() => expect(toggle.checked).toBe(true));
+    expect(screen.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeTruthy();
   });
 
   it("has no output folder line when Rust could not give the settings", async () => {

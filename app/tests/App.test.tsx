@@ -87,10 +87,12 @@ describe("transcribing a lecture", () => {
           vtt: "x.vtt",
           json: "x.json",
         },
+        media: "/Users/luca/Documents/Lectern Transcripts/2026-10-14 Politics.mp4",
         folder: "~/Documents/Lectern Transcripts",
       }),
     );
     expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();
+    expect(screen.getByText(/The recording is kept as 2026-10-14 Politics\.mp4\./)).toBeTruthy();
     expect(screen.getByText(/2026-10-14 Politics\.txt/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Transcribe another lecture" }));

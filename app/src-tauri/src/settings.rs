@@ -17,6 +17,8 @@ const FILE: &str = "settings.json";
 const BROWSER: &str = "browser";
 /// The key of the transcript language selected when the app opens, saved as its code.
 const LANGUAGE: &str = "language";
+/// The key of whether the downloaded recording is kept next to the transcript.
+const KEEP_MEDIA: &str = "keepMedia";
 /// The key of the last lecture site, saved as its host name only, never the link.
 const LAST_SITE: &str = "lastSite";
 /// The key of the folder the user chose for transcripts, saved as its full path.
@@ -56,6 +58,20 @@ pub fn choose_language<R: Runtime>(app: &AppHandle<R>, code: &str) -> Result<(),
     save(app, LANGUAGE, code)
 }
 
+/// Whether the user keeps the downloaded recordings; off unless they turned it on.
+pub fn keep_media<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.store(file())
+        .ok()
+        .and_then(|store| store.get(KEEP_MEDIA))
+        .and_then(|value| value.as_bool())
+        .unwrap_or(false)
+}
+
+/// Saves whether the user keeps the downloaded recordings.
+pub fn choose_keep_media<R: Runtime>(app: &AppHandle<R>, keep: bool) -> Result<(), String> {
+    save(app, KEEP_MEDIA, keep)
+}
+
 /// The host name of the last lecture site Lectern downloaded from, if any.
 pub fn last_site<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
     let store = app.store(file()).ok()?;
@@ -67,7 +83,7 @@ pub fn last_site<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
 /// have a login for it. A link without a usable host is not remembered.
 pub fn remember_site<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<(), String> {
     let host = lectern_cookie_reader::host_of_link(link).map_err(|e| e.to_string())?;
-    save(app, LAST_SITE, &host)
+    save(app, LAST_SITE, host)
 }
 
 /// The folder the user chose for transcripts, if any and if it still exists (a removed
@@ -111,7 +127,11 @@ fn file() -> PathBuf {
 }
 
 /// Writes `value` under `key` and saves the file: the one way a setting is saved.
-fn save<R: Runtime>(app: &AppHandle<R>, key: &str, value: &str) -> Result<(), String> {
+fn save<R: Runtime>(
+    app: &AppHandle<R>,
+    key: &str,
+    value: impl Into<serde_json::Value>,
+) -> Result<(), String> {
     let store = app
         .store(file())
         .map_err(|e| format!("the settings could not be opened: {e}"))?;
@@ -222,6 +242,17 @@ pub mod tests {
         assert_eq!(output_folder(handle), None);
         handle.store(file()).unwrap().set(OUTPUT, 5);
         assert_eq!(output_folder(handle), None);
+    }
+
+    #[test]
+    fn recordings_are_not_kept_unless_the_user_says_so() {
+        let app = app();
+        let handle = app.handle();
+        assert!(!keep_media(handle));
+        choose_keep_media(handle, true).unwrap();
+        assert!(keep_media(handle));
+        handle.store(file()).unwrap().set(KEEP_MEDIA, "yes");
+        assert!(!keep_media(handle));
     }
 
     #[test]
