@@ -50,6 +50,13 @@ pub fn output_shown<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
     Ok(shown_path(app, &output_dir(app)?))
 }
 
+/// The last part of `path`, for the window, which is never sent the path itself.
+pub fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 /// `path` as the window shows it, the home folder written `~`.
 pub fn shown_path<R: Runtime>(app: &AppHandle<R>, path: &Path) -> String {
     shown(path, app.path().home_dir().ok().as_deref())

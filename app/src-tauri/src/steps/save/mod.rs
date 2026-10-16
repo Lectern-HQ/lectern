@@ -9,8 +9,7 @@ mod reading;
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
-
+use crate::shared::is_export_format;
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
 
@@ -19,9 +18,8 @@ use formats::{to_srt, to_vtt};
 pub use naming::{FALLBACK_TITLE, date_from_days, file_stem};
 pub use reading::{Passage, passages};
 
-/// The files written for one transcript.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// The files written for one transcript. Kept by Rust; the window gets only their names.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedFiles {
     /// The text with a timestamp on each line.
     pub txt: PathBuf,
@@ -50,14 +48,14 @@ impl SavedFiles {
         [&self.txt, &self.srt, &self.vtt, &self.json]
     }
 
-    /// The file of `format` (`txt`, `srt` or `vtt`), the ones a user exports.
+    /// The file of `format`, if it is one of `app/shared/exports.json`.
     pub fn exported(&self, format: &str) -> Option<&Path> {
-        match format {
-            "txt" => Some(&self.txt),
-            "srt" => Some(&self.srt),
-            "vtt" => Some(&self.vtt),
-            _ => None,
+        if !is_export_format(format) {
+            return None;
         }
+        self.all()
+            .into_iter()
+            .find(|path| path.extension().is_some_and(|ext| ext == format))
     }
 }
 
@@ -109,11 +107,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_text_and_subtitles_are_exported() {
+    fn every_shared_export_format_has_its_file_and_nothing_else_is_exported() {
         let files = SavedFiles::at(Path::new("/out"), "s");
-        assert_eq!(files.exported("srt"), Some(Path::new("/out/s.srt")));
-        assert_eq!(files.exported("txt"), Some(Path::new("/out/s.txt")));
-        assert_eq!(files.exported("vtt"), Some(Path::new("/out/s.vtt")));
+        for format in crate::shared::export_formats() {
+            let path = files.exported(format).unwrap();
+            assert_eq!(path, Path::new("/out").join(format!("s.{format}")));
+        }
         assert_eq!(files.exported("json"), None);
         assert_eq!(files.exported("../x"), None);
     }

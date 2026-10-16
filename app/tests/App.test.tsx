@@ -81,13 +81,8 @@ describe("transcribing a lecture", () => {
         language: "en",
         silences: [],
         segments: [],
-        files: {
-          txt: "/Users/luca/Documents/Lectern Transcripts/2026-10-14 Politics.txt",
-          srt: "x.srt",
-          vtt: "x.vtt",
-          json: "x.json",
-        },
-        media: "/Users/luca/Documents/Lectern Transcripts/2026-10-14 Politics.mp4",
+        fileName: "2026-10-14 Politics.txt",
+        media: "2026-10-14 Politics.mp4",
         passages: [],
         text: "",
         date: "2026-10-14",
@@ -97,7 +92,7 @@ describe("transcribing a lecture", () => {
     );
     expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();
     expect(screen.getByText(/The recording is kept as 2026-10-14 Politics\.mp4\./)).toBeTruthy();
-    expect(screen.getByText(/2026-10-14 Politics\.txt/)).toBeTruthy();
+    expect(screen.getByText(/Saved as 2026-10-14 Politics\.txt and as subtitles \(\.srt, \.vtt\)/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
     expect(screen.getByLabelText("Search in transcript")).toBeTruthy();

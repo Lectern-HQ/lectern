@@ -8,7 +8,7 @@ import { FailureBanner } from "../components/FailureBanner";
 import { StepList } from "../components/StepList";
 import { failureMessage } from "../job/failures";
 import type { Job } from "../job/model";
-import { extension, fileName } from "../job/paths";
+import { SUBTITLE_EXTENSIONS } from "../job/exports";
 import { APP_NAME, phrase } from "../job/messages";
 
 /** Props of {@link ProgressScreen}. */
@@ -31,9 +31,11 @@ interface Props {
 export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onOpen }: Props) {
   const [confirming, setConfirming] = useState(false);
   // Rust may say the job is done a moment before the transcript arrives: still running then.
-  const finishing = job.state === "done" && !job.failure;
-  const running = (job.state === "running" || finishing) && !transcript;
-  const failure = job.state === "cancelled" ? undefined : job.failure;
+  // Once the command has failed, the screen shows that, whichever of Rust's two answers
+  // (the last state, the command's result) came first.
+  const running = (job.state === "running" || job.state === "done") && !transcript && !job.failure;
+  const cancelled = job.state === "cancelled" || job.failure?.kind === "cancelled";
+  const failure = cancelled ? undefined : job.failure;
 
   return (
     <>
@@ -47,9 +49,8 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onO
       {failure && <FailureBanner failure={failure} />}
       {transcript && (
         <Banner tone="info" icon="check" title={transcript.title}>
-          Saved as {fileName(transcript.files.txt)} and as subtitles (
-          {[transcript.files.srt, transcript.files.vtt].map(extension).join(", ")}) in {transcript.folder}.
-          {transcript.media && ` The recording is kept as ${fileName(transcript.media)}.`}
+          Saved as {transcript.fileName} and as subtitles ({SUBTITLE_EXTENSIONS}) in {transcript.folder}.
+          {transcript.media && ` The recording is kept as ${transcript.media}.`}
         </Banner>
       )}
 
@@ -110,7 +111,9 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onO
 function heading(job: Job, transcript: Transcript | undefined): string {
   if (transcript) return "Your transcript is ready";
   // The same words as the failure banner's general titles, from the shared list.
-  if (job.state === "failed") return failureMessage({ kind: "other", detail: "" }).title;
-  if (job.state === "cancelled") return failureMessage({ kind: "cancelled" }).title;
+  if (job.state === "cancelled" || job.failure?.kind === "cancelled") {
+    return failureMessage({ kind: "cancelled" }).title;
+  }
+  if (job.state === "failed" || job.failure) return failureMessage({ kind: "other", detail: "" }).title;
   return "Transcribing your lecture";
 }

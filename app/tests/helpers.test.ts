@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { sentence } from "../src/job/messages";
-import { extension, fileName } from "../src/job/paths";
+import { EXPORTS, SUBTITLE_EXTENSIONS } from "../src/job/exports";
 
 describe("error sentences", () => {
   it("start with a capital and end with a full stop", () => {
@@ -14,17 +14,9 @@ describe("error sentences", () => {
   });
 });
 
-describe("paths for display", () => {
-  it("show the file name and its extension", () => {
-    const path = "/Users/someone/Documents/Lectern Transcripts/2026-10-14 Macro (1).srt";
-    expect(fileName(path)).toBe("2026-10-14 Macro (1).srt");
-    expect(extension(path)).toBe(".srt");
-  });
-
-  it("handle Windows paths and names without an extension", () => {
-    expect(fileName("C:\\Users\\someone\\a.txt")).toBe("a.txt");
-    expect(extension("C:\\Users\\someone\\a.txt")).toBe(".txt");
-    expect(extension("/x/README")).toBe("");
-    expect(extension("/x/.hidden")).toBe("");
+describe("export formats", () => {
+  it("come from the shared list, the subtitles named for the finished screen", () => {
+    expect(EXPORTS.map((e) => e.format)).toEqual(["txt", "srt", "vtt"]);
+    expect(SUBTITLE_EXTENSIONS).toBe(".srt, .vtt");
   });
 });

@@ -97,8 +97,18 @@ describe("dropping a cookies.txt", () => {
 
   it("says why Rust refused a drop", async () => {
     await withLink();
-    act(() => fake.sendDrop({ kind: "refused", reason: "drop one cookies.txt file at a time" }));
+    act(() => fake.sendDrop({ kind: "refused", reason: "drop one cookies.txt file at a time", kept: null }));
     expect(screen.getByRole("alert").textContent).toBe("Drop one cookies.txt file at a time.");
+  });
+
+  it("keeps showing the file Rust kept after a refused drop", async () => {
+    general = { ...general, deleteDropped: false };
+    await withLink();
+    act(() => fake.sendDrop({ kind: "taken", fileName: "cookies.txt" }));
+    await screen.findByText("Using cookies.txt for mediaserver.unige.ch");
+    act(() => fake.sendDrop({ kind: "refused", reason: "it is not a text file", kept: "cookies.txt" }));
+    expect(screen.getByText("Using cookies.txt for mediaserver.unige.ch")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("It is not a text file.");
   });
 
   it("explains how to export a cookies.txt", async () => {

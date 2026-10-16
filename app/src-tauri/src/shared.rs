@@ -29,6 +29,33 @@ static LANGUAGES: LazyLock<LanguageList> = LazyLock::new(|| {
     )
 });
 
+/// One format a transcript can be exported in, from `app/shared/exports.json`.
+#[derive(Debug, Deserialize)]
+struct ExportFormat {
+    /// The file extension, for example `srt`.
+    format: String,
+}
+
+/// The formats a transcript can be exported in, parsed once from the file built into the
+/// app.
+static EXPORTS: LazyLock<Vec<ExportFormat>> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/exports.json"),
+        "app/shared/exports.json",
+    )
+});
+
+/// Whether a transcript can be exported as `format` (an extension such as `srt`).
+pub fn is_export_format(format: &str) -> bool {
+    EXPORTS.iter().any(|e| e.format == format)
+}
+
+/// Every format a transcript can be exported in, in the menu's order (for tests).
+#[cfg(test)]
+pub fn export_formats() -> impl Iterator<Item = &'static str> {
+    EXPORTS.iter().map(|e| e.format.as_str())
+}
+
 /// `app/shared/words.json`: phrases said in more than one place, only those Rust writes.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -44,26 +44,26 @@ pub fn run() {
         .manage(quit::QuitWatch::default())
         .on_window_event(window::on_window_event)
         .invoke_handler(tauri::generate_handler![
-            commands::start_job,
-            commands::cancel_job,
-            commands::check_link,
-            commands::browsers,
-            commands::choose_browser,
-            commands::general_settings,
-            commands::choose_language,
-            commands::choose_output_folder,
-            commands::site_logins,
-            commands::choose_keep_media,
-            commands::export_transcript,
-            commands::show_transcript,
-            commands::watch_drops,
-            commands::dropped_cookies,
-            commands::forget_dropped,
-            commands::choose_delete_dropped,
-            commands::model_status,
-            commands::install_models,
-            commands::watch_quit,
-            commands::quit_app
+            commands::job::start_job,
+            commands::job::cancel_job,
+            commands::browsers::check_link,
+            commands::browsers::browsers,
+            commands::browsers::choose_browser,
+            commands::settings::general_settings,
+            commands::settings::choose_language,
+            commands::settings::choose_output_folder,
+            commands::browsers::site_logins,
+            commands::settings::choose_keep_media,
+            commands::transcript::export_transcript,
+            commands::transcript::show_transcript,
+            commands::drops::watch_drops,
+            commands::drops::dropped_cookies,
+            commands::drops::forget_dropped,
+            commands::settings::choose_delete_dropped,
+            commands::models::model_status,
+            commands::models::install_models,
+            commands::quit::watch_quit,
+            commands::quit::quit_app
         ])
         .setup(|app| {
             places::clean_work_dir_at_start(app.handle())?;

@@ -78,6 +78,8 @@ export type DropEvent =
       kind: "refused";
       /** Why it cannot be used, never its content. */
       reason: string;
+      /** The cookies.txt still in use from an earlier drop, if any. */
+      kept: string | null;
     };
 
 /** The dropped cookies.txt for a link (`DroppedCookies` in Rust). */
@@ -125,9 +127,9 @@ export interface Transcript {
   silences: Silence[];
   /** Each stretch of speech, with its start and end in seconds. */
   segments: { start: number; end: number; text: string }[];
-  /** Where each of the four files was saved. */
-  files: { txt: string; srt: string; vtt: string; json: string };
-  /** Where the recording was kept, or null when recordings are not kept. */
+  /** The saved `.txt` file's name; Rust keeps the paths. */
+  fileName: string;
+  /** The kept recording's file name, or null when recordings are not kept. */
   media: string | null;
   /** The transcript for reading: paragraphs and the break. */
   passages: Passage[];
@@ -189,8 +191,8 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_keep_media", { keep });
 }
 
-/** The formats a transcript can be exported in. */
-export type ExportFormat = "txt" | "srt" | "vtt";
+/** A format a transcript can be exported in, from `app/shared/exports.json`. */
+export type ExportFormat = string;
 
 /**
  * Exports the last transcript as `format`: Rust asks where with the system's save dialog.
@@ -268,11 +270,12 @@ export function modelStatus(): Promise<ModelStatus> {
 }
 
 /**
- * Downloads the missing speech models; `onProgress` receives the progress. Rejects with a
- * failure; `cancelJob` stops it and keeps what was downloaded, so the next call resumes.
+ * Downloads the missing speech models; `onProgress` receives the progress. Resolves to
+ * Rust's new status; rejects with a failure. `cancelJob` stops it and keeps what was
+ * downloaded, so the next call resumes.
  */
-export function installModels(onProgress: (progress: ModelProgress) => void): Promise<void> {
-  return invokeStreaming<void, ModelProgress>("install_models", {}, "onProgress", onProgress);
+export function installModels(onProgress: (progress: ModelProgress) => void): Promise<ModelStatus> {
+  return invokeStreaming<ModelStatus, ModelProgress>("install_models", {}, "onProgress", onProgress);
 }
 
 /**

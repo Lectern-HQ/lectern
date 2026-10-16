@@ -67,14 +67,9 @@ export function waitingJob(id: string, source: string, language: string): Job {
   return { id, source, language, state: "running", steps: STEPS.map((s) => ({ id: s.id, state: "waiting" })) };
 }
 
-/**
- * The job once its command failed with `failure`. Rust's last state already says how the
- * job ended; only a job Rust never got to run (another job was running, a tool is missing)
- * is still `running` here, and it takes its state from the failure.
- */
+/** The job once its command failed with `failure`. Its state stays what Rust sent. */
 export function withFailure(job: Job, failure: JobFailure): Job {
-  if (job.state !== "running") return { ...job, failure };
-  return { ...job, failure, state: failure.kind === "cancelled" ? "cancelled" : "failed" };
+  return { ...job, failure };
 }
 
 /** Share of the whole job that is done, 0 to 1, weighted by how long each step takes. */

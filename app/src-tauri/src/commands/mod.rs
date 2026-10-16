@@ -1,0 +1,51 @@
+//! The commands the window may call. They are the only way the interface reaches the
+//! browser session, the tools and the disk (docs/decisions/0002-tools-run-from-rust.md).
+//! Each command is thin: the work is in `job`, `steps` and `system`. One file per area;
+//! `lib.rs` registers each command by its file's path.
+
+pub mod browsers;
+pub mod drops;
+pub mod job;
+pub mod models;
+pub mod quit;
+pub mod settings;
+pub mod transcript;
+
+use tauri::{AppHandle, Runtime};
+
+use crate::job::JobFailure;
+use crate::jobs::Jobs;
+use crate::places::Places;
+use crate::system::process::Cancel;
+use crate::system::work::KeepAwake;
+
+/// Runs `work` as the one job allowed at a time (a transcription or the model download):
+/// takes the job slot, keeps the computer awake, runs on a worker thread, and frees the
+/// slot at the end whatever the result. `cancel_job` stops it.
+async fn exclusive<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    jobs: &Jobs,
+    work: impl FnOnce(Places, Cancel) -> Result<T, JobFailure> + Send + 'static,
+) -> Result<T, JobFailure> {
+    // Before the slot is taken, so an early error never leaves it taken.
+    let places = Places::of(app).map_err(JobFailure::other)?;
+    let cancel = jobs.begin().map_err(JobFailure::other)?;
+    let result = in_background(move || {
+        let _awake = KeepAwake::start();
+        work(places, cancel)
+    })
+    .await
+    .unwrap_or_else(|e| Err(JobFailure::other(e)));
+    jobs.end();
+    result
+}
+
+/// Runs `work` on a worker thread, so the window stays responsive while it reads the disk
+/// or runs a tool. Fails only if the thread stopped unexpectedly.
+async fn in_background<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| format!("the work stopped unexpectedly: {e}"))
+}
