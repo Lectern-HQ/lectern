@@ -17,6 +17,8 @@ const FILE: &str = "settings.json";
 const BROWSER: &str = "browser";
 /// The key of the transcript language selected when the app opens, saved as its code.
 const LANGUAGE: &str = "language";
+/// The key of the last lecture site, saved as its host name only, never the link.
+const LAST_SITE: &str = "lastSite";
 /// The key of the folder the user chose for transcripts, saved as its full path.
 const OUTPUT: &str = "outputFolder";
 /// The file written and removed to check that Lectern can write in a chosen folder.
@@ -52,6 +54,20 @@ pub fn choose_language<R: Runtime>(app: &AppHandle<R>, code: &str) -> Result<(),
         return Err(format!("unknown language: {code}"));
     }
     save(app, LANGUAGE, code)
+}
+
+/// The host name of the last lecture site Lectern downloaded from, if any.
+pub fn last_site<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    let store = app.store(file()).ok()?;
+    let host = store.get(LAST_SITE)?;
+    host.as_str().map(str::to_owned)
+}
+
+/// Remembers the site of `link`, by its host name only, so Settings can show which browsers
+/// have a login for it. A link without a usable host is not remembered.
+pub fn remember_site<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<(), String> {
+    let host = lectern_cookie_reader::host_of_link(link).map_err(|e| e.to_string())?;
+    save(app, LAST_SITE, &host)
 }
 
 /// The folder the user chose for transcripts, if any and if it still exists (a removed
@@ -206,6 +222,17 @@ pub mod tests {
         assert_eq!(output_folder(handle), None);
         handle.store(file()).unwrap().set(OUTPUT, 5);
         assert_eq!(output_folder(handle), None);
+    }
+
+    #[test]
+    fn only_the_last_sites_host_is_remembered() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(last_site(handle), None);
+        remember_site(handle, "https://mediaserver.unige.ch/play/311754?token=x").unwrap();
+        assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
+        assert!(remember_site(handle, "ftp://x").is_err());
+        assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
     }
 
     #[test]

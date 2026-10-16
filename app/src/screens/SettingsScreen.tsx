@@ -1,8 +1,9 @@
 import { useState } from "react";
 
-import type { BrowserChoice, GeneralSettings } from "../api/tauri";
+import { siteLogins, type BrowserChoice, type GeneralSettings, type SiteLogins } from "../api/tauri";
 import { BrowserList } from "../components/BrowserList";
 import { LanguagePicker } from "../components/LanguagePicker";
+import { useLoaded } from "../hooks/useLoaded";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { APP_NAME, sentence } from "../job/messages";
 
@@ -58,6 +59,7 @@ export function SettingsScreen(props: Props) {
 
 /** The browser used for logins, the default language, and where transcripts go. */
 function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChooseFolder }: Props) {
+  const logins = useLoaded(SITE_LOGINS, siteLogins);
   const [folderProblem, setFolderProblem] = useState<string>();
   const changeFolder = () => {
     setFolderProblem(undefined);
@@ -67,12 +69,16 @@ function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChoo
     <div className="settings-general">
       <section className="card settings-browsers">
         <h2 className="settings-h">Browser used for logins</h2>
-        <p className="t-cap">{APP_NAME} reads the login for a lecture's site from this browser first.</p>
+        <p className="t-cap">
+          {APP_NAME} reads the login for a lecture's site from this browser first.
+          {logins?.site && ` Last site: ${logins.site}.`}
+        </p>
         <BrowserList
           legend="Installed browsers"
           browsers={choice?.browsers ?? []}
           picked={choice?.chosen ?? ""}
           onPick={onChooseBrowser}
+          noteFor={(id) => loginNote(logins, id)}
         />
       </section>
       <div className="settings-side">
@@ -115,6 +121,7 @@ function PrivacyTab({ browser }: { browser: string }) {
           title={`What ${APP_NAME} reads`}
           items={[
             "The link you paste.",
+            "The name of the last lecture site you used (not the link), to show here which browsers have a login for it.",
             "When you paste it: which browsers have a login for its site. Not the login itself.",
             `When you transcribe: the login for that site only, from ${browser}. It goes into a private file that is deleted right after the download.`,
           ]}
@@ -149,6 +156,15 @@ function PrivacyList({ title, items }: { title: string; items: string[] }) {
       </ul>
     </section>
   );
+}
+
+/** The one thing the General tab loads besides the settings; any stable value works as the key. */
+const SITE_LOGINS = "siteLogins";
+
+/** Whether browser `id` has a login for the last site, once Rust has said; nothing before the first job. */
+function loginNote(logins: SiteLogins | null | undefined, id: string): string | undefined {
+  if (!logins?.site) return undefined;
+  return logins.loggedIn.includes(id) ? `Login found for ${logins.site}` : `No login for ${logins.site}`;
 }
 
 /** The chosen browser's name, or "your browser" when none is chosen. */

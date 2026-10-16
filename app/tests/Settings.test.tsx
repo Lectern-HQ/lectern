@@ -47,7 +47,7 @@ async function openSettings() {
 }
 
 function radio(name: string) {
-  return screen.getByRole("radio", { name }) as HTMLInputElement;
+  return screen.getByRole("radio", { name: new RegExp(`^${name}`) }) as HTMLInputElement;
 }
 
 describe("Settings", () => {
@@ -60,6 +60,21 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(radio("Arc").checked).toBe(true);
+  });
+
+  it("says which browsers have a login for the last site", async () => {
+    fake.handlers.set("site_logins", () => ({ site: "mediaserver.unige.ch", loggedIn: ["arc"] }));
+    await openSettings();
+    expect(await screen.findByText(/Last site: mediaserver\.unige\.ch\./)).toBeTruthy();
+    expect(radio("Arc").closest("label")?.textContent).toContain("Login found for mediaserver.unige.ch");
+    expect(radio("Safari").closest("label")?.textContent).toContain("No login for mediaserver.unige.ch");
+  });
+
+  it("shows no login lines before the first job", async () => {
+    fake.handlers.set("site_logins", () => ({ site: null, loggedIn: [] }));
+    await openSettings();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("site_logins"));
+    expect(screen.queryByText(/Login found|No login|Last site/)).toBeNull();
   });
 
   it("shows what Rust saved, not what was clicked", async () => {

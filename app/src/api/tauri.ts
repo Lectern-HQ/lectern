@@ -62,6 +62,14 @@ export interface GeneralSettings {
   outputFolder: string;
 }
 
+/** The last lecture site and which browsers have a login for it (`SiteLogins` in Rust). */
+export interface SiteLogins {
+  /** The last lecture site's host name, or null before the first job. */
+  site: string | null;
+  /** The ids of the browsers with a login for it. */
+  loggedIn: string[];
+}
+
 /** A finished job: what was transcribed and where it was saved. */
 export interface Transcript {
   /** The lecture's title from the site. */
@@ -119,6 +127,11 @@ export function generalSettings(): Promise<GeneralSettings> {
 /** Saves `code` as the default transcript language, and returns the settings as Rust now has them. */
 export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_language", { code });
+}
+
+/** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */
+export function siteLogins(): Promise<SiteLogins> {
+  return invoke<SiteLogins>("site_logins");
 }
 
 /**
