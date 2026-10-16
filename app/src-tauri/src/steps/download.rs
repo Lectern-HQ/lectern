@@ -81,11 +81,22 @@ impl From<ToolError> for DownloadError {
     }
 }
 
-/// The arguments for one download into `work_dir`.
-pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path) -> Vec<String> {
+/// The arguments for one download into `work_dir`. yt-dlp is given the app's own `ffmpeg`,
+/// so it never picks up another copy on the PATH. That ffmpeg can only read audio and write
+/// WAV, so yt-dlp must never need it for a file: one file only (audio alone if the site
+/// offers it, else the full recording), its own downloaders, and no repairs afterwards.
+pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path, ffmpeg: &Path) -> Vec<String> {
     vec![
         "--cookies".into(),
         cookie_file.display().to_string(),
+        "--ffmpeg-location".into(),
+        ffmpeg.display().to_string(),
+        "--format".into(),
+        "bestaudio/best".into(),
+        "--downloader".into(),
+        "native".into(),
+        "--fixup".into(),
+        "never".into(),
         "--no-playlist".into(),
         "--no-warnings".into(),
         "--newline".into(),
@@ -267,10 +278,15 @@ mod tests {
             "https://mediaserver.unige.ch/play/1",
             Path::new("/private/c.txt"),
             Path::new("/work"),
+            Path::new("/app/ffmpeg"),
         );
         let at = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
         assert_eq!(at("--cookies"), "/private/c.txt");
         assert_eq!(at("-o"), "/work/media.%(ext)s");
+        assert_eq!(at("--ffmpeg-location"), "/app/ffmpeg");
+        assert_eq!(at("--format"), "bestaudio/best");
+        assert_eq!(at("--downloader"), "native");
+        assert_eq!(at("--fixup"), "never");
         assert!(at("--progress-template").starts_with("download:lectern-progress "));
         assert_eq!(
             args[args.len() - 2..],
@@ -449,6 +465,8 @@ mod tests {
 
         /// Runs the real yt-dlp on a video made with ffmpeg, through a `file://` link, so
         /// no network is needed. Needs both programs installed: `cargo test -- --ignored`.
+        /// yt-dlp is given the ffmpeg named by `LECTERN_FFMPEG` if set (the app's own, to
+        /// check it is enough), else the one on the PATH.
         #[test]
         #[ignore = "needs yt-dlp and ffmpeg installed"]
         fn real_yt_dlp_downloads_a_local_file_with_progress() {
@@ -472,7 +490,11 @@ mod tests {
             let cookies = dir.join("cookies.txt");
             std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
             let link = format!("file://{}", video.display());
-            let mut args = arguments(&link, &cookies, &dir.join("work"));
+            let ffmpeg = std::env::var_os("LECTERN_FFMPEG").map_or_else(
+                || crate::system::tools::locate(crate::system::tools::Tool::FFMPEG).unwrap(),
+                PathBuf::from,
+            );
+            let mut args = arguments(&link, &cookies, &dir.join("work"), &ffmpeg);
             args.insert(0, "--enable-file-urls".into());
 
             let mut seen = Vec::new();

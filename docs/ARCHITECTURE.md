@@ -108,6 +108,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules) |
 | Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
 | Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
+| The bundled tools' versions, sources, checksums and build options | `app/sidecars/tools.json` | `app/sidecars/build.mjs` (builds or downloads them into `src-tauri/binaries/`, checks signatures, checksums, linked libraries and the macOS version, writes the release config); a test checks it lists the `Tool` constants |
 | Why a job stopped: each kind, what the window says, whether it offers Retry | `app/shared/failures.json` | the failure banner (`job/failures.ts`); `JobFailure` is tested against it (`shared.rs`), and every step error is mapped to a kind in `job/failure.rs` |
 | Which tool output means an expired session, an unsupported site or a protected recording | the constants in `steps/download.rs` | `site_reason` |
 | What yt-dlp says it downloaded (title and file, one JSON line; a file only inside the work folder) | `DONE_MARK`, `parse_done` and `is_inside` in `steps/download.rs` | `download::run` |
@@ -135,3 +136,7 @@ Every item has a doc comment, private ones too: functions, types, struct and int
 - TypeScript: `tests/docs.test.ts` fails on a declaration or interface field without a `/** */` comment right above it.
 
 A comment says what the item is for or why it exists, in plain words, not what the code obviously does.
+
+## Building the DMG
+
+`npm run dmg` in `app/`: builds the tools pinned in `app/sidecars/tools.json` (yt-dlp from its signed release, a minimal LGPL ffmpeg and a static whisper.cpp from pinned commits; needs Xcode's command line tools, cmake and gpg), then the app and its DMG with `src-tauri/binaries/release.conf.json`. The tools are bundled only by that config, so `cargo build` and CI never need them. The DMG is signed ad hoc and not notarized until the Apple Developer account exists (#13).

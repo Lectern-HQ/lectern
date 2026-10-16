@@ -189,7 +189,13 @@ fn fetch<F: Sink>(
     cookies: CookieFile,
     events: &mut Events<F>,
 ) -> Result<Downloaded, DownloadError> {
-    let args = download::arguments(job.request.link, cookies.path(), job.request.work_dir);
+    let request = job.request;
+    let args = download::arguments(
+        request.link,
+        cookies.path(),
+        request.work_dir,
+        &job.tools.ffmpeg,
+    );
     let work_dir = job.request.work_dir;
     let result = download::run(&job.tools.yt_dlp, &args, job.cancel, work_dir, |p| {
         events.progress(
