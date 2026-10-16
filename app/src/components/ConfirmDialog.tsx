@@ -8,6 +8,8 @@ interface Props {
   body: string;
   /** The label of the button that does it. */
   confirmLabel: string;
+  /** How the confirm button looks: `danger` (the default) when it cannot be undone. */
+  confirmTone?: "danger" | "primary";
   /** The label of the button that changes nothing (it has the focus). */
   keepLabel: string;
   /** Called when the user confirms. */
@@ -16,8 +18,10 @@ interface Props {
   onKeep: () => void;
 }
 
-/** Asks before something that cannot be undone. The safe choice has the focus. */
-export function ConfirmDialog({ title, body, confirmLabel, keepLabel, onConfirm, onKeep }: Props) {
+/** Asks before something that cannot be undone or needs the user's word. The safe choice
+ *  has the focus. */
+export function ConfirmDialog({ title, body, confirmLabel, confirmTone = "danger", keepLabel, onConfirm, onKeep }: Props) {
+  const keepClass = confirmTone === "danger" ? "btn btn-primary" : "btn";
   const titleId = useId();
   return (
     <div className="scrim">
@@ -27,10 +31,10 @@ export function ConfirmDialog({ title, body, confirmLabel, keepLabel, onConfirm,
         </h2>
         <p className="text2 dialog-body">{body}</p>
         <div className="dialog-actions">
-          <button className="btn btn-danger" type="button" onClick={onConfirm}>
+          <button className={`btn btn-${confirmTone}`} type="button" onClick={onConfirm}>
             {confirmLabel}
           </button>
-          <button className="btn btn-primary" type="button" autoFocus onClick={onKeep}>
+          <button className={keepClass} type="button" autoFocus onClick={onKeep}>
             {keepLabel}
           </button>
         </div>
