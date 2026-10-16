@@ -126,8 +126,8 @@ describe("the first run", () => {
     fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     const missing = await screen.findByRole("alert");
     expect(missing.textContent).toContain("Go back to the start to download it.");
-    // It cannot be retried, so it is shown as an error, not a warning.
-    expect(missing.className).toContain("banner-err");
+    // Not retried, but fixable in the app (download the model), so a warning.
+    expect(missing.className).toContain("banner-warn");
     status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: null as unknown as number };
     fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
     await screen.findByRole("heading", { name: "Download the speech model" });

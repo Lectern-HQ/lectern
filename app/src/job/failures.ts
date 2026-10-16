@@ -72,6 +72,8 @@ interface FailureText {
   readonly defaults?: Readonly<Record<string, string>>;
   /** Whether trying again may help, so the screen offers Retry. */
   readonly retry: boolean;
+  /** Whether the user cannot fix it inside the app, so it is shown as an error; else a warning. */
+  readonly error?: boolean;
 }
 
 /** What the window shows for a failure. */
@@ -82,6 +84,8 @@ export interface FailureMessage {
   body: string;
   /** Whether the screen offers Retry. */
   retry: boolean;
+  /** Whether it is shown as an error (the user cannot fix it inside the app), not a warning. */
+  error: boolean;
 }
 
 /** Every failure's words, from the shared list. */
@@ -106,7 +110,12 @@ export function failureMessage(failure: JobFailure): FailureMessage {
   const body = text.body.replace(OPTIONAL, (_, part: string) =>
     fieldsOf(part).every((field) => value(field)) ? part : "",
   );
-  return { title: fill(text.title, value), body: sentence(fill(body, value)), retry: text.retry };
+  return {
+    title: fill(text.title, value),
+    body: sentence(fill(body, value)),
+    retry: text.retry,
+    error: text.error ?? false,
+  };
 }
 
 /** The shared list's entry for `kind`, if it has one. */
