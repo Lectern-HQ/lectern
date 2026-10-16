@@ -81,6 +81,9 @@ pub enum Measure {
         done: f64,
         /// The total, if known.
         total: Option<f64>,
+        /// The minutes left, for the transcription once they can be told.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        minutes_left: Option<u32>,
     },
     /// The silence step's result: the break's length in minutes, or `None` without a break.
     Break {
@@ -243,6 +246,7 @@ mod tests {
         let progress = Measure::Progress {
             done: 5.0,
             total: Some(10.0),
+            minutes_left: None,
         };
         view.measure(StepId::Download, progress.clone());
         view.measure(StepId::Audio, progress.clone());
@@ -254,6 +258,7 @@ mod tests {
             Measure::Progress {
                 done: 9.0,
                 total: None,
+                minutes_left: None,
             },
         );
         assert_eq!(view.steps[1].measure, Some(progress), "kept once done");

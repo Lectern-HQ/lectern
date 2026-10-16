@@ -6,7 +6,7 @@
 
 import { breakSkipped, PHRASES } from "./messages";
 import { STEPS, type Job, type JobState, type Step, type StepId, type StepState } from "./model";
-import { progressDetail } from "./units";
+import { progressDetail, timeLeft } from "./units";
 
 /** A long silence, in seconds from the start of the recording. */
 export interface Silence {
@@ -18,7 +18,7 @@ export interface Silence {
 
 /** What a running step last measured (`Measure` in Rust). */
 export type Measure =
-  | { kind: "progress"; done: number; total: number | null }
+  | { kind: "progress"; done: number; total: number | null; minutesLeft?: number }
   | { kind: "break"; minutes: number | null }
   | { kind: "waitingForLogin"; browser: string };
 
@@ -53,7 +53,9 @@ function stepOf({ id, state, measure }: StepView): Step {
     case "progress": {
       const share = measure.total ? Math.min(1, Math.max(0, measure.done / measure.total)) : 0;
       const unit = STEPS.find((s) => s.id === id)?.unit;
-      return { id, state, progress: share, detail: progressDetail(unit, measure.done, measure.total) };
+      const detail = progressDetail(unit, measure.done, measure.total);
+      const left = measure.minutesLeft === undefined ? undefined : timeLeft(measure.minutesLeft);
+      return { id, state, progress: share, detail: left && detail ? `${detail}, ${left}` : detail };
     }
     case "break":
       return { id, state, progress: 1, detail: breakDetail(measure.minutes) };

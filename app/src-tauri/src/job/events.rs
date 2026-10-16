@@ -37,7 +37,23 @@ impl<F: Sink> Events<F> {
 
     /// Reports how far `step` is: `done` out of `total`, in the step's unit.
     pub fn progress(&mut self, step: StepId, done: f64, total: Option<f64>) {
-        self.change(|view| view.measure(step, Measure::Progress { done, total }));
+        let measure = Measure::Progress {
+            done,
+            total,
+            minutes_left: None,
+        };
+        self.change(|view| view.measure(step, measure));
+    }
+
+    /// Reports the transcription's `share` (0 to 1) and, once it can be told, the minutes
+    /// left.
+    pub fn transcribing(&mut self, share: f64, minutes_left: Option<u32>) {
+        let measure = Measure::Progress {
+            done: share,
+            total: Some(1.0),
+            minutes_left,
+        };
+        self.change(|view| view.measure(StepId::Transcribe, measure));
     }
 
     /// Reports that `step` finished successfully.
@@ -138,6 +154,27 @@ mod tests {
         assert_eq!(
             last["steps"][3]["measure"],
             serde_json::json!({"kind": "break", "minutes": null})
+        );
+    }
+
+    #[test]
+    fn the_transcription_sends_its_share_and_the_minutes_left() {
+        let (mut events, sent) = recorded();
+        for step in [
+            StepId::Login,
+            StepId::Download,
+            StepId::Audio,
+            StepId::Silence,
+        ] {
+            events.started(step);
+            events.done(step);
+        }
+        events.started(StepId::Transcribe);
+        events.transcribing(0.62, Some(2));
+        let last = serde_json::to_value(sent.lock().unwrap().last().unwrap()).unwrap();
+        assert_eq!(
+            last["steps"][4]["measure"],
+            serde_json::json!({"kind": "progress", "done": 0.62, "total": 1.0, "minutesLeft": 2})
         );
     }
 
