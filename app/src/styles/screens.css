@@ -19,3 +19,26 @@
 .foot-actions { display: flex; gap: 8px; }
 .setup-sizes { display: flex; gap: 24px; }
 .setup-progress { display: flex; flex-direction: column; gap: 8px; }
+
+.page-title { font-family: var(--display); font-size: 26px; letter-spacing: -0.025em; }
+.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.bi-name { flex: 1; }
+.numbered { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.numbered li { display: flex; gap: 12px; }
+
+.welcome { height: 100%; display: flex; }
+.welcome-main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 48px 56px; }
+.welcome-text { display: flex; flex-direction: column; gap: 20px; max-width: 400px; }
+.welcome-text .t-display { font-size: 32px; }
+.welcome-mark { width: 44px; height: 44px; fill: var(--accent); }
+.welcome-promise { font-size: 16px; }
+.welcome-start { min-width: 180px; }
+.welcome .foot-line { gap: 20px; }
+.welcome .plane { width: 420px; flex: none; padding: 112px 40px 0; overflow: hidden; }
+
+.access { display: flex; gap: 40px; align-items: center; }
+.access-text { width: 420px; gap: 16px; }
+.access-drawing { flex: 1; margin: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.macdlg-message { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
+.macdlg-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.access-note { text-align: center; max-width: 320px; margin: 0; }

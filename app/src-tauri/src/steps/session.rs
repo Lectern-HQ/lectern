@@ -1,10 +1,11 @@
-//! The browser session for a lecture: finds the profile logged in to the lecture's site and
-//! writes its cookies to a temporary file that is deleted when dropped. Link checking and
-//! the choice of profile come from `lectern-cookie-reader`, so the rules live there once.
+//! The browser session for a lecture: finds the profile logged in to the lecture's site,
+//! the browser the user chose first, and writes its cookies to a temporary file that is
+//! deleted when dropped. Link checking and the login scan come from `lectern-cookie-reader`,
+//! so those rules live there once.
 
 use lectern_cookie_reader::{
-    CookieFile, Engine, Error, Profile, Reason, Scan, Skipped, Suggestion, default_browser,
-    find_logins, host_of_link, read_cookies, suggest,
+    Browser, CookieFile, Engine, Error, Profile, Scan, Skipped, default_browser, find_logins,
+    host_of_link, read_cookies, suggest,
 };
 
 /// Why the browser session could not be used.
@@ -121,23 +122,47 @@ pub struct BrowserLogin {
 struct Login {
     /// The lecture's site.
     host: String,
-    /// The profile logged in to the site, else the one to log in with, if any was checked.
-    suggestion: Option<Suggestion>,
+    /// The profiles to read, in order: the one rule for which login is used, by the login
+    /// line and by the job.
+    candidates: Vec<Candidate>,
+    /// The browser to log in with when no profile has a login.
+    log_in_with: Option<String>,
     /// Browsers that could not be checked, by name.
     unreadable: Vec<String>,
     /// Browsers that can be checked only with Full Disk Access, by name.
     needs_access: Vec<String>,
 }
 
-impl Login {
-    /// The suggested profile, if it is logged in to the site: the one rule for "logged in",
-    /// used by the login line and by the job.
-    fn logged_in(&self) -> Option<&Profile> {
-        self.suggestion
-            .as_ref()
-            .filter(|s| s.reason == Reason::LoggedIn)
-            .map(|s| &s.profile)
-    }
+/// A profile that may hold the site's login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Candidate {
+    /// The profile to read.
+    profile: Profile,
+    /// Whether the scan saw an unexpired cookie for the site there. Safari is never
+    /// scanned, so its profile is tried without knowing.
+    seen: bool,
+}
+
+/// The profiles to read, in order: logins in the browser the user chose, then the chosen
+/// browser's own profile if the scan cannot read it (Safari), then the other logins, most
+/// recently used first.
+fn candidates(scan: &Scan, chosen: Option<Browser>) -> Vec<Candidate> {
+    let seen = |profile: &Profile| Candidate {
+        profile: profile.clone(),
+        seen: true,
+    };
+    let is_chosen = |profile: &Profile| Some(profile.browser) == chosen;
+    let logins = || scan.logins.iter().map(|l| &l.profile);
+    let mut list: Vec<Candidate> = logins().filter(|p| is_chosen(p)).map(seen).collect();
+    let unscanned = chosen
+        .filter(|b| matches!(b.engine(), Engine::Safari))
+        .and_then(|b| b.default_profile().ok());
+    list.extend(unscanned.map(|profile| Candidate {
+        profile,
+        seen: false,
+    }));
+    list.extend(logins().filter(|p| !is_chosen(p)).map(seen));
+    list
 }
 
 /// The name of the browser `profile` belongs to, for example `Google Chrome`.
@@ -145,19 +170,22 @@ fn browser_name(profile: &Profile) -> String {
     profile.browser.name().to_owned()
 }
 
-/// Checks the link, then finds the profile logged in to its site. The one place that does
-/// this, for both the login line and the job.
-fn find_login(link: &str) -> Result<Login, SessionError> {
+/// Checks the link, then finds the profiles that may be logged in to its site, those of
+/// `chosen` first. The one place that does this, for both the login line and the job.
+fn find_login(link: &str, chosen: Option<Browser>) -> Result<Login, SessionError> {
     let host = host_of_link(link).map_err(|e| match e {
         Error::InvalidLink(reason) => SessionError::InvalidLink(reason),
         other => SessionError::Cookies(other.to_string()),
     })?;
     let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
-    let suggestion = suggest(&scan, default_browser().as_ref());
+    let log_in_with = chosen
+        .or_else(|| suggest(&scan, default_browser().as_ref()).map(|s| s.profile.browser))
+        .map(|b| b.name().to_owned());
     let (needs_access, unreadable) = not_checked(&scan);
     Ok(Login {
+        candidates: candidates(&scan, chosen),
         host,
-        suggestion,
+        log_in_with,
         unreadable,
         needs_access,
     })
@@ -192,12 +220,12 @@ fn read_failed(error: Error, profile: &Profile) -> SessionError {
     }
 }
 
-/// Whether `link` can be used and, if so, which browser is logged in to its site, without
-/// decrypting anything.
-pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
-    match find_login(link) {
+/// Whether `link` can be used and, if so, which browser's login the job would use, without
+/// decrypting anything. For Safari, the login is only known once the job reads it.
+pub fn check_link(link: &str, chosen: Option<Browser>) -> Result<LinkCheck, SessionError> {
+    match find_login(link, chosen) {
         Ok(login) => Ok(LinkCheck::Usable(LoginStatus {
-            browser: login.logged_in().map(browser_name),
+            browser: login.candidates.first().map(|c| browser_name(&c.profile)),
             host: login.host,
             unreadable: login.unreadable,
             needs_access: login.needs_access,
@@ -207,22 +235,45 @@ pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
     }
 }
 
-/// The cookie file for `link`, from the profile logged in to its site.
-pub fn cookie_file_for(link: &str) -> Result<BrowserLogin, SessionError> {
-    let login = find_login(link)?;
-    let Some(profile) = login.logged_in() else {
+/// The cookie file for `link`, from the first profile that holds a login for its site,
+/// those of `chosen` first.
+pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<BrowserLogin, SessionError> {
+    let login = find_login(link, chosen)?;
+    let found = first_login(&login.candidates, |p| read_cookies(p, &login.host))?;
+    let Some((profile, cookies)) = found else {
         return Err(SessionError::NotLoggedIn {
-            browser: login.suggestion.as_ref().map(|s| browser_name(&s.profile)),
+            browser: login.log_in_with,
             host: login.host,
             unreadable: login.unreadable,
             needs_access: login.needs_access,
         });
     };
-    let cookies = read_cookies(profile, &login.host).map_err(|e| read_failed(e, profile))?;
     Ok(BrowserLogin {
         cookies: CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?,
         browser: browser_name(profile),
     })
+}
+
+/// Reads the candidates in order with `read` and returns the first with a login. A profile
+/// tried without being seen by the scan (Safari) is passed over when it has no cookie for
+/// the site or cannot be read; its error is returned only if no other profile has a login.
+fn first_login<T>(
+    candidates: &[Candidate],
+    mut read: impl FnMut(&Profile) -> Result<Vec<T>, Error>,
+) -> Result<Option<(&Profile, Vec<T>)>, SessionError> {
+    let mut unseen_error = None;
+    for candidate in candidates {
+        let profile = &candidate.profile;
+        match read(profile) {
+            Ok(cookies) if candidate.seen || !cookies.is_empty() => {
+                return Ok(Some((profile, cookies)));
+            }
+            Ok(_) => {}
+            Err(e) if candidate.seen => return Err(read_failed(e, profile)),
+            Err(e) => unseen_error = unseen_error.or(Some(read_failed(e, profile))),
+        }
+    }
+    unseen_error.map_or(Ok(None), Err)
 }
 
 #[cfg(test)]
@@ -251,6 +302,128 @@ mod tests {
             path: "/x".into(),
             error,
         }
+    }
+
+    /// A profile of the browser `id`.
+    fn profile_of(id: &str) -> Profile {
+        Profile {
+            browser: Browser::by_id(id).unwrap(),
+            name: "Default".into(),
+            path: format!("/{id}").into(),
+        }
+    }
+
+    /// A scan that found logins in the browsers `ids`, most recently used first.
+    fn logins_in(ids: &[&str]) -> Scan {
+        Scan {
+            logins: ids
+                .iter()
+                .map(|id| lectern_cookie_reader::Login {
+                    profile: profile_of(id),
+                    last_used: 0,
+                })
+                .collect(),
+            checked: Vec::new(),
+            skipped: Vec::new(),
+        }
+    }
+
+    /// The browser ids of `list`, with `?` after a profile tried without being seen.
+    fn ids(list: &[Candidate]) -> Vec<String> {
+        list.iter()
+            .map(|c| {
+                format!(
+                    "{}{}",
+                    c.profile.browser.id(),
+                    if c.seen { "" } else { "?" }
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_chosen_browsers_login_comes_first_then_the_others() {
+        let scan = logins_in(&["arc", "dia"]);
+        assert_eq!(ids(&candidates(&scan, None)), ["arc", "dia"]);
+        assert_eq!(
+            ids(&candidates(&scan, Browser::by_id("dia"))),
+            ["dia", "arc"]
+        );
+        assert_eq!(
+            ids(&candidates(&scan, Browser::by_id("brave"))),
+            ["arc", "dia"]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_chosen_safari_is_tried_before_the_logins_the_scan_found() {
+        let scan = logins_in(&["dia"]);
+        assert_eq!(
+            ids(&candidates(&scan, Browser::by_id("safari"))),
+            ["safari?", "dia"]
+        );
+    }
+
+    /// Candidates for `profiles`, each seen by the scan or not.
+    fn tried(profiles: &[(&str, bool)]) -> Vec<Candidate> {
+        profiles
+            .iter()
+            .map(|(id, seen)| Candidate {
+                profile: profile_of(id),
+                seen: *seen,
+            })
+            .collect()
+    }
+
+    /// The browser of the login `first_login` picks, reading `cookies` for each id.
+    fn picked(
+        list: &[Candidate],
+        cookies: impl Fn(&str) -> Result<Vec<u8>, Error>,
+    ) -> Result<Option<String>, SessionError> {
+        let found = first_login(list, |p| cookies(p.browser.id()))?;
+        Ok(found.map(|(p, _)| p.browser.id().to_owned()))
+    }
+
+    #[test]
+    fn safari_without_a_login_or_access_gives_way_to_another_login() {
+        let list = tried(&[("safari", false), ("dia", true)]);
+        let no_cookie = |id: &str| Ok(if id == "dia" { vec![1] } else { Vec::new() });
+        assert_eq!(picked(&list, no_cookie), Ok(Some("dia".into())));
+        let refused = |id: &str| match id {
+            "safari" => Err(Error::PermissionNeeded("/x".into())),
+            _ => Ok(vec![1]),
+        };
+        assert_eq!(picked(&list, refused), Ok(Some("dia".into())));
+        assert_eq!(picked(&list, |_| Ok(vec![1])), Ok(Some("safari".into())));
+    }
+
+    #[test]
+    fn safaris_refusal_is_reported_when_no_other_browser_has_a_login() {
+        let list = tried(&[("safari", false)]);
+        let refused = |_: &str| Err(Error::PermissionNeeded("/x".into()));
+        assert_eq!(
+            picked(&list, refused),
+            Err(SessionError::Refused {
+                browser: "Safari".into(),
+                refusal: Refusal::NeedsAccess
+            })
+        );
+        assert_eq!(picked(&list, |_| Ok(Vec::new())), Ok(None));
+        assert_eq!(picked(&[], |_| Ok(Vec::new())), Ok(None));
+    }
+
+    #[test]
+    fn a_login_the_scan_saw_is_used_or_its_error_reported_at_once() {
+        let list = tried(&[("dia", true), ("arc", true)]);
+        assert_eq!(picked(&list, |_| Ok(Vec::new())), Ok(Some("dia".into())));
+        assert_eq!(
+            picked(&list, |_| Err(Error::KeyAccessDenied)),
+            Err(SessionError::Refused {
+                browser: "Dia".into(),
+                refusal: Refusal::KeychainDenied
+            })
+        );
     }
 
     #[test]
@@ -312,7 +485,8 @@ mod tests {
 
     #[test]
     fn a_usable_link_names_the_host_and_no_browser_for_an_unknown_site() {
-        let LinkCheck::Usable(status) = check_link("https://No-Such-Site.invalid/x?sig=1").unwrap()
+        let LinkCheck::Usable(status) =
+            check_link("https://No-Such-Site.invalid/x?sig=1", None).unwrap()
         else {
             panic!("the link should be usable");
         };
@@ -323,13 +497,13 @@ mod tests {
     #[test]
     fn links_are_checked_by_the_cookie_library() {
         assert_eq!(
-            check_link("http://x.ch").unwrap(),
+            check_link("http://x.ch", None).unwrap(),
             LinkCheck::Unusable {
                 problem: "only https links are accepted".into()
             }
         );
         assert!(matches!(
-            cookie_file_for("https://user@x.ch/").err().unwrap(),
+            cookie_file_for("https://user@x.ch/", None).err().unwrap(),
             SessionError::InvalidLink(_)
         ));
     }
@@ -357,7 +531,7 @@ mod tests {
 
     #[test]
     fn a_site_nobody_is_logged_in_to_is_reported() {
-        let err = cookie_file_for("https://no-such-site.invalid/x")
+        let err = cookie_file_for("https://no-such-site.invalid/x", None)
             .err()
             .unwrap();
         assert!(matches!(

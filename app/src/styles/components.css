@@ -85,6 +85,39 @@
 .bar { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 
+/* First run: a full window without the sidebar */
+.page { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 64px; gap: 24px; overflow: auto; }
+.col { width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.btn-quiet { background: transparent; border-color: transparent; color: var(--text2); }
+.btn-quiet:not(:disabled):hover { background: var(--sunken); }
+.label { display: block; font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 6px; padding: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text2); white-space: nowrap; }
+.chip-accent { color: var(--accent); font-weight: 600; }
+.num { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; }
+
+/* Browser list: two ruled columns, no tiles, no fake logos */
+.bl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; border-top: 1px solid var(--line-strong); }
+.bi { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 4px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background-color 0.12s ease-out; }
+.bi input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.bi.on { background: var(--accent-soft); font-weight: 600; }
+.bi:not(.on):hover { background: var(--sunken); }
+
+/* The sloped plane of the welcome screen, with a transcript set for reading */
+.plane { background: var(--accent); color: var(--accent-ink); clip-path: polygon(0 64px, 100% 0, 100% 100%, 0 100%); }
+.tr { display: grid; grid-template-columns: 76px 1fr; gap: 20px; padding: 12px 0; }
+.tr .ts { font-size: 12px; padding-top: 6px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.tr p { margin: 0; font-family: var(--serif); font-size: 15px; line-height: 1.7; max-width: 60ch; }
+.brk { display: block; width: fit-content; background: color-mix(in srgb, var(--accent-ink) 16%, transparent); font-size: 13px; font-weight: 500; padding: 7px 36px 7px 14px; margin: 12px 0 12px 92px; clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%); }
+
+/* Drawing of the macOS dialog (not interactive) */
+.macdlg { width: 330px; background: var(--os-bg); border: 1px solid var(--os-line); border-radius: 12px; padding: 18px; color: var(--os-text); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+.macdlg .mbtn { height: 24px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--os-line); background: var(--os-soft); display: inline-flex; align-items: center; font-size: 12px; }
+.macdlg .mfield { height: 24px; border-radius: 5px; border: 1px solid var(--os-line); background: var(--os-bg); display: flex; align-items: center; padding: 0 8px; gap: 3px; }
+.macdlg .mfield i { width: 6px; height: 6px; border-radius: 50%; background: var(--os-text); opacity: 0.5; }
+.macdlg-icon { width: 34px; height: 34px; flex: none; border-radius: 8px; background: var(--os-soft); display: grid; place-items: center; }
+.pick { outline: 2.5px solid var(--accent); outline-offset: 3px; font-weight: 600; }
+
 /* Dialog */
 .scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 5; }
 .dialog { width: 440px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 24px; display: flex; flex-direction: column; gap: 14px; }

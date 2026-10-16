@@ -1,19 +1,23 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { AppShell } from "./components/AppShell";
 import { useAppInfo } from "./hooks/useAppInfo";
+import { useBrowsers } from "./hooks/useBrowsers";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
+import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { ProgressScreen } from "./screens/ProgressScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 import { TranscribeScreen } from "./screens/TranscribeScreen";
 
-/** The whole window: the model download on first run, then the main screen or the
- *  progress of the running job. */
+/** The whole window: on the first run the welcome, browser and permission screens, then
+ *  the model download if it is missing, then the main screen or the running job. */
 export function App() {
   const info = useAppInfo();
   const { state, start, cancel, reset, retry } = useJob();
   const models = useModels();
+  const { choice, choose } = useBrowsers();
+  const [firstRunDone, setFirstRunDone] = useState(false);
 
   useEffect(() => {
     if (info) document.title = info.name;
@@ -25,7 +29,11 @@ export function App() {
     reset();
     void models.check();
   };
-  if (setup.phase === "checking") return <AppShell>{null}</AppShell>;
+  if (setup.phase === "checking" || choice === undefined) return <AppShell>{null}</AppShell>;
+  // Outside the app (`choice` is null) there is no browser to choose.
+  if (choice && choice.chosen === null && !firstRunDone) {
+    return <FirstRunScreen choice={choice} onChoose={choose} onDone={() => setFirstRunDone(true)} />;
+  }
   if (setup.phase !== "ready") {
     return (
       <AppShell>

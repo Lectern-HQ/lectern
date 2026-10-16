@@ -8,11 +8,13 @@
 //! The window title and the name shown in the window are read from it at start.
 #![cfg_attr(not(test), deny(clippy::missing_docs_in_private_items))]
 
+mod browsers;
 mod commands;
 mod job;
 mod jobs;
 mod places;
 mod quit;
+mod settings;
 mod shared;
 mod steps;
 mod system;
@@ -24,11 +26,14 @@ use tauri::{Manager, RunEvent};
 /// Starts the app and opens its window.
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_store::Builder::new().build())
         .manage(jobs::Jobs::default())
         .invoke_handler(tauri::generate_handler![
             commands::start_job,
             commands::cancel_job,
             commands::check_link,
+            commands::browsers,
+            commands::choose_browser,
             commands::model_status,
             commands::install_models
         ])
