@@ -9,3 +9,5 @@ app/dist/
 app/src-tauri/target/
 app/src-tauri/gen/
 app/coverage/
+# The bundled tools, built by app/sidecars/build.mjs; never committed.
+app/src-tauri/binaries/

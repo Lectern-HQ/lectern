@@ -84,6 +84,24 @@ pub fn locate(tool: Tool) -> Result<PathBuf, ToolNotFound> {
 
 #[cfg(test)]
 mod tests {
+
+    /// The release build bundles the tools listed in app/sidecars/tools.json; the app
+    /// looks for the `Tool` constants. Both must name the same programs.
+    #[test]
+    fn the_bundled_tools_are_the_ones_the_app_runs() {
+        let pins: serde_json::Value =
+            serde_json::from_str(include_str!("../../../sidecars/tools.json")).unwrap();
+        let mut bundled: Vec<&str> = pins["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["program"].as_str().unwrap())
+            .collect();
+        bundled.sort_unstable();
+        let mut used = [Tool::YT_DLP, Tool::FFMPEG, Tool::WHISPER].map(|t| t.program);
+        used.sort_unstable();
+        assert_eq!(bundled, used);
+    }
     use super::*;
     use crate::testing::TempFolder;
     use std::fs;
