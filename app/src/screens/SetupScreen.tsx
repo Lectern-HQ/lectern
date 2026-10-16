@@ -1,6 +1,6 @@
 import { AwakeNote } from "../components/AwakeNote";
 import { FailureBanner } from "../components/FailureBanner";
-import { ProgressBar } from "../components/ProgressBar";
+import { DownloadProgress } from "../components/DownloadProgress";
 import { formatBytes } from "../job/units";
 import type { ModelSetup } from "../hooks/useModels";
 import { APP_NAME } from "../job/messages";
@@ -25,8 +25,8 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
       <header>
         <h1 className="t-title">Download the speech model</h1>
         <p className="t-small text2 screen-sub">
-          {APP_NAME} transcribes on your computer with a speech model. It is downloaded once, and your
-          lectures never leave your computer.
+          {APP_NAME} transcribes on your computer with a speech model. It is downloaded once, and your lectures never
+          leave your computer.
         </p>
       </header>
 
@@ -35,14 +35,7 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
         {status.freeBytes !== null && <span>Free on your disk: {formatBytes(status.freeBytes)}</span>}
       </div>
 
-      {progress && (
-        <div className="setup-progress">
-          <ProgressBar share={progress.total ? progress.done / progress.total : 0} label="Speech model" />
-          <div className="t-small text2">
-            {formatBytes(progress.done)} of {formatBytes(progress.total)}
-          </div>
-        </div>
-      )}
+      {progress && <DownloadProgress progress={progress} />}
 
       {failure && <FailureBanner failure={failure} />}
 

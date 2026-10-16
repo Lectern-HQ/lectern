@@ -1,15 +1,14 @@
 import { useState } from "react";
 
 import type { Transcript } from "../api/tauri";
-import { AwakeNote } from "../components/AwakeNote";
-import { Banner } from "../components/Banner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { FailureBanner } from "../components/FailureBanner";
+import { ProgressFooter } from "../components/ProgressFooter";
+import { SavedBanner } from "../components/SavedBanner";
 import { StepList } from "../components/StepList";
 import { failureMessage } from "../job/failures";
 import type { Job } from "../job/model";
-import { SUBTITLE_EXTENSIONS } from "../job/exports";
-import { APP_NAME, phrase } from "../job/messages";
+import { phrase } from "../job/messages";
 
 /** Props of {@link ProgressScreen}. */
 interface Props {
@@ -47,48 +46,17 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onO
       <StepList steps={job.steps} />
 
       {failure && <FailureBanner failure={failure} />}
-      {transcript && (
-        <Banner tone="info" icon="check" title={transcript.title}>
-          Saved as {transcript.fileName} and as subtitles ({SUBTITLE_EXTENSIONS}) in {transcript.folder}.
-          {transcript.media && ` The recording is kept as ${transcript.media}.`}
-        </Banner>
-      )}
+      {transcript && <SavedBanner transcript={transcript} />}
 
-      <footer className="between screen-foot">
-        <div className="t-small text2 foot-notes">
-          {running ? (
-            <>
-              <AwakeNote activity="works" />
-              <div className="t-cap foot-times">
-                Typical times: download under a minute, transcription 4 to 6 minutes for a 1h45 lecture.
-              </div>
-            </>
-          ) : (
-            !transcript && <div>Nothing was uploaded. The files {APP_NAME} made were deleted.</div>
-          )}
-        </div>
-        {running ? (
-          <button className="btn btn-danger" type="button" onClick={() => setConfirming(true)}>
-            Cancel
-          </button>
-        ) : (
-          <div className="foot-actions">
-            <button className="btn" type="button" onClick={onDone}>
-              {transcript ? "Transcribe another lecture" : "Back to start"}
-            </button>
-            {transcript && (
-              <button className="btn btn-primary" type="button" onClick={onOpen}>
-                Open transcript
-              </button>
-            )}
-            {failure && failureMessage(failure).retry && (
-              <button className="btn btn-primary" type="button" onClick={onRetry}>
-                Retry
-              </button>
-            )}
-          </div>
-        )}
-      </footer>
+      <ProgressFooter
+        running={running}
+        transcript={transcript}
+        failure={failure}
+        onCancel={() => setConfirming(true)}
+        onDone={onDone}
+        onOpen={onOpen}
+        onRetry={onRetry}
+      />
 
       {confirming && running && (
         <ConfirmDialog
