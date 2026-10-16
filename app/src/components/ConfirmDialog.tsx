@@ -16,11 +16,14 @@ interface Props {
   onConfirm: () => void;
   /** Called when the user keeps things as they are. */
   onKeep: () => void;
+  /** A third answer, between the two, if the question has one. */
+  other?: { label: string; onClick: () => void };
 }
 
 /** Asks before something that cannot be undone or needs the user's word. The safe choice
  *  has the focus. */
-export function ConfirmDialog({ title, body, confirmLabel, confirmTone = "danger", keepLabel, onConfirm, onKeep }: Props) {
+export function ConfirmDialog(props: Props) {
+  const { title, body, confirmLabel, confirmTone = "danger", keepLabel, onConfirm, onKeep, other } = props;
   const keepClass = confirmTone === "danger" ? "btn btn-primary" : "btn";
   const titleId = useId();
   return (
@@ -34,6 +37,11 @@ export function ConfirmDialog({ title, body, confirmLabel, confirmTone = "danger
           <button className={`btn btn-${confirmTone}`} type="button" onClick={onConfirm}>
             {confirmLabel}
           </button>
+          {other && (
+            <button className="btn" type="button" onClick={other.onClick}>
+              {other.label}
+            </button>
+          )}
           <button className={keepClass} type="button" autoFocus onClick={onKeep}>
             {keepLabel}
           </button>

@@ -10,6 +10,7 @@ import { LoginLine } from "../components/LoginLine";
 import type { Drops } from "../hooks/useDrops";
 import { useLinkCheck } from "../hooks/useLinkCheck";
 import { useLoaded } from "../hooks/useLoaded";
+import { TeacherQuestion } from "./TeacherQuestion";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { APP_NAME, sentence } from "../job/messages";
 
@@ -33,7 +34,7 @@ function loadDropped(key: string) {
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
- *  download it asks whether the teacher allows it, as Lectern cannot check that yet. */
+ *  download it asks whether the teacher allows it ({@link TeacherQuestion}). */
 export function TranscribeScreen({
   onTranscribe,
   defaultLanguage = DEFAULT_LANGUAGE,
@@ -100,20 +101,15 @@ export function TranscribeScreen({
         />
       )}
 
-      {asking && (
-        <ConfirmDialog
-          title="Does your teacher allow downloads?"
-          body={`Your teacher decides for each recording whether it may be downloaded, and ${APP_NAME} cannot check it yet. Continue only if the recording offers a download or your teacher said it is allowed.`}
-          confirmLabel="It is allowed"
-          confirmTone="primary"
-          keepLabel="Cancel"
-          onConfirm={() => {
-            setAsking(false);
-            onTranscribe(link, language);
-          }}
-          onKeep={() => setAsking(false)}
-        />
-      )}
+      <TeacherQuestion
+        link={link}
+        asking={asking}
+        onAllowed={() => {
+          setAsking(false);
+          onTranscribe(link, language);
+        }}
+        onDone={() => setAsking(false)}
+      />
     </form>
   );
 }
