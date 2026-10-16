@@ -37,6 +37,24 @@
     "retry": true
   },
   {
+    "kind": "cookiesFileExpired",
+    "title": "The login in your cookies.txt has expired",
+    "body": "Open any lecture in your browser, export a new cookies.txt, drop it on {app}, then retry.",
+    "retry": true
+  },
+  {
+    "kind": "notInCookiesFile",
+    "title": "Your cookies.txt has no login for {host}",
+    "body": "Open a lecture on {host} in your browser, export the cookies.txt again from that tab, drop it on {app}, then retry.",
+    "retry": true
+  },
+  {
+    "kind": "cookiesFileUnusable",
+    "title": "This cookies.txt cannot be used",
+    "body": "{detail}. Export it again in Netscape format (cookies.txt), drop it on {app}, then retry.",
+    "retry": true
+  },
+  {
     "kind": "unsupportedSite",
     "title": "This site is not supported",
     "body": "{app} cannot download recordings from this site. Check that the link opens a lecture recording.",

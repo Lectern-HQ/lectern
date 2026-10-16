@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AppShell, type View } from "./components/AppShell";
 import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
+import { useDrops } from "./hooks/useDrops";
 import { useGeneralSettings } from "./hooks/useGeneralSettings";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
@@ -21,7 +22,8 @@ export function App() {
   const { state, start, cancel, reset, retry } = useJob();
   const models = useModels();
   const { choice, choose } = useBrowsers();
-  const { general, chooseLanguage, chooseOutputFolder, chooseKeepMedia } = useGeneralSettings();
+  const { general, chooseLanguage, chooseOutputFolder, chooseKeepMedia, chooseDeleteDropped } = useGeneralSettings();
+  const drops = useDrops();
   const [view, setView] = useState<View>("transcribe");
   const [reading, setReading] = useState(false);
   const [firstRunDone, setFirstRunDone] = useState(false);
@@ -71,7 +73,13 @@ export function App() {
         onOpen={() => setReading(true)}
       />
     ) : (
-      <TranscribeScreen onTranscribe={start} defaultLanguage={general?.language ?? undefined} />
+      <TranscribeScreen
+        onTranscribe={start}
+        defaultLanguage={general?.language ?? undefined}
+        drops={drops}
+        deleteDropped={general?.deleteDropped}
+        onDeleteDropped={(remove) => void chooseDeleteDropped(remove)}
+      />
     );
   return (
     <AppShell view={view} onNavigate={setView}>
@@ -83,6 +91,7 @@ export function App() {
           onChooseLanguage={(code) => void chooseLanguage(code)}
           onChooseFolder={chooseOutputFolder}
           onKeepMedia={(keep) => void chooseKeepMedia(keep)}
+          onDeleteDropped={(remove) => void chooseDeleteDropped(remove)}
         />
       ) : (
         main

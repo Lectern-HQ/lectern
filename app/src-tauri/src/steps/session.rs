@@ -34,6 +34,13 @@ pub enum SessionError {
     },
     /// Reading the cookies failed for another reason.
     Cookies(String),
+    /// The dropped `cookies.txt` cannot be used; why, never its content.
+    CookiesFile(String),
+    /// The dropped `cookies.txt` has no cookie for the lecture's site.
+    NotInCookiesFile {
+        /// The lecture's site.
+        host: String,
+    },
 }
 
 /// What stopped Lectern from reading a browser's login, each with its own advice.
@@ -75,6 +82,12 @@ impl std::fmt::Display for SessionError {
             SessionError::Cookies(reason) => {
                 write!(f, "your browser login could not be read: {reason}")
             }
+            SessionError::CookiesFile(reason) => {
+                write!(f, "the cookies.txt cannot be used: {reason}")
+            }
+            SessionError::NotInCookiesFile { host } => {
+                write!(f, "the cookies.txt has no login for {host}")
+            }
         }
     }
 }
@@ -110,15 +123,24 @@ pub struct LoginStatus {
     pub needs_access: Vec<String>,
 }
 
-/// The cookie file for a lecture's site, and the browser it was read from.
-pub struct BrowserLogin {
-    /// The site's cookies, in a file deleted when this is dropped.
-    pub cookies: CookieFile,
-    /// The browser's name, for example `Google Chrome`, so messages can name it.
-    pub browser: String,
+/// Where a login was read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoginSource {
+    /// A browser, by its name, for example `Google Chrome`, so messages can name it.
+    Browser(String),
+    /// A `cookies.txt` the user dropped on the window.
+    CookiesFile,
 }
 
-impl BrowserLogin {
+/// The cookie file for a lecture's site, and where it was read from.
+pub struct SiteLogin {
+    /// The site's cookies, in a file deleted when this is dropped.
+    pub cookies: CookieFile,
+    /// Where they were read from.
+    pub source: LoginSource,
+}
+
+impl SiteLogin {
     /// A hash of the cookie file, to tell whether the browser has saved a new login since an
     /// earlier read. Only the hash is kept, never the cookies. `None` if the file cannot be
     /// read.
@@ -269,7 +291,7 @@ fn logged_in_ids(scan: &Scan) -> Vec<String> {
 
 /// The cookie file for `link`, from the first profile that holds a login for its site,
 /// those of `chosen` first.
-pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<BrowserLogin, SessionError> {
+pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<SiteLogin, SessionError> {
     let login = find_login(link, chosen)?;
     let found = first_login(&login.candidates, |p| read_cookies(p, &login.host))?;
     let Some((profile, cookies)) = found else {
@@ -280,9 +302,9 @@ pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<BrowserLog
             needs_access: login.needs_access,
         });
     };
-    Ok(BrowserLogin {
+    Ok(SiteLogin {
         cookies: CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?,
-        browser: browser_name(profile),
+        source: LoginSource::Browser(browser_name(profile)),
     })
 }
 

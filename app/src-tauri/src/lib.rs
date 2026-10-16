@@ -10,6 +10,7 @@
 
 mod browsers;
 mod commands;
+mod drops;
 mod finished;
 mod job;
 mod jobs;
@@ -39,6 +40,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(jobs::Jobs::default())
         .manage(finished::Finished::default())
+        .manage(drops::Drops::default())
         .manage(quit::QuitWatch::default())
         .on_window_event(window::on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -54,6 +56,10 @@ pub fn run() {
             commands::choose_keep_media,
             commands::export_transcript,
             commands::show_transcript,
+            commands::watch_drops,
+            commands::dropped_cookies,
+            commands::forget_dropped,
+            commands::choose_delete_dropped,
             commands::model_status,
             commands::install_models,
             commands::watch_quit,

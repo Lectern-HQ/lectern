@@ -30,7 +30,17 @@ export type JobFailure =
       /** The browser whose login has expired. */
       browser: string;
     }
-  | { kind: "unsupportedSite" | "protectedStream" | "diskFull" | "modelMissing" | "cancelled" }
+  | { kind: "unsupportedSite" | "protectedStream" | "diskFull" | "modelMissing" | "cancelled" | "cookiesFileExpired" }
+  | {
+      kind: "notInCookiesFile";
+      /** The lecture's site. */
+      host: string;
+    }
+  | {
+      kind: "cookiesFileUnusable";
+      /** Why, never the file's content. */
+      detail: string;
+    }
   | {
       kind: "modelDownloadFailed";
       /** What happened, in words without any link. */
