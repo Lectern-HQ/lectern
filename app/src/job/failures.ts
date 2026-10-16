@@ -5,7 +5,7 @@
  */
 
 import shared from "../../shared/failures.json";
-import { PHRASES, sentence } from "./messages";
+import { fieldsOf, fill, PHRASES, sentence } from "./messages";
 
 /** Why a job stopped, tagged by `kind`, as the Rust side sends it. */
 export type JobFailure =
@@ -77,8 +77,6 @@ export interface FailureMessage {
 /** Every failure's words, from the shared list. */
 const TEXTS: readonly FailureText[] = shared;
 
-/** Any `{field}` in a body. */
-const FIELD = /\{(\w+)\}/g;
 /** A part of a body left out when one of its fields is empty. */
 const OPTIONAL = /\[([^\]]*)\]/g;
 
@@ -95,11 +93,10 @@ export function toFailure(error: unknown): JobFailure {
 export function failureMessage(failure: JobFailure): FailureMessage {
   const text = byKind(failure.kind) ?? byKind("other")!;
   const value = (field: string) => fieldText(failure, field) || text.defaults?.[field] || PHRASES[field] || "";
-  const fill = (template: string) => template.replace(FIELD, (_, field: string) => value(field));
   const body = text.body.replace(OPTIONAL, (_, part: string) =>
-    [...part.matchAll(FIELD)].every(([, field]) => value(field)) ? part : "",
+    fieldsOf(part).every((field) => value(field)) ? part : "",
   );
-  return { title: fill(text.title), body: sentence(fill(body)), retry: text.retry };
+  return { title: fill(text.title, value), body: sentence(fill(body, value)), retry: text.retry };
 }
 
 /** The shared list's entry for `kind`, if it has one. */

@@ -20,14 +20,22 @@ mod steps;
 mod system;
 #[cfg(test)]
 mod testing;
+mod window;
 
 use tauri::{Manager, RunEvent};
 
 /// Starts the app and opens its window.
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        // First, so a second launch shows this window and ends before it empties the work
+        // folder of the running one.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            window::show(app)
+        }))
         .plugin(tauri_plugin_store::Builder::new().build())
         .manage(jobs::Jobs::default())
+        .manage(quit::QuitWatch::default())
+        .on_window_event(window::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::start_job,
             commands::cancel_job,
@@ -35,7 +43,9 @@ pub fn run() {
             commands::browsers,
             commands::choose_browser,
             commands::model_status,
-            commands::install_models
+            commands::install_models,
+            commands::watch_quit,
+            commands::quit_app
         ])
         .setup(|app| {
             places::clean_work_dir_at_start(app.handle())?;
@@ -44,16 +54,22 @@ pub fn run() {
                 window.set_title(&name)?;
             }
             Ok(())
-        })
+        });
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(window::menu::build)
+        .on_menu_event(window::menu::on_event);
+    builder
         .build(tauri::generate_context!())
         .expect("the app window could not be opened")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                quit::clean_up(
-                    &app.state::<jobs::Jobs>(),
-                    lectern_cookie_reader::remove_work_folders,
-                );
-            }
+        .run(|app, event| match event {
+            RunEvent::Exit => quit::clean_up(
+                &app.state::<jobs::Jobs>(),
+                lectern_cookie_reader::remove_work_folders,
+            ),
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => window::show(app),
+            _ => {}
         });
 }
 

@@ -9,7 +9,7 @@ import { StepList } from "../components/StepList";
 import { failureMessage } from "../job/failures";
 import type { Job } from "../job/model";
 import { extension, fileName } from "../job/paths";
-import { APP_NAME } from "../job/messages";
+import { APP_NAME, phrase } from "../job/messages";
 
 /** Props of {@link ProgressScreen}. */
 interface Props {
@@ -82,7 +82,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
       {confirming && running && (
         <ConfirmDialog
           title="Stop this transcription?"
-          body={`${APP_NAME} will stop now and delete the files it made so far.`}
+          body={phrase("stopDiscards")}
           confirmLabel="Stop and discard"
           keepLabel="Keep going"
           onConfirm={() => {

@@ -34,6 +34,11 @@ impl Jobs {
         self.ended.notify_all();
     }
 
+    /// Whether a job or a model download is running.
+    pub fn is_busy(&self) -> bool {
+        self.lock().is_some()
+    }
+
     /// Stops the running job, if any.
     pub fn cancel(&self) {
         if let Some(cancel) = self.lock().as_ref() {

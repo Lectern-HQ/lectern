@@ -3,18 +3,18 @@
 //! Building the arguments, reading yt-dlp's output and recognising failures are plain
 //! functions, tested without running anything.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::system::process::{self, Cancel, ToolError};
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
 const PROGRESS_MARK: &str = "lectern-progress ";
-/// Marks the line with the downloaded file's path, set with `--print`.
-const FILE_MARK: &str = "lectern-file ";
-/// Marks the line with the lecture's title, set with `--print`.
-const TITLE_MARK: &str = "lectern-title ";
+/// Marks the line with the lecture's title and the downloaded file's path, set with
+/// `--print` as one JSON object: JSON escapes a line break, so a title cannot add a line of
+/// its own that looks like one of these marks.
+const DONE_MARK: &str = "lectern-done ";
 
 /// Where a lecture site sends a visitor whose session has expired, in lower case: the
 /// Swiss university login (SWITCH WAYF, then SWITCH edu-ID), Shibboleth's login page, and
@@ -52,6 +52,8 @@ pub enum DownloadError {
     ProtectedStream,
     /// yt-dlp ended without saying where it saved the file.
     NoFile,
+    /// yt-dlp named a file outside the work folder; it is not used.
+    FileOutside,
     /// yt-dlp did not run to the end, for a reason that is not the site's.
     Tool(ToolError),
 }
@@ -63,6 +65,9 @@ impl std::fmt::Display for DownloadError {
             DownloadError::UnsupportedSite => write!(f, "yt-dlp does not support this site"),
             DownloadError::ProtectedStream => write!(f, "the recording is DRM protected"),
             DownloadError::NoFile => write!(f, "yt-dlp did not say where it saved the file"),
+            DownloadError::FileOutside => {
+                write!(f, "yt-dlp named a file outside the work folder")
+            }
             DownloadError::Tool(e) => write!(f, "{e}"),
         }
     }
@@ -91,9 +96,7 @@ pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path) -> Vec<String>
             "download:{PROGRESS_MARK}%(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"
         ),
         "--print".into(),
-        format!("after_move:{TITLE_MARK}%(title)s"),
-        "--print".into(),
-        format!("after_move:{FILE_MARK}%(filepath)s"),
+        format!("after_move:{DONE_MARK}%(.{{title,filepath}})j"),
         "-o".into(),
         work_dir.join("media.%(ext)s").display().to_string(),
         "--".into(),
@@ -114,14 +117,25 @@ pub fn parse_progress(line: &str) -> Option<Progress> {
     })
 }
 
-/// Reads the line with the downloaded file's path.
-pub fn parse_file(line: &str) -> Option<PathBuf> {
-    line.strip_prefix(FILE_MARK).map(PathBuf::from)
+/// The line yt-dlp prints once the file is in place.
+#[derive(Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct DoneLine {
+    /// The lecture's title, if the site gives one.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Where yt-dlp saved the file.
+    #[serde(default)]
+    pub filepath: Option<PathBuf>,
 }
 
-/// Reads the line with the lecture's title.
-pub fn parse_title(line: &str) -> Option<String> {
-    line.strip_prefix(TITLE_MARK).map(|t| t.trim().to_owned())
+/// Reads the line with the lecture's title and the downloaded file's path.
+pub fn parse_done(line: &str) -> Option<DoneLine> {
+    serde_json::from_str(line.strip_prefix(DONE_MARK)?).ok()
+}
+
+/// Whether `file` is inside `dir`, with no `..` that could lead out of it.
+fn is_inside(file: &Path, dir: &Path) -> bool {
+    file.starts_with(dir) && !file.components().any(|c| c == Component::ParentDir)
 }
 
 /// What a download leaves: the file, and the lecture's title if the site gives one.
@@ -149,15 +163,16 @@ pub fn site_reason(stderr: &str) -> Option<DownloadError> {
     }
 }
 
-/// Runs yt-dlp (`program`) with `args` and returns the downloaded file and title.
+/// Runs yt-dlp (`program`) with `args` and returns the downloaded file and title. A file
+/// is accepted only inside `work_dir`, where the arguments ask yt-dlp to save it.
 pub fn run(
     program: &Path,
     args: &[String],
     cancel: &Cancel,
+    work_dir: &Path,
     mut on_progress: impl FnMut(Progress),
 ) -> Result<Downloaded, DownloadError> {
-    let mut file = None;
-    let mut title = None;
+    let mut done = DoneLine::default();
     let finished = process::run(
         program,
         args,
@@ -165,16 +180,19 @@ pub fn run(
         |line| {
             if let Some(progress) = parse_progress(line) {
                 on_progress(progress);
-            } else if let Some(path) = parse_file(line) {
-                file = Some(path);
-            } else if let Some(t) = parse_title(line).filter(|t| !t.is_empty() && t != "NA") {
-                title = Some(t);
+            } else if let Some(line) = parse_done(line) {
+                done = line;
             }
         },
         |_| {},
     )?;
-    match (finished.status.success(), file) {
-        (true, Some(file)) => Ok(Downloaded { file, title }),
+    let title = done
+        .title
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty() && t != "NA");
+    match (finished.status.success(), done.filepath) {
+        (true, Some(file)) if is_inside(&file, work_dir) => Ok(Downloaded { file, title }),
+        (true, Some(_)) => Err(DownloadError::FileOutside),
         (true, None) => Err(DownloadError::NoFile),
         (false, _) => Err(site_reason(&finished.stderr_tail)
             .unwrap_or_else(|| process::failure(program, &finished.stderr_tail).into())),
@@ -211,16 +229,36 @@ mod tests {
     }
 
     #[test]
-    fn the_file_line_gives_the_path() {
-        assert_eq!(
-            parse_file("lectern-file /work/media.mp4"),
-            Some(PathBuf::from("/work/media.mp4"))
-        );
-        assert_eq!(parse_file("something else"), None);
-        assert_eq!(
-            parse_title("lectern-title Politics of International Economic Relations (1) "),
-            Some("Politics of International Economic Relations (1)".into())
-        );
+    fn the_done_line_gives_the_title_and_the_path() {
+        let done =
+            parse_done(r#"lectern-done {"title": "Politics (1)", "filepath": "/work/media.mp4"}"#)
+                .unwrap();
+        assert_eq!(done.title.as_deref(), Some("Politics (1)"));
+        assert_eq!(done.filepath, Some(PathBuf::from("/work/media.mp4")));
+        assert_eq!(parse_done("lectern-done {}"), Some(DoneLine::default()));
+        assert_eq!(parse_done("lectern-done not json"), None);
+        assert_eq!(parse_done("something else"), None);
+    }
+
+    /// As yt-dlp prints it (checked with yt-dlp 2026.08.19): the line break stays inside
+    /// the JSON string, so it cannot start a line of its own.
+    #[test]
+    fn a_title_with_a_line_break_stays_in_its_line() {
+        let done = parse_done(
+            r#"lectern-done {"title": "Real\nlectern-done {\"filepath\": \"/etc/hosts\"}", "filepath": "/work/media.mp4"}"#,
+        )
+        .unwrap();
+        assert_eq!(done.filepath, Some(PathBuf::from("/work/media.mp4")));
+        assert!(done.title.unwrap().starts_with("Real\n"));
+    }
+
+    #[test]
+    fn a_file_counts_only_inside_the_work_folder() {
+        let work = Path::new("/work");
+        assert!(is_inside(Path::new("/work/media.mp4"), work));
+        assert!(!is_inside(Path::new("/etc/hosts"), work));
+        assert!(!is_inside(Path::new("/work/../etc/hosts"), work));
+        assert!(!is_inside(Path::new("/workshop/media.mp4"), work));
     }
 
     #[test]
@@ -306,6 +344,7 @@ mod tests {
             Path::new("/no/such/yt-dlp"),
             &[],
             &Cancel::default(),
+            Path::new("/work"),
             |_| {},
         )
         .unwrap_err();
@@ -316,7 +355,14 @@ mod tests {
         let cancel = Cancel::default();
         cancel.cancel();
         assert_eq!(
-            run(Path::new("/unused"), &[], &cancel, |_| {}).unwrap_err(),
+            run(
+                Path::new("/unused"),
+                &[],
+                &cancel,
+                Path::new("/work"),
+                |_| {}
+            )
+            .unwrap_err(),
             DownloadError::Tool(ToolError::Cancelled)
         );
     }
@@ -326,14 +372,22 @@ mod tests {
         use super::super::*;
         use crate::testing::{FakeTool, TempFolder};
 
+        /// The work folder the fake tools name.
+        fn work() -> &'static Path {
+            Path::new("/work")
+        }
+
         #[test]
         fn reports_progress_and_returns_the_file() {
             let fake = FakeTool::new(
                 "ytdlp-ok",
-                "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-title Macro (1)'\necho 'lectern-file /work/media.mp4'",
+                "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-done {\"title\": \" Macro (1) \", \"filepath\": \"/work/media.mp4\"}'",
             );
             let mut seen = Vec::new();
-            let done = run(&fake.path(), &[], &Cancel::default(), |p| seen.push(p)).unwrap();
+            let done = run(&fake.path(), &[], &Cancel::default(), work(), |p| {
+                seen.push(p)
+            })
+            .unwrap();
             assert_eq!(done.file, PathBuf::from("/work/media.mp4"));
             assert_eq!(done.title.as_deref(), Some("Macro (1)"));
             assert_eq!(
@@ -348,7 +402,7 @@ mod tests {
                 "ytdlp-expired",
                 "echo 'ERROR: Unsupported URL: https://wayf.switch.ch/x?y=1' >&2\nexit 1",
             );
-            let err = run(&fake.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
+            let err = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
             assert_eq!(err, DownloadError::SessionExpired);
         }
 
@@ -358,7 +412,7 @@ mod tests {
                 "ytdlp-403",
                 "echo 'WARNING: x' >&2\necho 'ERROR: HTTP Error 403 for https://cdn.example/v.mp4?sig=SECRET ' >&2\nexit 1",
             );
-            let err = run(&fake.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
+            let err = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
             assert_eq!(
                 err,
                 DownloadError::Tool(ToolError::Stopped {
@@ -371,15 +425,26 @@ mod tests {
                 "ytdlp-full",
                 "echo 'ERROR: unable to write data: [Errno 28] No space left on device' >&2\nexit 1",
             );
-            let err = run(&full.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
+            let err = run(&full.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
             assert_eq!(err, DownloadError::Tool(ToolError::DiskFull));
         }
 
         #[test]
         fn success_without_a_file_line_is_an_error() {
             let fake = FakeTool::new("ytdlp-nofile", "exit 0");
-            let err = run(&fake.path(), &[], &Cancel::default(), |_| {}).unwrap_err();
+            let err = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
             assert_eq!(err, DownloadError::NoFile);
+        }
+
+        #[test]
+        fn a_file_outside_the_work_folder_is_refused() {
+            let fake = FakeTool::new(
+                "ytdlp-outside",
+                "echo 'lectern-done {\"filepath\": \"/etc/hosts\"}'",
+            );
+            let err = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
+            assert_eq!(err, DownloadError::FileOutside);
+            assert!(err.to_string().contains("outside the work folder"));
         }
 
         /// Runs the real yt-dlp on a video made with ffmpeg, through a `file://` link, so
@@ -411,7 +476,8 @@ mod tests {
             args.insert(0, "--enable-file-urls".into());
 
             let mut seen = Vec::new();
-            let done = run(Path::new("yt-dlp"), &args, &Cancel::default(), |p| {
+            let work = dir.join("work");
+            let done = run(Path::new("yt-dlp"), &args, &Cancel::default(), &work, |p| {
                 seen.push(p)
             })
             .unwrap();

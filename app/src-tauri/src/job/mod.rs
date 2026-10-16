@@ -190,7 +190,8 @@ fn fetch<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Downloaded, DownloadError> {
     let args = download::arguments(job.request.link, cookies.path(), job.request.work_dir);
-    let result = download::run(&job.tools.yt_dlp, &args, job.cancel, |p| {
+    let work_dir = job.request.work_dir;
+    let result = download::run(&job.tools.yt_dlp, &args, job.cancel, work_dir, |p| {
         events.progress(
             StepId::Download,
             p.downloaded_bytes as f64,
@@ -370,7 +371,7 @@ mod tests {
             let yt_dlp = FakeTool::new(
                 "job-ytdlp",
                 &format!(
-                    "echo 'lectern-progress 100 100 NA'\necho 'lectern-title Macro (1)'\necho 'lectern-file {}/media.mp4'",
+                    "echo 'lectern-progress 100 100 NA'\necho 'lectern-done {{\"title\": \"Macro (1)\", \"filepath\": \"{}/media.mp4\"}}'",
                     work.display()
                 ),
             );
@@ -477,7 +478,7 @@ mod tests {
             let yt_dlp = FakeTool::new(
                 "job-ytdlp-retry",
                 &format!(
-                    "if [ ! -e {m} ]; then touch {m}; {EXPIRED}; fi\necho 'lectern-file {w}/media.mp4'",
+                    "if [ ! -e {m} ]; then touch {m}; {EXPIRED}; fi\necho 'lectern-done {{\"filepath\": \"{w}/media.mp4\"}}'",
                     m = marker.display(),
                     w = work.display()
                 ),

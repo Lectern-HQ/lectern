@@ -9,6 +9,7 @@ use crate::browsers::{self, BrowserList};
 use crate::job::{self, Events, JobEvent, JobFailure, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
+use crate::quit::QuitWatch;
 use crate::settings;
 use crate::steps::session;
 use crate::steps::transcribe::Whisper;
@@ -80,6 +81,19 @@ pub async fn install_models<R: Runtime>(
         .map_err(JobFailure::from)
     })
     .await
+}
+
+/// Sends `on_request` a message each time the user wants to quit while work runs, so the
+/// window can ask first. The window calls it once, at start.
+#[tauri::command]
+pub fn watch_quit(watch: State<'_, QuitWatch>, on_request: Channel<()>) {
+    watch.watch(on_request);
+}
+
+/// Quits the app; the quit stops the running work and removes its files.
+#[tauri::command]
+pub fn quit_app<R: Runtime>(app: AppHandle<R>) {
+    app.exit(0);
 }
 
 /// Stops the running job or model download, if any.

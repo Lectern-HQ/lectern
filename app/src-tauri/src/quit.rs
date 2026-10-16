@@ -1,9 +1,37 @@
-//! What the app does when it quits. A quit ends the process without dropping what the job
-//! thread holds, so its cookie file would stay on disk unless it is removed here.
+//! What the app does when it quits. While work runs, the window is asked first, so a
+//! transcription is never thrown away without the user's word. A quit ends the process
+//! without dropping what the job thread holds, so its cookie file would stay on disk unless
+//! it is removed here.
 
+use std::sync::Mutex;
 use std::time::Duration;
 
+use tauri::ipc::Channel;
+
 use crate::jobs::Jobs;
+use crate::system::lock::lock;
+
+/// The window's channel for "the user wants to quit while work runs", once it listens.
+#[derive(Default)]
+pub struct QuitWatch(Mutex<Option<Channel<()>>>);
+
+impl QuitWatch {
+    /// Starts sending quit requests to `channel` (the window calls this once).
+    pub fn watch(&self, channel: Channel<()>) {
+        *lock(&self.0) = Some(channel);
+    }
+
+    /// Tells the window the user wants to quit. False when no window listens.
+    fn ask(&self) -> bool {
+        lock(&self.0).as_ref().is_some_and(|c| c.send(()).is_ok())
+    }
+}
+
+/// Whether a quit must wait for the user: work runs, and the window was asked to confirm.
+/// With nothing running, or no window to ask, the app quits at once.
+pub fn ask_first(jobs: &Jobs, watch: &QuitWatch) -> bool {
+    jobs.is_busy() && watch.ask()
+}
 
 /// How long a quit waits for the running job to stop.
 const STOP_WAIT: Duration = Duration::from_secs(5);
@@ -41,6 +69,25 @@ mod tests {
             });
         });
         assert_eq!(removed_after_end, Some(true));
+    }
+
+    #[test]
+    fn a_quit_waits_for_the_user_only_while_work_runs_and_the_window_listens() {
+        let jobs = Jobs::default();
+        let watch = QuitWatch::default();
+        assert!(!ask_first(&jobs, &watch), "idle: quit at once");
+        let _job = jobs.begin().unwrap();
+        assert!(!ask_first(&jobs, &watch), "no window to ask");
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = asked.clone();
+        watch.watch(Channel::new(move |_| {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }));
+        assert!(ask_first(&jobs, &watch));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        jobs.end();
+        assert!(!ask_first(&jobs, &watch), "the work ended: quit at once");
     }
 
     #[test]

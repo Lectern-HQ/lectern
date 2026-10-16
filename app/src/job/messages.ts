@@ -11,9 +11,27 @@ export const APP_NAME: string = config.productName;
  */
 export const PHRASES: Readonly<Record<string, string>> = { ...words, app: APP_NAME };
 
+/** Any `{field}` in a text. */
+const FIELD = /\{(\w+)\}/g;
+
+/** `template` with each `{field}` replaced by `value(field)`: the one way texts are filled. */
+export function fill(template: string, value: (field: string) => string): string {
+  return template.replace(FIELD, (_, field: string) => value(field));
+}
+
+/** The names of the `{fields}` in `template`, in order. */
+export function fieldsOf(template: string): string[] {
+  return [...template.matchAll(FIELD)].map(([, field]) => field);
+}
+
+/** The shared phrase `name`, with its `{fields}` from `fields`, then from the other phrases. */
+export function phrase(name: string, fields: Readonly<Record<string, string | number>> = {}): string {
+  return fill(PHRASES[name] ?? "", (field) => String(fields[field] ?? PHRASES[field] ?? ""));
+}
+
 /** The line for a skipped break of `minutes`, as the saved `.txt` also says it. */
 export function breakSkipped(minutes: number): string {
-  return words.breakSkipped.replace("{minutes}", String(minutes));
+  return phrase("breakSkipped", { minutes });
 }
 
 /** Turns words from the Rust side into a sentence for the user. */
