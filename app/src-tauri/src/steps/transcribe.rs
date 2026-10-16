@@ -6,11 +6,13 @@
 //! using the silences the audio step found.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
 use crate::shared::is_offered_language;
-use crate::steps::audio::Silence;
+use crate::steps::audio::{Silence, wav_seconds};
+use crate::system::lock::lock;
 use crate::system::models::Models;
 use crate::system::process::{self, Cancel, ToolError};
 
@@ -84,6 +86,40 @@ pub fn parse_progress(line: &str) -> Option<f64> {
     let rest = &line[line.find("progress =")? + "progress =".len()..];
     let percent: f64 = rest.trim().trim_end_matches('%').trim().parse().ok()?;
     Some((percent / 100.0).clamp(0.0, 1.0))
+}
+
+/// Where a segment line whisper.cpp prints ends, in seconds:
+/// `[00:01:02.500 --> 00:01:04.000]   text` gives 64.0.
+pub fn parse_segment_end(line: &str) -> Option<f64> {
+    let times = line.trim_start().strip_prefix('[')?.split(']').next()?;
+    let (_, end) = times.split_once("-->")?;
+    let mut parts = end.trim().split(':');
+    let (hours, minutes, seconds) = (parts.next()?, parts.next()?, parts.next()?);
+    let hours: f64 = hours.parse().ok()?;
+    let minutes: f64 = minutes.parse().ok()?;
+    let seconds: f64 = seconds.parse().ok()?;
+    Some(hours * 3600.0 + minutes * 60.0 + seconds)
+}
+
+/// The furthest progress seen from whisper.cpp's two outputs: the segments it prints
+/// (their end against the audio's length) and its 5% callback, which stays the floor.
+/// Reported only when it moves forward, so the bar never goes back.
+struct Furthest<F> {
+    /// The furthest share reported so far, from 0 to 1.
+    seen: f64,
+    /// Where each new share goes.
+    report: F,
+}
+
+impl<F: FnMut(f64)> Furthest<F> {
+    /// Reports `share` if it is further than any before.
+    fn offer(&mut self, share: f64) {
+        let share = share.clamp(0.0, 1.0);
+        if share > self.seen {
+            self.seen = share;
+            (self.report)(share);
+        }
+    }
 }
 
 /// whisper.cpp's JSON output, only the parts the app reads.
@@ -170,14 +206,24 @@ impl Whisper {
             return Err(TranscribeError::UnknownLanguage(language.into()));
         }
         let out_base = wav.with_file_name("transcript");
+        let length = wav_seconds(wav).filter(|s| *s > 0.0);
+        let furthest = Arc::new(Mutex::new(Furthest {
+            seen: 0.0,
+            report: move |share| on_progress(share),
+        }));
+        let from_callback = furthest.clone();
         process::run_to_success(
             &self.program,
             &arguments(&self.models, wav, language, &out_base),
             cancel,
-            |_| {},
+            |line| {
+                if let (Some(end), Some(length)) = (parse_segment_end(line), length) {
+                    lock(&furthest).offer(end / length);
+                }
+            },
             move |line| {
                 if let Some(fraction) = parse_progress(line) {
-                    on_progress(fraction);
+                    lock(&from_callback).offer(fraction);
                 }
             },
         )?;
@@ -204,6 +250,30 @@ mod tests {
             speech: "/m/ggml-large-v3-turbo.bin".into(),
             voice_detection: "/m/ggml-silero-v5.1.2.bin".into(),
         }
+    }
+
+    #[test]
+    fn segment_lines_give_where_they_end() {
+        assert_eq!(
+            parse_segment_end("[00:01:02.500 --> 01:01:04.000]   Hello."),
+            Some(3664.0)
+        );
+        assert_eq!(parse_segment_end("[00:00:00.000 --> soon]"), None);
+        assert_eq!(parse_segment_end("whisper_init: loading"), None);
+        assert_eq!(parse_segment_end("[x]"), None);
+    }
+
+    #[test]
+    fn progress_only_moves_forward_and_stays_within_the_job() {
+        let mut seen = Vec::new();
+        let mut furthest = Furthest {
+            seen: 0.0,
+            report: |share| seen.push(share),
+        };
+        for share in [0.05, 0.03, 0.2, 0.2, 1.5] {
+            furthest.offer(share);
+        }
+        assert_eq!(seen, [0.05, 0.2, 1.0]);
     }
 
     #[test]

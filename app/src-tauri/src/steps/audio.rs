@@ -16,6 +16,12 @@ use crate::system::process::{self, Cancel, ToolError};
 const SILENCE_NOISE_DB: i32 = -45;
 /// A silence must last at least this many seconds to be found.
 const SILENCE_MIN_SECONDS: u32 = 30;
+/// The WAV whisper.cpp reads: this many samples a second, one channel.
+const SAMPLE_RATE: u32 = 16_000;
+/// Bytes per sample in that WAV (16-bit PCM).
+const BYTES_PER_SAMPLE: u64 = 2;
+/// The size of the WAV header ffmpeg writes before the samples.
+const WAV_HEADER_BYTES: u64 = 44;
 
 /// How far the conversion is, in seconds of audio.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -81,7 +87,7 @@ pub fn wav_arguments(media: &Path, wav: &Path) -> Vec<String> {
             "-ac",
             "1",
             "-ar",
-            "16000",
+            &SAMPLE_RATE.to_string(),
             "-c:a",
             "pcm_s16le",
             "-progress",
@@ -143,6 +149,17 @@ pub fn parse_silences(stderr: &str) -> Vec<Silence> {
     silences
 }
 
+/// How long the WAV this step made lasts, in seconds, from its size: it is always 16 kHz
+/// mono 16-bit, so no need to read it. `None` if the file cannot be read.
+pub fn wav_seconds(wav: &Path) -> Option<f64> {
+    let samples = std::fs::metadata(wav)
+        .ok()?
+        .len()
+        .saturating_sub(WAV_HEADER_BYTES)
+        / BYTES_PER_SAMPLE;
+    Some(samples as f64 / f64::from(SAMPLE_RATE))
+}
+
 /// Converts `media` into a WAV next to it and returns the WAV's path.
 pub fn make_wav(
     ffmpeg: &Path,
@@ -202,6 +219,15 @@ pub fn find_silences(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wavs_length_comes_from_its_size() {
+        let dir = crate::testing::TempFolder::new("wav-seconds");
+        let wav = dir.join("a.wav");
+        std::fs::write(&wav, vec![0u8; 44 + 32_000 * 3]).unwrap();
+        assert_eq!(wav_seconds(&wav), Some(3.0));
+        assert_eq!(wav_seconds(&dir.join("none.wav")), None);
+    }
+
     use super::*;
 
     #[test]

@@ -39,3 +39,8 @@ export function formatDay(day: string): string {
   const [year, month, date] = day.split("-").map(Number);
   return `${date} ${MONTHS[month - 1] ?? ""} ${year}`;
 }
+
+/** The minutes a step has left, as the design writes them: `about 2 min left`. */
+export function timeLeft(minutes: number): string {
+  return `about ${minutes} min left`;
+}

@@ -83,7 +83,7 @@
 .spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--accent); border-right-color: transparent; background: var(--bg); animation: lx-spin 1s linear infinite; }
 @keyframes lx-spin { to { transform: rotate(360deg); } }
 .bar { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
-.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width 400ms linear; }
 
 /* First run: a full window without the sidebar */
 .page { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 64px; gap: 24px; overflow: auto; }
@@ -131,6 +131,7 @@
 .btn, .nav, .tab, .lnk { transition: background-color 0.12s ease-out, border-color 0.12s ease-out, color 0.12s ease-out, transform 0.12s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
+  .bar > i { transition: none; }
   .spin { animation: none; }
   .btn, .nav, .tab, .lnk { transition: none; }
   .btn:active { transform: none; }

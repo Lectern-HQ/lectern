@@ -7,6 +7,7 @@
 
 mod events;
 mod failure;
+mod time_left;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use serde::Serialize;
 
 pub use events::{Events, Sink};
 pub use failure::JobFailure;
+use time_left::TimeLeft;
 pub use view::{JobView, StepId};
 
 use crate::places;
@@ -334,12 +336,13 @@ fn transcribe<F: Sink>(
 ) -> Result<Vec<Segment>, JobFailure> {
     events.started(StepId::Transcribe);
     let mut progress = events.clone();
+    let time_left = TimeLeft::start();
     let segments = job.tools.whisper.transcribe(
         &audio.wav,
         job.request.language,
         &audio.silences,
         job.cancel,
-        move |share| progress.progress(StepId::Transcribe, share, Some(1.0)),
+        move |share| progress.transcribing(share, time_left.minutes_at(share)),
     )?;
     events.done(StepId::Transcribe);
     Ok(segments)
