@@ -36,7 +36,7 @@ export function TranscriptScreen({ transcript, onBack }: Props) {
   };
 
   return (
-    <section className="transcript">
+    <section className="transcript screen-col">
       <TranscriptHeader transcript={transcript} onBack={onBack} />
       <div className="transcript-tools">
         <SearchField query={query} onQuery={search} current={current} total={total} onStep={step} />

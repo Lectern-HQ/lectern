@@ -1,6 +1,10 @@
 /* Layout of the screens: spacing and arrangement only. Colors and shapes are in
    components.css, values in tokens.css. */
 
+/* A sidebar screen keeps the canvas's column width in a wider window, centered. */
+.screen-col { width: 100%; max-width: 760px; margin: 0 auto; }
+.progress { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+
 .transcribe { padding: 40px 24px 0; display: flex; flex-direction: column; gap: 24px; }
 .link-group { display: flex; flex-direction: column; gap: 10px; }
 .login-line { flex: 1; }
@@ -40,7 +44,8 @@
 .welcome-promise { font-size: 16px; }
 .welcome-start { min-width: 180px; }
 .welcome .foot-line { gap: 20px; }
-.welcome .plane { width: 420px; flex: none; padding: 112px 40px 0; overflow: hidden; position: relative; }
+.welcome .plane { width: 44%; flex: none; padding: 112px 40px 0; overflow: hidden; position: relative; }
+.welcome .plane .tr p { max-width: 34ch; }
 .welcome .plane::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(to bottom, transparent, var(--accent)); }
 
 .access-page { padding: 28px 44px; }
