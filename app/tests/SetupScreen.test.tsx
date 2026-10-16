@@ -103,6 +103,7 @@ describe("the first run", () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: "https://a.ch/play/1" } });
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Go back to the start to download it.");
     status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: null as unknown as number };
     fireEvent.click(screen.getByRole("button", { name: "Back to start" }));

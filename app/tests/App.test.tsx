@@ -50,6 +50,7 @@ async function startTranscribing() {
   fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
   fireEvent.change(screen.getByLabelText("Transcript language"), { target: { value: "fr" } });
   fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
+  fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
   await screen.findByRole("heading", { name: "Transcribing your lecture" });
 }
 
