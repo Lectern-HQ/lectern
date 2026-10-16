@@ -41,17 +41,16 @@ export type LinkCheck =
       problem: string;
     };
 
-/** What reading a browser's login needs from the user (`Needs` in `app/src-tauri/src/browsers.rs`). */
-export type BrowserNeeds = "nothing" | "keychain" | "fullDiskAccess";
-
 /** One installed browser the user can choose. */
 export interface BrowserOption {
   /** The stable id the choice is saved under, for example `dia`. */
   id: string;
   /** The name shown, for example `Google Chrome`. */
   name: string;
-  /** What reading its login needs. */
-  needs: BrowserNeeds;
+  /** Whether macOS asks for the browser's key in the Keychain at the first read. */
+  keychain: boolean;
+  /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
+  fullDiskAccess: boolean;
 }
 
 /** The browser the user chose, and the installed browsers to choose from. */

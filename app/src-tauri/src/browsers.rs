@@ -5,18 +5,6 @@
 use lectern_cookie_reader::{Browser, Engine, Error, Profile, default_browser};
 use serde::Serialize;
 
-/// What reading a browser's login needs from the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Needs {
-    /// Nothing: the login can be read without asking.
-    Nothing,
-    /// macOS asks once for the browser's key in the Keychain.
-    Keychain,
-    /// macOS protects the browser's data: Lectern needs Full Disk Access.
-    FullDiskAccess,
-}
-
 /// One browser the user can choose.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,8 +13,10 @@ pub struct BrowserOption {
     pub id: String,
     /// The name shown, for example `Google Chrome`.
     pub name: String,
-    /// What reading its login needs.
-    pub needs: Needs,
+    /// Whether macOS asks for the browser's key in the Keychain at the first read.
+    pub keychain: bool,
+    /// Whether macOS protects the browser's data, so Lectern needs Full Disk Access.
+    pub full_disk_access: bool,
 }
 
 /// The installed browsers, in the catalog's order, and the best guess among them.
@@ -53,33 +43,31 @@ pub fn installed() -> BrowserList {
 }
 
 /// The browser as a choice, if listing its profiles shows it is installed: it has a
-/// profile, or the system refuses to show its folder (which then exists).
+/// profile, or the system refuses to show its folder (which then exists, and needs Full
+/// Disk Access, as Google Chrome's does on macOS 27).
 fn option(
     browser: Browser,
     profiles: &lectern_cookie_reader::Result<Vec<Profile>>,
 ) -> Option<BrowserOption> {
-    let needs = match profiles {
+    let protected = match profiles {
         Ok(found) if found.is_empty() => return None,
-        Ok(_) => needs(browser.engine()),
-        Err(Error::PermissionNeeded(_)) => Needs::FullDiskAccess,
+        Ok(_) => false,
+        Err(Error::PermissionNeeded(_)) => true,
         Err(_) => return None,
     };
+    let engine = browser.engine();
     Some(BrowserOption {
         id: browser.id().to_owned(),
         name: browser.name().to_owned(),
-        needs,
+        keychain: asks_for_key(engine),
+        full_disk_access: protected || matches!(engine, Engine::Safari),
     })
 }
 
-/// What reading a login of this engine needs when its folder can be listed. A Chromium key
-/// needs the Keychain on macOS only; on Windows it is unprotected for the user without a
-/// dialog.
-fn needs(engine: Engine) -> Needs {
-    match engine {
-        Engine::Safari => Needs::FullDiskAccess,
-        Engine::Chromium if cfg!(target_os = "macos") => Needs::Keychain,
-        _ => Needs::Nothing,
-    }
+/// Whether reading a login of this engine asks for a key in the Keychain: Chromium on
+/// macOS only. On Windows the key is unprotected for the user without a dialog.
+fn asks_for_key(engine: Engine) -> bool {
+    matches!(engine, Engine::Chromium) && cfg!(target_os = "macos")
 }
 
 /// The default browser's id if it is in the list, else the first browser's.
@@ -108,37 +96,43 @@ mod tests {
         }
     }
 
+    /// The choice for `id` when it has one profile.
+    fn found(id: &str) -> BrowserOption {
+        option(browser(id), &Ok(vec![profile(id)])).unwrap()
+    }
+
     #[test]
     fn a_browser_is_listed_when_it_has_a_profile_or_its_folder_is_protected() {
-        let dia = option(browser("dia"), &Ok(vec![profile("dia")])).unwrap();
+        let dia = found("dia");
         assert_eq!((dia.id.as_str(), dia.name.as_str()), ("dia", "Dia"));
-        let chrome = option(
-            browser("chrome"),
-            &Err(Error::PermissionNeeded("/x".into())),
-        );
-        assert_eq!(chrome.unwrap().needs, Needs::FullDiskAccess);
+        assert!(!dia.full_disk_access);
         assert_eq!(option(browser("brave"), &Ok(Vec::new())), None);
         assert_eq!(option(browser("brave"), &Err(Error::InvalidKey)), None);
     }
 
     #[test]
-    fn each_engine_says_what_reading_it_needs() {
-        assert_eq!(needs(Engine::Safari), Needs::FullDiskAccess);
-        assert_eq!(needs(Engine::Firefox), Needs::Nothing);
-        let chromium = if cfg!(target_os = "macos") {
-            Needs::Keychain
-        } else {
-            Needs::Nothing
-        };
-        assert_eq!(needs(Engine::Chromium), chromium);
+    fn a_protected_chrome_needs_full_disk_access_and_still_asks_for_its_key() {
+        let chrome = option(
+            browser("chrome"),
+            &Err(Error::PermissionNeeded("/x".into())),
+        )
+        .unwrap();
+        assert!(chrome.full_disk_access);
+        assert_eq!(chrome.keychain, cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn safari_needs_full_disk_access_and_only_chromium_asks_for_a_key() {
+        let safari = found("safari");
+        assert!(safari.full_disk_access && !safari.keychain);
+        let firefox = found("firefox");
+        assert!(!firefox.full_disk_access && !firefox.keychain);
+        assert_eq!(asks_for_key(Engine::Chromium), cfg!(target_os = "macos"));
     }
 
     #[test]
     fn the_guess_is_the_default_browser_if_installed_else_the_first() {
-        let list: Vec<BrowserOption> = ["arc", "dia"]
-            .into_iter()
-            .filter_map(|id| option(browser(id), &Ok(vec![profile(id)])))
-            .collect();
+        let list = vec![found("arc"), found("dia")];
         assert_eq!(guess(&list, Some(browser("dia"))), Some("dia".into()));
         assert_eq!(guess(&list, Some(browser("brave"))), Some("arc".into()));
         assert_eq!(guess(&list, None), Some("arc".into()));
@@ -148,17 +142,13 @@ mod tests {
     #[test]
     fn the_list_is_sent_with_camel_case_names() {
         let list = BrowserList {
-            browsers: vec![BrowserOption {
-                id: "safari".into(),
-                name: "Safari".into(),
-                needs: Needs::FullDiskAccess,
-            }],
+            browsers: vec![found("safari")],
             guess: Some("safari".into()),
         };
         assert_eq!(
             serde_json::to_value(list).unwrap(),
             serde_json::json!({
-                "browsers": [{"id": "safari", "name": "Safari", "needs": "fullDiskAccess"}],
+                "browsers": [{"id": "safari", "name": "Safari", "keychain": false, "fullDiskAccess": true}],
                 "guess": "safari"
             })
         );

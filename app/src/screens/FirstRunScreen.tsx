@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import type { FirstRunStep } from "../components/StepCount";
+
 import type { BrowserChoice } from "../api/tauri";
 import { AccessScreen } from "./AccessScreen";
 import { BrowserScreen } from "./BrowserScreen";
@@ -17,7 +19,7 @@ interface Props {
 
 /** The first run before the speech model: welcome, the browser, and what macOS will ask. */
 export function FirstRunScreen({ choice, onChoose, onDone }: Props) {
-  const [step, setStep] = useState<"welcome" | "browser" | "access">("welcome");
+  const [step, setStep] = useState<Exclude<FirstRunStep, "model">>("welcome");
   const [picked, setPicked] = useState<string>();
   const browser = choice.browsers.find((b) => b.id === picked);
 
@@ -31,8 +33,9 @@ export function FirstRunScreen({ choice, onChoose, onDone }: Props) {
       onBack={() => setStep("welcome")}
       onChoose={(id) => {
         setPicked(id);
-        const needs = choice.browsers.find((b) => b.id === id)?.needs;
-        void onChoose(id).then(() => (needs === "nothing" ? onDone() : setStep("access")));
+        const chosen = choice.browsers.find((b) => b.id === id);
+        const asks = chosen?.keychain || chosen?.fullDiskAccess;
+        void onChoose(id).then(() => (asks ? setStep("access") : onDone()));
       }}
     />
   );

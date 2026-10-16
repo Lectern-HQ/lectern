@@ -27,7 +27,7 @@ export function BrowserScreen({ choice, onChoose, onBack }: Props) {
           if (picked) onChoose(picked);
         }}
       >
-        <StepCount step={2} />
+        <StepCount step="browser" />
         <div>
           <h1 className="t-title page-title">Which browser do you watch your lectures in?</h1>
           <p className="t-small text2 screen-sub">

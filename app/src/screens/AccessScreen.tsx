@@ -2,10 +2,11 @@ import type { BrowserOption } from "../api/tauri";
 import { Icon } from "../components/Icons";
 import { NumberedSteps } from "../components/NumberedSteps";
 import { StepCount } from "../components/StepCount";
+import { PHRASES } from "../job/messages";
 
 /** Props of {@link AccessScreen}. */
 interface Props {
-  /** The browser the user chose; it needs the Keychain or Full Disk Access. */
+  /** The browser the user chose; it needs the Keychain, Full Disk Access, or both. */
   browser: BrowserOption;
   /** Called when the user goes on. */
   onContinue: () => void;
@@ -16,16 +17,17 @@ interface Props {
 /** The first run's third step: what macOS will ask before Lectern can read the chosen
  *  browser's login, said before it happens so it does not look like Lectern asking. */
 export function AccessScreen({ browser, onContinue, onBack }: Props) {
-  const keychain = browser.needs === "keychain";
+  const { name, keychain, fullDiskAccess } = browser;
   return (
     <main className="page">
       <div className="access">
         <div className="col access-text">
-          <StepCount step={3} />
-          {keychain ? <KeychainText browser={browser.name} /> : <FullDiskAccessText browser={browser.name} />}
+          <StepCount step="access" />
+          {fullDiskAccess && <FullDiskAccessText browser={name} />}
+          {keychain && <KeychainText browser={name} />}
           <div className="foot">
             <button className="btn btn-quiet" type="button" onClick={onBack}>
-              {keychain ? "Back" : "Choose another browser"}
+              {fullDiskAccess ? "Choose another browser" : "Back"}
             </button>
             <button className="btn btn-primary" type="button" autoFocus onClick={onContinue}>
               Continue
@@ -62,7 +64,7 @@ function FullDiskAccessText({ browser }: { browser: string }) {
     <>
       <h1 className="t-title page-title">{`${browser} needs Full Disk Access`}</h1>
       <p className="t-small text2 screen-sub">
-        {`macOS protects the login in ${browser}. To read it, Lectern needs Full Disk Access, which lets it read all your files, Mail and Messages included. Lectern reads only your lecture site's login, but if you would rather not allow this, choose another browser.`}
+        {`macOS protects the login in ${browser}. To read it, Lectern needs ${PHRASES.fullDiskAccess}. Lectern reads only your lecture site's login, but if you would rather not allow this, choose another browser.`}
       </p>
       <NumberedSteps
         steps={[

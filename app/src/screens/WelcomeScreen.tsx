@@ -28,7 +28,7 @@ export function WelcomeScreen({ onStart }: { onStart: () => void }) {
           <button className="btn btn-primary btn-lg welcome-start" type="button" autoFocus onClick={onStart}>
             Get started
           </button>
-          <StepCount step={1} />
+          <StepCount step="welcome" />
         </div>
       </main>
       <aside className="plane" aria-hidden="true">

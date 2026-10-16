@@ -143,9 +143,10 @@ struct Candidate {
     seen: bool,
 }
 
-/// The profiles to read, in order: logins in the browser the user chose, then the chosen
-/// browser's own profile if the scan cannot read it (Safari), then the other logins, most
-/// recently used first.
+/// The profiles to read, in order: logins in the browser the user chose, then the other
+/// logins, most recently used first, then the chosen browser's own profile if the scan
+/// cannot read it (Safari). A login the scan saw always comes first, so the login line
+/// never names a browser nobody checked while one with a login exists.
 fn candidates(scan: &Scan, chosen: Option<Browser>) -> Vec<Candidate> {
     let seen = |profile: &Profile| Candidate {
         profile: profile.clone(),
@@ -154,6 +155,7 @@ fn candidates(scan: &Scan, chosen: Option<Browser>) -> Vec<Candidate> {
     let is_chosen = |profile: &Profile| Some(profile.browser) == chosen;
     let logins = || scan.logins.iter().map(|l| &l.profile);
     let mut list: Vec<Candidate> = logins().filter(|p| is_chosen(p)).map(seen).collect();
+    list.extend(logins().filter(|p| !is_chosen(p)).map(seen));
     let unscanned = chosen
         .filter(|b| matches!(b.engine(), Engine::Safari))
         .and_then(|b| b.default_profile().ok());
@@ -161,7 +163,6 @@ fn candidates(scan: &Scan, chosen: Option<Browser>) -> Vec<Candidate> {
         profile,
         seen: false,
     }));
-    list.extend(logins().filter(|p| !is_chosen(p)).map(seen));
     list
 }
 
@@ -357,12 +358,13 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn a_chosen_safari_is_tried_before_the_logins_the_scan_found() {
-        let scan = logins_in(&["dia"]);
+    fn a_chosen_safari_is_tried_after_the_logins_the_scan_found() {
+        let safari = Browser::by_id("safari");
         assert_eq!(
-            ids(&candidates(&scan, Browser::by_id("safari"))),
-            ["safari?", "dia"]
+            ids(&candidates(&logins_in(&["dia"]), safari)),
+            ["dia", "safari?"]
         );
+        assert_eq!(ids(&candidates(&logins_in(&[]), safari)), ["safari?"]);
     }
 
     /// Candidates for `profiles`, each seen by the scan or not.

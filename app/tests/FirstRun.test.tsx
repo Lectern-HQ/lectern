@@ -17,9 +17,10 @@ vi.mock("@tauri-apps/api/app", () => ({
 const FIRST_RUN: BrowserChoice = {
   chosen: null,
   browsers: [
-    { id: "dia", name: "Dia", needs: "keychain" },
-    { id: "safari", name: "Safari", needs: "fullDiskAccess" },
-    { id: "firefox", name: "Firefox", needs: "nothing" },
+    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false },
+    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
+    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true },
+    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false },
   ],
   guess: "safari",
 };
@@ -75,6 +76,16 @@ describe("the first run", () => {
     expect(radio("Safari").checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("button", { name: "Get started" })).toBeTruthy();
+  });
+
+  it("explains both for a browser that needs Full Disk Access and the Keychain", async () => {
+    await toTheBrowserList();
+    fireEvent.click(radio("Google Chrome"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Google Chrome needs Full Disk Access" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "macOS will ask for permission" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Drawing of the macOS dialog/ })).toBeTruthy();
+    expect(screen.getByText("Step 3 of 4")).toBeTruthy();
   });
 
   it("goes straight on for a browser that needs nothing", async () => {
