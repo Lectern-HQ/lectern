@@ -53,8 +53,10 @@ struct Catalog {
 
 /// The models, parsed once from the file built into the app.
 static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../models.json"))
-        .unwrap_or_else(|e| panic!("app/src-tauri/models.json is not valid: {e}"))
+    super::built_in::parse(
+        include_str!("../../models.json"),
+        "app/src-tauri/models.json",
+    )
 });
 
 /// Every model the app needs, in download order.

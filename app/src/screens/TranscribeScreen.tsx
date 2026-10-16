@@ -7,7 +7,7 @@ import { LinkField } from "../components/LinkField";
 import { LoginLine } from "../components/LoginLine";
 import { useLinkCheck } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
-import { sentence } from "../job/messages";
+import { APP_NAME, sentence } from "../job/messages";
 
 /** Props of {@link TranscribeScreen}. */
 interface Props {
@@ -46,7 +46,7 @@ export function TranscribeScreen({ onTranscribe }: Props) {
       {asking && (
         <ConfirmDialog
           title="Does your teacher allow downloads?"
-          body="Your teacher decides for each recording whether it may be downloaded, and Lectern cannot check it yet. Continue only if the recording offers a download or your teacher said it is allowed."
+          body={`Your teacher decides for each recording whether it may be downloaded, and ${APP_NAME} cannot check it yet. Continue only if the recording offers a download or your teacher said it is allowed.`}
           confirmLabel="It is allowed"
           confirmTone="primary"
           keepLabel="Cancel"

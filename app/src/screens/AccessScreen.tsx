@@ -2,7 +2,7 @@ import type { BrowserOption } from "../api/tauri";
 import { Icon } from "../components/Icons";
 import { NumberedSteps } from "../components/NumberedSteps";
 import { StepCount } from "../components/StepCount";
-import { PHRASES } from "../job/messages";
+import { APP_NAME, PHRASES } from "../job/messages";
 
 /** Props of {@link AccessScreen}. */
 interface Props {
@@ -47,8 +47,8 @@ function KeychainText({ browser }: { browser: string }) {
       <h1 className="t-title page-title">macOS will ask for permission</h1>
       <NumberedSteps
         steps={[
-          `When you first transcribe, macOS asks whether Lectern may use the key ${browser} keeps for your logins.`,
-          "It may ask for your Mac password. That dialog comes from macOS, not from Lectern. Lectern never sees your password.",
+          `When you first transcribe, macOS asks whether ${APP_NAME} may use the key ${browser} keeps for your logins.`,
+          `It may ask for your Mac password. That dialog comes from macOS, not from ${APP_NAME}. ${APP_NAME} never sees your password.`,
           <>
             Click <b>Always Allow</b>, so it does not ask every time.
           </>,
@@ -64,13 +64,13 @@ function FullDiskAccessText({ browser }: { browser: string }) {
     <>
       <h1 className="t-title page-title">{`${browser} needs Full Disk Access`}</h1>
       <p className="t-small text2 screen-sub">
-        {`macOS protects the login in ${browser}. To read it, Lectern needs ${PHRASES.fullDiskAccess}. Lectern reads only your lecture site's login, but if you would rather not allow this, choose another browser.`}
+        {`macOS protects the login in ${browser}. To read it, ${APP_NAME} needs ${PHRASES.fullDiskAccess}. ${APP_NAME} reads only your lecture site's login, but if you would rather not allow this, choose another browser.`}
       </p>
       <NumberedSteps
         steps={[
           "Open System Settings, then Privacy & Security, then Full Disk Access.",
-          "Turn on Lectern.",
-          "Quit Lectern and open it again.",
+          `Turn on ${APP_NAME}.`,
+          `Quit ${APP_NAME} and open it again.`,
         ]}
       />
     </>
@@ -92,7 +92,7 @@ function KeychainDrawing() {
             <Icon name="lock" />
           </span>
           <span>
-            <b>Lectern wants to use your confidential information stored in your keychain.</b> To allow this, enter
+            <b>{APP_NAME} wants to use your confidential information stored in your keychain.</b> To allow this, enter
             the "login" keychain password.
           </span>
         </div>
@@ -107,7 +107,7 @@ function KeychainDrawing() {
           <span className="mbtn pick">Always Allow</span>
         </div>
       </div>
-      <p className="t-cap access-note">Drawn by macOS, not by Lectern. The password field appears only if macOS asks for your Mac password.</p>
+      <p className="t-cap access-note">Drawn by macOS, not by {APP_NAME}. The password field appears only if macOS asks for your Mac password.</p>
     </figure>
   );
 }

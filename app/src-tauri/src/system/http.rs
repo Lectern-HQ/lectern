@@ -48,7 +48,8 @@ impl Client {
             .timeout_connect(Some(CONNECT_TIMEOUT))
             .timeout_recv_response(Some(REPLY_TIMEOUT))
             .timeout_global(Some(WHOLE_DOWNLOAD_LIMIT))
-            .user_agent("Lectern")
+            // The crate's name, from Cargo.toml, so the name is not written here again.
+            .user_agent(env!("CARGO_PKG_NAME"))
             .build();
         Self(ureq::Agent::new_with_config(config))
     }

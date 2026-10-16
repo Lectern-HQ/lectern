@@ -75,8 +75,8 @@ mod tests {
         assert!(config["app"]["windows"][0].get("title").is_none());
     }
 
-    /// The window may only read the app's name and version. It must never be able to run
-    /// programs or reach files: tools are started by the Rust side only.
+    /// The window has no permission of its own: it only calls the app's commands. It must
+    /// never be able to run programs or reach files: tools are started by the Rust side only.
     #[test]
     fn the_window_has_only_the_permissions_listed_here() {
         let capability: serde_json::Value =
@@ -87,10 +87,7 @@ mod tests {
             .iter()
             .map(|p| p.as_str().expect("permissions are plain names"))
             .collect();
-        assert_eq!(
-            permissions,
-            ["core:app:allow-name", "core:app:allow-version"]
-        );
+        assert!(permissions.is_empty(), "{permissions:?}");
         assert_eq!(capability["windows"], serde_json::json!(["main"]));
         assert!(capability.get("remote").is_none(), "no remote pages");
     }

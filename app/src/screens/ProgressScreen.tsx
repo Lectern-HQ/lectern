@@ -8,7 +8,8 @@ import { FailureBanner } from "../components/FailureBanner";
 import { StepList } from "../components/StepList";
 import { failureMessage } from "../job/failures";
 import type { Job } from "../job/model";
-import { displayFolder, fileName } from "../job/paths";
+import { extension, fileName } from "../job/paths";
+import { APP_NAME } from "../job/messages";
 
 /** Props of {@link ProgressScreen}. */
 interface Props {
@@ -42,8 +43,8 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
       {failure && <FailureBanner failure={failure} />}
       {transcript && (
         <Banner tone="info" icon="check" title={transcript.title}>
-          Saved as {fileName(transcript.files.txt)} and as subtitles (.srt, .vtt) in{" "}
-          {displayFolder(transcript.files.txt)}.
+          Saved as {fileName(transcript.files.txt)} and as subtitles (
+          {[transcript.files.srt, transcript.files.vtt].map(extension).join(", ")}) in {transcript.folder}.
         </Banner>
       )}
 
@@ -57,7 +58,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
               </div>
             </>
           ) : (
-            !transcript && <div>Nothing was uploaded. The files Lectern made were deleted.</div>
+            !transcript && <div>Nothing was uploaded. The files {APP_NAME} made were deleted.</div>
           )}
         </div>
         {running ? (
@@ -81,7 +82,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
       {confirming && running && (
         <ConfirmDialog
           title="Stop this transcription?"
-          body="Lectern will stop now and delete the files it made so far."
+          body={`${APP_NAME} will stop now and delete the files it made so far.`}
           confirmLabel="Stop and discard"
           keepLabel="Keep going"
           onConfirm={() => {
@@ -98,7 +99,8 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
 /** The screen's title for the job's state. */
 function heading(job: Job, transcript: Transcript | undefined): string {
   if (transcript) return "Your transcript is ready";
-  if (job.state === "failed") return "The transcription stopped";
-  if (job.state === "cancelled") return "Transcription cancelled";
+  // The same words as the failure banner's general titles, from the shared list.
+  if (job.state === "failed") return failureMessage({ kind: "other", detail: "" }).title;
+  if (job.state === "cancelled") return failureMessage({ kind: "cancelled" }).title;
   return "Transcribing your lecture";
 }

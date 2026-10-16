@@ -4,6 +4,7 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use crate::system::lock::{lock, recover};
 use crate::system::process::Cancel;
 
 /// The job that is running, if any.
@@ -44,16 +45,16 @@ impl Jobs {
     /// and its files are gone. True when no job is left running.
     pub fn stop_and_wait(&self, time: Duration) -> bool {
         self.cancel();
-        let (running, _) = self
+        let waited = self
             .ended
-            .wait_timeout_while(self.lock(), time, |running| running.is_some())
-            .unwrap_or_else(|e| e.into_inner());
+            .wait_timeout_while(self.lock(), time, |running| running.is_some());
+        let (running, _) = recover(waited);
         running.is_none()
     }
 
     /// The running job, also after a thread panicked while holding it.
     fn lock(&self) -> MutexGuard<'_, Option<Cancel>> {
-        self.running.lock().unwrap_or_else(|e| e.into_inner())
+        lock(&self.running)
     }
 }
 

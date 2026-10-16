@@ -73,7 +73,7 @@ Each folder has one kind of code, so a file does one thing:
 | --- | --- | --- |
 | `job/` | Plain TypeScript: the job model, events, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
-| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`, `useModels`, `useBrowsers`; `useLoaded` is the one way to load a value and ignore late answers). | `api/`, `job/` |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useModels`, `useBrowsers`; `useLoaded` is the one way to load a value and ignore late answers). | `api/`, `job/` |
 | `components/` | Small pieces drawn from the design canvas (step list, progress bar, awake note, banner, failure banner, dialog, link field, language picker, step count, numbered steps, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
 | `screens/` | One file per screen, built from components and hooks. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
@@ -112,6 +112,13 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | The transcript's file formats and the fallback title | `SavedFiles::at` and `FALLBACK_TITLE` in `steps/save` | writing the files, the free-name check, the job's title |
 | Where tools and models are looked for (own folder, development folders only in development builds) | `search_folders` in `system/mod.rs` | `tools.rs`, `models.rs` |
 | What the system says when the disk is full | `DISK_FULL` in `system/process.rs` | every step that runs a tool, and the save step |
+| Recognising what a tool or the system says (a phrase, ignoring case) | `mentions_any` in `system/process.rs` | the disk full check, `site_reason` |
+| The app's name | `productName` in `tauri.conf.json` | the window title (`lib.rs`), every text in the window (`APP_NAME` and `{app}` in `job/messages.ts`), the transcripts folder (`places.rs`) |
+| Phrases said in more than one place (the Full Disk Access warning, the skipped break) | `app/shared/words.json` | the window (`job/messages.ts`) and the `.txt` (`shared.rs`) |
+| The transcripts folder as shown (`~/...`) | `shown` in `places.rs`, from the system's home folder | the transcript's `folder`, shown by the window |
+| Locking shared state, also after a panic | `lock` and `recover` in `system/lock.rs` | `Cancel`, `Jobs`, the audio steps |
+| Parsing a list built into the app | `parse` in `system/built_in.rs` | `models.rs`, `shared.rs` |
+| How often a wait checks Cancel | `CANCEL_CHECK` in `system/process.rs` | `Cancel::wait`, the model download |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
 | Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 

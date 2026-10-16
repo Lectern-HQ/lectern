@@ -33,12 +33,14 @@ pub const SESSION_SETTLE: Duration = Duration::from_secs(5);
 pub struct Request<'a> {
     /// The lecture's https link, as the user pasted it.
     pub link: &'a str,
-    /// `en`, `fr`, `de`, `it` or `auto`.
+    /// A language code from `app/shared/languages.json`.
     pub language: &'a str,
     /// The private work folder, emptied after the job.
     pub work_dir: &'a Path,
     /// Where the transcript is saved.
     pub output_dir: &'a Path,
+    /// `output_dir` as the window shows it (`~/Documents/...`).
+    pub output_shown: &'a str,
     /// `YYYY-MM-DD`, the first part of the file names.
     pub date: &'a str,
 }
@@ -86,7 +88,7 @@ struct PreparedAudio {
 pub struct Transcript {
     /// The lecture's title from the site, or [`save::FALLBACK_TITLE`] when it gives none.
     pub title: String,
-    /// The language the transcript was made in (`en`, `fr`, `de`, `it` or `auto`).
+    /// The language the transcript was made in, a code from `app/shared/languages.json`.
     pub language: String,
     /// The long silences found, for the "Break skipped" marker.
     pub silences: Vec<Silence>,
@@ -94,6 +96,8 @@ pub struct Transcript {
     pub segments: Vec<Segment>,
     /// The four files the transcript was saved as.
     pub files: SavedFiles,
+    /// The folder they were saved in, as the window shows it (`~/Documents/...`).
+    pub folder: String,
 }
 
 /// Runs every step of a job. Each cookie file the session gives is deleted as soon as its
@@ -130,6 +134,7 @@ where
         silences: audio.silences,
         segments,
         files,
+        folder: request.output_shown.into(),
     })
 }
 
@@ -310,6 +315,7 @@ mod tests {
             work_dir,
             output_dir,
             date: "2026-10-14",
+            output_shown: "~/out",
         }
     }
 

@@ -8,10 +8,6 @@ vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
-vi.mock("@tauri-apps/api/app", () => ({
-  getName: () => Promise.resolve("Lectern"),
-  getVersion: () => Promise.resolve("0.1.0"),
-}));
 
 /** What `model_status` answers next. */
 let status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: 50_000_000_000 };

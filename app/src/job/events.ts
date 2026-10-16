@@ -4,6 +4,7 @@
  */
 
 import { completeStep, reportProgress, STEPS, type Job, type StepId } from "./model";
+import { breakSkipped, PHRASES } from "./messages";
 import { progressDetail } from "./units";
 
 /** A long silence, in seconds from the start of the recording. */
@@ -42,5 +43,5 @@ export function applyEvent(job: Job, event: JobEvent): Job {
 /** "Break skipped, 17 min", or "No break found". Which silence is the break is decided on
  * the Rust side (`Silence::is_break`), so the window and the saved `.txt` agree. */
 export function breakDetail(breakMinutes: number | null): string {
-  return breakMinutes === null ? "No break found" : `Break skipped, ${breakMinutes} min`;
+  return breakMinutes === null ? PHRASES.noBreak : breakSkipped(breakMinutes);
 }

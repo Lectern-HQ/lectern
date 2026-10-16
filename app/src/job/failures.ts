@@ -32,6 +32,11 @@ export type JobFailure =
     }
   | { kind: "unsupportedSite" | "protectedStream" | "diskFull" | "modelMissing" | "cancelled" }
   | {
+      kind: "modelDownloadFailed";
+      /** What happened, in words without any link. */
+      detail: string;
+    }
+  | {
       kind: "toolMissing";
       /** The missing program, for example `ffmpeg`. */
       tool: string;

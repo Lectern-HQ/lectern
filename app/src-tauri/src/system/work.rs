@@ -18,22 +18,31 @@ pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
-/// Deletes everything inside `dir`, keeping the folder. A missing folder is already empty.
+/// Deletes everything inside `dir`, keeping the folder. A missing folder is already empty,
+/// and a file that another emptying removed first is already gone.
 pub fn empty(dir: &Path) -> std::io::Result<()> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
+    let Some(entries) = gone_is_fine(std::fs::read_dir(dir))? else {
+        return Ok(());
     };
     for entry in entries {
         let path = entry?.path();
-        if path.is_dir() {
-            std::fs::remove_dir_all(&path)?;
+        let removed = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
         } else {
-            std::fs::remove_file(&path)?;
-        }
+            std::fs::remove_file(&path)
+        };
+        gone_is_fine(removed)?;
     }
     Ok(())
+}
+
+/// The value, or `None` when the file or folder does not exist (any more).
+fn gone_is_fine<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// Keeps the computer from sleeping while it is alive. On macOS this runs the system's

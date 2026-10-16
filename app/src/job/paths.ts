@@ -1,12 +1,13 @@
-/** Paths as the user reads them: the file's name, and its folder with the home folder as `~`. */
+/** Paths as the user reads them. The folder's short form (`~/...`) comes from the Rust side. */
 
 /** The last part of `path`, for example `2026-10-14 Macro (1).txt`. */
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
-/** The folder of `path`, with the home folder shown as `~`. */
-export function displayFolder(path: string): string {
-  const folder = path.split(/[\\/]/).slice(0, -1).join("/");
-  return folder.replace(/^\/Users\/[^/]+/, "~").replace(/^[A-Za-z]:\/Users\/[^/]+/, "~");
+/** The extension of `path` with its dot, for example `.srt`; empty when it has none. */
+export function extension(path: string): string {
+  const name = fileName(path);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot) : "";
 }

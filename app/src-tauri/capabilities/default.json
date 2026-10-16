@@ -1,12 +1,9 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the main window may do: read the app's name and version. No shell, no file system, no network: programs are started by the Rust side only (docs/decisions/0002-tools-run-from-rust.md). A test in src/lib.rs fails if this list grows.",
+  "description": "What the main window may do: nothing beyond calling the app's own commands. No shell, no file system, no network: programs are started by the Rust side only (docs/decisions/0002-tools-run-from-rust.md). The app's name is built into the window from tauri.conf.json. A test in src/lib.rs fails if this list grows.",
   "windows": [
     "main"
   ],
-  "permissions": [
-    "core:app:allow-name",
-    "core:app:allow-version"
-  ]
+  "permissions": []
 }

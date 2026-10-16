@@ -9,10 +9,6 @@ vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
-vi.mock("@tauri-apps/api/app", () => ({
-  getName: () => Promise.resolve("Lectern"),
-  getVersion: () => Promise.resolve("0.1.0"),
-}));
 
 const FIRST_RUN: BrowserChoice = {
   chosen: null,

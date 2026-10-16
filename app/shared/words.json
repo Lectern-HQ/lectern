@@ -1,0 +1,5 @@
+{
+  "fullDiskAccess": "Full Disk Access, which lets an app read all your files, Mail and Messages included",
+  "breakSkipped": "Break skipped, {minutes} min",
+  "noBreak": "No break found"
+}

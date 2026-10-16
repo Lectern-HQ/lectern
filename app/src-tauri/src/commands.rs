@@ -19,8 +19,8 @@ use crate::system::process::Cancel;
 use crate::system::tools::{self, Tool};
 use crate::system::work::{self, KeepAwake};
 
-/// Runs the job for the lecture at `link`, transcribed in `language` (`en`, `fr`, `de`,
-/// `it` or `auto`). Step events go to `on_event`; `cancel_job` stops it. The window never
+/// Runs the job for the lecture at `link`, transcribed in `language` (a code from
+/// `app/shared/languages.json`). Step events go to `on_event`; `cancel_job` stops it. The window never
 /// passes file paths: every file stays in the work folder.
 #[tauri::command]
 pub async fn start_job<R: Runtime>(
@@ -189,6 +189,7 @@ fn run_job<F: Sink>(
         language: asked.language,
         work_dir: &places.work,
         output_dir: &places.output,
+        output_shown: &places.output_shown,
         date: &date,
     };
     let session = Session {

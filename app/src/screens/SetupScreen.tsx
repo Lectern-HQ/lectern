@@ -3,6 +3,7 @@ import { FailureBanner } from "../components/FailureBanner";
 import { ProgressBar } from "../components/ProgressBar";
 import { formatBytes } from "../job/units";
 import type { ModelSetup } from "../hooks/useModels";
+import { APP_NAME } from "../job/messages";
 
 /** Props of {@link SetupScreen}. */
 interface Props {
@@ -24,7 +25,7 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
       <header>
         <h1 className="t-title">Download the speech model</h1>
         <p className="t-small text2 screen-sub">
-          Lectern transcribes on your computer with a speech model. It is downloaded once, and your
+          {APP_NAME} transcribes on your computer with a speech model. It is downloaded once, and your
           lectures never leave your computer.
         </p>
       </header>
@@ -50,7 +51,7 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
           {downloading ? (
             <AwakeNote activity="downloads" />
           ) : (
-            progress && !failure && <div>Paused. Lectern continues where it stopped.</div>
+            progress && !failure && <div>Paused. {APP_NAME} continues where it stopped.</div>
           )}
         </div>
         {downloading ? (
