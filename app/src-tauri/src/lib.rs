@@ -33,6 +33,9 @@ pub fn run() {
             window::show(app)
         }))
         .plugin(tauri_plugin_store::Builder::new().build())
+        // Only Rust opens dialogs (the folder for transcripts); the window has no dialog
+        // permission, which the test below checks.
+        .plugin(tauri_plugin_dialog::init())
         .manage(jobs::Jobs::default())
         .manage(quit::QuitWatch::default())
         .on_window_event(window::on_window_event)
@@ -44,6 +47,7 @@ pub fn run() {
             commands::choose_browser,
             commands::general_settings,
             commands::choose_language,
+            commands::choose_output_folder,
             commands::model_status,
             commands::install_models,
             commands::watch_quit,

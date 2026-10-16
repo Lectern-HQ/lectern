@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::settings;
 use crate::steps::save;
 use crate::system::{models, work};
 
@@ -15,7 +16,8 @@ const OUTPUT_SUFFIX: &str = " Transcripts";
 pub struct Places {
     /// The private work folder, emptied after each job and at start.
     pub work: PathBuf,
-    /// `Lectern Transcripts` in the user's Documents folder.
+    /// Where transcripts are saved: the folder chosen in Settings, else `Lectern
+    /// Transcripts` in the user's Documents folder.
     pub output: PathBuf,
     /// `output` as the window shows it, the home folder written `~`.
     pub output_shown: String,
@@ -83,8 +85,13 @@ fn shown(dir: &Path, home: Option<&Path>) -> String {
     }
 }
 
-/// `<app name> Transcripts` in the user's Documents folder; the name is `productName`.
-fn output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+/// Where transcripts are saved: the folder chosen in Settings, else the default.
+pub fn output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    settings::output_folder(app).map_or_else(|| default_output_dir(app), Ok)
+}
+
+/// The default folder for transcripts: `Lectern Transcripts` in Documents.
+fn default_output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let folder = format!("{}{OUTPUT_SUFFIX}", app.package_info().name);
     app.path()
         .document_dir()
@@ -98,13 +105,23 @@ mod tests {
 
     #[test]
     fn transcripts_go_to_lectern_transcripts_in_documents() {
-        let app = tauri::test::mock_app();
+        let app = crate::settings::tests::app();
         let places = Places::of(app.handle()).unwrap();
         let folder = format!("{} Transcripts", app.package_info().name);
         assert!(places.output.ends_with(folder));
         assert!(places.models[0].ends_with("models"));
         assert_eq!(today().len(), 10);
         assert!(today().starts_with("20"));
+    }
+
+    #[test]
+    fn transcripts_go_to_the_folder_chosen_in_settings() {
+        let app = crate::settings::tests::app();
+        let folder = crate::testing::TempFolder::new("places-output");
+        crate::settings::choose_output_folder(app.handle(), &folder).unwrap();
+        let places = Places::of(app.handle()).unwrap();
+        assert_eq!(places.output, *folder);
+        assert_eq!(output_shown(app.handle()).unwrap(), places.output_shown);
     }
 
     #[test]
@@ -118,7 +135,7 @@ mod tests {
 
     #[test]
     fn the_work_folder_is_in_the_apps_cache_folder() {
-        let app = tauri::test::mock_app();
+        let app = crate::settings::tests::app();
         let dir = work_dir(app.handle()).unwrap();
         assert!(dir.ends_with("work"));
         assert!(dir.is_dir());
@@ -126,7 +143,7 @@ mod tests {
 
     #[test]
     fn the_work_folder_is_emptied_at_start() {
-        let app = tauri::test::mock_app();
+        let app = crate::settings::tests::app();
         let dir = work_dir(app.handle()).unwrap();
         std::fs::write(dir.join("left-over.mp4"), "x").unwrap();
         clean_work_dir_at_start(app.handle()).unwrap();

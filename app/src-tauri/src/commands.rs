@@ -4,6 +4,7 @@
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::browsers::{self, BrowserList};
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
@@ -154,6 +155,34 @@ pub fn choose_language<R: Runtime>(
     code: String,
 ) -> Result<GeneralSettings, String> {
     settings::choose_language(&app, &code)?;
+    general_settings(app)
+}
+
+/// Asks the user for a folder for transcripts with the system's folder dialog, opened by
+/// Rust (the window has no dialog permission and never passes a path), and saves it if
+/// Lectern can write there. Returns the settings as they now stand; unchanged if the user
+/// closed the dialog.
+#[tauri::command]
+pub async fn choose_output_folder<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<GeneralSettings, String> {
+    let dialog = app.clone();
+    let start = places::output_dir(&app)?;
+    let picked = in_background(move || {
+        dialog
+            .dialog()
+            .file()
+            .set_title("Folder for transcripts")
+            .set_directory(start)
+            .blocking_pick_folder()
+    })
+    .await?;
+    if let Some(folder) = picked {
+        let folder = folder
+            .into_path()
+            .map_err(|e| format!("the folder could not be used: {e}"))?;
+        settings::choose_output_folder(&app, &folder)?;
+    }
     general_settings(app)
 }
 

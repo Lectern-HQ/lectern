@@ -2,6 +2,8 @@
 //! folder. Only the Rust side reads and writes it: the window asks through commands and
 //! has no permission for the store.
 
+use std::path::{Path, PathBuf};
+
 use lectern_cookie_reader::Browser;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
@@ -9,15 +11,20 @@ use tauri_plugin_store::StoreExt;
 use crate::shared::is_offered_language;
 
 /// The settings file, in the app's data folder.
+#[cfg(not(test))]
 const FILE: &str = "settings.json";
 /// The key of the browser the user chose, saved as its catalog id.
 const BROWSER: &str = "browser";
 /// The key of the transcript language selected when the app opens, saved as its code.
 const LANGUAGE: &str = "language";
+/// The key of the folder the user chose for transcripts, saved as its full path.
+const OUTPUT: &str = "outputFolder";
+/// The file written and removed to check that Lectern can write in a chosen folder.
+const WRITE_CHECK: &str = ".lectern-write-check";
 
 /// The browser the user chose, if any and if this version still knows it.
 pub fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
-    let store = app.store(FILE).ok()?;
+    let store = app.store(file()).ok()?;
     let id = store.get(BROWSER)?;
     Browser::by_id(id.as_str()?)
 }
@@ -32,7 +39,7 @@ pub fn choose_browser<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Browse
 /// The transcript language the user chose as the default, if any and if this version
 /// still offers it.
 pub fn default_language<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
-    let store = app.store(FILE).ok()?;
+    let store = app.store(file()).ok()?;
     let code = store.get(LANGUAGE)?;
     code.as_str()
         .filter(|c| is_offered_language(c))
@@ -47,10 +54,50 @@ pub fn choose_language<R: Runtime>(app: &AppHandle<R>, code: &str) -> Result<(),
     save(app, LANGUAGE, code)
 }
 
+/// The folder the user chose for transcripts, if any and if it still exists (a removed
+/// disk or a deleted folder counts as no choice).
+pub fn output_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    let store = app.store(file()).ok()?;
+    let saved = store.get(OUTPUT)?;
+    let folder = PathBuf::from(saved.as_str()?);
+    (folder.is_absolute() && folder.is_dir()).then_some(folder)
+}
+
+/// Saves `folder` as where transcripts go, if Lectern can write there.
+pub fn choose_output_folder<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> Result<(), String> {
+    check_writable(folder)?;
+    let path = folder
+        .to_str()
+        .ok_or_else(|| "the folder's name cannot be saved".to_owned())?;
+    save(app, OUTPUT, path)
+}
+
+/// Whether `folder` is an existing folder Lectern can write in: writes a small file there
+/// and removes it.
+fn check_writable(folder: &Path) -> Result<(), String> {
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Err("the folder does not exist".into());
+    }
+    let probe = folder.join(WRITE_CHECK);
+    std::fs::write(&probe, b"")
+        .and_then(|()| std::fs::remove_file(&probe))
+        .map_err(|e| format!("cannot write in this folder: {e}"))
+}
+
+/// The settings file. In tests, each test thread has a file of its own in the temporary
+/// folder, so tests running side by side never see each other's settings.
+fn file() -> PathBuf {
+    #[cfg(test)]
+    let file = tests::own_file();
+    #[cfg(not(test))]
+    let file = PathBuf::from(FILE);
+    file
+}
+
 /// Writes `value` under `key` and saves the file: the one way a setting is saved.
 fn save<R: Runtime>(app: &AppHandle<R>, key: &str, value: &str) -> Result<(), String> {
     let store = app
-        .store(FILE)
+        .store(file())
         .map_err(|e| format!("the settings could not be opened: {e}"))?;
     store.set(key, value);
     store
@@ -62,9 +109,17 @@ fn save<R: Runtime>(app: &AppHandle<R>, key: &str, value: &str) -> Result<(), St
 pub mod tests {
     use super::*;
 
-    /// An app with the store plugin, as the real app has. Its own identifier keeps the
-    /// tests' settings file in a folder of its own, never in the real app's.
+    /// This test thread's settings file, emptied by [`app`].
+    pub fn own_file() -> PathBuf {
+        let thread = format!("{:?}", std::thread::current().id());
+        let name: String = thread.chars().filter(char::is_ascii_digit).collect();
+        std::env::temp_dir().join(format!("lectern-test-settings-{name}.json"))
+    }
+
+    /// An app with the store plugin, as the real app has, starting with no settings. Its
+    /// own identifier keeps any other file it writes away from the real app's folder.
     pub fn app() -> tauri::App<tauri::test::MockRuntime> {
+        let _ = std::fs::remove_file(own_file());
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
         context.config_mut().identifier = "com.lecternstudy.lectern.tests".into();
         tauri::test::mock_builder()
@@ -103,19 +158,63 @@ pub mod tests {
     fn a_language_this_version_does_not_offer_counts_as_no_choice() {
         let app = app();
         let handle = app.handle();
-        handle.store(FILE).unwrap().set(LANGUAGE, "xx");
+        handle.store(file()).unwrap().set(LANGUAGE, "xx");
         assert_eq!(default_language(handle), None);
-        handle.store(FILE).unwrap().set(LANGUAGE, 3);
+        handle.store(file()).unwrap().set(LANGUAGE, 3);
         assert_eq!(default_language(handle), None);
+    }
+
+    #[test]
+    fn an_output_folder_is_saved_only_if_lectern_can_write_there() {
+        let app = app();
+        let handle = app.handle();
+        let folder = crate::testing::TempFolder::new("settings-output");
+        choose_output_folder(handle, &folder).unwrap();
+        assert_eq!(output_folder(handle).as_deref(), Some(&*folder));
+        assert!(
+            !folder.join(WRITE_CHECK).exists(),
+            "the check leaves nothing behind"
+        );
+        assert_eq!(
+            choose_output_folder(handle, &folder.join("missing")).unwrap_err(),
+            "the folder does not exist"
+        );
+        assert!(choose_output_folder(handle, Path::new("relative")).is_err());
+        assert_eq!(output_folder(handle).as_deref(), Some(&*folder));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_lectern_cannot_write_in_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let app = app();
+        let folder = crate::testing::TempFolder::new("settings-readonly");
+        std::fs::set_permissions(&*folder, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let err = choose_output_folder(app.handle(), &folder).unwrap_err();
+        std::fs::set_permissions(&*folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(err.starts_with("cannot write in this folder"), "{err}");
+    }
+
+    #[test]
+    fn a_saved_folder_that_is_gone_counts_as_no_choice() {
+        let app = app();
+        let handle = app.handle();
+        handle
+            .store(file())
+            .unwrap()
+            .set(OUTPUT, "/no/such/folder/for/lectern");
+        assert_eq!(output_folder(handle), None);
+        handle.store(file()).unwrap().set(OUTPUT, 5);
+        assert_eq!(output_folder(handle), None);
     }
 
     #[test]
     fn an_id_this_version_does_not_know_counts_as_no_choice() {
         let app = app();
         let handle = app.handle();
-        handle.store(FILE).unwrap().set(BROWSER, "netscape");
+        handle.store(file()).unwrap().set(BROWSER, "netscape");
         assert_eq!(chosen_browser(handle), None);
-        handle.store(FILE).unwrap().set(BROWSER, 7);
+        handle.store(file()).unwrap().set(BROWSER, 7);
         assert_eq!(chosen_browser(handle), None);
     }
 }

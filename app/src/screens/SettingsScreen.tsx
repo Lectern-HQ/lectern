@@ -4,7 +4,7 @@ import type { BrowserChoice, GeneralSettings } from "../api/tauri";
 import { BrowserList } from "../components/BrowserList";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
-import { APP_NAME } from "../job/messages";
+import { APP_NAME, sentence } from "../job/messages";
 
 /** The Settings tabs. Word lists come with #18, Licence with #54. */
 type Tab = "general" | "privacy";
@@ -25,6 +25,8 @@ interface Props {
   general: GeneralSettings | null;
   /** Asks Rust to save `code` as the default transcript language. */
   onChooseLanguage: (code: LanguageCode) => void;
+  /** Has Rust ask for a folder for transcripts; resolves to Rust's reason if refused. */
+  onChooseFolder: () => Promise<string | undefined>;
 }
 
 /** Settings, in tabs. It shows what Rust sends and sends every change to Rust. */
@@ -55,7 +57,12 @@ export function SettingsScreen(props: Props) {
 }
 
 /** The browser used for logins, the default language, and where transcripts go. */
-function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage }: Props) {
+function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChooseFolder }: Props) {
+  const [folderProblem, setFolderProblem] = useState<string>();
+  const changeFolder = () => {
+    setFolderProblem(undefined);
+    void onChooseFolder().then(setFolderProblem);
+  };
   return (
     <div className="settings-general">
       <section className="card settings-browsers">
@@ -80,7 +87,17 @@ function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage }: Prop
         {general && (
           <div>
             <span className="label">Output folder</span>
-            <div className="field code settings-folder">{general.outputFolder}</div>
+            <div className="settings-folder-row">
+              <div className="field code settings-folder">{general.outputFolder}</div>
+              <button className="btn" type="button" onClick={changeFolder}>
+                Change
+              </button>
+            </div>
+            {folderProblem && (
+              <p className="t-cap settings-problem" role="alert">
+                {sentence(folderProblem)}
+              </p>
+            )}
           </div>
         )}
         <p className="t-cap">Settings are saved on this computer only.</p>

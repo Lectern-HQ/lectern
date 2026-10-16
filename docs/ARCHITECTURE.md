@@ -57,7 +57,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
 | Quitting: ask first while work runs, stop the job, then remove the cookie files | `quit.rs` |
 | The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
-| The browsers to choose on the first run, and the saved settings (browser, default language) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
+| The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
 | The job: steps in order, its state as the window draws it, sending that state, and why a job stopped | `job/mod.rs`, `job/view.rs`, `job/events.rs`, `job/failure.rs` |
 | One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `naming.rs`, `mod.rs` writes) |
 | What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `tools.rs`, `models.rs`, `work.rs`; `system/mod.rs` (where to look for tools and models) |
@@ -92,7 +92,7 @@ Each folder has one kind of code, so a file does one thing:
 | `job/` | Runs the steps in order, one short function per step, keeps the job's state (`view.rs`) and sends it after each change (`events.rs`). Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
 | `browsers.rs` | The installed browsers, what reading each needs (Keychain, Full Disk Access or nothing) and the best guess. | nothing (the cookie library) |
-| `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language), in the store plugin's file. The window has no store permission. | nothing |
+| `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language, the output folder, saved only if Lectern can write there), in the store plugin's file. The folder dialog is opened by a Rust command through the dialog plugin; the window has no dialog permission. The window has no store permission. | nothing |
 | `quit.rs` | Whether a quit asks the window first (work runs), and on quit, stops the running job and waits for it, then removes the cookie reader's work folders. | `jobs.rs`, `system/` |
 | `window.rs` | Closing, reopening and quitting as macOS and Windows expect, and the Mac menu's Quit item. | `quit.rs`, `jobs.rs` |
 | `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |

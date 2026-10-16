@@ -1,3 +1,5 @@
+import { useCallback } from "react";
+
 import { browsers, chooseBrowser, type BrowserChoice } from "../api/tauri";
 import { useSaved } from "./useSaved";
 
@@ -18,6 +20,7 @@ export interface Browsers {
 
 /** The installed browsers and the user's choice among them, for the first run and Settings. */
 export function useBrowsers(): Browsers {
-  const { value, change } = useSaved(BROWSERS, browsers, chooseBrowser);
-  return { choice: value, choose: change };
+  const { value, save } = useSaved(BROWSERS, browsers);
+  const choose = useCallback((id: string) => save(chooseBrowser(id)).then(() => undefined), [save]);
+  return { choice: value, choose };
 }

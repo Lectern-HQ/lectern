@@ -101,6 +101,32 @@ describe("Settings", () => {
     expect(screen.getByText("Settings are saved on this computer only.")).toBeTruthy();
   });
 
+  it("changes the output folder through the dialog Rust opens", async () => {
+    fake.handlers.set("choose_output_folder", () => (general = { ...general, outputFolder: "/Volumes/USB/Lectures" }));
+    await openSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(invoke).toHaveBeenCalledWith("choose_output_folder");
+    expect(await screen.findByText("/Volumes/USB/Lectures")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why Rust refused a folder, and keeps the old one", async () => {
+    fake.handlers.set("choose_output_folder", () => Promise.reject("cannot write in this folder: Permission denied"));
+    await openSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Cannot write in this folder: Permission denied.");
+    expect(screen.getByText("~/Documents/Lectern Transcripts")).toBeTruthy();
+  });
+
+  it("changes nothing when the dialog is closed", async () => {
+    fake.handlers.set("choose_output_folder", () => general);
+    await openSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("choose_output_folder"));
+    expect(screen.getByText("~/Documents/Lectern Transcripts")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("has no output folder line when Rust could not give the settings", async () => {
     fake.handlers.delete("general_settings");
     await openSettings();

@@ -20,7 +20,7 @@ export function App() {
   const { state, start, cancel, reset, retry } = useJob();
   const models = useModels();
   const { choice, choose } = useBrowsers();
-  const { general, chooseLanguage } = useGeneralSettings();
+  const { general, chooseLanguage, chooseOutputFolder } = useGeneralSettings();
   const [view, setView] = useState<View>("transcribe");
   const [firstRunDone, setFirstRunDone] = useState(false);
   const quitRequest = useQuitRequest();
@@ -74,6 +74,7 @@ export function App() {
           onChooseBrowser={(id) => void choose(id)}
           general={general}
           onChooseLanguage={(code) => void chooseLanguage(code)}
+          onChooseFolder={chooseOutputFolder}
         />
       ) : (
         main
