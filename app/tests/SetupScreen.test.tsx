@@ -46,15 +46,19 @@ describe("the first run", () => {
   it("shows the download's size and the free space", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Download the speech model" });
-    expect(screen.getByText("To download: 1.6 GB")).toBeTruthy();
-    expect(screen.getByText("Free on your disk: 50.0 GB")).toBeTruthy();
+    const sizes = screen.getByRole("region", { name: "Speech model" });
+    expect(sizes.textContent).toContain("Download size1.6 GB");
+    expect(sizes.textContent).toContain("Free disk space50.0 GB");
+    expect(sizes.textContent).toContain("English, French, German, Italian");
+    // Not part of the first run here, so no step count.
+    expect(screen.queryByText(/Step \d of/)).toBeNull();
   });
 
   it("leaves out the free space when the system does not say", async () => {
     status = { ...status, freeBytes: null as unknown as number };
     render(<App />);
-    await screen.findByText("To download: 1.6 GB");
-    expect(screen.queryByText(/Free on your disk/)).toBeNull();
+    await screen.findByText("Download size");
+    expect(screen.queryByText("Free disk space")).toBeNull();
   });
 
   it("shows progress, then the main screen once the models are in place", async () => {
@@ -97,7 +101,10 @@ describe("the first run", () => {
     await act(async () => fail({ kind: "modelDownloadFailed", detail: "the connection timed out" }));
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("The speech model could not be downloaded");
-    expect(alert.textContent).toContain("Check your internet connection, then retry. What happened: the connection timed out.");
+    expect(alert.className).toContain("banner-warn");
+    expect(alert.textContent).toContain(
+      "Check your internet connection, then retry. What happened: the connection timed out.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByRole("button", { name: "Pause" });
     expect(screen.queryByRole("alert")).toBeNull();
@@ -105,13 +112,22 @@ describe("the first run", () => {
 
   it("shows the download again when a job finds the model missing", async () => {
     status = { installed: true, downloadBytes: 0, freeBytes: null as unknown as number };
-    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
+    fake.handlers.set("check_link", () => ({
+      kind: "usable",
+      host: "a.ch",
+      browser: "Dia",
+      unreadable: [],
+      needsAccess: [],
+    }));
     fake.handlers.set("start_job", () => Promise.reject({ kind: "modelMissing" }));
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: "https://a.ch/play/1" } });
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
     fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Go back to the start to download it.");
+    const missing = await screen.findByRole("alert");
+    expect(missing.textContent).toContain("Go back to the start to download it.");
+    // It cannot be retried, so it is shown as an error, not a warning.
+    expect(missing.className).toContain("banner-err");
     status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: null as unknown as number };
     fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
     await screen.findByRole("heading", { name: "Download the speech model" });

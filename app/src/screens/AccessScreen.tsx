@@ -19,7 +19,7 @@ interface Props {
 export function AccessScreen({ browser, onContinue, onBack }: Props) {
   const { name, keychain, fullDiskAccess } = browser;
   return (
-    <main className="page">
+    <main className="page access-page">
       <div className="access">
         <div className="col access-text">
           <StepCount step="access" />
@@ -29,7 +29,7 @@ export function AccessScreen({ browser, onContinue, onBack }: Props) {
             <button className="btn btn-quiet" type="button" onClick={onBack}>
               {fullDiskAccess ? "Choose another browser" : "Back"}
             </button>
-            <button className="btn btn-primary" type="button" autoFocus onClick={onContinue}>
+            <button className="btn btn-primary foot-next-sm" type="button" autoFocus onClick={onContinue}>
               Continue
             </button>
           </div>
@@ -87,7 +87,8 @@ function KeychainDrawing() {
         role="img"
         aria-label="Drawing of the macOS dialog: a message, a password field, and the buttons Deny, Allow and Always Allow. Always Allow is marked."
       >
-        <div className="macdlg-message">
+        <div className="macdlg-message macdlg-part">
+          <MarkNumber n={1} />
           <span className="macdlg-icon">
             <Icon name="lock" />
           </span>
@@ -96,18 +97,33 @@ function KeychainDrawing() {
             the "login" keychain password.
           </span>
         </div>
-        <div className="mfield">
-          {Array.from({ length: 8 }, (_, i) => (
-            <i key={i} />
-          ))}
+        <div className="macdlg-part">
+          <MarkNumber n={2} />
+          <div className="mfield">
+            {Array.from({ length: 8 }, (_, i) => (
+              <i key={i} />
+            ))}
+          </div>
         </div>
-        <div className="macdlg-buttons">
+        <div className="macdlg-buttons macdlg-part">
+          <MarkNumber n={3} />
           <span className="mbtn">Deny</span>
           <span className="mbtn">Allow</span>
           <span className="mbtn pick">Always Allow</span>
         </div>
       </div>
-      <p className="t-cap access-note">Drawn by macOS, not by {APP_NAME}. The password field appears only if macOS asks for your Mac password.</p>
+      <p className="t-cap access-note">
+        Drawn by macOS, not by {APP_NAME}. The password field appears only if macOS asks for your Mac password.
+      </p>
     </figure>
+  );
+}
+
+/** The step number beside a part of the drawing, matching the numbered steps. */
+function MarkNumber({ n }: { n: number }) {
+  return (
+    <span className="num macdlg-num" aria-hidden="true">
+      {n}
+    </span>
   );
 }

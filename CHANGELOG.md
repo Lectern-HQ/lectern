@@ -16,6 +16,7 @@ The first beta for macOS (Apple Silicon, macOS 13 or later).
 - Transcript view: paragraphs with their start time, the skipped break, search, Copy all, Export as `.txt`, `.srt` or `.vtt`, Show in Finder.
 - Settings: the browser used for logins (with which ones have a login for the last site), the default transcript language, the output folder, keeping the downloaded recording, deleting a dropped `cookies.txt`, and a Privacy tab.
 - Closing the window keeps Lectern running on macOS; Quit asks first while work runs; only one copy of the app runs.
+- The look of the design canvas: its two typefaces (Bricolage Grotesque and Newsreader, OFL) ship with the app, so nothing is loaded from the network; problems the user cannot fix are shown as errors, the others as warnings.
 
 ### Security
 - Only the lecture's site's cookies are read, written to a private file for one download and deleted after it; nothing about lectures, logins or transcripts leaves the computer.

@@ -32,8 +32,7 @@
   --r-md: 4px;
   --r-lg: 8px;
 
-  /* The design uses Bricolage Grotesque and Newsreader. They are bundled with the app in a
-     later step (no fonts are loaded from the network); until then system fonts stand in. */
+  /* Bricolage Grotesque and Newsreader ship with the app (fonts.css); the rest are fallbacks. */
   --display: "Bricolage Grotesque", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
   --sans: "Bricolage Grotesque", ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text",
     "Segoe UI", system-ui, sans-serif;

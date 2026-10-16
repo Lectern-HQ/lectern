@@ -7,11 +7,12 @@ interface Props {
   failure: JobFailure;
 }
 
-/** Why a job stopped and what to do about it, in the words of `app/shared/failures.json`. */
+/** Why a job stopped and what to do about it, in the words of `app/shared/failures.json`. A
+ *  failure that cannot be retried is one the user cannot fix inside the app, so it is an error. */
 export function FailureBanner({ failure }: Props) {
   const message = failureMessage(failure);
   return (
-    <Banner tone="warn" icon="warning" title={message.title}>
+    <Banner tone={message.retry ? "warn" : "err"} icon={message.retry ? "warning" : "stop"} title={message.title}>
       {message.body}
     </Banner>
   );

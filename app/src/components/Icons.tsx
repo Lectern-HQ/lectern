@@ -51,6 +51,12 @@ const paths = {
       <path d="M12 10v4.5M12 17.5h.01" />
     </>
   ),
+  stop: (
+    <>
+      <path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

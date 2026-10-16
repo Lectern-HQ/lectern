@@ -7,7 +7,7 @@ export function DownloadProgress({ progress }: { progress: ModelProgress }) {
   return (
     <div className="setup-progress">
       <ProgressBar share={progress.total ? progress.done / progress.total : 0} label="Speech model" />
-      <div className="t-small text2">
+      <div className="t-small strong mono">
         {formatBytes(progress.done)} of {formatBytes(progress.total)}
       </div>
     </div>

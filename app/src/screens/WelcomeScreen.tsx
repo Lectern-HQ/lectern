@@ -16,9 +16,6 @@ export function WelcomeScreen({ onStart }: { onStart: () => void }) {
     <div className="welcome">
       <main className="welcome-main">
         <div className="welcome-text">
-          <svg className="welcome-mark" viewBox="0 0 48 48" role="img" aria-label={APP_NAME}>
-            <path d="M4 12L44 28V42H4Z" />
-          </svg>
           <h1 className="t-display">{APP_NAME} turns a recorded lecture into a clean transcript with timestamps.</h1>
           <div>
             <div className="strong welcome-promise">Everything stays on your computer.</div>
