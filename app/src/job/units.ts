@@ -23,3 +23,19 @@ const DETAIL: Record<ProgressUnit, (done: number, total: number | null) => strin
 export function progressDetail(unit: ProgressUnit | undefined, done: number, total: number | null): string | undefined {
   return unit ? DETAIL[unit](done, total) : undefined;
 }
+
+/** A recording's length as the design writes it: `1h 45min`, or `52 min` under an hour. */
+export function formatDuration(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}min` : `${minutes} min`;
+}
+
+/** The months as the design writes them. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** `2026-10-13` as `13 Oct 2026`. */
+export function formatDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return `${date} ${MONTHS[month - 1] ?? ""} ${year}`;
+}

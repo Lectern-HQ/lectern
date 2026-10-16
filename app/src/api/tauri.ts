@@ -72,6 +72,23 @@ export interface SiteLogins {
   loggedIn: string[];
 }
 
+/** One piece of the transcript for reading (`Passage` in Rust). */
+export type Passage =
+  | {
+      kind: "paragraph";
+      /** Where it starts, in seconds. */
+      start: number;
+      /** `start` as the `.txt` writes it, for example `0:38:41`. */
+      clock: string;
+      /** What was said. */
+      text: string;
+    }
+  | {
+      kind: "break";
+      /** "Break skipped, 17 min". */
+      label: string;
+    };
+
 /** A finished job: what was transcribed and where it was saved. */
 export interface Transcript {
   /** The lecture's title from the site. */
@@ -86,6 +103,14 @@ export interface Transcript {
   files: { txt: string; srt: string; vtt: string; json: string };
   /** Where the recording was kept, or null when recordings are not kept. */
   media: string | null;
+  /** The transcript for reading: paragraphs and the break. */
+  passages: Passage[];
+  /** The `.txt` text, for Copy all. */
+  text: string;
+  /** The day of the job, `YYYY-MM-DD`. */
+  date: string;
+  /** How long the recording runs, in seconds. */
+  duration: number;
   /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
   folder: string;
 }
@@ -136,6 +161,17 @@ export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
 /** Saves whether the downloaded recording is kept, and returns the settings as Rust now has them. */
 export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_keep_media", { keep });
+}
+
+/** The formats a transcript can be exported in. */
+export type ExportFormat = "txt" | "srt" | "vtt";
+
+/**
+ * Exports the last transcript as `format`: Rust asks where with the system's save dialog.
+ * Resolves to where it went (`~/...`), or null if the user closed the dialog.
+ */
+export function exportTranscript(format: ExportFormat): Promise<string | null> {
+  return invoke<string | null>("export_transcript", { format });
 }
 
 /** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */

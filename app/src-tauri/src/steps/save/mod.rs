@@ -5,6 +5,7 @@
 
 mod formats;
 mod naming;
+mod reading;
 
 use std::path::{Path, PathBuf};
 
@@ -13,8 +14,10 @@ use serde::Serialize;
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
 
-use formats::{to_srt, to_txt, to_vtt};
+pub use formats::to_txt;
+use formats::{to_srt, to_vtt};
 pub use naming::{FALLBACK_TITLE, date_from_days, file_stem};
+pub use reading::{Passage, passages};
 
 /// The files written for one transcript.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -45,6 +48,16 @@ impl SavedFiles {
     /// Every file, for checks that apply to all of them.
     pub fn all(&self) -> [&Path; 4] {
         [&self.txt, &self.srt, &self.vtt, &self.json]
+    }
+
+    /// The file of `format` (`txt`, `srt` or `vtt`), the ones a user exports.
+    pub fn exported(&self, format: &str) -> Option<&Path> {
+        match format {
+            "txt" => Some(&self.txt),
+            "srt" => Some(&self.srt),
+            "vtt" => Some(&self.vtt),
+            _ => None,
+        }
     }
 }
 
@@ -94,6 +107,16 @@ pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<P
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_text_and_subtitles_are_exported() {
+        let files = SavedFiles::at(Path::new("/out"), "s");
+        assert_eq!(files.exported("srt"), Some(Path::new("/out/s.srt")));
+        assert_eq!(files.exported("txt"), Some(Path::new("/out/s.txt")));
+        assert_eq!(files.exported("vtt"), Some(Path::new("/out/s.vtt")));
+        assert_eq!(files.exported("json"), None);
+        assert_eq!(files.exported("../x"), None);
+    }
 
     #[test]
     fn the_kept_recording_takes_the_transcripts_name_and_never_replaces_a_file() {

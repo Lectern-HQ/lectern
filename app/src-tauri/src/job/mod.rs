@@ -107,6 +107,14 @@ pub struct Transcript {
     pub files: SavedFiles,
     /// Where the recording was kept, if the user keeps recordings.
     pub media: Option<PathBuf>,
+    /// The transcript for reading: paragraphs with their start time, and the break.
+    pub passages: Vec<save::Passage>,
+    /// The `.txt` text, for Copy all.
+    pub text: String,
+    /// The day of the job, `YYYY-MM-DD`.
+    pub date: String,
+    /// How long the recording runs, in seconds, as far as the speech and silences show.
+    pub duration: f64,
     /// The folder they were saved in, as the window shows it (`~/Documents/...`).
     pub folder: String,
 }
@@ -144,12 +152,24 @@ where
     Ok(Transcript {
         title,
         language: request.language.into(),
+        passages: save::passages(&segments, &audio.silences),
+        text: save::to_txt(&segments, &audio.silences),
+        date: request.date.into(),
+        duration: duration(&segments, &audio.silences),
         silences: audio.silences,
         segments,
         files,
         media,
         folder: request.output_shown.into(),
     })
+}
+
+/// How long the recording runs, in seconds: the latest end among the speech and the
+/// silences (a silence running to the end counts from its start).
+fn duration(segments: &[Segment], silences: &[Silence]) -> f64 {
+    let speech = segments.iter().map(|s| s.end);
+    let quiet = silences.iter().map(|s| s.end.unwrap_or(s.start));
+    speech.chain(quiet).fold(0.0, f64::max)
 }
 
 /// How a job ended, as the window is told: if the user pressed Cancel, the job counts as
@@ -447,6 +467,22 @@ mod tests {
         let login = crate::testing::login_with(value);
         paths.push(login.cookies.path().to_owned());
         Ok(login)
+    }
+
+    #[test]
+    fn the_duration_is_the_latest_end_of_speech_or_silence() {
+        let speech = [Segment {
+            start: 1.0,
+            end: 9.0,
+            text: "x".into(),
+        }];
+        let open_end = Silence {
+            start: 12.0,
+            end: None,
+        };
+        assert_eq!(duration(&speech, &[]), 9.0);
+        assert_eq!(duration(&speech, &[open_end]), 12.0);
+        assert_eq!(duration(&[], &[]), 0.0);
     }
 
     #[test]

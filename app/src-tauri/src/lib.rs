@@ -10,6 +10,7 @@
 
 mod browsers;
 mod commands;
+mod finished;
 mod job;
 mod jobs;
 mod places;
@@ -37,6 +38,7 @@ pub fn run() {
         // permission, which the test below checks.
         .plugin(tauri_plugin_dialog::init())
         .manage(jobs::Jobs::default())
+        .manage(finished::Finished::default())
         .manage(quit::QuitWatch::default())
         .on_window_event(window::on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -50,6 +52,7 @@ pub fn run() {
             commands::choose_output_folder,
             commands::site_logins,
             commands::choose_keep_media,
+            commands::export_transcript,
             commands::model_status,
             commands::install_models,
             commands::watch_quit,

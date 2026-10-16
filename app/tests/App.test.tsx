@@ -88,6 +88,10 @@ describe("transcribing a lecture", () => {
           json: "x.json",
         },
         media: "/Users/luca/Documents/Lectern Transcripts/2026-10-14 Politics.mp4",
+        passages: [],
+        text: "",
+        date: "2026-10-14",
+        duration: 0,
         folder: "~/Documents/Lectern Transcripts",
       }),
     );
@@ -95,6 +99,9 @@ describe("transcribing a lecture", () => {
     expect(screen.getByText(/The recording is kept as 2026-10-14 Politics\.mp4\./)).toBeTruthy();
     expect(screen.getByText(/2026-10-14 Politics\.txt/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
+    expect(screen.getByLabelText("Search in transcript")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.click(screen.getByRole("button", { name: "Transcribe another lecture" }));
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });

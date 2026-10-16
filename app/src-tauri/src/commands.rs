@@ -3,10 +3,11 @@
 //! Each command is thin: the work is in `job`, `steps` and `system`.
 
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::browsers::{self, BrowserList};
+use crate::finished::Finished;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
@@ -38,7 +39,7 @@ pub async fn start_job<R: Runtime>(
     // Only for the login line in Settings: a site that cannot be remembered changes nothing
     // for the job, which checks the link itself.
     drop(settings::remember_site(&app, &link));
-    exclusive(&app, &jobs, move |places, cancel| {
+    let transcript = exclusive(&app, &jobs, move |places, cancel| {
         // The window may have closed; the job goes on until it ends or is cancelled.
         let mut events = Events::new(move |view| drop(on_event.send(view)));
         let request = JobRequest {
@@ -54,7 +55,9 @@ pub async fn start_job<R: Runtime>(
         let result = result.and_then(|transcript| cleaned.map(|()| transcript));
         job::settle(result, &cancel, &mut events)
     })
-    .await
+    .await?;
+    app.state::<Finished>().set(transcript.files.clone());
+    Ok(transcript)
 }
 
 /// Whether the speech models are installed, and if not, the download's size and the free
@@ -173,6 +176,40 @@ pub fn choose_keep_media<R: Runtime>(
 ) -> Result<GeneralSettings, String> {
     settings::choose_keep_media(&app, keep)?;
     general_settings(app)
+}
+
+/// Exports the last transcript as `format` (`txt`, `srt` or `vtt`): Rust asks where with
+/// the system's save dialog and copies the file there. Returns where it went, as the window
+/// shows it, or nothing if the user closed the dialog. The window never passes a path.
+#[tauri::command]
+pub async fn export_transcript<R: Runtime>(
+    app: AppHandle<R>,
+    format: String,
+) -> Result<Option<String>, String> {
+    let source = app.state::<Finished>().file(&format)?;
+    let name = source
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let dialog = app.clone();
+    let picked = in_background(move || {
+        dialog
+            .dialog()
+            .file()
+            .set_title("Export the transcript")
+            .set_file_name(name)
+            .add_filter(format.clone(), &[format.as_str()])
+            .blocking_save_file()
+    })
+    .await?;
+    let Some(target) = picked else {
+        return Ok(None);
+    };
+    let target = target
+        .into_path()
+        .map_err(|e| format!("this place cannot be used: {e}"))?;
+    std::fs::copy(&source, &target).map_err(|e| format!("the file could not be saved: {e}"))?;
+    Ok(Some(places::shown_path(&app, &target)))
 }
 
 /// Asks the user for a folder for transcripts with the system's folder dialog, opened by
