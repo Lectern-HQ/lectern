@@ -1,18 +1,16 @@
 import { useState, type FormEvent } from "react";
 
-import { droppedCookies, type LinkCheck } from "../api/tauri";
-import { ConfirmDialog } from "../components/ConfirmDialog";
-import { CookiesGuide } from "../components/CookiesGuide";
-import { DroppedLine } from "../components/DroppedLine";
+import type { LinkCheck } from "../api/tauri";
+import { DropNotes } from "../components/DropNotes";
+import { DeleteDroppedQuestion } from "../components/DeleteDroppedQuestion";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { LinkField } from "../components/LinkField";
-import { LoginLine } from "../components/LoginLine";
 import type { Drops } from "../hooks/useDrops";
 import { useLinkCheck } from "../hooks/useLinkCheck";
-import { useLoaded } from "../hooks/useLoaded";
-import { TeacherQuestion } from "./TeacherQuestion";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
-import { APP_NAME, sentence } from "../job/messages";
+import { sentence } from "../job/messages";
+import { LinkLogin } from "./LinkLogin";
+import { TeacherQuestion } from "./TeacherQuestion";
 
 /** Props of {@link TranscribeScreen}. */
 interface Props {
@@ -26,11 +24,6 @@ interface Props {
   deleteDropped?: boolean | null;
   /** Saves the answer to "delete the cookies.txt after use?". */
   onDeleteDropped?: (remove: boolean) => void;
-}
-
-/** Loads what the dropped file has for the link in `key` (`<file name>\n<link>`). */
-function loadDropped(key: string) {
-  return droppedCookies(key.slice(key.indexOf("\n") + 1));
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
@@ -48,9 +41,6 @@ export function TranscribeScreen({
   const link = text.trim();
   const check = useLinkCheck(link || undefined);
   const unusable = check?.kind === "unusable";
-  const taken = drops?.taken;
-  const dropped = useLoaded(taken && link && !unusable ? `${taken}\n${link}` : undefined, loadDropped);
-  const [answered, setAnswered] = useState(false);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -59,16 +49,10 @@ export function TranscribeScreen({
 
   return (
     <form className="transcribe" onSubmit={submit}>
-      {drops?.hovering && (
-        <div className="drop-overlay" aria-live="polite">
-          Drop your cookies.txt to log in with it
-        </div>
-      )}
       <LinkField value={text} onChange={setText} problem={problemText(check)} />
       <div className="hero-row">
         <div className="quiet-line login-line" aria-live="polite">
-          {link && !unusable && taken && <DroppedLine dropped={dropped} onRemove={drops?.forget ?? noop} />}
-          {link && !unusable && !taken && <LoginLine status={check} />}
+          {link && !unusable && <LinkLogin link={link} status={check} drops={drops} />}
         </div>
         <LanguagePicker value={language} onChange={setLanguage} />
         <button className="btn btn-primary btn-lg" type="submit" disabled={!link || unusable}>
@@ -76,29 +60,10 @@ export function TranscribeScreen({
         </button>
       </div>
 
-      {drops?.refused && (
-        <p className="t-cap drop-problem" role="alert">
-          {sentence(drops.refused)}
-        </p>
-      )}
-      <CookiesGuide />
+      <DropNotes drops={drops} />
 
-      {taken && deleteDropped === null && !answered && (
-        <ConfirmDialog
-          title="Delete the cookies.txt after use?"
-          body={`It holds your logins. ${APP_NAME} can delete it permanently once the lecture is downloaded, and will do the same with the next ones. You can change this in Settings.`}
-          confirmLabel="Delete after use"
-          confirmTone="primary"
-          keepLabel="Keep the file"
-          onConfirm={() => {
-            setAnswered(true);
-            onDeleteDropped?.(true);
-          }}
-          onKeep={() => {
-            setAnswered(true);
-            onDeleteDropped?.(false);
-          }}
-        />
+      {drops?.taken && deleteDropped === null && (
+        <DeleteDroppedQuestion onAnswer={(remove) => onDeleteDropped?.(remove)} />
       )}
 
       <TeacherQuestion
@@ -119,6 +84,3 @@ function problemText(check: LinkCheck | null | undefined): string | undefined {
   if (check?.kind !== "unusable") return undefined;
   return `${sentence(check.problem)} Copy the lecture's address from your browser's top bar.`;
 }
-
-/** Does nothing, for a screen shown without drop handling. */
-function noop() {}
