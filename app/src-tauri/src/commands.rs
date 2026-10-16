@@ -208,7 +208,8 @@ fn run_job<F: Sink>(
     };
     let session = Session {
         login: |link: &str| session::cookie_file_for(link, asked.chosen),
-        settle: job::SESSION_SETTLE,
+        poll: job::SESSION_POLL,
+        patience: job::SESSION_PATIENCE,
     };
     job::run(&request, &tools, cancel, session, events)
 }

@@ -118,6 +118,19 @@ pub struct BrowserLogin {
     pub browser: String,
 }
 
+impl BrowserLogin {
+    /// A hash of the cookie file, to tell whether the browser has saved a new login since an
+    /// earlier read. Only the hash is kept, never the cookies. `None` if the file cannot be
+    /// read.
+    pub fn fingerprint(&self) -> Option<u64> {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let bytes = std::fs::read(self.cookies.path()).ok()?;
+        let mut hasher = DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        Some(hasher.finish())
+    }
+}
+
 /// What [`find_login`] found for a link.
 struct Login {
     /// The lecture's site.
@@ -280,6 +293,15 @@ fn first_login<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_fingerprint_changes_only_with_the_login() {
+        use crate::testing::login_with;
+        let first = login_with("old").fingerprint();
+        assert!(first.is_some());
+        assert_eq!(login_with("old").fingerprint(), first);
+        assert_ne!(login_with("new").fingerprint(), first);
+    }
 
     /// What the window says is in `app/shared/failures.json`; this text is for logs only.
     #[test]

@@ -70,7 +70,7 @@ describe("failure messages", () => {
 
   it("say to open a lecture in the browser whose login expired", () => {
     const message = failureMessage({ kind: "sessionExpired", browser: "Dia" });
-    expect(message.body).toMatch(/^Open any lecture in Dia, then retry\. If you just logged in/);
+    expect(message.body).toMatch(/^Open any lecture in Dia, then retry\. After you log in, Dia can take up to half a minute/);
     expect(message.retry).toBe(true);
   });
 
