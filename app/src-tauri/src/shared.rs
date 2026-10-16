@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+use crate::system::built_in;
+
 /// A transcript language the app offers.
 #[derive(Debug, Deserialize)]
 pub struct Language {
@@ -21,9 +23,34 @@ struct LanguageList {
 
 /// The offered languages, parsed once from the file built into the app.
 static LANGUAGES: LazyLock<LanguageList> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../shared/languages.json"))
-        .unwrap_or_else(|e| panic!("app/shared/languages.json is not valid: {e}"))
+    built_in::parse(
+        include_str!("../../shared/languages.json"),
+        "app/shared/languages.json",
+    )
 });
+
+/// `app/shared/words.json`: phrases said in more than one place, only those Rust writes.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Words {
+    /// The line for a skipped break, with `{minutes}` for its length.
+    break_skipped: String,
+}
+
+/// The shared phrases, parsed once from the file built into the app.
+static WORDS: LazyLock<Words> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/words.json"),
+        "app/shared/words.json",
+    )
+});
+
+/// The line for a break of `minutes` that was skipped, as the window also says it.
+pub fn break_skipped(minutes: u32) -> String {
+    WORDS
+        .break_skipped
+        .replace("{minutes}", &minutes.to_string())
+}
 
 /// Every language the app offers, in the picker's order.
 pub fn languages() -> &'static [Language] {
@@ -37,6 +64,11 @@ pub fn is_offered_language(code: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_break_line_comes_from_the_shared_words() {
+        assert_eq!(super::break_skipped(17), "Break skipped, 17 min");
+    }
+
     use super::*;
     use crate::job::{JobFailure, StepId};
 

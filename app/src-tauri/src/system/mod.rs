@@ -2,9 +2,11 @@
 //! tools and the speech models, downloading the models on first run, and the private work
 //! folder (with keeping the computer awake while a job runs).
 
+pub mod built_in;
 pub mod fetch;
 pub mod http;
 pub mod install;
+pub mod lock;
 pub mod models;
 pub mod process;
 pub mod tools;

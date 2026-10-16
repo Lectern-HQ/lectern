@@ -2,14 +2,14 @@
   {
     "kind": "notLoggedIn",
     "title": "You are not logged in",
-    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then retry.[ Lectern could check {needsAccess} only with {fullDiskAccess}, so logging in with another browser is the better choice.][ Lectern could not check {unreadable}.]",
+    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then try again.[ {app} could check {needsAccess} only with {fullDiskAccess}, so logging in with another browser is the better choice.][ {app} could not check {unreadable}.]",
     "defaults": { "browser": "your browser" },
     "retry": true
   },
   {
     "kind": "needsAccess",
-    "title": "Lectern cannot read {browser}",
-    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser, then retry. Otherwise Lectern needs {fullDiskAccess}: turn it on for Lectern in System Settings > Privacy & Security > Full Disk Access, then quit and reopen Lectern.",
+    "title": "{app} cannot read {browser}",
+    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser, then retry. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
     "retry": true
   },
   {
@@ -26,8 +26,8 @@
   },
   {
     "kind": "keychainDenied",
-    "title": "Lectern could not read your login",
-    "body": "To read your login in {browser}, Lectern asks your Mac for the key {browser} keeps in the Keychain. Retry and choose Allow in the dialog.",
+    "title": "{app} could not read your login",
+    "body": "To read your login in {browser}, {app} asks your Mac for the key {browser} keeps in the Keychain. Retry and choose Allow in the dialog.",
     "retry": true
   },
   {
@@ -39,13 +39,13 @@
   {
     "kind": "unsupportedSite",
     "title": "This site is not supported",
-    "body": "Lectern cannot download recordings from this site. Check that the link opens a lecture recording.",
+    "body": "{app} cannot download recordings from this site. Check that the link opens a lecture recording.",
     "retry": false
   },
   {
     "kind": "protectedStream",
     "title": "This recording is protected",
-    "body": "The site protects this recording against downloading, so Lectern cannot transcribe it.",
+    "body": "The site protects this recording against downloading, so {app} cannot transcribe it.",
     "retry": false
   },
   {
@@ -56,8 +56,8 @@
   },
   {
     "kind": "toolMissing",
-    "title": "Lectern is incomplete",
-    "body": "Part of the app is missing ({tool}). Install Lectern again.",
+    "title": "{app} is incomplete",
+    "body": "Part of the app is missing ({tool}). Install {app} again.",
     "retry": false
   },
   {

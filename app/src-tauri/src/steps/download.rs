@@ -26,7 +26,7 @@ const LOGIN_PAGES: &[&str] = &[
     "/shiblogin?",
 ];
 /// What yt-dlp says when it has no way to read a site. Lower case.
-const UNSUPPORTED_SITE: &str = "unsupported url";
+const UNSUPPORTED_SITE: &[&str] = &["unsupported url"];
 /// What yt-dlp says about a recording protected against downloading. Lower case; whole
 /// words, so a link that happens to contain "drm" does not count.
 const PROTECTED: &[&str] = &["drm protected", "drm-protected"];
@@ -137,11 +137,10 @@ pub struct Downloaded {
 /// `None` when the reason is not the site's. The login check comes first: an expired
 /// session also makes yt-dlp say "Unsupported URL", about the login page.
 pub fn site_reason(stderr: &str) -> Option<DownloadError> {
-    let lower = stderr.to_lowercase();
-    let says = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+    let says = |phrases| process::mentions_any(stderr, phrases);
     if says(LOGIN_PAGES) {
         Some(DownloadError::SessionExpired)
-    } else if says(&[UNSUPPORTED_SITE]) {
+    } else if says(UNSUPPORTED_SITE) {
         Some(DownloadError::UnsupportedSite)
     } else if says(PROTECTED) {
         Some(DownloadError::ProtectedStream)

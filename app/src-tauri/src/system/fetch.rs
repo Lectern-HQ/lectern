@@ -12,10 +12,7 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 
 use crate::system::http::{Client, Head, Message};
-use crate::system::process::Cancel;
-
-/// How often the wait for the next bytes checks whether the user pressed Cancel.
-const CANCEL_CHECK: Duration = Duration::from_millis(100);
+use crate::system::process::{CANCEL_CHECK, Cancel};
 /// A download that sends nothing for this long has stalled.
 const IDLE_LIMIT: Duration = if cfg!(test) {
     Duration::from_secs(1)

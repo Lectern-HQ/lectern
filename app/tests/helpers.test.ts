@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { sentence } from "../src/job/messages";
-import { displayFolder, fileName } from "../src/job/paths";
+import { extension, fileName } from "../src/job/paths";
 
 describe("error sentences", () => {
   it("start with a capital and end with a full stop", () => {
@@ -15,15 +15,16 @@ describe("error sentences", () => {
 });
 
 describe("paths for display", () => {
-  it("show the file name and the folder with the home folder as ~", () => {
-    const path = "/Users/luca/Documents/Lectern Transcripts/2026-10-14 Macro (1).txt";
-    expect(fileName(path)).toBe("2026-10-14 Macro (1).txt");
-    expect(displayFolder(path)).toBe("~/Documents/Lectern Transcripts");
+  it("show the file name and its extension", () => {
+    const path = "/Users/someone/Documents/Lectern Transcripts/2026-10-14 Macro (1).srt";
+    expect(fileName(path)).toBe("2026-10-14 Macro (1).srt");
+    expect(extension(path)).toBe(".srt");
   });
 
-  it("handle Windows paths", () => {
-    const path = "C:\\Users\\luca\\Documents\\Lectern Transcripts\\a.txt";
-    expect(fileName(path)).toBe("a.txt");
-    expect(displayFolder(path)).toBe("~/Documents/Lectern Transcripts");
+  it("handle Windows paths and names without an extension", () => {
+    expect(fileName("C:\\Users\\someone\\a.txt")).toBe("a.txt");
+    expect(extension("C:\\Users\\someone\\a.txt")).toBe(".txt");
+    expect(extension("/x/README")).toBe("");
+    expect(extension("/x/.hidden")).toBe("");
   });
 });

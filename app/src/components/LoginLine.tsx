@@ -1,4 +1,5 @@
 import type { LoginStatus } from "../api/tauri";
+import { failureMessage } from "../job/failures";
 import { Icon } from "./Icons";
 
 /** Props of {@link LoginLine}. */
@@ -19,10 +20,18 @@ export function LoginLine({ status }: Props) {
       </>
     );
   }
+  // The same words as the failure a job stops with when no browser is logged in.
+  const { body } = failureMessage({
+    kind: "notLoggedIn",
+    host: status.host,
+    browser: null,
+    unreadable: status.unreadable,
+    needsAccess: status.needsAccess,
+  });
   return (
     <>
       <Icon name="warning" small />
-      <span>No browser is logged in to {status.host}. Log in there in your browser, then come back.</span>
+      <span>{body}</span>
     </>
   );
 }

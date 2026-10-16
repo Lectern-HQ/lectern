@@ -38,7 +38,7 @@ describe("failure messages", () => {
     expect(message).toEqual({
       title: "You are not logged in",
       body:
-        "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then retry. " +
+        "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then try again. " +
         "Lectern could check Google Chrome, Firefox only with Full Disk Access, which lets an app read all " +
         "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
         "Lectern could not check Brave.",
@@ -48,7 +48,7 @@ describe("failure messages", () => {
 
   it("use default words for an empty field and leave out a part whose field is empty", () => {
     const { body } = failureMessage({ kind: "notLoggedIn", host: "a.ch", browser: null, unreadable: [], needsAccess: [] });
-    expect(body).toBe("No browser is logged in to a.ch. Log in to a.ch in your browser, then retry.");
+    expect(body).toBe("No browser is logged in to a.ch. Log in to a.ch in your browser, then try again.");
   });
 
   it("name the browser, in the title too, when its login cannot be read", () => {

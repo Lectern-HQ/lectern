@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 /// Keep only the end of a tool's error output: the reason is in the last lines.
 const STDERR_KEEP: usize = 4096;
 
-/// How often a wait checks whether the user pressed Cancel.
-const CANCEL_CHECK: Duration = Duration::from_millis(100);
+/// How often a wait checks whether the user pressed Cancel: the one interval for every
+/// wait that can be cancelled.
+pub const CANCEL_CHECK: Duration = Duration::from_millis(100);
 
 /// What the operating system says when the disk is full, in lower case: macOS and Linux,
 /// then Windows.
@@ -65,7 +66,7 @@ impl Cancel {
 
     /// The shared state, usable even if another thread panicked while holding it.
     fn lock(&self) -> std::sync::MutexGuard<'_, CancelState> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        super::lock::lock(&self.0)
     }
 }
 
@@ -265,8 +266,14 @@ fn tool_name(program: &Path) -> String {
 
 /// Whether `text` (a tool's error output or an error message) says the disk is full.
 pub fn says_disk_full(text: &str) -> bool {
+    mentions_any(text, DISK_FULL)
+}
+
+/// Whether `text` contains one of `phrases`, ignoring case. `phrases` are lower case. The
+/// one way the app recognises what a tool or the system says.
+pub fn mentions_any(text: &str, phrases: &[&str]) -> bool {
     let lower = text.to_lowercase();
-    DISK_FULL.iter().any(|words| lower.contains(words))
+    phrases.iter().any(|phrase| lower.contains(phrase))
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
+use crate::system::lock::lock;
 use crate::system::process::{self, Cancel, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
@@ -158,7 +159,7 @@ pub fn make_wav(
         cancel,
         |line| {
             if let Some(done_seconds) = parse_progress_seconds(line) {
-                let total_seconds = *total.lock().unwrap_or_else(|e| e.into_inner());
+                let total_seconds = *lock(&total);
                 on_progress(Progress {
                     done_seconds,
                     total_seconds,
@@ -167,10 +168,7 @@ pub fn make_wav(
         },
         move |line| {
             if let Some(seconds) = parse_duration(line) {
-                found
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .get_or_insert(seconds);
+                lock(&found).get_or_insert(seconds);
             }
         },
     )?;
@@ -192,13 +190,13 @@ pub fn find_silences(
         |_| {},
         move |line| {
             if line.contains("silence_") {
-                let mut text = collected.lock().unwrap_or_else(|e| e.into_inner());
+                let mut text = lock(&collected);
                 text.push_str(line);
                 text.push('\n');
             }
         },
     )?;
-    let text = lines.lock().unwrap_or_else(|e| e.into_inner());
+    let text = lock(&lines);
     Ok(parse_silences(&text))
 }
 

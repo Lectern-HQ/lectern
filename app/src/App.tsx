@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { AppShell } from "./components/AppShell";
-import { useAppInfo } from "./hooks/useAppInfo";
 import { useBrowsers } from "./hooks/useBrowsers";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
@@ -13,15 +12,10 @@ import { TranscribeScreen } from "./screens/TranscribeScreen";
 /** The whole window: on the first run the welcome, browser and permission screens, then
  *  the model download if it is missing, then the main screen or the running job. */
 export function App() {
-  const info = useAppInfo();
   const { state, start, cancel, reset, retry } = useJob();
   const models = useModels();
   const { choice, choose } = useBrowsers();
   const [firstRunDone, setFirstRunDone] = useState(false);
-
-  useEffect(() => {
-    if (info) document.title = info.name;
-  }, [info]);
 
   const { setup } = models;
   /** Leaves a finished job; the models are checked again, in case they went missing. */

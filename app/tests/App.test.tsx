@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
@@ -9,10 +9,6 @@ vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
-vi.mock("@tauri-apps/api/app", () => ({
-  getName: () => Promise.resolve("Lectern"),
-  getVersion: () => Promise.resolve("0.1.0"),
-}));
 
 const LINK = "https://mediaserver.unige.ch/play/311754";
 
@@ -58,7 +54,6 @@ describe("transcribing a lecture", () => {
   it("starts the job with the link and language, then shows each step", async () => {
     await startTranscribing();
     expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
-    await waitFor(() => expect(document.title).toBe("Lectern"));
 
     send([
       { kind: "stepDone", step: "login" },
@@ -89,6 +84,7 @@ describe("transcribing a lecture", () => {
           vtt: "x.vtt",
           json: "x.json",
         },
+        folder: "~/Documents/Lectern Transcripts",
       }),
     );
     expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();

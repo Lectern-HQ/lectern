@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { BrowserChoice } from "../api/tauri";
 import { StepCount } from "../components/StepCount";
+import { APP_NAME } from "../job/messages";
 
 /** Props of {@link BrowserScreen}. */
 interface Props {
@@ -31,13 +32,13 @@ export function BrowserScreen({ choice, onChoose, onBack }: Props) {
         <div>
           <h1 className="t-title page-title">Which browser do you watch your lectures in?</h1>
           <p className="t-small text2 screen-sub">
-            Lectern uses the login you already have there. You never type a password in Lectern.
+            {APP_NAME} uses the login you already have there. You never type a password in {APP_NAME}.
           </p>
         </div>
         <fieldset className="plain">
           <legend className="label">Installed browsers</legend>
           {choice.browsers.length === 0 ? (
-            <p className="t-small text2">Lectern found no browser it can read on this computer.</p>
+            <p className="t-small text2">{APP_NAME} found no browser it can read on this computer.</p>
           ) : (
             <div className="bl">
               {choice.browsers.map((browser) => (

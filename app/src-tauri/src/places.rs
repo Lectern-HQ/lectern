@@ -1,14 +1,15 @@
 //! The folders a job uses, and the date in the file names.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::steps::save;
 use crate::system::{models, work};
 
-/// The folder in the user's Documents folder where transcripts are saved.
-const OUTPUT_FOLDER: &str = "Lectern Transcripts";
+/// The end of the folder's name in the user's Documents folder where transcripts are
+/// saved, after the app's name: `Lectern Transcripts`.
+const OUTPUT_SUFFIX: &str = " Transcripts";
 
 /// Where a job works, saves, and finds the speech models.
 pub struct Places {
@@ -16,6 +17,8 @@ pub struct Places {
     pub work: PathBuf,
     /// `Lectern Transcripts` in the user's Documents folder.
     pub output: PathBuf,
+    /// `output` as the window shows it, the home folder written `~`.
+    pub output_shown: String,
     /// Folders that may hold the speech models, in the order they are searched.
     pub models: Vec<PathBuf>,
 }
@@ -30,9 +33,11 @@ impl Places {
             .app_local_data_dir()
             .map_err(|e| format!("no data folder for the app: {e}"))?;
         let dev_models = std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from);
+        let output = output_dir(app)?;
         Ok(Self {
             work: work_dir(app)?,
-            output: output_dir(app)?,
+            output_shown: shown(&output, app.path().home_dir().ok().as_deref()),
+            output,
             models: models::search_folders(&data, dev_models),
         })
     }
@@ -63,11 +68,21 @@ fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// `Lectern Transcripts` in the user's Documents folder.
+/// `dir` for the window: inside `home`, it starts with `~`, as the Finder's Go to Folder
+/// accepts it. The system says where the home folder is; no pattern guesses it.
+fn shown(dir: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|h| dir.strip_prefix(h).ok()) {
+        Some(inside) => Path::new("~").join(inside).display().to_string(),
+        None => dir.display().to_string(),
+    }
+}
+
+/// `<app name> Transcripts` in the user's Documents folder; the name is `productName`.
 fn output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let folder = format!("{}{OUTPUT_SUFFIX}", app.package_info().name);
     app.path()
         .document_dir()
-        .map(|dir| dir.join(OUTPUT_FOLDER))
+        .map(|dir| dir.join(folder))
         .map_err(|e| format!("no Documents folder: {e}"))
 }
 
@@ -79,10 +94,20 @@ mod tests {
     fn transcripts_go_to_lectern_transcripts_in_documents() {
         let app = tauri::test::mock_app();
         let places = Places::of(app.handle()).unwrap();
-        assert!(places.output.ends_with("Lectern Transcripts"));
+        let folder = format!("{} Transcripts", app.package_info().name);
+        assert!(places.output.ends_with(folder));
         assert!(places.models[0].ends_with("models"));
         assert_eq!(today().len(), 10);
         assert!(today().starts_with("20"));
+    }
+
+    #[test]
+    fn a_folder_in_the_home_folder_is_shown_from_tilde() {
+        let home = Path::new("/Users/someone");
+        let docs = Path::new("/Users/someone/Documents/Lectern Transcripts");
+        assert_eq!(shown(docs, Some(home)), "~/Documents/Lectern Transcripts");
+        assert_eq!(shown(Path::new("/Volumes/x"), Some(home)), "/Volumes/x");
+        assert_eq!(shown(docs, None), docs.display().to_string());
     }
 
     #[test]
