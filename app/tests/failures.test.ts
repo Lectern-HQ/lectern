@@ -39,8 +39,9 @@ describe("failure messages", () => {
       title: "You are not logged in",
       body:
         "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then retry. " +
-        "To check Google Chrome, Firefox too, turn on Full Disk Access for Lectern in System Settings > " +
-        "Privacy & Security, then quit and reopen Lectern. Lectern could not check Brave.",
+        "Lectern could check Google Chrome, Firefox only with Full Disk Access, which lets an app read all " +
+        "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
+        "Lectern could not check Brave.",
       retry: true,
     });
   });
@@ -57,8 +58,10 @@ describe("failure messages", () => {
       retry: true,
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
-    expect(access.body).toMatch(/^Your Mac protects the login in Google Chrome\. Turn on Full Disk Access/);
-    expect(access.retry).toBe(false);
+    expect(access.title).toBe("Lectern cannot read Google Chrome");
+    expect(access.body).toMatch(/^Your Mac protects the login in Google Chrome\. The simplest way is to log in/);
+    expect(access.body).toContain("all your files, Mail and Messages included");
+    expect(access.retry).toBe(true);
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
       "Google Chrome keeps its login to itself",
     );
