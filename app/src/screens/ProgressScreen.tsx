@@ -23,10 +23,12 @@ interface Props {
   onDone: () => void;
   /** Called when the user runs the same job again after it failed. */
   onRetry: () => void;
+  /** Called when the user opens the finished transcript. */
+  onOpen: () => void;
 }
 
 /** One job's steps, with progress, Cancel, and what happened at the end. */
-export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: Props) {
+export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onOpen }: Props) {
   const [confirming, setConfirming] = useState(false);
   // Rust may say the job is done a moment before the transcript arrives: still running then.
   const finishing = job.state === "done" && !job.failure;
@@ -73,6 +75,11 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: P
             <button className="btn" type="button" onClick={onDone}>
               {transcript ? "Transcribe another lecture" : "Back to start"}
             </button>
+            {transcript && (
+              <button className="btn btn-primary" type="button" onClick={onOpen}>
+                Open transcript
+              </button>
+            )}
             {failure && failureMessage(failure).retry && (
               <button className="btn btn-primary" type="button" onClick={onRetry}>
                 Retry

@@ -94,6 +94,11 @@
 .label { display: block; font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 6px; padding: 0; }
 .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text2); white-space: nowrap; }
 .chip-accent { color: var(--accent); font-weight: 600; }
+.serif { font-family: var(--display); letter-spacing: -0.025em; }
+.mono { font-variant-numeric: tabular-nums; }
+.ib { width: 32px; height: 32px; display: inline-grid; place-items: center; flex: none; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--text2); cursor: pointer; }
+.ib:hover { background: var(--sunken); color: var(--text); }
+.ib-sm { width: 26px; height: 26px; }
 .num { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; }
 
 /* Browser list: two ruled columns, no tiles, no fake logos */

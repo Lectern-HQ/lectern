@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+
+import { countMatches, splitMatches } from "../src/job/search";
+import { formatDay, formatDuration } from "../src/job/units";
+
+describe("search in the transcript", () => {
+  it("cuts the text at each match, in any case, numbering from the given start", () => {
+    expect(splitMatches("Rate and rate.", "rate", 4)).toEqual([
+      { text: "Rate", match: 4 },
+      { text: " and " },
+      { text: "rate", match: 5 },
+      { text: "." },
+    ]);
+    expect(splitMatches("abc", " ")).toEqual([{ text: "abc" }]);
+    expect(splitMatches("abc", "x")).toEqual([{ text: "abc" }]);
+    expect(countMatches("aaa", "a")).toBe(3);
+  });
+});
+
+describe("the transcript's chips", () => {
+  it("write the length and the day as the design does", () => {
+    expect(formatDuration(6300)).toBe("1h 45min");
+    expect(formatDuration(3120)).toBe("52 min");
+    expect(formatDuration(3600)).toBe("1h 0min");
+    expect(formatDay("2026-10-13")).toBe("13 Oct 2026");
+  });
+});

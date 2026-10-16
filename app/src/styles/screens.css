@@ -74,3 +74,26 @@
 .sw.on { background: var(--accent); border-color: var(--accent); }
 .sw.on::after { left: 19px; background: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
+
+/* Transcript view (from the design canvas, "Transcript"). */
+.transcript { display: flex; flex-direction: column; gap: 14px; min-height: 0; flex: 1; }
+.transcript-head { display: flex; flex-direction: column; gap: 8px; }
+.transcript-back { align-self: flex-start; padding: 0; }
+.transcript-title { font-size: 26px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.transcript-tools { display: flex; gap: 8px; align-items: center; }
+.transcript-search { width: 280px; gap: 6px; }
+.search-count { white-space: nowrap; }
+.grow { flex: 1; }
+.transcript-status { margin: 0; }
+.transcript-body { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding-top: 6px; }
+.menu-anchor { position: relative; }
+.menu { position: absolute; top: 42px; right: 0; width: 230px; z-index: 4; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.menu-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--accent-soft); }
+.reading .tr { padding: 10px 0; }
+.reading .tr .ts { color: var(--text3); opacity: 1; }
+.reading .tr p { font-size: 17px; }
+.reading .brk { background: var(--sunken); color: var(--text2); margin-left: 96px; }
+mark.hit { background: var(--warn-soft); color: inherit; border-bottom: 2px solid var(--warn); padding: 0 1px; border-radius: 2px; }
+mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }

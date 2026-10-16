@@ -47,8 +47,12 @@ impl Places {
 
 /// Where transcripts are saved, as the window shows it (`~/Documents/...`). Creates nothing.
 pub fn output_shown<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
-    let home = app.path().home_dir().ok();
-    Ok(shown(&output_dir(app)?, home.as_deref()))
+    Ok(shown_path(app, &output_dir(app)?))
+}
+
+/// `path` as the window shows it, the home folder written `~`.
+pub fn shown_path<R: Runtime>(app: &AppHandle<R>, path: &Path) -> String {
+    shown(path, app.path().home_dir().ok().as_deref())
 }
 
 /// Empties the work folder when the app starts, in case a crash left files behind.

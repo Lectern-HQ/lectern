@@ -10,6 +10,7 @@ import { useQuitRequest } from "./hooks/useQuitRequest";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { ProgressScreen } from "./screens/ProgressScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { TranscriptScreen } from "./screens/TranscriptScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 import { TranscribeScreen } from "./screens/TranscribeScreen";
 
@@ -22,6 +23,7 @@ export function App() {
   const { choice, choose } = useBrowsers();
   const { general, chooseLanguage, chooseOutputFolder, chooseKeepMedia } = useGeneralSettings();
   const [view, setView] = useState<View>("transcribe");
+  const [reading, setReading] = useState(false);
   const [firstRunDone, setFirstRunDone] = useState(false);
   const quitRequest = useQuitRequest();
 
@@ -36,6 +38,7 @@ export function App() {
   const quitDialog = asking && work && <QuitDialog work={work} onQuit={quit} onKeep={keep} />;
   /** Leaves a finished job; the models are checked again, in case they went missing. */
   const backToStart = () => {
+    setReading(false);
     reset();
     void models.check();
   };
@@ -55,17 +58,21 @@ export function App() {
     );
   }
 
-  const main = state ? (
-    <ProgressScreen
-      job={state.job}
-      transcript={state.transcript}
-      onCancel={cancel}
-      onDone={backToStart}
-      onRetry={retry}
-    />
-  ) : (
-    <TranscribeScreen onTranscribe={start} defaultLanguage={general?.language ?? undefined} />
-  );
+  const main =
+    state?.transcript && reading ? (
+      <TranscriptScreen transcript={state.transcript} onBack={() => setReading(false)} />
+    ) : state ? (
+      <ProgressScreen
+        job={state.job}
+        transcript={state.transcript}
+        onCancel={cancel}
+        onDone={backToStart}
+        onRetry={retry}
+        onOpen={() => setReading(true)}
+      />
+    ) : (
+      <TranscribeScreen onTranscribe={start} defaultLanguage={general?.language ?? undefined} />
+    );
   return (
     <AppShell view={view} onNavigate={setView}>
       {view === "settings" ? (
