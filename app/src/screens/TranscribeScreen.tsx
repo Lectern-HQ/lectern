@@ -13,13 +13,15 @@ import { APP_NAME, sentence } from "../job/messages";
 interface Props {
   /** Called with the link and language when the user presses Transcribe. */
   onTranscribe: (link: string, language: LanguageCode) => void;
+  /** The language selected at first: the one chosen in Settings, else the app's default. */
+  defaultLanguage?: LanguageCode;
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
  *  download it asks whether the teacher allows it, as Lectern cannot check that yet. */
-export function TranscribeScreen({ onTranscribe }: Props) {
+export function TranscribeScreen({ onTranscribe, defaultLanguage = DEFAULT_LANGUAGE }: Props) {
   const [text, setText] = useState("");
-  const [language, setLanguage] = useState<LanguageCode>(DEFAULT_LANGUAGE);
+  const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [asking, setAsking] = useState(false);
   const link = text.trim();
   const check = useLinkCheck(link || undefined);

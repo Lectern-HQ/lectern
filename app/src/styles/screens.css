@@ -42,3 +42,21 @@
 .macdlg-message { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
 .macdlg-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .access-note { text-align: center; max-width: 320px; margin: 0; }
+
+/* Settings: tabs, then ruled sections (from the design canvas, "6 Settings"). */
+.settings { display: flex; flex-direction: column; gap: 18px; }
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
+.tab { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--text2); font: inherit; font-weight: 500; cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.tab:not([aria-selected="true"]):hover { color: var(--text); }
+.card { border-top: 1px solid var(--line-strong); padding: 16px 0; }
+.settings-h { margin: 0; font-size: 14px; font-weight: 600; }
+.settings-general { display: flex; gap: 20px; align-items: flex-start; }
+.settings-browsers { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.settings-browsers .t-cap { margin: -8px 0 0; }
+.settings-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: 18px; }
+.settings-folder { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-privacy { display: flex; flex-direction: column; gap: 14px; }
+.privacy-row { display: flex; gap: 14px; }
+.privacy-row > .card { flex: 1; }
+.privacy-list ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
