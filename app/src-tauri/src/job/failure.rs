@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::steps::download::DownloadError;
-use crate::steps::session::SessionError;
+use crate::steps::session::{Refusal, SessionError};
 use crate::steps::transcribe::TranscribeError;
 use crate::system::fetch::FetchError;
 use crate::system::install::InstallError;
@@ -31,6 +31,28 @@ pub enum JobFailure {
         browser: Option<String>,
         /// Browsers that could not be checked, by name.
         unreadable: Vec<String>,
+        /// Browsers Lectern can check only with Full Disk Access, by name.
+        needs_access: Vec<String>,
+    },
+    /// The system lets Lectern read the browser's login only with Full Disk Access.
+    NeedsAccess {
+        /// The browser logged in to the site.
+        browser: String,
+    },
+    /// The running browser keeps its login locked; quitting it releases it.
+    BrowserOpen {
+        /// The browser logged in to the site.
+        browser: String,
+    },
+    /// The browser keeps its login readable only by itself (app-bound encryption).
+    AppBound {
+        /// The browser logged in to the site.
+        browser: String,
+    },
+    /// The user said no to the Keychain dialog.
+    KeychainDenied {
+        /// The browser whose key was asked for.
+        browser: String,
     },
     /// The site sent the download to the university login, even after reading the session
     /// again.
@@ -111,10 +133,18 @@ impl From<SessionError> for JobFailure {
                 host,
                 browser,
                 unreadable,
+                needs_access,
             } => JobFailure::NotLoggedIn {
                 host,
                 browser,
                 unreadable,
+                needs_access,
+            },
+            SessionError::Refused { browser, refusal } => match refusal {
+                Refusal::NeedsAccess => JobFailure::NeedsAccess { browser },
+                Refusal::BrowserOpen => JobFailure::BrowserOpen { browser },
+                Refusal::AppBound => JobFailure::AppBound { browser },
+                Refusal::KeychainDenied => JobFailure::KeychainDenied { browser },
             },
             other => JobFailure::other(other),
         }
@@ -182,12 +212,27 @@ mod tests {
         let not_logged_in = JobFailure::from(SessionError::NotLoggedIn {
             host: "a.ch".into(),
             browser: Some("Arc".into()),
-            unreadable: vec!["Safari".into()],
+            unreadable: vec!["Brave".into()],
+            needs_access: vec!["Firefox".into()],
         });
         assert_eq!(
             serde_json::to_value(not_logged_in).unwrap(),
-            json!({"kind": "notLoggedIn", "host": "a.ch", "browser": "Arc", "unreadable": ["Safari"]})
+            json!({"kind": "notLoggedIn", "host": "a.ch", "browser": "Arc", "unreadable": ["Brave"], "needsAccess": ["Firefox"]})
         );
+        let refused = |refusal| {
+            let failure = JobFailure::from(SessionError::Refused {
+                browser: "Arc".into(),
+                refusal,
+            });
+            serde_json::to_value(failure).unwrap()
+        };
+        assert_eq!(
+            refused(Refusal::NeedsAccess),
+            json!({"kind": "needsAccess", "browser": "Arc"})
+        );
+        assert_eq!(refused(Refusal::BrowserOpen)["kind"], "browserOpen");
+        assert_eq!(refused(Refusal::AppBound)["kind"], "appBound");
+        assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
             serde_json::to_value(JobFailure::other("x")).unwrap(),
             json!({"kind": "other", "detail": "x"})

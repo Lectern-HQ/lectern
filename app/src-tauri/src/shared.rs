@@ -71,6 +71,19 @@ mod tests {
                 host: String::new(),
                 browser: None,
                 unreadable: Vec::new(),
+                needs_access: Vec::new(),
+            },
+            JobFailure::NeedsAccess {
+                browser: String::new(),
+            },
+            JobFailure::BrowserOpen {
+                browser: String::new(),
+            },
+            JobFailure::AppBound {
+                browser: String::new(),
+            },
+            JobFailure::KeychainDenied {
+                browser: String::new(),
             },
             JobFailure::SessionExpired {
                 browser: String::new(),
@@ -109,6 +122,10 @@ mod tests {
             // A new variant must be added above, or this match stops compiling.
             match failure {
                 JobFailure::NotLoggedIn { .. }
+                | JobFailure::NeedsAccess { .. }
+                | JobFailure::BrowserOpen { .. }
+                | JobFailure::AppBound { .. }
+                | JobFailure::KeychainDenied { .. }
                 | JobFailure::SessionExpired { .. }
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream

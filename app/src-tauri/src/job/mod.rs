@@ -339,6 +339,7 @@ mod tests {
             host: "a.ch".into(),
             browser: Some("Arc".into()),
             unreadable: Vec::new(),
+            needs_access: Vec::new(),
         };
         let err = run(
             &request(Path::new("/unused"), Path::new("/unused")),
