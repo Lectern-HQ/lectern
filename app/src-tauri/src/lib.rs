@@ -42,6 +42,8 @@ pub fn run() {
             commands::check_link,
             commands::browsers,
             commands::choose_browser,
+            commands::general_settings,
+            commands::choose_language,
             commands::model_status,
             commands::install_models,
             commands::watch_quit,

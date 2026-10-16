@@ -124,10 +124,45 @@ pub async fn browsers<R: Runtime>(app: AppHandle<R>) -> Result<BrowserChoice, St
     Ok(BrowserChoice { chosen, list })
 }
 
-/// Saves the browser the user chose, by its id from [`browsers`].
+/// Saves the browser the user chose, by its id from [`browsers`], and returns the choice as
+/// it now stands, so the window shows what was saved.
 #[tauri::command]
-pub fn choose_browser<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
-    settings::choose_browser(&app, &id).map(drop)
+pub async fn choose_browser<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<BrowserChoice, String> {
+    settings::choose_browser(&app, &id)?;
+    browsers(app).await
+}
+
+/// The settings the Settings screen's General tab shows. Shows no permission dialog.
+#[tauri::command]
+pub fn general_settings<R: Runtime>(app: AppHandle<R>) -> Result<GeneralSettings, String> {
+    Ok(GeneralSettings {
+        language: settings::default_language(&app),
+        output_folder: places::output_shown(&app)?,
+    })
+}
+
+/// Saves `code` (from `app/shared/languages.json`) as the default transcript language, and
+/// returns the settings as they now stand, so the window shows what was saved.
+#[tauri::command]
+pub fn choose_language<R: Runtime>(
+    app: AppHandle<R>,
+    code: String,
+) -> Result<GeneralSettings, String> {
+    settings::choose_language(&app, &code)?;
+    general_settings(app)
+}
+
+/// What [`general_settings`] sends.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneralSettings {
+    /// The default transcript language's code, or none if the user never chose one.
+    language: Option<String>,
+    /// Where transcripts are saved, as the window shows it (`~/Documents/...`).
+    output_folder: String,
 }
 
 /// What [`browsers`] sends: the saved choice and the list to choose from.
@@ -238,10 +273,29 @@ mod tests {
         let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
         let sent = serde_json::to_value(&choice).unwrap();
         assert!(sent["browsers"].is_array() && sent.get("guess").is_some());
-        choose_browser(handle.clone(), "arc".into()).unwrap();
+        let choose =
+            |id: &str| tauri::async_runtime::block_on(choose_browser(handle.clone(), id.into()));
+        assert_eq!(choose("arc").unwrap().chosen.as_deref(), Some("arc"));
         let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
         assert_eq!(choice.chosen.as_deref(), Some("arc"));
-        assert!(choose_browser(handle, "netscape".into()).is_err());
+        assert!(choose("netscape").is_err());
+    }
+
+    #[test]
+    fn the_general_settings_give_the_language_and_the_output_folder() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle().clone();
+        let saved = choose_language(handle.clone(), "de".into()).unwrap();
+        assert_eq!(saved, general_settings(handle.clone()).unwrap());
+        let sent = serde_json::to_value(saved).unwrap();
+        assert_eq!(sent["language"], "de");
+        assert!(
+            sent["outputFolder"]
+                .as_str()
+                .unwrap()
+                .ends_with(" Transcripts")
+        );
+        assert!(choose_language(handle, "xx".into()).is_err());
     }
 
     #[test]

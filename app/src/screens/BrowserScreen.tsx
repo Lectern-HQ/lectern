@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { BrowserChoice } from "../api/tauri";
+import { BrowserList } from "../components/BrowserList";
 import { StepCount } from "../components/StepCount";
 import { APP_NAME } from "../job/messages";
 
@@ -35,28 +36,13 @@ export function BrowserScreen({ choice, onChoose, onBack }: Props) {
             {APP_NAME} uses the login you already have there. You never type a password in {APP_NAME}.
           </p>
         </div>
-        <fieldset className="plain">
-          <legend className="label">Installed browsers</legend>
-          {choice.browsers.length === 0 ? (
-            <p className="t-small text2">{APP_NAME} found no browser it can read on this computer.</p>
-          ) : (
-            <div className="bl">
-              {choice.browsers.map((browser) => (
-                <label className={`bi${browser.id === picked ? " on" : ""}`} key={browser.id}>
-                  <input
-                    type="radio"
-                    name="browser"
-                    value={browser.id}
-                    checked={browser.id === picked}
-                    onChange={() => setPicked(browser.id)}
-                  />
-                  <span className="bi-name">{browser.name}</span>
-                  {browser.id === choice.guess && <span className="chip chip-accent">Best guess</span>}
-                </label>
-              ))}
-            </div>
-          )}
-        </fieldset>
+        <BrowserList
+          legend="Installed browsers"
+          browsers={choice.browsers}
+          picked={picked}
+          onPick={setPicked}
+          guess={choice.guess}
+        />
         <div className="foot">
           <button className="btn btn-quiet" type="button" onClick={onBack}>
             Back

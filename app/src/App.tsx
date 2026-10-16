@@ -1,23 +1,27 @@
 import { useEffect, useState } from "react";
 
-import { AppShell } from "./components/AppShell";
+import { AppShell, type View } from "./components/AppShell";
 import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
+import { useGeneralSettings } from "./hooks/useGeneralSettings";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
 import { useQuitRequest } from "./hooks/useQuitRequest";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { ProgressScreen } from "./screens/ProgressScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 import { TranscribeScreen } from "./screens/TranscribeScreen";
 
 /** The whole window: on the first run the welcome, browser and permission screens, then
- *  the model download if it is missing, then the main screen or the running job. A quit
- *  while work runs asks first. */
+ *  the model download if it is missing, then the main screen or the running job, with
+ *  Settings in the sidebar. A quit while work runs asks first. */
 export function App() {
   const { state, start, cancel, reset, retry } = useJob();
   const models = useModels();
   const { choice, choose } = useBrowsers();
+  const { general, chooseLanguage } = useGeneralSettings();
+  const [view, setView] = useState<View>("transcribe");
   const [firstRunDone, setFirstRunDone] = useState(false);
   const quitRequest = useQuitRequest();
 
@@ -35,7 +39,9 @@ export function App() {
     reset();
     void models.check();
   };
-  if (setup.phase === "checking" || choice === undefined) return <AppShell>{null}</AppShell>;
+  if (setup.phase === "checking" || choice === undefined || general === undefined) {
+    return <AppShell>{null}</AppShell>;
+  }
   // Outside the app (`choice` is null) there is no browser to choose.
   if (choice && choice.chosen === null && !firstRunDone) {
     return <FirstRunScreen choice={choice} onChoose={choose} onDone={() => setFirstRunDone(true)} />;
@@ -49,18 +55,28 @@ export function App() {
     );
   }
 
+  const main = state ? (
+    <ProgressScreen
+      job={state.job}
+      transcript={state.transcript}
+      onCancel={cancel}
+      onDone={backToStart}
+      onRetry={retry}
+    />
+  ) : (
+    <TranscribeScreen onTranscribe={start} defaultLanguage={general?.language ?? undefined} />
+  );
   return (
-    <AppShell>
-      {state ? (
-        <ProgressScreen
-          job={state.job}
-          transcript={state.transcript}
-          onCancel={cancel}
-          onDone={backToStart}
-          onRetry={retry}
+    <AppShell view={view} onNavigate={setView}>
+      {view === "settings" ? (
+        <SettingsScreen
+          choice={choice}
+          onChooseBrowser={(id) => void choose(id)}
+          general={general}
+          onChooseLanguage={(code) => void chooseLanguage(code)}
         />
       ) : (
-        <TranscribeScreen onTranscribe={start} />
+        main
       )}
       {quitDialog}
     </AppShell>

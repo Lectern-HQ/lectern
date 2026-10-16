@@ -54,6 +54,14 @@ export interface BrowserChoice {
   guess: string | null;
 }
 
+/** The settings the Settings screen's General tab shows. */
+export interface GeneralSettings {
+  /** The default transcript language, or null if the user never chose one. */
+  language: LanguageCode | null;
+  /** Where transcripts are saved, as the user knows it (`~/Documents/...`). */
+  outputFolder: string;
+}
+
 /** A finished job: what was transcribed and where it was saved. */
 export interface Transcript {
   /** The lecture's title from the site. */
@@ -98,9 +106,19 @@ export function browsers(): Promise<BrowserChoice> {
   return invoke<BrowserChoice>("browsers");
 }
 
-/** Saves the browser the user chose, by its id. */
-export function chooseBrowser(id: string): Promise<void> {
-  return invoke("choose_browser", { id });
+/** Saves the browser the user chose, by its id, and returns the choice as Rust now has it. */
+export function chooseBrowser(id: string): Promise<BrowserChoice> {
+  return invoke<BrowserChoice>("choose_browser", { id });
+}
+
+/** The default transcript language and the output folder. No dialog. */
+export function generalSettings(): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("general_settings");
+}
+
+/** Saves `code` as the default transcript language, and returns the settings as Rust now has them. */
+export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("choose_language", { code });
 }
 
 /** Runs a job; `onEvent` receives each step event. Rejects with a message for the user. */

@@ -1,0 +1,129 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { BrowserChoice, GeneralSettings } from "../src/api/tauri";
+import { fake, invoke } from "./fakeTauri";
+
+vi.mock("@tauri-apps/api/core", async () => {
+  const tauri = await import("./fakeTauri");
+  return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
+});
+
+/** What the fake Rust side holds; each test starts from these. */
+let choice: BrowserChoice;
+let general: GeneralSettings;
+
+beforeEach(() => {
+  choice = {
+    chosen: "safari",
+    browsers: [
+      { id: "arc", name: "Arc", keychain: true, fullDiskAccess: false },
+      { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
+    ],
+    guess: "safari",
+  };
+  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts" };
+  fake.handlers.clear();
+  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
+  fake.handlers.set("watch_quit", () => undefined);
+  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
+  fake.handlers.set("browsers", () => choice);
+  fake.handlers.set("choose_browser", (args) => (choice = { ...choice, chosen: args.id as string }));
+  fake.handlers.set("general_settings", () => general);
+  fake.handlers.set("choose_language", (args) => (general = { ...general, language: args.code as string }));
+});
+
+afterEach(() => {
+  cleanup();
+  invoke.mockClear();
+});
+
+/** Opens the app on Settings. */
+async function openSettings() {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+}
+
+function radio(name: string) {
+  return screen.getByRole("radio", { name }) as HTMLInputElement;
+}
+
+describe("Settings", () => {
+  it("changes the browser through Rust and still shows it after going back and forth", async () => {
+    await openSettings();
+    expect(radio("Safari").checked).toBe(true);
+    fireEvent.click(radio("Arc"));
+    expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "arc" });
+    await waitFor(() => expect(radio("Arc").checked).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(radio("Arc").checked).toBe(true);
+  });
+
+  it("shows what Rust saved, not what was clicked", async () => {
+    fake.handlers.set("choose_browser", () => choice);
+    await openSettings();
+    fireEvent.click(radio("Arc"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "arc" }));
+    expect(radio("Safari").checked).toBe(true);
+  });
+
+  it("keeps the old browser when the save fails", async () => {
+    fake.handlers.set("choose_browser", () => Promise.reject(new Error("disk")));
+    await openSettings();
+    fireEvent.click(radio("Arc"));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "arc" }));
+    expect(radio("Safari").checked).toBe(true);
+  });
+
+  it("saves the default language, which the Transcribe screen then starts with", async () => {
+    await openSettings();
+    const picker = screen.getByLabelText("Default transcript language") as HTMLSelectElement;
+    expect(picker.value).toBe("en");
+    fireEvent.change(picker, { target: { value: "fr" } });
+    expect(invoke).toHaveBeenCalledWith("choose_language", { code: "fr" });
+    await waitFor(() => expect(picker.value).toBe("fr"));
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    expect((screen.getByLabelText("Transcript language") as HTMLSelectElement).value).toBe("fr");
+  });
+
+  it("starts the Transcribe screen with the language saved before", async () => {
+    general = { ...general, language: "de" };
+    render(<App />);
+    expect(((await screen.findByLabelText("Transcript language")) as HTMLSelectElement).value).toBe("de");
+  });
+
+  it("shows the output folder and that settings stay on the computer", async () => {
+    await openSettings();
+    expect(screen.getByText("~/Documents/Lectern Transcripts")).toBeTruthy();
+    expect(screen.getByText("Settings are saved on this computer only.")).toBeTruthy();
+  });
+
+  it("has no output folder line when Rust could not give the settings", async () => {
+    fake.handlers.delete("general_settings");
+    await openSettings();
+    expect(screen.queryByText("Output folder")).toBeNull();
+    expect((screen.getByLabelText("Default transcript language") as HTMLSelectElement).value).toBe("en");
+  });
+
+  it("explains on the Privacy tab what is read, never sent, and when it goes online", async () => {
+    await openSettings();
+    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    const panel = screen.getByRole("tabpanel", { name: "Privacy" });
+    expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
+    expect(within(panel).getByText("Download the speech model, once.")).toBeTruthy();
+    expect(within(panel).queryByText(/licence/i)).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "General" }));
+    expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("says 'your browser' when Rust gives no browser list", async () => {
+    fake.handlers.delete("browsers");
+    await openSettings();
+    expect(screen.getByText(/found no browser it can read/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    expect(screen.getByText(/from your browser\./)).toBeTruthy();
+  });
+});

@@ -36,11 +36,17 @@ impl Places {
         let output = output_dir(app)?;
         Ok(Self {
             work: work_dir(app)?,
-            output_shown: shown(&output, app.path().home_dir().ok().as_deref()),
+            output_shown: output_shown(app)?,
             output,
             models: models::search_folders(&data, dev_models),
         })
     }
+}
+
+/// Where transcripts are saved, as the window shows it (`~/Documents/...`). Creates nothing.
+pub fn output_shown<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
+    let home = app.path().home_dir().ok();
+    Ok(shown(&output_dir(app)?, home.as_deref()))
 }
 
 /// Empties the work folder when the app starts, in case a crash left files behind.

@@ -1,17 +1,44 @@
 import type { ReactNode } from "react";
 
-import { Icon } from "./Icons";
+import { Icon, type IconName } from "./Icons";
 
-/** The window's frame: the sidebar and the main area. History and Settings are added to
- *  the sidebar when those screens exist. */
-export function AppShell({ children }: { children: ReactNode }) {
+/** The screens the sidebar leads to. */
+export type View = "transcribe" | "settings";
+
+/** The sidebar's entries, in order. History is added when that screen exists. */
+const ENTRIES: readonly { view: View; label: string; icon: IconName }[] = [
+  { view: "transcribe", label: "Transcribe", icon: "transcribe" },
+  { view: "settings", label: "Settings", icon: "settings" },
+];
+
+/** Props of {@link AppShell}. */
+interface Props {
+  /** The main area. */
+  children: ReactNode;
+  /** The screen shown; Transcribe if not given. */
+  view?: View;
+  /** Called with the screen the user picks; without it, only Transcribe is listed. */
+  onNavigate?: (view: View) => void;
+}
+
+/** The window's frame: the sidebar and the main area. */
+export function AppShell({ children, view = "transcribe", onNavigate }: Props) {
+  const entries = onNavigate ? ENTRIES : ENTRIES.filter((e) => e.view === "transcribe");
   return (
     <div className="app">
       <nav className="side" aria-label="Main">
-        <button className="nav" type="button" aria-current="page">
-          <Icon name="transcribe" />
-          Transcribe
-        </button>
+        {entries.map((entry) => (
+          <button
+            className="nav"
+            type="button"
+            key={entry.view}
+            aria-current={entry.view === view ? "page" : undefined}
+            onClick={() => onNavigate?.(entry.view)}
+          >
+            <Icon name={entry.icon} />
+            {entry.label}
+          </button>
+        ))}
       </nav>
       <main className="main">{children}</main>
     </div>
