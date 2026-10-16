@@ -23,7 +23,7 @@ beforeEach(() => {
     ],
     guess: "safari",
   };
-  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false };
+  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false, deleteDropped: null };
   fake.handlers.clear();
   fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
   fake.handlers.set("watch_quit", () => undefined);
@@ -33,6 +33,10 @@ beforeEach(() => {
   fake.handlers.set("general_settings", () => general);
   fake.handlers.set("choose_language", (args) => (general = { ...general, language: args.code as string }));
   fake.handlers.set("choose_keep_media", (args) => (general = { ...general, keepMedia: args.keep as boolean }));
+  fake.handlers.set(
+    "choose_delete_dropped",
+    (args) => (general = { ...general, deleteDropped: args.delete as boolean }),
+  );
 });
 
 afterEach(() => {
@@ -152,6 +156,18 @@ describe("Settings", () => {
     expect(invoke).toHaveBeenCalledWith("choose_keep_media", { keep: true });
     await waitFor(() => expect(toggle.checked).toBe(true));
     expect(screen.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeTruthy();
+  });
+
+  it("says Lectern asks before deleting a dropped cookies.txt, until the user chooses", async () => {
+    await openSettings();
+    const toggle = screen.getByRole("switch", { name: /Delete a dropped cookies\.txt/ }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByText("Lectern asks the first time you drop one.")).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(invoke).toHaveBeenCalledWith("choose_delete_dropped", { delete: true });
+    expect(await screen.findByText(/^On\. Lectern deletes it permanently/)).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(await screen.findByText(/^Off\. Lectern leaves the file where it is\./)).toBeTruthy();
   });
 
   it("has no output folder line when Rust could not give the settings", async () => {

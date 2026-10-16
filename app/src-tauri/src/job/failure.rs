@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::steps::download::DownloadError;
-use crate::steps::session::{Refusal, SessionError};
+use crate::steps::session::{LoginSource, Refusal, SessionError};
 use crate::steps::transcribe::TranscribeError;
 use crate::system::fetch::FetchError;
 use crate::system::install::InstallError;
@@ -60,6 +60,18 @@ pub enum JobFailure {
         /// The browser whose login has expired.
         browser: String,
     },
+    /// The site refused the login from the dropped `cookies.txt`: it has expired.
+    CookiesFileExpired,
+    /// The dropped `cookies.txt` has no cookie for the lecture's site.
+    NotInCookiesFile {
+        /// The lecture's site.
+        host: String,
+    },
+    /// The dropped `cookies.txt` cannot be used (too big, unreadable, not Netscape).
+    CookiesFileUnusable {
+        /// Why, never its content.
+        detail: String,
+    },
     /// yt-dlp cannot read the lecture's site.
     UnsupportedSite,
     /// The recording is protected against downloading.
@@ -96,16 +108,21 @@ impl JobFailure {
         }
     }
 
-    /// The download step's failure; `browser` is the one the session was read from.
-    pub fn of_download(error: DownloadError, browser: &str) -> Self {
-        match error {
-            DownloadError::SessionExpired => JobFailure::SessionExpired {
-                browser: browser.into(),
-            },
-            DownloadError::UnsupportedSite => JobFailure::UnsupportedSite,
-            DownloadError::ProtectedStream => JobFailure::ProtectedStream,
-            DownloadError::Tool(e) => e.into(),
-            other => JobFailure::other(format!("the download failed: {other}")),
+    /// The download step's failure; `source` is where the login was read from.
+    pub fn of_download(error: DownloadError, source: &LoginSource) -> Self {
+        match (error, source) {
+            (DownloadError::SessionExpired, LoginSource::Browser(browser)) => {
+                JobFailure::SessionExpired {
+                    browser: browser.clone(),
+                }
+            }
+            (DownloadError::SessionExpired, LoginSource::CookiesFile) => {
+                JobFailure::CookiesFileExpired
+            }
+            (DownloadError::UnsupportedSite, _) => JobFailure::UnsupportedSite,
+            (DownloadError::ProtectedStream, _) => JobFailure::ProtectedStream,
+            (DownloadError::Tool(e), _) => e.into(),
+            (other, _) => JobFailure::other(format!("the download failed: {other}")),
         }
     }
 
@@ -146,6 +163,8 @@ impl From<SessionError> for JobFailure {
                 Refusal::AppBound => JobFailure::AppBound { browser },
                 Refusal::KeychainDenied => JobFailure::KeychainDenied { browser },
             },
+            SessionError::CookiesFile(detail) => JobFailure::CookiesFileUnusable { detail },
+            SessionError::NotInCookiesFile { host } => JobFailure::NotInCookiesFile { host },
             other => JobFailure::other(other),
         }
     }
@@ -234,6 +253,20 @@ mod tests {
         assert_eq!(refused(Refusal::AppBound)["kind"], "appBound");
         assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
+            serde_json::to_value(JobFailure::from(SessionError::NotInCookiesFile {
+                host: "a.ch".into()
+            }))
+            .unwrap(),
+            json!({"kind": "notInCookiesFile", "host": "a.ch"})
+        );
+        assert_eq!(
+            serde_json::to_value(JobFailure::from(SessionError::CookiesFile(
+                "too big".into()
+            )))
+            .unwrap(),
+            json!({"kind": "cookiesFileUnusable", "detail": "too big"})
+        );
+        assert_eq!(
             serde_json::to_value(JobFailure::other("x")).unwrap(),
             json!({"kind": "other", "detail": "x"})
         );
@@ -245,7 +278,12 @@ mod tests {
 
     #[test]
     fn download_errors_map_to_their_kinds_with_the_browser() {
-        let of = |e| JobFailure::of_download(e, "Arc");
+        let arc = LoginSource::Browser("Arc".into());
+        let of = |e| JobFailure::of_download(e, &arc);
+        assert_eq!(
+            JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::CookiesFile),
+            JobFailure::CookiesFileExpired
+        );
         assert_eq!(
             of(DownloadError::SessionExpired),
             JobFailure::SessionExpired {

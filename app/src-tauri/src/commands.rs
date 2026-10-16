@@ -2,19 +2,22 @@
 //! browser session, the tools and the disk (docs/decisions/0002-tools-run-from-rust.md).
 //! Each command is thin: the work is in `job`, `steps` and `system`.
 
+use std::path::Path;
+
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::browsers::{self, BrowserList};
+use crate::drops::{self, DropEvent, Drops};
 use crate::finished::Finished;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
 use crate::quit::QuitWatch;
 use crate::settings;
-use crate::steps::session;
 use crate::steps::transcribe::Whisper;
+use crate::steps::{cookies_txt, session};
 use crate::system::http::Client;
 use crate::system::install::{self, Progress, Status};
 use crate::system::models::{self, catalog};
@@ -36,6 +39,8 @@ pub async fn start_job<R: Runtime>(
 ) -> Result<Transcript, JobFailure> {
     let chosen = settings::chosen_browser(&app);
     let keep_media = settings::keep_media(&app);
+    let dropped = app.state::<Drops>().file();
+    let job_dropped = dropped.clone();
     // Only for the login line in Settings: a site that cannot be remembered changes nothing
     // for the job, which checks the link itself.
     drop(settings::remember_site(&app, &link));
@@ -47,6 +52,7 @@ pub async fn start_job<R: Runtime>(
             language: &language,
             chosen,
             keep_media,
+            dropped: job_dropped.as_deref(),
         };
         let result = run_job(&places, &request, &cancel, &mut events);
         // The transcript is saved elsewhere; nothing in the work folder is kept.
@@ -57,6 +63,9 @@ pub async fn start_job<R: Runtime>(
     })
     .await?;
     app.state::<Finished>().set(transcript.files.clone());
+    if let Some(file) = dropped {
+        delete_dropped_if_asked(&app, &file);
+    }
     Ok(transcript)
 }
 
@@ -153,6 +162,7 @@ pub fn general_settings<R: Runtime>(app: AppHandle<R>) -> Result<GeneralSettings
         language: settings::default_language(&app),
         output_folder: places::output_shown(&app)?,
         keep_media: settings::keep_media(&app),
+        delete_dropped: settings::delete_dropped(&app),
     })
 }
 
@@ -210,6 +220,72 @@ pub async fn export_transcript<R: Runtime>(
         .map_err(|e| format!("this place cannot be used: {e}"))?;
     std::fs::copy(&source, &target).map_err(|e| format!("the file could not be saved: {e}"))?;
     Ok(Some(places::shown_path(&app, &target)))
+}
+
+/// After a successful job with a dropped `cookies.txt`: deletes the file for good if the
+/// user said so, and stops using it. A file that cannot be deleted stays in use, so the
+/// window still shows it.
+fn delete_dropped_if_asked<R: Runtime>(app: &AppHandle<R>, file: &Path) {
+    if settings::delete_dropped(app) == Some(true) && std::fs::remove_file(file).is_ok() {
+        app.state::<Drops>().forget();
+    }
+}
+
+/// Starts sending drop events (files dragged onto the window) to `on_drop`. The window
+/// calls it once, at start.
+#[tauri::command]
+pub fn watch_drops(drops: State<'_, Drops>, on_drop: Channel<DropEvent>) {
+    drops.watch(on_drop);
+}
+
+/// The dropped `cookies.txt` for `link`: its name, the site and how many cookies it has
+/// for it, or nothing when no file was dropped. Keeps no cookie.
+#[tauri::command]
+pub async fn dropped_cookies<R: Runtime>(
+    app: AppHandle<R>,
+    link: String,
+) -> Result<Option<DroppedCookies>, String> {
+    let Some(file) = app.state::<Drops>().file() else {
+        return Ok(None);
+    };
+    let counted = in_background(move || {
+        cookies_txt::count_for(&file, &link).map(|(host, count)| DroppedCookies {
+            file_name: drops::file_name(&file),
+            host,
+            count,
+        })
+    })
+    .await?;
+    counted.map(Some).map_err(|e| e.to_string())
+}
+
+/// What [`dropped_cookies`] sends.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DroppedCookies {
+    /// The file's name.
+    file_name: String,
+    /// The lecture's site.
+    host: String,
+    /// How many of its cookies are for that site.
+    count: usize,
+}
+
+/// Stops using the dropped `cookies.txt`; the file is left alone.
+#[tauri::command]
+pub fn forget_dropped(drops: State<'_, Drops>) {
+    drops.forget();
+}
+
+/// Saves whether a dropped `cookies.txt` is deleted for good after use, and returns the
+/// settings as they now stand.
+#[tauri::command]
+pub fn choose_delete_dropped<R: Runtime>(
+    app: AppHandle<R>,
+    delete: bool,
+) -> Result<GeneralSettings, String> {
+    settings::choose_delete_dropped(&app, delete)?;
+    general_settings(app)
 }
 
 /// Shows the last transcript's `.txt` selected in the Finder. Rust asks the system
@@ -287,6 +363,8 @@ pub struct GeneralSettings {
     output_folder: String,
     /// Whether the downloaded recording is kept next to the transcript.
     keep_media: bool,
+    /// Whether a dropped `cookies.txt` is deleted after use; none until the user answered.
+    delete_dropped: Option<bool>,
 }
 
 /// What [`browsers`] sends: the saved choice and the list to choose from.
@@ -310,6 +388,8 @@ struct JobRequest<'a> {
     chosen: Option<lectern_cookie_reader::Browser>,
     /// Whether to keep the downloaded recording next to the transcript.
     keep_media: bool,
+    /// The `cookies.txt` the user dropped, used instead of a browser's login.
+    dropped: Option<&'a Path>,
 }
 
 /// Runs `work` as the one job allowed at a time (a transcription or the model download):
@@ -369,7 +449,10 @@ fn run_job<F: Sink>(
         keep_media: asked.keep_media,
     };
     let session = Session {
-        login: |link: &str| session::cookie_file_for(link, asked.chosen),
+        login: |link: &str| match asked.dropped {
+            Some(file) => cookies_txt::login_from(file, link),
+            None => session::cookie_file_for(link, asked.chosen),
+        },
         poll: job::SESSION_POLL,
         patience: job::SESSION_PATIENCE,
     };
@@ -420,6 +503,38 @@ mod tests {
     }
 
     #[test]
+    fn a_dropped_file_is_counted_for_the_link_and_forgotten_on_request() {
+        let app = crate::settings::tests::app();
+        app.manage(Drops::default());
+        let handle = app.handle().clone();
+        let count = |link: &str| {
+            tauri::async_runtime::block_on(dropped_cookies(handle.clone(), link.into()))
+        };
+        assert_eq!(count("https://a.ch/1"), Ok(None));
+        let dir = crate::testing::TempFolder::new("commands-dropped");
+        let path = dir.join("cookies.txt");
+        std::fs::write(&path, "a.ch\tFALSE\t/\tTRUE\t0\tn\tv\n").unwrap();
+        app.state::<Drops>()
+            .on_drag_drop(&tauri::DragDropEvent::Drop {
+                paths: vec![path.clone()],
+                position: tauri::PhysicalPosition::new(0.0, 0.0),
+            });
+        let found = count("https://a.ch/1").unwrap().unwrap();
+        assert_eq!(
+            serde_json::to_value(found).unwrap(),
+            serde_json::json!({"fileName": "cookies.txt", "host": "a.ch", "count": 1})
+        );
+        assert!(count("ftp://x").is_err());
+        delete_dropped_if_asked(&handle, &path);
+        assert!(path.exists(), "not deleted before the user said so");
+        choose_delete_dropped(handle.clone(), true).unwrap();
+        delete_dropped_if_asked(&handle, &path);
+        assert!(!path.exists());
+        assert_eq!(app.state::<Drops>().file(), None);
+        forget_dropped(app.state::<Drops>());
+    }
+
+    #[test]
     fn before_the_first_job_there_is_no_site_to_check() {
         let app = crate::settings::tests::app();
         let logins = tauri::async_runtime::block_on(site_logins(app.handle().clone())).unwrap();
@@ -451,6 +566,7 @@ mod tests {
     fn the_job_command_refuses_a_second_job_and_frees_the_slot_after_a_failure() {
         let app = crate::settings::tests::app();
         app.manage(Jobs::default());
+        app.manage(Drops::default());
         let handle = app.handle().clone();
         let jobs = app.state::<Jobs>();
         let channel = Channel::new(|_| Ok(()));

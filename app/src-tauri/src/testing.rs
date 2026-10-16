@@ -58,7 +58,7 @@ impl FakeTool {
 
 /// A login from Arc with one session cookie for `a.ch` whose value is `value`, in a real
 /// cookie file deleted when dropped.
-pub(crate) fn login_with(value: &str) -> crate::steps::session::BrowserLogin {
+pub(crate) fn login_with(value: &str) -> crate::steps::session::SiteLogin {
     let cookie = lectern_cookie_reader::Cookie {
         domain: "a.ch".into(),
         name: "session".into(),
@@ -68,9 +68,9 @@ pub(crate) fn login_with(value: &str) -> crate::steps::session::BrowserLogin {
         http_only: true,
         expires: None,
     };
-    crate::steps::session::BrowserLogin {
+    crate::steps::session::SiteLogin {
         cookies: lectern_cookie_reader::CookieFile::create(&[cookie]).unwrap(),
-        browser: "Arc".into(),
+        source: crate::steps::session::LoginSource::Browser("Arc".into()),
     }
 }
 

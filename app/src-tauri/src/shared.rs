@@ -110,6 +110,13 @@ mod tests {
             JobFailure::SessionExpired {
                 browser: String::new(),
             },
+            JobFailure::CookiesFileExpired,
+            JobFailure::NotInCookiesFile {
+                host: String::new(),
+            },
+            JobFailure::CookiesFileUnusable {
+                detail: String::new(),
+            },
             JobFailure::UnsupportedSite,
             JobFailure::ProtectedStream,
             JobFailure::DiskFull,
@@ -149,6 +156,9 @@ mod tests {
                 | JobFailure::AppBound { .. }
                 | JobFailure::KeychainDenied { .. }
                 | JobFailure::SessionExpired { .. }
+                | JobFailure::CookiesFileExpired
+                | JobFailure::NotInCookiesFile { .. }
+                | JobFailure::CookiesFileUnusable { .. }
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream
                 | JobFailure::DiskFull

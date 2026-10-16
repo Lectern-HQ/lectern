@@ -22,7 +22,7 @@ pub use view::{JobView, StepId};
 use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, SavedFiles};
-use crate::steps::session::{BrowserLogin, SessionError};
+use crate::steps::session::{LoginSource, SessionError, SiteLogin};
 use crate::steps::transcribe::{Segment, Whisper};
 use crate::system::process::Cancel;
 
@@ -129,7 +129,7 @@ pub fn run<L, F>(
     events: &mut Events<F>,
 ) -> Result<Transcript, JobFailure>
 where
-    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     let job = Context {
@@ -195,9 +195,9 @@ fn log_in<L, F>(
     job: &Context,
     session: &mut Session<L>,
     events: &mut Events<F>,
-) -> Result<BrowserLogin, JobFailure>
+) -> Result<SiteLogin, JobFailure>
 where
-    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     events.started(StepId::Login);
@@ -206,30 +206,31 @@ where
     Ok(login)
 }
 
-/// The download step. If the site says the session has expired, the browser may not have
-/// saved a login made just now: waits for a new one and downloads once more with it.
+/// The download step. If the site says a browser's session has expired, the browser may
+/// not have saved a login made just now: waits for a new one and downloads once more with
+/// it. A dropped `cookies.txt` never changes, so its expiry is reported at once.
 fn download<L, F>(
     job: &Context,
     session: &mut Session<L>,
-    login: BrowserLogin,
+    login: SiteLogin,
     events: &mut Events<F>,
 ) -> Result<Downloaded, JobFailure>
 where
-    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     events.started(StepId::Download);
-    let browser = login.browser.clone();
+    let source = login.source.clone();
     let refused = login.fingerprint();
-    let downloaded = match fetch(job, login.cookies, events) {
-        Err(DownloadError::SessionExpired) => {
-            events.waiting_for_login(&browser);
+    let downloaded = match (fetch(job, login.cookies, events), &source) {
+        (Err(DownloadError::SessionExpired), LoginSource::Browser(browser)) => {
+            events.waiting_for_login(browser);
             let again = new_login(job, session, refused)?
-                .ok_or_else(|| JobFailure::of_download(DownloadError::SessionExpired, &browser))?;
+                .ok_or_else(|| JobFailure::of_download(DownloadError::SessionExpired, &source))?;
             fetch(job, again.cookies, events)
-                .map_err(|e| JobFailure::of_download(e, &again.browser))?
+                .map_err(|e| JobFailure::of_download(e, &again.source))?
         }
-        result => result.map_err(|e| JobFailure::of_download(e, &browser))?,
+        (result, _) => result.map_err(|e| JobFailure::of_download(e, &source))?,
     };
     events.done(StepId::Download);
     Ok(downloaded)
@@ -243,9 +244,9 @@ fn new_login<L>(
     job: &Context,
     session: &mut Session<L>,
     refused: Option<u64>,
-) -> Result<Option<BrowserLogin>, JobFailure>
+) -> Result<Option<SiteLogin>, JobFailure>
 where
-    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
 {
     let deadline = Instant::now() + session.patience;
     loop {
@@ -435,12 +436,12 @@ mod tests {
 
     /// A login from Arc whose cookie file's path is added to `paths`, to check that it was
     /// deleted.
-    fn remembered_login(paths: &mut Vec<PathBuf>) -> Result<BrowserLogin, SessionError> {
+    fn remembered_login(paths: &mut Vec<PathBuf>) -> Result<SiteLogin, SessionError> {
         let cookies = CookieFile::create(&[]).unwrap();
         paths.push(cookies.path().to_owned());
-        Ok(BrowserLogin {
+        Ok(SiteLogin {
             cookies,
-            browser: "Arc".into(),
+            source: LoginSource::Browser("Arc".into()),
         })
     }
 
@@ -458,7 +459,7 @@ mod tests {
     fn login_saved_late(
         paths: &mut Vec<PathBuf>,
         old_reads: usize,
-    ) -> Result<BrowserLogin, SessionError> {
+    ) -> Result<SiteLogin, SessionError> {
         let value = if paths.len() < old_reads {
             "old"
         } else {
@@ -757,6 +758,38 @@ mod tests {
             assert_eq!(runs(&count), 1, "the same login is not tried twice");
             assert_eq!(cookie_paths.len(), 2);
             assert!(cookie_paths.iter().all(|p| !p.exists()));
+        }
+
+        #[test]
+        fn an_expired_cookies_txt_is_reported_at_once_without_waiting() {
+            let work = TempFolder::new("job-txt-expired");
+            let count = work.join("runs");
+            let yt_dlp = expired_yt_dlp("job-ytdlp-txt", &count);
+            let mut tools = unused_tools();
+            tools.yt_dlp = yt_dlp.path();
+            let mut reads = 0;
+            let started = std::time::Instant::now();
+            let err = run(
+                &request(&work, Path::new("/unused")),
+                &tools,
+                &Cancel::default(),
+                Session {
+                    login: |_: &str| {
+                        reads += 1;
+                        let mut login = crate::testing::login_with("old");
+                        login.source = LoginSource::CookiesFile;
+                        Ok(login)
+                    },
+                    poll: Duration::from_secs(30),
+                    patience: Duration::from_secs(60),
+                },
+                &mut Sent::default().events(),
+            )
+            .unwrap_err();
+            assert_eq!(err, JobFailure::CookiesFileExpired);
+            assert_eq!(reads, 1);
+            assert_eq!(runs(&count), 1);
+            assert!(started.elapsed() < Duration::from_secs(10));
         }
 
         #[test]

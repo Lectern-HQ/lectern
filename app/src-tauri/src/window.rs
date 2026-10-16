@@ -4,6 +4,7 @@
 //! work runs. On Windows, closing the window quits, after asking while work runs. Opening
 //! the app a second time shows the running window.
 
+use crate::drops::Drops;
 use tauri::{AppHandle, Manager, Runtime, Window, WindowEvent};
 
 use crate::jobs::Jobs;
@@ -33,8 +34,12 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) -> bool {
     waits
 }
 
-/// Handles the window's close button (and Cmd+W, Alt+F4).
+/// Handles the window's close button (and Cmd+W, Alt+F4), and files dragged onto it.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if let WindowEvent::DragDrop(drag) = event {
+        window.state::<Drops>().on_drag_drop(drag);
+        return;
+    }
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
     };

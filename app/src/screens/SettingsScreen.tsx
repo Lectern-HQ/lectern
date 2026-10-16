@@ -3,6 +3,7 @@ import { useState } from "react";
 import { siteLogins, type BrowserChoice, type GeneralSettings, type SiteLogins } from "../api/tauri";
 import { BrowserList } from "../components/BrowserList";
 import { LanguagePicker } from "../components/LanguagePicker";
+import { Switch } from "../components/Switch";
 import { useLoaded } from "../hooks/useLoaded";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { APP_NAME, sentence } from "../job/messages";
@@ -30,6 +31,8 @@ interface Props {
   onChooseFolder: () => Promise<string | undefined>;
   /** Asks Rust to save whether the downloaded recording is kept. */
   onKeepMedia: (keep: boolean) => void;
+  /** Asks Rust to save whether a dropped cookies.txt is deleted after use. */
+  onDeleteDropped: (remove: boolean) => void;
 }
 
 /** Settings, in tabs. It shows what Rust sends and sends every change to Rust. */
@@ -60,7 +63,8 @@ export function SettingsScreen(props: Props) {
 }
 
 /** The browser used for logins, the default language, and where transcripts go. */
-function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChooseFolder, onKeepMedia }: Props) {
+function GeneralTab(props: Props) {
+  const { choice, onChooseBrowser, general, onChooseLanguage, onChooseFolder, onKeepMedia, onDeleteDropped } = props;
   const logins = useLoaded(SITE_LOGINS, siteLogins);
   const [folderProblem, setFolderProblem] = useState<string>();
   const changeFolder = () => {
@@ -109,23 +113,30 @@ function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChoo
           </div>
         )}
         {general && (
-          <label className="settings-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={general.keepMedia}
-              onChange={(event) => onKeepMedia(event.target.checked)}
-            />
-            <span className={`sw${general.keepMedia ? " on" : ""}`} aria-hidden="true" />
-            <span>
-              <span className="strong">Keep the downloaded media</span>
-              <span className="t-cap settings-switch-note">
-                {general.keepMedia
-                  ? `On. ${APP_NAME} keeps the recording next to the transcript, with the same name.`
-                  : `Off. ${APP_NAME} deletes the video and audio after it saves the transcript.`}
-              </span>
-            </span>
-          </label>
+          <Switch
+            on={general.keepMedia}
+            onChange={onKeepMedia}
+            label="Keep the downloaded media"
+            note={
+              general.keepMedia
+                ? `On. ${APP_NAME} keeps the recording next to the transcript, with the same name.`
+                : `Off. ${APP_NAME} deletes the video and audio after it saves the transcript.`
+            }
+          />
+        )}
+        {general && (
+          <Switch
+            on={general.deleteDropped === true}
+            onChange={onDeleteDropped}
+            label="Delete a dropped cookies.txt after use"
+            note={
+              general.deleteDropped === null
+                ? `${APP_NAME} asks the first time you drop one.`
+                : general.deleteDropped
+                  ? `On. ${APP_NAME} deletes it permanently once the lecture is downloaded.`
+                  : `Off. ${APP_NAME} leaves the file where it is.`
+            }
+          />
         )}
         <p className="t-cap">Settings are saved on this computer only.</p>
       </div>
@@ -143,6 +154,7 @@ function PrivacyTab({ browser }: { browser: string }) {
           items={[
             "The link you paste.",
             "The name of the last lecture site you used (not the link), to show here which browsers have a login for it.",
+            "A cookies.txt you drop: only the lecture site's cookies, when you transcribe.",
             "When you paste it: which browsers have a login for its site. Not the login itself.",
             `When you transcribe: the login for that site only, from ${browser}. It goes into a private file that is deleted right after the download.`,
           ]}

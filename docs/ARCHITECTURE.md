@@ -55,12 +55,13 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
 | Window commands (thin) | `app/src-tauri/src/commands.rs` |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
-| Quitting: ask first while work runs, stop the job, then remove the cookie files | `finished.rs` | The last finished transcript's files, so the window exports one by its format, or shows it in the Finder (the opener crate's function, no plugin registered), and never passes a path. | `steps/save` |
+| Quitting: ask first while work runs, stop the job, then remove the cookie files | `drops.rs` | Files dropped on the window, received from the window's own drop event (the window never handles a path): one `cookies.txt` is checked and its path kept until a job reads it; hover, take and refusal are sent to the window over a channel. | `steps/cookies_txt` |
+| `finished.rs` | The last finished transcript's files, so the window exports one by its format, or shows it in the Finder (the opener crate's function, no plugin registered), and never passes a path. | `steps/save` |
 | `quit.rs` |
 | The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
 | The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
 | The job: steps in order, its state as the window draws it, sending that state, and why a job stopped | `job/mod.rs`, `job/view.rs`, `job/events.rs`, `job/failure.rs` |
-| One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `reading.rs` for the reading view's paragraphs, `naming.rs`, `mod.rs` writes) |
+| One module per step | `steps/session.rs`, `cookies_txt.rs` (a dropped `cookies.txt`, read for the lecture's site only), `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `reading.rs` for the reading view's paragraphs, `naming.rs`, `mod.rs` writes) |
 | What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `tools.rs`, `models.rs`, `work.rs`; `system/mod.rs` (where to look for tools and models) |
 | Downloading the speech models on first run | `system/install.rs` (free space, which models, moving them into place), `fetch.rs` (one resumable, checked download), `http.rs` (HTTPS on its own thread) |
 | Window permissions | `app/src-tauri/capabilities/default.json` |
@@ -80,7 +81,7 @@ Each folder has one kind of code, so a file does one thing:
 | `job/` | Plain TypeScript: the shapes of the job and of the state Rust sends (`view.ts`, which also words each measure), languages, messages, paths. No job rules, no React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
 | `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useModels`, `useBrowsers`, `useGeneralSettings`; `useLoaded` is the one way to load a value and ignore late answers, `useSaved` the one way to change a setting). | `api/`, `job/` |
-| `components/` | Small pieces drawn from the design canvas (step list, progress bar, awake note, banner, failure banner, dialog, link field, language picker, browser list, export menu, transcript text, step count, numbered steps, icons, the app frame and its sidebar). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
+| `components/` | Small pieces drawn from the design canvas (step list, progress bar, awake note, banner, failure banner, dialog, link field, language picker, browser list, switch, dropped cookies.txt line, cookies.txt guide, export menu, transcript text, step count, numbered steps, icons, the app frame and its sidebar). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
 | `screens/` | One file per screen, built from components and hooks. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
 

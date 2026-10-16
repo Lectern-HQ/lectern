@@ -97,3 +97,10 @@
 .reading .brk { background: var(--sunken); color: var(--text2); margin-left: 96px; }
 mark.hit { background: var(--warn-soft); color: inherit; border-bottom: 2px solid var(--warn); padding: 0 1px; border-radius: 2px; }
 mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
+
+/* Dropping a cookies.txt on the main screen. */
+.transcribe { position: relative; }
+.drop-overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--bg) 88%, transparent); font-weight: 600; pointer-events: none; }
+.drop-problem { margin: -12px 0 0; color: var(--err); }
+.cookies-guide summary { cursor: pointer; width: fit-content; }
+.cookies-guide ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; max-width: 60ch; }
