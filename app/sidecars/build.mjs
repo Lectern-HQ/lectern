@@ -21,6 +21,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PINS = JSON.parse(readFileSync(join(HERE, "tools.json"), "utf8"));
 /** Where Tauri takes the bundled tools from. */
 const OUT = join(HERE, "..", "src-tauri", "binaries");
+/** The entitlements every binary is signed with (see the file for why). */
+const ENTITLEMENTS = join(HERE, "..", "src-tauri", "Entitlements.plist");
 /** Where sources and downloads are kept between runs. */
 const CACHE = join(homedir(), "Library", "Caches", "Lectern", "sidecars");
 /** Libraries a bundled tool may link to: only the system's own. */
@@ -173,10 +175,15 @@ const releaseConfig = {
   bundle: {
     externalBin: PINS.tools.map((t) => `binaries/${t.program}`),
     resources: { "binaries/licenses/": "licenses/" },
-    // Signed ad hoc, without the hardened runtime: under it, macOS refuses the Python
-    // library yt-dlp unpacks, as it is signed by yt-dlp's developers. A notarized build
-    // needs the hardened runtime back, with library validation turned off for yt-dlp (#49).
-    macOS: { signingIdentity: "-", hardenedRuntime: false },
+    // Every binary (the app and each tool) is signed with the hardened runtime, which
+    // notarization needs, and the entitlements in Entitlements.plist (library validation
+    // off, for the Python library yt-dlp unpacks). The identity is LECTERN_SIGN_IDENTITY
+    // (a "Developer ID Application: ..." certificate in the keychain), else ad hoc ("-").
+    macOS: {
+      signingIdentity: process.env.LECTERN_SIGN_IDENTITY || "-",
+      hardenedRuntime: true,
+      entitlements: ENTITLEMENTS,
+    },
   },
 };
 writeFileSync(join(OUT, "release.conf.json"), `${JSON.stringify(releaseConfig, null, 2)}\n`);
