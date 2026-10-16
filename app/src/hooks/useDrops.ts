@@ -14,7 +14,7 @@ export interface Drops {
   forget: () => void;
 }
 
-/** What Rust's drop event changes in `drops`. A refusal keeps the file taken before. */
+/** What Rust's drop event changes in `drops`; Rust says which file is still in use. */
 function apply(drops: Omit<Drops, "forget">, event: DropEvent): Omit<Drops, "forget"> {
   switch (event.kind) {
     case "hover":
@@ -24,7 +24,7 @@ function apply(drops: Omit<Drops, "forget">, event: DropEvent): Omit<Drops, "for
     case "taken":
       return { hovering: false, taken: event.fileName };
     case "refused":
-      return { ...drops, hovering: false, refused: event.reason };
+      return { hovering: false, taken: event.kept ?? undefined, refused: event.reason };
   }
 }
 

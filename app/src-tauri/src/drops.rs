@@ -2,13 +2,14 @@
 //! window never handles a path. Only one `cookies.txt` is taken: Rust checks it and keeps
 //! its path until a job reads it, and tells the window what happened over a channel.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::DragDropEvent;
 use tauri::ipc::Channel;
 
+use crate::places;
 use crate::steps::cookies_txt;
 use crate::system::lock::lock;
 
@@ -33,6 +34,8 @@ pub enum DropEvent {
     Refused {
         /// Why, in words, never the file's content.
         reason: String,
+        /// The name of the `cookies.txt` still in use from an earlier drop, if any.
+        kept: Option<String>,
     },
 }
 
@@ -76,30 +79,24 @@ impl Drops {
         }
     }
 
-    /// Takes `paths` if they are one usable `cookies.txt`.
+    /// Takes `paths` if they are one usable `cookies.txt`. A refused drop keeps the file
+    /// taken before, and says so.
     fn take(&self, paths: &[PathBuf]) -> DropEvent {
+        let refused = |reason: String| DropEvent::Refused {
+            reason,
+            kept: self.file().as_deref().map(places::file_name),
+        };
         let [path] = paths else {
-            return DropEvent::Refused {
-                reason: "drop one cookies.txt file at a time".into(),
-            };
+            return refused("drop one cookies.txt file at a time".into());
         };
         if let Err(e) = cookies_txt::check(path) {
-            return DropEvent::Refused {
-                reason: e.to_string(),
-            };
+            return refused(e.to_string());
         }
         *lock(&self.file) = Some(path.clone());
         DropEvent::Taken {
-            file_name: file_name(path),
+            file_name: places::file_name(path),
         }
     }
-}
-
-/// The last part of `path`, for the window.
-pub fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -176,8 +173,8 @@ mod tests {
         drops.forget();
         assert_eq!(drops.file(), None);
         assert_eq!(
-            seen.lock().unwrap()[1]["reason"],
-            "drop one cookies.txt file at a time"
+            seen.lock().unwrap()[1],
+            serde_json::json!({"kind": "refused", "reason": "drop one cookies.txt file at a time", "kept": "cookies.txt"})
         );
     }
 

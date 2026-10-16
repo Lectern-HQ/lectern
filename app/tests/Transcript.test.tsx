@@ -15,7 +15,7 @@ const TRANSCRIPT: Transcript = {
   language: "en",
   silences: [],
   segments: [],
-  files: { txt: "/o/a.txt", srt: "/o/a.srt", vtt: "/o/a.vtt", json: "/o/a.json" },
+  fileName: "a.txt",
   media: null,
   passages: [
     { kind: "paragraph", start: 2321, clock: "0:38:41", text: "The key addition is the exchange rate." },

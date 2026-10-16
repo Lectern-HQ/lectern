@@ -53,7 +53,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | --- | --- |
 | Interface (React + TypeScript), tests in `app/tests` | `app/src`, see below |
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
-| Window commands (thin) | `app/src-tauri/src/commands.rs` |
+| Window commands (thin) | `app/src-tauri/src/commands/` (one file per area) |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
 | Quitting: ask first while work runs, stop the job, then remove the cookie files | `drops.rs` | Files dropped on the window, received from the window's own drop event (the window never handles a path): one `cookies.txt` is checked and its path kept until a job reads it; hover, take and refusal are sent to the window over a channel. | `steps/cookies_txt` |
 | `finished.rs` | The last finished transcript's files, so the window exports one by its format, or shows it in the Finder (the opener crate's function, no plugin registered), and never passes a path. | `steps/save` |
@@ -72,7 +72,9 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 
 Rust is in control; the interface only shows what Rust sends and passes on what the user
 asks. It decides nothing that is kept: a save goes to Rust, which returns the value as it
-now stands, and the screen shows that (`hooks/useSaved.ts`).
+now stands, and the screen shows that (`hooks/useSaved.ts`). Rust sends how every job
+ended (also one that could not start), the model status after a download, which dropped
+file is in use, and file names only, never paths.
 
 Each folder has one kind of code, so a file does one thing:
 
@@ -98,7 +100,7 @@ Each folder has one kind of code, so a file does one thing:
 | `quit.rs` | Whether a quit asks the window first (work runs), and on quit, stops the running job and waits for it, then removes the cookie reader's work folders. | `jobs.rs`, `system/` |
 | `window.rs` | Closing, reopening and quitting as macOS and Windows expect, and the Mac menu's Quit item. | `quit.rs`, `jobs.rs` |
 | `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
-| `commands.rs` | The window's commands, kept thin. | everything above |
+| `commands/` | The window's commands, kept thin, one file per area (job, models, browsers, settings, transcript, drops, quit); `mod.rs` has the two helpers they share (one job at a time, work on a worker thread). | everything above |
 | `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
 
 Rules: one responsibility per file, no function with more than 5 arguments, no suppressed lint.
@@ -113,7 +115,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Steps, labels, progress weights, what each step's progress counts | `app/shared/steps.json` | the job model (`job/model.ts`) and the detail lines (`job/units.ts`); `StepId` is tested against it |
 | Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules) |
 | Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
-| Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
+| Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands/job.rs` |
 | The bundled tools' versions, sources, checksums and build options | `app/sidecars/tools.json` | `app/sidecars/build.mjs` (builds or downloads them into `src-tauri/binaries/`, checks signatures, checksums, linked libraries and the macOS version, writes the release config); a test checks it lists the `Tool` constants |
 | Why a job stopped: each kind, what the window says, whether it offers Retry | `app/shared/failures.json` | the failure banner (`job/failures.ts`); `JobFailure` is tested against it (`shared.rs`), and every step error is mapped to a kind in `job/failure.rs` |
 | Which tool output means an expired session, an unsupported site or a protected recording | the constants in `steps/download.rs` | `site_reason` |

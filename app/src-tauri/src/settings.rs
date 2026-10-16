@@ -30,9 +30,7 @@ const WRITE_CHECK: &str = ".lectern-write-check";
 
 /// The browser the user chose, if any and if this version still knows it.
 pub fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
-    let store = app.store(file()).ok()?;
-    let id = store.get(BROWSER)?;
-    Browser::by_id(id.as_str()?)
+    Browser::by_id(text(app, BROWSER)?.as_str())
 }
 
 /// Saves `id` as the browser the user chose.
@@ -45,11 +43,7 @@ pub fn choose_browser<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Browse
 /// The transcript language the user chose as the default, if any and if this version
 /// still offers it.
 pub fn default_language<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
-    let store = app.store(file()).ok()?;
-    let code = store.get(LANGUAGE)?;
-    code.as_str()
-        .filter(|c| is_offered_language(c))
-        .map(str::to_owned)
+    text(app, LANGUAGE).filter(|c| is_offered_language(c))
 }
 
 /// Saves `code` as the default transcript language, if the app offers it.
@@ -63,10 +57,7 @@ pub fn choose_language<R: Runtime>(app: &AppHandle<R>, code: &str) -> Result<(),
 /// Whether a dropped `cookies.txt` is deleted for good after a successful download; `None`
 /// until the user has answered.
 pub fn delete_dropped<R: Runtime>(app: &AppHandle<R>) -> Option<bool> {
-    app.store(file())
-        .ok()
-        .and_then(|store| store.get(DELETE_DROPPED))
-        .and_then(|value| value.as_bool())
+    get(app, DELETE_DROPPED)?.as_bool()
 }
 
 /// Saves whether a dropped `cookies.txt` is deleted after use.
@@ -76,10 +67,8 @@ pub fn choose_delete_dropped<R: Runtime>(app: &AppHandle<R>, delete: bool) -> Re
 
 /// Whether the user keeps the downloaded recordings; off unless they turned it on.
 pub fn keep_media<R: Runtime>(app: &AppHandle<R>) -> bool {
-    app.store(file())
-        .ok()
-        .and_then(|store| store.get(KEEP_MEDIA))
-        .and_then(|value| value.as_bool())
+    get(app, KEEP_MEDIA)
+        .and_then(|v| v.as_bool())
         .unwrap_or(false)
 }
 
@@ -90,9 +79,7 @@ pub fn choose_keep_media<R: Runtime>(app: &AppHandle<R>, keep: bool) -> Result<(
 
 /// The host name of the last lecture site Lectern downloaded from, if any.
 pub fn last_site<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
-    let store = app.store(file()).ok()?;
-    let host = store.get(LAST_SITE)?;
-    host.as_str().map(str::to_owned)
+    text(app, LAST_SITE)
 }
 
 /// Remembers the site of `link`, by its host name only, so Settings can show which browsers
@@ -105,9 +92,7 @@ pub fn remember_site<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<(), S
 /// The folder the user chose for transcripts, if any and if it still exists (a removed
 /// disk or a deleted folder counts as no choice).
 pub fn output_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
-    let store = app.store(file()).ok()?;
-    let saved = store.get(OUTPUT)?;
-    let folder = PathBuf::from(saved.as_str()?);
+    let folder = PathBuf::from(text(app, OUTPUT)?);
     (folder.is_absolute() && folder.is_dir()).then_some(folder)
 }
 
@@ -140,6 +125,16 @@ fn file() -> PathBuf {
     #[cfg(not(test))]
     let file = PathBuf::from(FILE);
     file
+}
+
+/// The value saved under `key`, if any: the one way a setting is read.
+fn get<R: Runtime>(app: &AppHandle<R>, key: &str) -> Option<serde_json::Value> {
+    app.store(file()).ok()?.get(key)
+}
+
+/// The text saved under `key`, if any and if it is text.
+fn text<R: Runtime>(app: &AppHandle<R>, key: &str) -> Option<String> {
+    get(app, key)?.as_str().map(str::to_owned)
 }
 
 /// Writes `value` under `key` and saves the file: the one way a setting is saved.

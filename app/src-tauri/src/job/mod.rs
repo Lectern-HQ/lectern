@@ -19,6 +19,7 @@ pub use events::{Events, Sink};
 pub use failure::JobFailure;
 pub use view::{JobView, StepId};
 
+use crate::places;
 use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, SavedFiles};
@@ -103,10 +104,14 @@ pub struct Transcript {
     pub silences: Vec<Silence>,
     /// The transcript, one segment per stretch of speech.
     pub segments: Vec<Segment>,
-    /// The four files the transcript was saved as.
+    /// The four files the transcript was saved as. Kept by Rust for export and the Finder;
+    /// the window gets only [`Transcript::file_name`].
+    #[serde(skip)]
     pub files: SavedFiles,
-    /// Where the recording was kept, if the user keeps recordings.
-    pub media: Option<PathBuf>,
+    /// The `.txt` file's name, for the window.
+    pub file_name: String,
+    /// The kept recording's file name, if the user keeps recordings.
+    pub media: Option<String>,
     /// The transcript for reading: paragraphs with their start time, and the break.
     pub passages: Vec<save::Passage>,
     /// The `.txt` text, for Copy all.
@@ -158,8 +163,9 @@ where
         duration: duration(&segments, &audio.silences),
         silences: audio.silences,
         segments,
+        file_name: places::file_name(&files.txt),
         files,
-        media,
+        media: media.as_deref().map(places::file_name),
         folder: request.output_shown.into(),
     })
 }
@@ -573,7 +579,7 @@ mod tests {
             .unwrap();
             assert_eq!(
                 transcript.media.as_deref(),
-                Some(&*out.join("2026-10-14 Macro (1).mp4"))
+                Some("2026-10-14 Macro (1).mp4")
             );
             assert!(out.join("2026-10-14 Macro (1).mp4").is_file());
             assert!(!work.join("media.mp4").exists());
@@ -599,6 +605,9 @@ mod tests {
             assert_eq!(transcript.language, "en");
             assert_eq!(transcript.title, "Macro (1)");
             assert_eq!(transcript.files.txt, out.join("2026-10-14 Macro (1).txt"));
+            assert_eq!(transcript.file_name, "2026-10-14 Macro (1).txt");
+            let json = serde_json::to_value(&transcript).unwrap();
+            assert!(json.get("files").is_none(), "paths stay in Rust");
             assert_eq!(
                 transcript.media, None,
                 "the recording is not kept by default"

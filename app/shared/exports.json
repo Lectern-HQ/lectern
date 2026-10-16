@@ -1,0 +1,5 @@
+[
+  { "format": "txt", "name": "Plain text", "subtitles": false },
+  { "format": "srt", "name": "Subtitles", "subtitles": true },
+  { "format": "vtt", "name": "Web subtitles", "subtitles": true }
+]

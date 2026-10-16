@@ -160,26 +160,8 @@ pub fn run(
         .map_err(cannot_start)?;
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
-    let stderr_reader = std::thread::spawn(move || {
-        let mut tail = String::new();
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            on_stderr(&line);
-            tail.push_str(&line);
-            tail.push('\n');
-            if tail.len() > 2 * STDERR_KEEP {
-                tail = keep_end(&tail, STDERR_KEEP);
-            }
-        }
-        keep_end(&tail, STDERR_KEEP)
-    });
-    {
-        let mut state = cancel.lock();
-        if state.cancelled {
-            // Cancelled between the check above and the start: stop it right away.
-            let _ = child.kill();
-        }
-        state.child = Some(child);
-    }
+    let stderr_reader = std::thread::spawn(move || read_stderr(stderr, &mut on_stderr));
+    hand_to_cancel(cancel, child);
 
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
         on_stdout(&line);
@@ -199,6 +181,31 @@ pub fn run(
         status,
         stderr_tail,
     })
+}
+
+/// Reads a tool's error output line by line, passing each to `on_line`, and returns its
+/// last [`STDERR_KEEP`] bytes for the failure message.
+fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> String {
+    let mut tail = String::new();
+    for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+        on_line(&line);
+        tail.push_str(&line);
+        tail.push('\n');
+        if tail.len() > 2 * STDERR_KEEP {
+            tail = keep_end(&tail, STDERR_KEEP);
+        }
+    }
+    keep_end(&tail, STDERR_KEEP)
+}
+
+/// Gives the started `child` to `cancel`, so Cancel can stop it. If the user cancelled
+/// between the check before the start and now, it is stopped right away.
+fn hand_to_cancel(cancel: &Cancel, mut child: std::process::Child) {
+    let mut state = cancel.lock();
+    if state.cancelled {
+        let _ = child.kill();
+    }
+    state.child = Some(child);
 }
 
 /// The last `max` bytes of `text`, cut at a character boundary.

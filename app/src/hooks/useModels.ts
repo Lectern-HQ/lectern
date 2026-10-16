@@ -4,7 +4,7 @@ import { cancelJob, installModels, modelStatus, type ModelProgress, type ModelSt
 import { toFailure, type JobFailure } from "../job/failures";
 import { useLoaded } from "./useLoaded";
 
-/** Where the first run's model download stands. */
+/** Where the first run's model download stands, as the setup screen shows it. */
 export type ModelSetup =
   | {
       /** Asking the Rust side whether the models are installed. */
@@ -25,57 +25,61 @@ export type ModelSetup =
       failure?: JobFailure;
     };
 
-/** A download started from the setup screen. */
+/** The download the window asked for: whether Rust is still on it, and what it sent. */
 interface Download {
-  /** Whether it is running now. */
+  /** Whether the download command is still running. */
   running: boolean;
-  /** Its progress, once one started. */
+  /** Its progress, once Rust sent some. */
   progress?: ModelProgress;
   /** Why it stopped, unless the user paused it. */
   failure?: JobFailure;
 }
 
+/** The one thing `useModels` loads first; `check` loads it again. */
+const FIRST_CHECK = 0;
+
 /**
- * Whether the speech models are installed, and the download that installs them. The
- * status is loaded with `useLoaded`, again after each download and on `check`. Outside
- * the app (a plain browser) the check fails and the main screen is shown as before.
+ * Whether the speech models are installed, as Rust says, and the download that installs
+ * them. A finished download resolves to Rust's new status, which is shown as it is.
+ * Outside the app (a plain browser) the check fails and the main screen is shown.
  */
 export function useModels() {
-  const [round, setRound] = useState(0);
+  const [round, setRound] = useState(FIRST_CHECK);
   const loaded = useLoaded(round, modelStatus);
-  // While a check runs again, the last answer stays on screen.
+  // While a check runs again, Rust's last answer stays on screen.
   const last = useRef<ModelStatus | null | undefined>(undefined);
   if (loaded !== undefined) last.current = loaded;
+  const [installed, setInstalled] = useState<ModelStatus>();
   const [run, setRun] = useState<Download>({ running: false });
 
   /** Asks the Rust side again whether the models are installed. */
-  const check = useCallback(() => setRound((r) => r + 1), []);
+  const check = useCallback(() => {
+    setInstalled(undefined);
+    setRound((r) => r + 1);
+  }, []);
 
   const download = useCallback(() => {
     setRun((r) => ({ running: true, progress: r.progress }));
     installModels((progress) => setRun((r) => ({ ...r, progress })))
-      .then(() => {
+      .then((status) => {
+        setInstalled(status);
         setRun((r) => ({ ...r, running: false }));
-        check();
       })
       .catch((error: unknown) => {
         const failure = toFailure(error);
         setRun((r) => ({ ...r, running: false, failure: failure.kind === "cancelled" ? undefined : failure }));
       });
-  }, [check]);
+  }, []);
 
   /** Stops the download; what was downloaded is kept, so `download` resumes it. */
   const pause = useCallback(() => void cancelJob(), []);
 
-  return { setup: setupOf(last.current, run, loaded === undefined), check, download, pause };
+  return { setup: setupOf(installed ?? last.current, run), check, download, pause };
 }
 
-/** Where the download stands, from the last `status`, the download, and whether a check
- *  is running again (a finished download shows as running until its check answers). */
-function setupOf(status: ModelStatus | null | undefined, run: Download, rechecking: boolean): ModelSetup {
+/** What the setup screen shows for Rust's `status` and the download the window asked for. */
+function setupOf(status: ModelStatus | null | undefined, run: Download): ModelSetup {
   if (status === undefined) return { phase: "checking" };
   if (status === null || status.installed) return { phase: "ready" };
-  const finishing = rechecking && run.progress !== undefined && !run.failure;
-  const phase = run.running || finishing ? "downloading" : "needed";
-  return { phase, status, progress: run.progress, failure: run.failure };
+  return { phase: run.running ? "downloading" : "needed", status, progress: run.progress, failure: run.failure };
 }

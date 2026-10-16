@@ -38,11 +38,12 @@ describe("a failed command", () => {
     expect(withFailure(shown(doneView()), { kind: "diskFull" }).state).toBe("done");
   });
 
-  it("takes its state from the failure when Rust never ran the job", () => {
+  it("keeps the state Rust sent, so Rust alone says how a job ended", () => {
     const waiting = waitingJob("j", LINK, "en");
-    expect(withFailure(waiting, { kind: "other", detail: "busy" }).state).toBe("failed");
-    expect(withFailure(waiting, { kind: "cancelled" }).state).toBe("cancelled");
-    expect(withFailure(waiting, { kind: "cancelled" }).steps).toBe(waiting.steps);
+    const failed = withFailure(waiting, { kind: "other", detail: "busy" });
+    expect(failed.state).toBe("running");
+    expect(failed.steps).toBe(waiting.steps);
+    expect(failed.failure).toEqual({ kind: "other", detail: "busy" });
   });
 });
 

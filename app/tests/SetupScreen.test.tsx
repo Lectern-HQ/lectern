@@ -63,8 +63,8 @@ describe("the first run", () => {
     act(() => fake.sendProgress({ done: 812_500_000, total: 1_625_000_000 }));
     expect(screen.getByRole("progressbar", { name: "Speech model" }).getAttribute("aria-valuenow")).toBe("50");
     expect(screen.getByText("813 MB of 1.6 GB")).toBeTruthy();
-    status = { installed: true, downloadBytes: 0, freeBytes: null as unknown as number };
-    await act(async () => finish());
+    // The download resolves to Rust's new status, which the window shows as it is.
+    await act(async () => finish({ installed: true, downloadBytes: 0, freeBytes: null }));
     await screen.findByLabelText("Lecture link");
   });
 
