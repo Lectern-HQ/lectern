@@ -60,3 +60,6 @@
 .privacy-row { display: flex; gap: 14px; }
 .privacy-row > .card { flex: 1; }
 .privacy-list ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.settings-folder-row { display: flex; gap: 8px; }
+.settings-folder-row .settings-folder { flex: 1; min-width: 0; }
+.settings-problem { margin: 6px 0 0; color: var(--err); }

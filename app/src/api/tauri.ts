@@ -121,6 +121,15 @@ export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_language", { code });
 }
 
+/**
+ * Has Rust ask the user for a folder for transcripts with the system's dialog, and save it
+ * if Lectern can write there. Returns the settings as Rust now has them; rejects with the
+ * reason a folder was refused.
+ */
+export function chooseOutputFolder(): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("choose_output_folder");
+}
+
 /** Runs a job; `onState` receives the job's whole state each time Rust changes it. Rejects with a failure. */
 export function startJob(link: string, language: LanguageCode, onState: (view: JobView) => void): Promise<Transcript> {
   return invokeStreaming<Transcript, JobView>("start_job", { link, language }, "onEvent", onState);
