@@ -65,3 +65,12 @@
 .settings-problem { margin: 6px 0 0; color: var(--err); }
 .bi-note { display: block; font-weight: 400; }
 .settings-browsers .bi { height: auto; min-height: 48px; padding: 6px 4px; }
+.settings-switch { position: relative; display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+.settings-switch input { position: absolute; opacity: 0; width: 40px; height: 24px; margin: 0; cursor: pointer; }
+.settings-switch input:focus-visible + .sw { outline: 2px solid var(--focus); outline-offset: 2px; }
+.settings-switch-note { display: block; margin-top: 2px; }
+.sw { width: 40px; height: 24px; flex: none; margin-top: 2px; border-radius: 99px; background: var(--sunken); border: 1.5px solid var(--line-strong); position: relative; transition: background-color 0.12s ease-out; }
+.sw::after { content: ""; position: absolute; top: 2.5px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--text3); transition: left 0.12s ease-out; }
+.sw.on { background: var(--accent); border-color: var(--accent); }
+.sw.on::after { left: 19px; background: var(--accent-ink); }
+@media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }

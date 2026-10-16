@@ -28,6 +28,8 @@ interface Props {
   onChooseLanguage: (code: LanguageCode) => void;
   /** Has Rust ask for a folder for transcripts; resolves to Rust's reason if refused. */
   onChooseFolder: () => Promise<string | undefined>;
+  /** Asks Rust to save whether the downloaded recording is kept. */
+  onKeepMedia: (keep: boolean) => void;
 }
 
 /** Settings, in tabs. It shows what Rust sends and sends every change to Rust. */
@@ -58,7 +60,7 @@ export function SettingsScreen(props: Props) {
 }
 
 /** The browser used for logins, the default language, and where transcripts go. */
-function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChooseFolder }: Props) {
+function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChooseFolder, onKeepMedia }: Props) {
   const logins = useLoaded(SITE_LOGINS, siteLogins);
   const [folderProblem, setFolderProblem] = useState<string>();
   const changeFolder = () => {
@@ -105,6 +107,25 @@ function GeneralTab({ choice, onChooseBrowser, general, onChooseLanguage, onChoo
               </p>
             )}
           </div>
+        )}
+        {general && (
+          <label className="settings-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={general.keepMedia}
+              onChange={(event) => onKeepMedia(event.target.checked)}
+            />
+            <span className={`sw${general.keepMedia ? " on" : ""}`} aria-hidden="true" />
+            <span>
+              <span className="strong">Keep the downloaded media</span>
+              <span className="t-cap settings-switch-note">
+                {general.keepMedia
+                  ? `On. ${APP_NAME} keeps the recording next to the transcript, with the same name.`
+                  : `Off. ${APP_NAME} deletes the video and audio after it saves the transcript.`}
+              </span>
+            </span>
+          </label>
         )}
         <p className="t-cap">Settings are saved on this computer only.</p>
       </div>

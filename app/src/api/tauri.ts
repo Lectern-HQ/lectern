@@ -60,6 +60,8 @@ export interface GeneralSettings {
   language: LanguageCode | null;
   /** Where transcripts are saved, as the user knows it (`~/Documents/...`). */
   outputFolder: string;
+  /** Whether the downloaded recording is kept next to the transcript. */
+  keepMedia: boolean;
 }
 
 /** The last lecture site and which browsers have a login for it (`SiteLogins` in Rust). */
@@ -82,6 +84,8 @@ export interface Transcript {
   segments: { start: number; end: number; text: string }[];
   /** Where each of the four files was saved. */
   files: { txt: string; srt: string; vtt: string; json: string };
+  /** Where the recording was kept, or null when recordings are not kept. */
+  media: string | null;
   /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
   folder: string;
 }
@@ -127,6 +131,11 @@ export function generalSettings(): Promise<GeneralSettings> {
 /** Saves `code` as the default transcript language, and returns the settings as Rust now has them. */
 export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_language", { code });
+}
+
+/** Saves whether the downloaded recording is kept, and returns the settings as Rust now has them. */
+export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("choose_keep_media", { keep });
 }
 
 /** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */

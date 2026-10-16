@@ -34,6 +34,7 @@ pub async fn start_job<R: Runtime>(
     on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
     let chosen = settings::chosen_browser(&app);
+    let keep_media = settings::keep_media(&app);
     // Only for the login line in Settings: a site that cannot be remembered changes nothing
     // for the job, which checks the link itself.
     drop(settings::remember_site(&app, &link));
@@ -44,6 +45,7 @@ pub async fn start_job<R: Runtime>(
             link: &link,
             language: &language,
             chosen,
+            keep_media,
         };
         let result = run_job(&places, &request, &cancel, &mut events);
         // The transcript is saved elsewhere; nothing in the work folder is kept.
@@ -147,6 +149,7 @@ pub fn general_settings<R: Runtime>(app: AppHandle<R>) -> Result<GeneralSettings
     Ok(GeneralSettings {
         language: settings::default_language(&app),
         output_folder: places::output_shown(&app)?,
+        keep_media: settings::keep_media(&app),
     })
 }
 
@@ -158,6 +161,17 @@ pub fn choose_language<R: Runtime>(
     code: String,
 ) -> Result<GeneralSettings, String> {
     settings::choose_language(&app, &code)?;
+    general_settings(app)
+}
+
+/// Saves whether the downloaded recording is kept next to the transcript, and returns the
+/// settings as they now stand.
+#[tauri::command]
+pub fn choose_keep_media<R: Runtime>(
+    app: AppHandle<R>,
+    keep: bool,
+) -> Result<GeneralSettings, String> {
+    settings::choose_keep_media(&app, keep)?;
     general_settings(app)
 }
 
@@ -224,6 +238,8 @@ pub struct GeneralSettings {
     language: Option<String>,
     /// Where transcripts are saved, as the window shows it (`~/Documents/...`).
     output_folder: String,
+    /// Whether the downloaded recording is kept next to the transcript.
+    keep_media: bool,
 }
 
 /// What [`browsers`] sends: the saved choice and the list to choose from.
@@ -245,6 +261,8 @@ struct JobRequest<'a> {
     language: &'a str,
     /// The browser the user chose, whose login is tried first.
     chosen: Option<lectern_cookie_reader::Browser>,
+    /// Whether to keep the downloaded recording next to the transcript.
+    keep_media: bool,
 }
 
 /// Runs `work` as the one job allowed at a time (a transcription or the model download):
@@ -301,6 +319,7 @@ fn run_job<F: Sink>(
         output_dir: &places.output,
         output_shown: &places.output_shown,
         date: &date,
+        keep_media: asked.keep_media,
     };
     let session = Session {
         login: |link: &str| session::cookie_file_for(link, asked.chosen),
@@ -366,7 +385,9 @@ mod tests {
                 .unwrap()
                 .ends_with(" Transcripts")
         );
-        assert!(choose_language(handle, "xx".into()).is_err());
+        assert!(choose_language(handle.clone(), "xx".into()).is_err());
+        assert_eq!(sent["keepMedia"], false);
+        assert!(choose_keep_media(handle, true).unwrap().keep_media);
     }
 
     #[test]
