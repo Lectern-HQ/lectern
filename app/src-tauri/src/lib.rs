@@ -12,13 +12,14 @@ mod commands;
 mod job;
 mod jobs;
 mod places;
+mod quit;
 mod shared;
 mod steps;
 mod system;
 #[cfg(test)]
 mod testing;
 
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 /// Starts the app and opens its window.
 pub fn run() {
@@ -39,8 +40,16 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("the app window could not be opened");
+        .build(tauri::generate_context!())
+        .expect("the app window could not be opened")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                quit::clean_up(
+                    &app.state::<jobs::Jobs>(),
+                    lectern_cookie_reader::remove_work_folders,
+                );
+            }
+        });
 }
 
 #[cfg(test)]
