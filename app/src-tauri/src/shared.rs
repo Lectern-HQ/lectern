@@ -79,16 +79,6 @@ mod tests {
         id: String,
     }
 
-    /// Every `StepId`, in the order a job runs them.
-    const STEP_IDS: &[StepId] = &[
-        StepId::Login,
-        StepId::Download,
-        StepId::Audio,
-        StepId::Silence,
-        StepId::Transcribe,
-        StepId::Save,
-    ];
-
     /// One entry of `app/shared/failures.json`; only the kind matters here.
     #[derive(Deserialize)]
     struct Failure {
@@ -184,7 +174,7 @@ mod tests {
         let shared: Vec<Step> =
             serde_json::from_str(include_str!("../../shared/steps.json")).unwrap();
         let shared: Vec<String> = shared.into_iter().map(|s| s.id).collect();
-        let ours: Vec<String> = STEP_IDS
+        let ours: Vec<String> = StepId::ALL
             .iter()
             .map(|s| {
                 serde_json::to_value(s)

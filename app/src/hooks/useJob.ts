@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 
 import { cancelJob, startJob, type Transcript } from "../api/tauri";
-import { applyEvent } from "../job/events";
 import { toFailure } from "../job/failures";
 import type { LanguageCode } from "../job/languages";
-import { cancelJob as markCancelled, createJob, currentStep, failStep, type Job } from "../job/model";
+import { waitingJob, withFailure, type Job } from "../job/model";
+import { fromView } from "../job/view";
 
 /** The job being shown, and its transcript once it is done. */
 export interface RunningJob {
-  /** The job and the state of each step. */
+  /** The job and the state of each step, as Rust last sent them. */
   job: Job;
   /** The language the user picked, to run the same job again. */
   language: LanguageCode;
@@ -16,28 +16,26 @@ export interface RunningJob {
   transcript?: Transcript;
 }
 
-/** Runs one job at a time on the Rust side and keeps its model up to date. */
+/**
+ * Runs one job at a time on the Rust side and shows what it sends. The job's states and its
+ * result come by two paths in any order: a state sets the steps, the result sets the
+ * transcript or the failure, and neither undoes the other.
+ */
 export function useJob() {
   const [state, setState] = useState<RunningJob | undefined>(undefined);
-  const cancelRequested = useRef(false);
   const nextId = useRef(1);
 
   const start = useCallback((link: string, language: LanguageCode) => {
-    cancelRequested.current = false;
     const id = `job-${nextId.current++}`;
-    setState({ job: createJob(id, link, language), language });
-    const update = (change: (s: RunningJob) => RunningJob) =>
-      setState((s) => (s && s.job.id === id ? change(s) : s));
+    setState({ job: waitingJob(id, link, language), language });
+    const update = (change: (s: RunningJob) => RunningJob) => setState((s) => (s && s.job.id === id ? change(s) : s));
 
-    startJob(link, language, (event) => update((s) => ({ ...s, job: applyEvent(s.job, event) })))
+    startJob(link, language, (view) => update((s) => ({ ...s, job: { ...s.job, ...fromView(view) } })))
       .then((transcript) => update((s) => ({ ...s, transcript })))
-      .catch((error: unknown) => update((s) => ({ ...s, job: stopped(s.job, error, cancelRequested.current) })));
+      .catch((error: unknown) => update((s) => ({ ...s, job: withFailure(s.job, toFailure(error)) })));
   }, []);
 
-  const cancel = useCallback(() => {
-    cancelRequested.current = true;
-    void cancelJob();
-  }, []);
+  const cancel = useCallback(() => void cancelJob(), []);
 
   const reset = useCallback(() => setState(undefined), []);
 
@@ -46,12 +44,4 @@ export function useJob() {
   }, [state, start]);
 
   return { state, start, cancel, reset, retry };
-}
-
-/** The job after the Rust side stopped it: cancelled by the user, or failed at its step. */
-function stopped(job: Job, error: unknown, byUser: boolean): Job {
-  const failure = toFailure(error);
-  if (byUser || failure.kind === "cancelled") return markCancelled(job);
-  const step = currentStep(job);
-  return step ? failStep(job, step.id, failure) : job;
 }

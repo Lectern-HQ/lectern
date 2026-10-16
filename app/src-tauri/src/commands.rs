@@ -6,7 +6,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
 use crate::browsers::{self, BrowserList};
-use crate::job::{self, Events, JobEvent, JobFailure, Request, Session, Sink, Tools, Transcript};
+use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
 use crate::quit::QuitWatch;
@@ -21,20 +21,21 @@ use crate::system::tools::{self, Tool};
 use crate::system::work::{self, KeepAwake};
 
 /// Runs the job for the lecture at `link`, transcribed in `language` (a code from
-/// `app/shared/languages.json`). Step events go to `on_event`; `cancel_job` stops it. The window never
-/// passes file paths: every file stays in the work folder.
+/// `app/shared/languages.json`). The job's whole state goes to `on_event` each time it
+/// changes, ending failed or cancelled if the job did; `cancel_job` stops it. The window
+/// never passes file paths: every file stays in the work folder.
 #[tauri::command]
 pub async fn start_job<R: Runtime>(
     app: AppHandle<R>,
     jobs: State<'_, Jobs>,
     link: String,
     language: String,
-    on_event: Channel<JobEvent>,
+    on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
     let chosen = settings::chosen_browser(&app);
     exclusive(&app, &jobs, move |places, cancel| {
         // The window may have closed; the job goes on until it ends or is cancelled.
-        let mut events = Events::new(move |event| drop(on_event.send(event)));
+        let mut events = Events::new(move |view| drop(on_event.send(view)));
         let request = JobRequest {
             link: &link,
             language: &language,
@@ -44,7 +45,8 @@ pub async fn start_job<R: Runtime>(
         // The transcript is saved elsewhere; nothing in the work folder is kept.
         let cleaned = work::empty(&places.work)
             .map_err(|e| JobFailure::other(format!("the work folder could not be emptied: {e}")));
-        result.and_then(|transcript| cleaned.map(|()| transcript))
+        let result = result.and_then(|transcript| cleaned.map(|()| transcript));
+        job::settle(result, &cancel, &mut events)
     })
     .await
 }

@@ -28,8 +28,10 @@ interface Props {
 /** One job's steps, with progress, Cancel, and what happened at the end. */
 export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry }: Props) {
   const [confirming, setConfirming] = useState(false);
-  const running = job.state === "running" && !transcript;
-  const failure = job.state === "failed" ? job.failure : undefined;
+  // Rust may say the job is done a moment before the transcript arrives: still running then.
+  const finishing = job.state === "done" && !job.failure;
+  const running = (job.state === "running" || finishing) && !transcript;
+  const failure = job.state === "cancelled" ? undefined : job.failure;
 
   return (
     <>
