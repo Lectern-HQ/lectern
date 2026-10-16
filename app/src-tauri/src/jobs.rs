@@ -1,17 +1,24 @@
-//! One job at a time: the running job's Cancel, shared between the commands.
+//! One job at a time: the running job's Cancel, shared between the commands and the quit
+//! handler.
 
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 use crate::system::process::Cancel;
 
 /// The job that is running, if any.
 #[derive(Default)]
-pub struct Jobs(Mutex<Option<Cancel>>);
+pub struct Jobs {
+    /// The running job's Cancel, if a job is running.
+    running: Mutex<Option<Cancel>>,
+    /// Signalled when the running job ends.
+    ended: Condvar,
+}
 
 impl Jobs {
     /// Registers a new job, or refuses if one is already running.
     pub fn begin(&self) -> Result<Cancel, String> {
-        let mut running = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut running = self.lock();
         if running.is_some() {
             return Err("a job is already running".into());
         }
@@ -22,14 +29,31 @@ impl Jobs {
 
     /// Makes room for the next job.
     pub fn end(&self) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.lock() = None;
+        self.ended.notify_all();
     }
 
     /// Stops the running job, if any.
     pub fn cancel(&self) {
-        if let Some(cancel) = self.0.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if let Some(cancel) = self.lock().as_ref() {
             cancel.cancel();
         }
+    }
+
+    /// Stops the running job and waits up to `time` for it to end, so its tools have exited
+    /// and its files are gone. True when no job is left running.
+    pub fn stop_and_wait(&self, time: Duration) -> bool {
+        self.cancel();
+        let (running, _) = self
+            .ended
+            .wait_timeout_while(self.lock(), time, |running| running.is_some())
+            .unwrap_or_else(|e| e.into_inner());
+        running.is_none()
+    }
+
+    /// The running job, also after a thread panicked while holding it.
+    fn lock(&self) -> MutexGuard<'_, Option<Cancel>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -46,6 +70,29 @@ mod tests {
         assert!(first.is_cancelled());
         jobs.end();
         assert!(!jobs.begin().unwrap().is_cancelled());
+    }
+
+    #[test]
+    fn stopping_waits_until_the_job_has_ended() {
+        let jobs = std::sync::Arc::new(Jobs::default());
+        let cancel = jobs.begin().unwrap();
+        let worker = {
+            let jobs = jobs.clone();
+            std::thread::spawn(move || {
+                while cancel.wait(Duration::from_millis(10)) {}
+                jobs.end();
+            })
+        };
+        assert!(jobs.stop_and_wait(Duration::from_secs(5)));
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn stopping_gives_up_after_the_time() {
+        let jobs = Jobs::default();
+        let _stuck = jobs.begin().unwrap();
+        assert!(!jobs.stop_and_wait(Duration::from_millis(20)));
+        assert!(Jobs::default().stop_and_wait(Duration::ZERO));
     }
 
     #[test]
