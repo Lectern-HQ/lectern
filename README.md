@@ -8,7 +8,7 @@ Only use Lectern on recordings you are allowed to download, for your own study.
 
 ## Desktop app
 
-The app lives in `app/`: Tauri 2 with a **React and TypeScript** interface (Vite). The full stack is in [docs/decisions/0003-technology-stack.md](docs/decisions/0003-technology-stack.md); how the parts fit is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The app lives in `app/`: Tauri 2 with a **React and TypeScript** interface (Vite). The full stack is in [docs/decisions/0003-technology-stack.md](docs/decisions/0003-technology-stack.md); how the parts fit is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). What changed in each version is in [CHANGELOG.md](CHANGELOG.md), and how a release is made in [docs/RELEASING.md](docs/RELEASING.md).
 
 ```bash
 cd app
