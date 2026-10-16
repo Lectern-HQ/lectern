@@ -63,10 +63,10 @@
 .tab:not([aria-selected="true"]):hover { color: var(--text); }
 .card { border-top: 1px solid var(--line-strong); padding: 16px 0; }
 .settings-h { margin: 0; font-size: 14px; font-weight: 600; }
-.settings-general { display: flex; gap: 20px; align-items: flex-start; }
-.settings-browsers { flex: 1; min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.settings-general { display: grid; grid-template-columns: minmax(0, 385fr) minmax(0, 300fr); gap: 20px; align-items: start; }
+.settings-browsers { min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .settings-browsers .t-cap { margin: -8px 0 0; }
-.settings-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: 18px; }
+.settings-side { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 .settings-side .language-picker { width: 100%; }
 .settings-folder { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-privacy { display: flex; flex-direction: column; gap: 14px; }
