@@ -55,7 +55,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
 | Window commands (thin) | `app/src-tauri/src/commands.rs` |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
-| Quitting: ask first while work runs, stop the job, then remove the cookie files | `finished.rs` | The last finished transcript's files, so the window exports one by its format and never passes a path. | `steps/save` |
+| Quitting: ask first while work runs, stop the job, then remove the cookie files | `finished.rs` | The last finished transcript's files, so the window exports one by its format, or shows it in the Finder (the opener crate's function, no plugin registered), and never passes a path. | `steps/save` |
 | `quit.rs` |
 | The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
 | The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |

@@ -212,6 +212,16 @@ pub async fn export_transcript<R: Runtime>(
     Ok(Some(places::shown_path(&app, &target)))
 }
 
+/// Shows the last transcript's `.txt` selected in the Finder. Rust asks the system
+/// directly (the opener crate's function, no plugin and no window permission); the window
+/// never passes a path. A plain command, so it runs on the main thread as AppKit wants.
+#[tauri::command]
+pub fn show_transcript<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    let path = app.state::<Finished>().file("txt")?;
+    tauri_plugin_opener::reveal_item_in_dir(path)
+        .map_err(|e| format!("the folder could not be shown: {e}"))
+}
+
 /// Asks the user for a folder for transcripts with the system's folder dialog, opened by
 /// Rust (the window has no dialog permission and never passes a path), and saves it if
 /// Lectern can write there. Returns the settings as they now stand; unchanged if the user
@@ -397,6 +407,16 @@ mod tests {
         let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
         assert_eq!(choice.chosen.as_deref(), Some("arc"));
         assert!(choose("netscape").is_err());
+    }
+
+    #[test]
+    fn nothing_is_shown_before_a_transcript_exists() {
+        let app = crate::settings::tests::app();
+        app.manage(Finished::default());
+        assert_eq!(
+            show_transcript(app.handle().clone()).unwrap_err(),
+            "no transcript has been made yet"
+        );
     }
 
     #[test]
