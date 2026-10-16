@@ -48,6 +48,7 @@ pub fn run() {
             commands::general_settings,
             commands::choose_language,
             commands::choose_output_folder,
+            commands::site_logins,
             commands::model_status,
             commands::install_models,
             commands::watch_quit,

@@ -13,10 +13,12 @@ interface Props {
   onPick: (id: string) => void;
   /** The best guess's id, marked with a chip; none in Settings. */
   guess?: string | null;
+  /** A short line under each browser's name, for example whether it has a login. */
+  noteFor?: (id: string) => string | undefined;
 }
 
 /** The installed browsers as one radio group, for the first run and Settings. */
-export function BrowserList({ legend, browsers, picked, onPick, guess }: Props) {
+export function BrowserList({ legend, browsers, picked, onPick, guess, noteFor }: Props) {
   return (
     <fieldset className="plain">
       <legend className="label">{legend}</legend>
@@ -33,7 +35,10 @@ export function BrowserList({ legend, browsers, picked, onPick, guess }: Props) 
                 checked={browser.id === picked}
                 onChange={() => onPick(browser.id)}
               />
-              <span className="bi-name">{browser.name}</span>
+              <span className="bi-name">
+                {browser.name}
+                {noteFor?.(browser.id) && <span className="t-cap bi-note">{noteFor(browser.id)}</span>}
+              </span>
               {browser.id === guess && <span className="chip chip-accent">Best guess</span>}
             </label>
           ))}

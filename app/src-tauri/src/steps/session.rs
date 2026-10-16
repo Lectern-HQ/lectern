@@ -249,6 +249,24 @@ pub fn check_link(link: &str, chosen: Option<Browser>) -> Result<LinkCheck, Sess
     }
 }
 
+/// The ids of the browsers with a login for `host` (a host name, not a link), each once,
+/// most recently used first. Decrypts nothing and shows no permission dialog.
+pub fn browsers_logged_in(host: &str) -> Result<Vec<String>, SessionError> {
+    let scan = find_logins(host).map_err(|e| SessionError::Cookies(e.to_string()))?;
+    Ok(logged_in_ids(&scan))
+}
+
+/// The browser ids of the scan's logins, each once, in the scan's order.
+fn logged_in_ids(scan: &Scan) -> Vec<String> {
+    scan.logins.iter().fold(Vec::new(), |mut ids, login| {
+        let id = login.profile.browser.id().to_owned();
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+        ids
+    })
+}
+
 /// The cookie file for `link`, from the first profile that holds a login for its site,
 /// those of `chosen` first.
 pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<BrowserLogin, SessionError> {
@@ -349,6 +367,16 @@ mod tests {
             checked: Vec::new(),
             skipped: Vec::new(),
         }
+    }
+
+    #[test]
+    fn each_browser_with_a_login_is_listed_once() {
+        assert_eq!(
+            logged_in_ids(&logins_in(&["arc", "dia", "arc"])),
+            ["arc", "dia"]
+        );
+        assert!(logged_in_ids(&logins_in(&[])).is_empty());
+        assert!(browsers_logged_in("not a host").is_err());
     }
 
     /// The browser ids of `list`, with `?` after a profile tried without being seen.

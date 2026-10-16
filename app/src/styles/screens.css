@@ -63,3 +63,5 @@
 .settings-folder-row { display: flex; gap: 8px; }
 .settings-folder-row .settings-folder { flex: 1; min-width: 0; }
 .settings-problem { margin: 6px 0 0; color: var(--err); }
+.bi-note { display: block; font-weight: 400; }
+.settings-browsers .bi { height: auto; min-height: 48px; padding: 6px 4px; }

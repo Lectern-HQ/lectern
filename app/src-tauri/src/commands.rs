@@ -34,6 +34,9 @@ pub async fn start_job<R: Runtime>(
     on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
     let chosen = settings::chosen_browser(&app);
+    // Only for the login line in Settings: a site that cannot be remembered changes nothing
+    // for the job, which checks the link itself.
+    drop(settings::remember_site(&app, &link));
     exclusive(&app, &jobs, move |places, cancel| {
         // The window may have closed; the job goes on until it ends or is cancelled.
         let mut events = Events::new(move |view| drop(on_event.send(view)));
@@ -186,6 +189,33 @@ pub async fn choose_output_folder<R: Runtime>(
     general_settings(app)
 }
 
+/// The last lecture site and the ids of the browsers with a login for it, for Settings.
+/// Decrypts nothing and shows no permission dialog.
+#[tauri::command]
+pub async fn site_logins<R: Runtime>(app: AppHandle<R>) -> Result<SiteLogins, String> {
+    let Some(site) = settings::last_site(&app) else {
+        return Ok(SiteLogins::default());
+    };
+    let host = site.clone();
+    let logged_in = in_background(move || session::browsers_logged_in(&host))
+        .await?
+        .map_err(|e| e.to_string())?;
+    Ok(SiteLogins {
+        site: Some(site),
+        logged_in,
+    })
+}
+
+/// What [`site_logins`] sends.
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteLogins {
+    /// The last lecture site's host name, or none before the first job.
+    site: Option<String>,
+    /// The ids of the browsers with a login for it, most recently used first.
+    logged_in: Vec<String>,
+}
+
 /// What [`general_settings`] sends.
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -311,6 +341,15 @@ mod tests {
         let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
         assert_eq!(choice.chosen.as_deref(), Some("arc"));
         assert!(choose("netscape").is_err());
+    }
+
+    #[test]
+    fn before_the_first_job_there_is_no_site_to_check() {
+        let app = crate::settings::tests::app();
+        let logins = tauri::async_runtime::block_on(site_logins(app.handle().clone())).unwrap();
+        assert_eq!(logins, SiteLogins::default());
+        let sent = serde_json::to_value(logins).unwrap();
+        assert_eq!(sent, serde_json::json!({"site": null, "loggedIn": []}));
     }
 
     #[test]
