@@ -2,8 +2,9 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { JobEvent } from "../src/job/events";
+import type { JobView } from "../src/job/view";
 import { fake, invoke } from "./fakeTauri";
+import { doneView, viewAt } from "./jobViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -18,7 +19,13 @@ let failJob: (reason: unknown) => void;
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fake.handlers.clear();
-  fake.handlers.set("check_link", () => ({ kind: "usable", host: "mediaserver.unige.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
+  fake.handlers.set("check_link", () => ({
+    kind: "usable",
+    host: "mediaserver.unige.ch",
+    browser: "Dia",
+    unreadable: [],
+    needsAccess: [],
+  }));
   fake.handlers.set(
     "start_job",
     () =>
@@ -39,8 +46,8 @@ afterEach(() => {
   invoke.mockClear();
 });
 
-function send(events: JobEvent[]) {
-  act(() => events.forEach((e) => fake.sendEvent(e)));
+function send(view: JobView) {
+  act(() => fake.sendState(view));
 }
 
 async function startTranscribing() {
@@ -57,10 +64,7 @@ describe("transcribing a lecture", () => {
     await startTranscribing();
     expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
 
-    send([
-      { kind: "stepDone", step: "login" },
-      { kind: "progress", step: "download", done: 233e6, total: 466e6 },
-    ]);
+    send(viewAt("download", "running", { kind: "progress", done: 233e6, total: 466e6 }));
     expect(screen.getByText("233 MB of 466 MB")).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "Downloading" }).getAttribute("aria-valuenow")).toBe("50");
     expect(screen.getByText(/stays awake/)).toBeTruthy();
@@ -68,12 +72,9 @@ describe("transcribing a lecture", () => {
 
   it("shows where the transcript was saved when the job is done", async () => {
     await startTranscribing();
-    send(
-      (["login", "download", "audio", "silence", "transcribe", "save"] as const).map((step) => ({
-        kind: "stepDone" as const,
-        step,
-      })),
-    );
+    send(doneView());
+    // Rust says the job is done a moment before the transcript arrives.
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
     await act(async () =>
       finishJob({
         title: "Politics of International Economic Relations (1)",
@@ -98,7 +99,7 @@ describe("transcribing a lecture", () => {
 
   it("shows why a step failed and what to do, and retries the same job", async () => {
     await startTranscribing();
-    send([{ kind: "stepDone", step: "login" }]);
+    send(viewAt("download", "failed"));
     await act(async () => failJob({ kind: "sessionExpired", browser: "Dia" }));
     expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
     expect(screen.getByText("Your login has expired")).toBeTruthy();
@@ -138,7 +139,34 @@ describe("transcribing a lecture", () => {
     expect(invoke).toHaveBeenCalledWith("cancel_job");
     await act(async () => failJob({ kind: "cancelled" }));
     expect(screen.getByRole("heading", { name: "Transcription cancelled" })).toBeTruthy();
+    send(viewAt("login", "cancelled"));
     expect(screen.getByText("Stopped")).toBeTruthy();
+  });
+
+  it("shows the end whichever comes first, Rust's last state or the result", async () => {
+    await startTranscribing();
+    await act(async () => failJob({ kind: "diskFull" }));
+    send(viewAt("save", "failed"));
+    expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
+    expect(screen.getByText("Failed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back to start" })).toBeTruthy();
+  });
+
+  it("shows a failure that comes after Rust said the job was done", async () => {
+    await startTranscribing();
+    send(doneView());
+    await act(async () => failJob("the work folder could not be emptied: busy"));
+    expect(screen.getByText("The work folder could not be emptied: busy.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
+  it("ignores states from a job the user already left", async () => {
+    await startTranscribing();
+    const oldState = fake.sendState;
+    await act(async () => failJob({ kind: "protectedStream" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
+    act(() => oldState(viewAt("save")));
+    expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });
 
   it("reports an unexpected error without a message plainly", async () => {

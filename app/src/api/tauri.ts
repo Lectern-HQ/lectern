@@ -5,7 +5,7 @@
 
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-import type { JobEvent, Silence } from "../job/events";
+import type { JobView, Silence } from "../job/view";
 import type { LanguageCode } from "../job/languages";
 
 /** Which browser is logged in to a lecture's site. */
@@ -121,13 +121,9 @@ export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_language", { code });
 }
 
-/** Runs a job; `onEvent` receives each step event. Rejects with a message for the user. */
-export function startJob(
-  link: string,
-  language: LanguageCode,
-  onEvent: (event: JobEvent) => void,
-): Promise<Transcript> {
-  return invokeStreaming<Transcript, JobEvent>("start_job", { link, language }, "onEvent", onEvent);
+/** Runs a job; `onState` receives the job's whole state each time Rust changes it. Rejects with a failure. */
+export function startJob(link: string, language: LanguageCode, onState: (view: JobView) => void): Promise<Transcript> {
+  return invokeStreaming<Transcript, JobView>("start_job", { link, language }, "onEvent", onState);
 }
 
 /**

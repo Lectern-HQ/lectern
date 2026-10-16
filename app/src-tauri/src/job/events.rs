@@ -1,136 +1,177 @@
-//! What a job tells the window while it runs. The step names and event shapes match the
-//! interface's job model and events (`app/src/job/model.ts`, `app/src/job/events.ts`).
+//! What a job tells the window while it runs: the whole [`JobView`], sent each time it
+//! changes. The shape matches the interface's types (`app/src/job/view.ts`).
 
-use serde::Serialize;
+use std::sync::{Arc, Mutex};
 
+use super::JobFailure;
+use super::view::{JobView, Measure, StepId};
 use crate::steps::audio::{Silence, break_minutes};
+use crate::system::lock::lock;
 
-/// The steps of a job, in order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StepId {
-    /// Finding the browser profile logged in to the site and writing its cookie file.
-    Login,
-    /// Downloading the recording with yt-dlp.
-    Download,
-    /// Turning the recording into 16 kHz mono audio with ffmpeg.
-    Audio,
-    /// Finding the long silences, such as the break.
-    Silence,
-    /// Transcribing with whisper.cpp.
-    Transcribe,
-    /// Writing the transcript files.
-    Save,
+/// What delivers each new state of the job: the window's channel, or a test's list.
+pub trait Sink: FnMut(JobView) + Send + 'static {}
+
+impl<T: FnMut(JobView) + Send + 'static> Sink for T {}
+
+/// Keeps the job's state and sends it after each change. Clones share the state, so a
+/// tool reporting progress on another thread changes the same job.
+pub struct Events<F>(Arc<Mutex<(JobView, F)>>);
+
+impl<F> Clone for Events<F> {
+    /// Another handle on the same job.
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
 }
-
-/// One event sent to the window while a job runs, tagged by `kind` in JSON.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum JobEvent {
-    /// A step began.
-    StepStarted {
-        /// The step that began.
-        step: StepId,
-    },
-    /// `done` and `total` are bytes for the download, seconds of audio for the audio step,
-    /// and a share from 0 to 1 for the transcription.
-    Progress {
-        /// The step that reports progress.
-        step: StepId,
-        /// How much is done, in the step's unit.
-        done: f64,
-        /// The total in the same unit, or `None` when it is not known yet.
-        total: Option<f64>,
-    },
-    /// A step finished successfully.
-    StepDone {
-        /// The step that finished.
-        step: StepId,
-    },
-    /// The long silences found, and the break among them, for the silence step's line.
-    Silences {
-        /// Each silence, in seconds from the start of the recording.
-        silences: Vec<Silence>,
-        /// The break's length in minutes, or `None` when there is no break.
-        break_minutes: Option<u32>,
-    },
-}
-
-/// What delivers a job's events: the window's channel, or a test's list. Cloned for steps
-/// whose tool reports progress on another thread.
-pub trait Sink: FnMut(JobEvent) + Send + Clone + 'static {}
-
-impl<T: FnMut(JobEvent) + Send + Clone + 'static> Sink for T {}
-
-/// Sends a job's events. Cloned for steps whose tool reports progress on another thread.
-#[derive(Clone)]
-pub struct Events<F>(F);
 
 impl<F: Sink> Events<F> {
-    /// Wraps the function that delivers each event (the window's channel, or a test's list).
+    /// Starts a job with every step waiting; `send` delivers each new state.
     pub fn new(send: F) -> Self {
-        Self(send)
+        Self(Arc::new(Mutex::new((JobView::default(), send))))
     }
 
     /// Reports that `step` began.
     pub fn started(&mut self, step: StepId) {
-        (self.0)(JobEvent::StepStarted { step });
+        self.change(|view| view.start(step));
     }
 
     /// Reports how far `step` is: `done` out of `total`, in the step's unit.
     pub fn progress(&mut self, step: StepId, done: f64, total: Option<f64>) {
-        (self.0)(JobEvent::Progress { step, done, total });
+        self.change(|view| view.measure(step, Measure::Progress { done, total }));
     }
 
     /// Reports that `step` finished successfully.
     pub fn done(&mut self, step: StepId) {
-        (self.0)(JobEvent::StepDone { step });
+        self.change(|view| view.finish(step));
     }
 
-    /// Reports the long silences the silence step found.
+    /// Reports the long silences the silence step found, as the break's length.
     pub fn silences(&mut self, silences: &[Silence]) {
-        (self.0)(JobEvent::Silences {
-            silences: silences.to_vec(),
-            break_minutes: break_minutes(silences),
-        });
+        let minutes = break_minutes(silences);
+        self.change(|view| view.measure(StepId::Silence, Measure::Break { minutes }));
+    }
+
+    /// Reports that the download waits for `browser` to save a new login.
+    pub fn waiting_for_login(&mut self, browser: &str) {
+        let browser = browser.to_owned();
+        self.change(|view| view.measure(StepId::Download, Measure::WaitingForLogin { browser }));
+    }
+
+    /// Reports how the job ended: a failure stops the running step.
+    pub fn end<T>(&mut self, result: &Result<T, JobFailure>) {
+        if let Err(failure) = result {
+            self.change(|view| view.stop(failure));
+        }
+    }
+
+    /// Applies `apply` and sends the new state if it changed. It is sent while the state
+    /// is locked, so states arrive in the order they were made.
+    fn change(&mut self, apply: impl FnOnce(&mut JobView)) {
+        let mut guard = lock(&self.0);
+        let (view, send) = &mut *guard;
+        let before = view.clone();
+        apply(view);
+        if *view != before {
+            send(view.clone());
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Arc, Mutex};
 
-    #[test]
-    fn events_are_sent_in_the_shape_the_interface_reads() {
+    /// Events whose states go to the returned list.
+    fn recorded() -> (Events<impl Sink>, Arc<Mutex<Vec<JobView>>>) {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let sink = sent.clone();
-        let mut events = Events::new(move |e| sink.lock().unwrap().push(e));
-        events.started(StepId::Transcribe);
+        (Events::new(move |v| sink.lock().unwrap().push(v)), sent)
+    }
+
+    #[test]
+    fn states_are_sent_in_the_shape_the_interface_reads() {
+        let (mut events, sent) = recorded();
+        events.started(StepId::Login);
+        events.done(StepId::Login);
+        events.started(StepId::Download);
+        events.waiting_for_login("Arc");
         events.progress(StepId::Download, 5.0, None);
+        let last = serde_json::to_value(sent.lock().unwrap().last().unwrap()).unwrap();
+        assert_eq!(
+            last,
+            serde_json::json!({
+                "state": "running",
+                "steps": [
+                    {"id": "login", "state": "done"},
+                    {"id": "download", "state": "running", "measure": {"kind": "progress", "done": 5.0, "total": null}},
+                    {"id": "audio", "state": "waiting"},
+                    {"id": "silence", "state": "waiting"},
+                    {"id": "transcribe", "state": "waiting"},
+                    {"id": "save", "state": "waiting"}
+                ]
+            })
+        );
+        let waiting = serde_json::to_value(&sent.lock().unwrap()[3]).unwrap();
+        assert_eq!(
+            waiting["steps"][1]["measure"],
+            serde_json::json!({"kind": "waitingForLogin", "browser": "Arc"})
+        );
+    }
+
+    #[test]
+    fn the_break_and_the_end_are_part_of_the_state() {
+        let (mut events, sent) = recorded();
+        for step in [StepId::Login, StepId::Download, StepId::Audio] {
+            events.started(step);
+            events.done(step);
+        }
+        events.started(StepId::Silence);
         events.silences(&[Silence {
             start: 1.0,
             end: None,
         }]);
-        events.done(StepId::Save);
-        let json: Vec<serde_json::Value> = sent
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|e| serde_json::to_value(e).unwrap())
-            .collect();
+        events.end(&Ok::<(), JobFailure>(()));
+        events.end(&Err::<(), _>(JobFailure::Cancelled));
+        let last = serde_json::to_value(sent.lock().unwrap().last().unwrap()).unwrap();
+        assert_eq!(last["state"], "cancelled");
+        assert_eq!(last["steps"][3]["state"], "cancelled");
         assert_eq!(
-            json,
-            [
-                serde_json::json!({"kind": "stepStarted", "step": "transcribe"}),
-                serde_json::json!({"kind": "progress", "step": "download", "done": 5.0, "total": null}),
-                serde_json::json!({"kind": "silences", "silences": [{"start": 1.0, "end": null}], "breakMinutes": null}),
-                serde_json::json!({"kind": "stepDone", "step": "save"}),
-            ]
+            last["steps"][3]["measure"],
+            serde_json::json!({"kind": "break", "minutes": null})
+        );
+    }
+
+    #[test]
+    fn nothing_is_sent_when_nothing_changed() {
+        let (mut events, sent) = recorded();
+        events.started(StepId::Download);
+        events.progress(StepId::Download, 1.0, None);
+        events.done(StepId::Save);
+        events.progress(StepId::Audio, 1.0, None);
+        assert!(
+            sent.lock().unwrap().is_empty(),
+            "download cannot start first"
+        );
+    }
+
+    #[test]
+    fn clones_on_other_threads_change_the_same_job_in_order() {
+        let (mut events, sent) = recorded();
+        events.started(StepId::Login);
+        let mut other = events.clone();
+        std::thread::spawn(move || {
+            for done in 0..50 {
+                other.progress(StepId::Login, f64::from(done), Some(50.0));
+            }
+        })
+        .join()
+        .unwrap();
+        events.done(StepId::Login);
+        let sent = sent.lock().unwrap();
+        assert_eq!(sent.len(), 52);
+        assert_eq!(
+            sent.last().unwrap().steps[0].state,
+            super::super::view::StepState::Done
         );
     }
 }

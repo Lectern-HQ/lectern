@@ -7,6 +7,7 @@
 
 mod events;
 mod failure;
+mod view;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -14,8 +15,9 @@ use std::time::{Duration, Instant};
 use lectern_cookie_reader::CookieFile;
 use serde::Serialize;
 
-pub use events::{Events, JobEvent, Sink, StepId};
+pub use events::{Events, Sink};
 pub use failure::JobFailure;
+pub use view::{JobView, StepId};
 
 use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
@@ -143,6 +145,24 @@ where
     })
 }
 
+/// How a job ended, as the window is told: if the user pressed Cancel, the job counts as
+/// cancelled whatever error the stopped tool gave. The final state goes to `events`.
+pub fn settle<T, F: Sink>(
+    result: Result<T, JobFailure>,
+    cancel: &Cancel,
+    events: &mut Events<F>,
+) -> Result<T, JobFailure> {
+    let result = result.map_err(|failure| {
+        if cancel.is_cancelled() {
+            JobFailure::Cancelled
+        } else {
+            failure
+        }
+    });
+    events.end(&result);
+    result
+}
+
 /// The login step: gets the cookie file for the lecture's site from the session.
 fn log_in<L, F>(
     job: &Context,
@@ -176,6 +196,7 @@ where
     let refused = login.fingerprint();
     let downloaded = match fetch(job, login.cookies, events) {
         Err(DownloadError::SessionExpired) => {
+            events.waiting_for_login(&browser);
             let again = new_login(job, session, refused)?
                 .ok_or_else(|| JobFailure::of_download(DownloadError::SessionExpired, &browser))?;
             fetch(job, again.cookies, events)
@@ -305,32 +326,43 @@ fn save_files<F: Sink>(
 
 #[cfg(test)]
 mod tests {
+    use super::view::JobState;
     use super::*;
     use crate::system::models::Models;
     use std::sync::{Arc, Mutex};
 
-    /// Collects the events a job sends.
+    /// Collects the states a job sends.
     #[derive(Clone, Default)]
-    struct Sent(Arc<Mutex<Vec<JobEvent>>>);
+    struct Sent(Arc<Mutex<Vec<JobView>>>);
 
     impl Sent {
         fn events(&self) -> Events<impl Sink> {
             let sent = self.0.clone();
-            Events::new(move |e| sent.lock().unwrap().push(e))
+            Events::new(move |v| sent.lock().unwrap().push(v))
         }
 
-        fn kinds(&self) -> Vec<String> {
-            self.0
-                .lock()
-                .unwrap()
-                .iter()
-                .map(|e| {
-                    serde_json::to_value(e).unwrap()["kind"]
-                        .as_str()
-                        .unwrap()
-                        .to_owned()
-                })
-                .collect()
+        /// Each state sent, as what it changed: a step's new state (`download:running`)
+        /// or its new measure (`download:progress`).
+        fn trail(&self) -> Vec<String> {
+            let name = |value: serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+            let mut before = JobView::default();
+            let mut trail = Vec::new();
+            for view in self.0.lock().unwrap().iter() {
+                for (old, new) in before.steps.iter().zip(&view.steps) {
+                    let id = name(serde_json::to_value(new.id).unwrap());
+                    if old.state != new.state {
+                        trail.push(format!(
+                            "{id}:{}",
+                            name(serde_json::to_value(new.state).unwrap())
+                        ));
+                    } else if old.measure != new.measure {
+                        let measure = serde_json::to_value(&new.measure).unwrap();
+                        trail.push(format!("{id}:{}", name(measure["kind"].clone())));
+                    }
+                }
+                before = view.clone();
+            }
+            trail
         }
     }
 
@@ -396,6 +428,21 @@ mod tests {
     }
 
     #[test]
+    fn after_cancel_any_failure_counts_as_cancelled_and_ends_the_state() {
+        let sent = Sent::default();
+        let mut events = sent.events();
+        events.started(StepId::Login);
+        let cancel = Cancel::default();
+        cancel.cancel();
+        let result = settle::<(), _>(Err(JobFailure::DiskFull), &cancel, &mut events);
+        assert_eq!(result.unwrap_err(), JobFailure::Cancelled);
+        assert_eq!(sent.trail(), ["login:running", "login:cancelled"]);
+        let kept = settle::<(), _>(Err(JobFailure::DiskFull), &Cancel::default(), &mut events);
+        assert_eq!(kept.unwrap_err(), JobFailure::DiskFull);
+        assert_eq!(settle(Ok(7), &cancel, &mut events), Ok(7));
+    }
+
+    #[test]
     fn a_missing_login_stops_the_job_before_any_download() {
         let sent = Sent::default();
         let not_logged_in = || SessionError::NotLoggedIn {
@@ -413,7 +460,7 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err, JobFailure::from(not_logged_in()));
-        assert_eq!(sent.kinds(), ["stepStarted"]);
+        assert_eq!(sent.trail(), ["login:running"]);
     }
 
     #[cfg(unix)]
@@ -481,26 +528,28 @@ mod tests {
             assert_eq!(cookie_paths.len(), 1);
             assert!(!cookie_paths[0].exists(), "the cookie file is deleted");
             assert_eq!(
-                sent.kinds(),
+                sent.trail(),
                 [
-                    "stepStarted",
-                    "stepDone", // login
-                    "stepStarted",
-                    "progress",
-                    "stepDone", // download
-                    "stepStarted",
-                    "progress",
-                    "stepDone", // audio
-                    "stepStarted",
-                    "silences",
-                    "stepDone", // silence
-                    "stepStarted",
-                    "progress",
-                    "stepDone", // transcribe
-                    "stepStarted",
-                    "stepDone", // save
+                    "login:running",
+                    "login:done",
+                    "download:running",
+                    "download:progress",
+                    "download:done",
+                    "audio:running",
+                    "audio:progress",
+                    "audio:done",
+                    "silence:running",
+                    "silence:break",
+                    "silence:done",
+                    "transcribe:running",
+                    "transcribe:progress",
+                    "transcribe:done",
+                    "save:running",
+                    "save:done",
                 ]
             );
+            let last = sent.0.lock().unwrap().last().cloned().unwrap();
+            assert_eq!(last.state, JobState::Done);
         }
 
         #[test]
@@ -566,13 +615,14 @@ mod tests {
             assert_eq!(cookie_paths.len(), 3, "read until the login changed");
             assert!(cookie_paths.iter().all(|p| !p.exists()));
             assert_eq!(
-                sent.kinds(),
+                sent.trail(),
                 [
-                    "stepStarted",
-                    "stepDone",
-                    "stepStarted",
-                    "stepDone",
-                    "stepStarted"
+                    "login:running",
+                    "login:done",
+                    "download:running",
+                    "download:waitingForLogin",
+                    "download:done",
+                    "audio:running"
                 ],
                 "one download step, retried inside it"
             );

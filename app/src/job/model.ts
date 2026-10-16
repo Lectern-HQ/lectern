@@ -1,8 +1,7 @@
 /**
- * One transcription job: its steps in order and the state of each.
- *
- * Pure data and functions, no input or output: every change returns a new job, so the
- * interface can redraw from a value and the rules are tested without running anything.
+ * One transcription job as the screen draws it. Rust decides where each step is and sends
+ * it (`view.ts`); this file holds the shapes, the steps' labels and weights from
+ * `app/shared/steps.json`, and the overall progress bar.
  */
 
 import shared from "../../shared/steps.json";
@@ -29,9 +28,9 @@ export interface Step {
   readonly detail?: string;
 }
 
-/** One transcription job: its steps in order and the state of each. */
+/** One transcription job, as last sent by Rust, with what the user asked for. */
 export interface Job {
-  /** Tells one job from the next, so late events from an old job are ignored. */
+  /** Tells one job from the next, so late states from an old job are ignored. */
   readonly id: string;
   /** The lecture link or the dropped file, as the user gave it. */
   readonly source: string;
@@ -56,64 +55,26 @@ export interface StepInfo {
   readonly label: string;
   /** Its share of the whole job's time, for the overall progress bar. */
   readonly weight: number;
-  /** What its progress events count; absent for steps that report none. */
+  /** What its progress counts; absent for steps that report none. */
   readonly unit?: ProgressUnit;
 }
 
 /** The steps in the order they run, from `app/shared/steps.json` (a test checks each unit). */
 export const STEPS = shared as readonly StepInfo[];
 
-/** A change that the current state does not allow, which is always a bug in the caller. */
-export class JobError extends Error {}
-
-/** A new job; its first step is already running. */
-export function createJob(id: string, source: string, language: string): Job {
-  return {
-    id,
-    source,
-    language,
-    state: "running",
-    steps: STEPS.map((s, i) => ({ id: s.id, state: i === 0 ? "running" : "waiting" })),
-  };
+/** A job Rust has not sent a state for yet: every step waiting. */
+export function waitingJob(id: string, source: string, language: string): Job {
+  return { id, source, language, state: "running", steps: STEPS.map((s) => ({ id: s.id, state: "waiting" })) };
 }
 
-/** The step that is running, if the job is still running. */
-export function currentStep(job: Job): Step | undefined {
-  return job.steps.find((s) => s.state === "running");
-}
-
-/** Reports progress of the running step. `progress` is clamped to 0 to 1. */
-export function reportProgress(job: Job, step: StepId, progress: number, detail?: string): Job {
-  requireRunning(job, step);
-  const clamped = Math.min(1, Math.max(0, progress));
-  return withStep(job, step, (s) => ({ ...s, progress: clamped, detail }));
-}
-
-/** Marks the running step done and starts the next one; after the last, the job is done. */
-export function completeStep(job: Job, step: StepId): Job {
-  requireRunning(job, step);
-  const index = job.steps.findIndex((s) => s.id === step);
-  const steps = job.steps.map((s, i): Step => {
-    if (i === index) return { id: s.id, state: "done", detail: s.detail };
-    if (i === index + 1) return { id: s.id, state: "running" };
-    return s;
-  });
-  const last = index === steps.length - 1;
-  return { ...job, steps, state: last ? "done" : "running" };
-}
-
-/** Marks the running step failed and stops the job. Later steps stay waiting. */
-export function failStep(job: Job, step: StepId, failure: JobFailure): Job {
-  requireRunning(job, step);
-  const failed = withStep(job, step, (s) => ({ ...s, state: "failed" }));
-  return { ...failed, state: "failed", failure };
-}
-
-/** Stops a running job at the user's request. Finished jobs are returned unchanged. */
-export function cancelJob(job: Job): Job {
-  if (job.state !== "running") return job;
-  const steps = job.steps.map((s): Step => (s.state === "running" ? { ...s, state: "cancelled" } : s));
-  return { ...job, steps, state: "cancelled" };
+/**
+ * The job once its command failed with `failure`. Rust's last state already says how the
+ * job ended; only a job Rust never got to run (another job was running, a tool is missing)
+ * is still `running` here, and it takes its state from the failure.
+ */
+export function withFailure(job: Job, failure: JobFailure): Job {
+  if (job.state !== "running") return { ...job, failure };
+  return { ...job, failure, state: failure.kind === "cancelled" ? "cancelled" : "failed" };
 }
 
 /** Share of the whole job that is done, 0 to 1, weighted by how long each step takes. */
@@ -126,31 +87,4 @@ export function overallProgress(job: Job): number {
     return sum;
   }, 0);
   return done / total;
-}
-
-/**
- * One job at a time: returns the job to run next, or throws if another job is still
- * running. A finished, failed or cancelled job makes room for the next one.
- */
-export function startNext(current: Job | undefined, next: Job): Job {
-  if (current?.state === "running") {
-    throw new JobError(`job ${current.id} is still running`);
-  }
-  return next;
-}
-
-/** Throws {@link JobError} unless the job is running and `step` is its running step. */
-function requireRunning(job: Job, step: StepId): void {
-  if (job.state !== "running") {
-    throw new JobError(`job ${job.id} is ${job.state}`);
-  }
-  const running = currentStep(job);
-  if (running?.id !== step) {
-    throw new JobError(`step ${step} is not running (running: ${running?.id ?? "none"})`);
-  }
-}
-
-/** The job with one step replaced by `change` applied to it. */
-function withStep(job: Job, step: StepId, change: (s: Step) => Step): Job {
-  return { ...job, steps: job.steps.map((s) => (s.id === step ? change(s) : s)) };
 }
