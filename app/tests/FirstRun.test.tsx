@@ -1,0 +1,120 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { BrowserChoice } from "../src/api/tauri";
+import { fake, invoke } from "./fakeTauri";
+
+vi.mock("@tauri-apps/api/core", async () => {
+  const tauri = await import("./fakeTauri");
+  return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
+});
+vi.mock("@tauri-apps/api/app", () => ({
+  getName: () => Promise.resolve("Lectern"),
+  getVersion: () => Promise.resolve("0.1.0"),
+}));
+
+const FIRST_RUN: BrowserChoice = {
+  chosen: null,
+  browsers: [
+    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false },
+    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
+    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true },
+    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false },
+  ],
+  guess: "safari",
+};
+
+beforeEach(() => {
+  fake.handlers.clear();
+  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
+  fake.handlers.set("browsers", () => FIRST_RUN);
+  fake.handlers.set("choose_browser", () => undefined);
+  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
+});
+
+afterEach(() => {
+  cleanup();
+  invoke.mockClear();
+});
+
+/** Goes from the welcome screen to the browser list. */
+async function toTheBrowserList() {
+  render(<App />);
+  expect(await screen.findByText("Everything stays on your computer.")).toBeTruthy();
+  expect(screen.getByText("Step 1 of 4")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+  expect(screen.getByRole("heading", { name: "Which browser do you watch your lectures in?" })).toBeTruthy();
+}
+
+function radio(name: string) {
+  return screen.getByRole("radio", { name: new RegExp(`^${name}`) }) as HTMLInputElement;
+}
+
+describe("the first run", () => {
+  it("selects the best guess, saves the choice, and explains the Keychain dialog", async () => {
+    await toTheBrowserList();
+    expect(radio("Safari").checked).toBe(true);
+    expect(screen.getByText("Best guess")).toBeTruthy();
+    fireEvent.click(radio("Dia"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "macOS will ask for permission" })).toBeTruthy();
+    expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "dia" });
+    expect(screen.getByText(/the key Dia keeps for your logins/)).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Drawing of the macOS dialog/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
+  });
+
+  it("says plainly what Full Disk Access allows, and lets the user choose again", async () => {
+    await toTheBrowserList();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Safari needs Full Disk Access" })).toBeTruthy();
+    expect(screen.getByText(/all your files, Mail and Messages included/)).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /Drawing/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
+    expect(radio("Safari").checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Get started" })).toBeTruthy();
+  });
+
+  it("explains both for a browser that needs Full Disk Access and the Keychain", async () => {
+    await toTheBrowserList();
+    fireEvent.click(radio("Google Chrome"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Google Chrome needs Full Disk Access" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "macOS will ask for permission" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Drawing of the macOS dialog/ })).toBeTruthy();
+    expect(screen.getByText("Step 3 of 4")).toBeTruthy();
+  });
+
+  it("goes straight on for a browser that needs nothing", async () => {
+    await toTheBrowserList();
+    fireEvent.click(radio("Firefox"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
+    expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "firefox" });
+  });
+
+  it("goes on even if the choice cannot be saved", async () => {
+    fake.handlers.set("choose_browser", () => Promise.reject(new Error("disk")));
+    await toTheBrowserList();
+    fireEvent.click(radio("Firefox"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
+  });
+
+  it("says so when no browser is installed, and keeps Continue off", async () => {
+    fake.handlers.set("browsers", () => ({ chosen: null, browsers: [], guess: null }));
+    await toTheBrowserList();
+    expect(screen.getByText(/found no browser it can read/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("is skipped once a browser was chosen", async () => {
+    fake.handlers.set("browsers", () => ({ ...FIRST_RUN, chosen: "dia" }));
+    render(<App />);
+    expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
+    expect(screen.queryByText("Get started")).toBeNull();
+  });
+});

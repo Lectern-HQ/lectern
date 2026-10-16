@@ -22,6 +22,11 @@
   --err-soft: #fbe8e6;
   --scrim: rgba(18, 20, 24, 0.4);
   --shadow: 0 20px 50px rgba(10, 34, 40, 0.2), 0 2px 8px rgba(10, 34, 40, 0.1);
+  /* The drawing of the macOS dialog */
+  --os-bg: #f3f3f3;
+  --os-line: #c4c4c4;
+  --os-text: #262626;
+  --os-soft: #dadada;
 
   --r-sm: 4px;
   --r-md: 4px;
@@ -58,5 +63,9 @@
     --err-soft: #3b1d1b;
     --scrim: rgba(0, 0, 0, 0.55);
     --shadow: 0 20px 50px rgba(0, 8, 10, 0.6), 0 2px 8px rgba(0, 8, 10, 0.45);
+    --os-bg: #343435;
+    --os-line: #505052;
+    --os-text: #ededed;
+    --os-soft: #4a4a4c;
   }
 }

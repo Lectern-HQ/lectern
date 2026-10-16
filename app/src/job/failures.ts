@@ -5,7 +5,7 @@
  */
 
 import shared from "../../shared/failures.json";
-import { sentence } from "./messages";
+import { PHRASES, sentence } from "./messages";
 
 /** Why a job stopped, tagged by `kind`, as the Rust side sends it. */
 export type JobFailure =
@@ -89,7 +89,7 @@ export function toFailure(error: unknown): JobFailure {
 /** The title, sentences and Retry choice for `failure`. */
 export function failureMessage(failure: JobFailure): FailureMessage {
   const text = byKind(failure.kind) ?? byKind("other")!;
-  const value = (field: string) => fieldText(failure, field) || text.defaults?.[field] || "";
+  const value = (field: string) => fieldText(failure, field) || text.defaults?.[field] || PHRASES[field] || "";
   const fill = (template: string) => template.replace(FIELD, (_, field: string) => value(field));
   const body = text.body.replace(OPTIONAL, (_, part: string) =>
     [...part.matchAll(FIELD)].every(([, field]) => value(field)) ? part : "",

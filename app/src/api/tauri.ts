@@ -41,6 +41,28 @@ export type LinkCheck =
       problem: string;
     };
 
+/** One installed browser the user can choose. */
+export interface BrowserOption {
+  /** The stable id the choice is saved under, for example `dia`. */
+  id: string;
+  /** The name shown, for example `Google Chrome`. */
+  name: string;
+  /** Whether macOS asks for the browser's key in the Keychain at the first read. */
+  keychain: boolean;
+  /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
+  fullDiskAccess: boolean;
+}
+
+/** The browser the user chose, and the installed browsers to choose from. */
+export interface BrowserChoice {
+  /** The chosen browser's id, or null on the first run. */
+  chosen: string | null;
+  /** The installed browsers, in the catalog's order. */
+  browsers: BrowserOption[];
+  /** The id to show selected: the default browser if installed, else the first. */
+  guess: string | null;
+}
+
 /** A finished job: what was transcribed and where it was saved. */
 export interface Transcript {
   /** The lecture's title from the site. */
@@ -82,6 +104,16 @@ export async function appInfo(): Promise<AppInfo> {
 /** Whether `link` can be used, and which browser is logged in to its site. Reads no cookie values. */
 export function checkLink(link: string): Promise<LinkCheck> {
   return invoke<LinkCheck>("check_link", { link });
+}
+
+/** The browser the user chose and the installed browsers, with the best guess. No dialog. */
+export function browsers(): Promise<BrowserChoice> {
+  return invoke<BrowserChoice>("browsers");
+}
+
+/** Saves the browser the user chose, by its id. */
+export function chooseBrowser(id: string): Promise<void> {
+  return invoke("choose_browser", { id });
 }
 
 /** Runs a job; `onEvent` receives each step event. Rejects with a message for the user. */

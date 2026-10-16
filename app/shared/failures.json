@@ -2,14 +2,14 @@
   {
     "kind": "notLoggedIn",
     "title": "You are not logged in",
-    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then retry.[ Lectern could check {needsAccess} only with Full Disk Access, which lets an app read all your files, Mail and Messages included, so logging in with another browser is the better choice.][ Lectern could not check {unreadable}.]",
+    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then retry.[ Lectern could check {needsAccess} only with {fullDiskAccess}, so logging in with another browser is the better choice.][ Lectern could not check {unreadable}.]",
     "defaults": { "browser": "your browser" },
     "retry": true
   },
   {
     "kind": "needsAccess",
     "title": "Lectern cannot read {browser}",
-    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser, then retry. Otherwise Lectern needs Full Disk Access, which lets it read all your files, Mail and Messages included: turn it on for Lectern in System Settings > Privacy & Security > Full Disk Access, then quit and reopen Lectern.",
+    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser, then retry. Otherwise Lectern needs {fullDiskAccess}: turn it on for Lectern in System Settings > Privacy & Security > Full Disk Access, then quit and reopen Lectern.",
     "retry": true
   },
   {

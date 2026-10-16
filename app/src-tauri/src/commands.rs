@@ -5,9 +5,11 @@
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
+use crate::browsers::{self, BrowserList};
 use crate::job::{self, Events, JobEvent, JobFailure, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
+use crate::settings;
 use crate::steps::session;
 use crate::steps::transcribe::Whisper;
 use crate::system::http::Client;
@@ -28,10 +30,16 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobEvent>,
 ) -> Result<Transcript, JobFailure> {
+    let chosen = settings::chosen_browser(&app);
     exclusive(&app, &jobs, move |places, cancel| {
         // The window may have closed; the job goes on until it ends or is cancelled.
         let mut events = Events::new(move |event| drop(on_event.send(event)));
-        let result = run_job(&places, &link, &language, &cancel, &mut events);
+        let request = JobRequest {
+            link: &link,
+            language: &language,
+            chosen,
+        };
+        let result = run_job(&places, &request, &cancel, &mut events);
         // The transcript is saved elsewhere; nothing in the work folder is kept.
         let cleaned = work::empty(&places.work)
             .map_err(|e| JobFailure::other(format!("the work folder could not be emptied: {e}")));
@@ -80,13 +88,53 @@ pub fn cancel_job(jobs: State<'_, Jobs>) {
     jobs.cancel();
 }
 
-/// Whether `link` can be used and which browser is logged in to its site. Reads no cookie
+/// Whether `link` can be used and which browser's login the job would use. Reads no cookie
 /// values and shows no permission dialog, so the window can call it while the user types.
 #[tauri::command]
-pub async fn check_link(link: String) -> Result<session::LinkCheck, String> {
-    in_background(move || session::check_link(&link))
+pub async fn check_link<R: Runtime>(
+    app: AppHandle<R>,
+    link: String,
+) -> Result<session::LinkCheck, String> {
+    let chosen = settings::chosen_browser(&app);
+    in_background(move || session::check_link(&link, chosen))
         .await?
         .map_err(|e| e.to_string())
+}
+
+/// The browser the user chose, if any, and the installed browsers to choose from, with the
+/// best guess. Shows no permission dialog.
+#[tauri::command]
+pub async fn browsers<R: Runtime>(app: AppHandle<R>) -> Result<BrowserChoice, String> {
+    let chosen = settings::chosen_browser(&app).map(|b| b.id().to_owned());
+    let list = in_background(browsers::installed).await?;
+    Ok(BrowserChoice { chosen, list })
+}
+
+/// Saves the browser the user chose, by its id from [`browsers`].
+#[tauri::command]
+pub fn choose_browser<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+    settings::choose_browser(&app, &id).map(drop)
+}
+
+/// What [`browsers`] sends: the saved choice and the list to choose from.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserChoice {
+    /// The id of the browser the user chose, or none on the first run.
+    chosen: Option<String>,
+    /// The installed browsers and the best guess.
+    #[serde(flatten)]
+    list: BrowserList,
+}
+
+/// What the user asked a job to do.
+struct JobRequest<'a> {
+    /// The lecture's link.
+    link: &'a str,
+    /// The transcript's language code.
+    language: &'a str,
+    /// The browser the user chose, whose login is tried first.
+    chosen: Option<lectern_cookie_reader::Browser>,
 }
 
 /// Runs `work` as the one job allowed at a time (a transcription or the model download):
@@ -123,8 +171,7 @@ async fn in_background<T: Send + 'static>(
 /// Finds the bundled tools and the models, then runs the job's steps.
 fn run_job<F: Sink>(
     places: &Places,
-    link: &str,
-    language: &str,
+    asked: &JobRequest,
     cancel: &Cancel,
     events: &mut Events<F>,
 ) -> Result<Transcript, JobFailure> {
@@ -138,14 +185,14 @@ fn run_job<F: Sink>(
     };
     let date = places::today();
     let request = Request {
-        link,
-        language,
+        link: asked.link,
+        language: asked.language,
         work_dir: &places.work,
         output_dir: &places.output,
         date: &date,
     };
     let session = Session {
-        login: session::cookie_file_for,
+        login: |link: &str| session::cookie_file_for(link, asked.chosen),
         settle: job::SESSION_SETTLE,
     };
     job::run(&request, &tools, cancel, session, events)
@@ -158,7 +205,9 @@ mod tests {
 
     #[test]
     fn the_link_check_command_says_why_a_link_is_unusable() {
-        let result = tauri::async_runtime::block_on(check_link("ftp://x".into()));
+        let app = crate::settings::tests::app();
+        let result =
+            tauri::async_runtime::block_on(check_link(app.handle().clone(), "ftp://x".into()));
         assert_eq!(
             result.unwrap(),
             session::LinkCheck::Unusable {
@@ -168,11 +217,22 @@ mod tests {
     }
 
     #[test]
+    fn the_browser_commands_list_the_browsers_and_save_the_choice() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle().clone();
+        let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
+        let sent = serde_json::to_value(&choice).unwrap();
+        assert!(sent["browsers"].is_array() && sent.get("guess").is_some());
+        choose_browser(handle.clone(), "arc".into()).unwrap();
+        let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
+        assert_eq!(choice.chosen.as_deref(), Some("arc"));
+        assert!(choose_browser(handle, "netscape".into()).is_err());
+    }
+
+    #[test]
     fn the_job_command_refuses_a_second_job_and_frees_the_slot_after_a_failure() {
-        let app = tauri::test::mock_builder()
-            .manage(Jobs::default())
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
+        let app = crate::settings::tests::app();
+        app.manage(Jobs::default());
         let handle = app.handle().clone();
         let jobs = app.state::<Jobs>();
         let channel = Channel::new(|_| Ok(()));
@@ -209,10 +269,8 @@ mod tests {
 
     #[test]
     fn the_model_commands_report_status_and_share_the_job_slot() {
-        let app = tauri::test::mock_builder()
-            .manage(Jobs::default())
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
+        let app = crate::settings::tests::app();
+        app.manage(Jobs::default());
         let handle = app.handle().clone();
         let jobs = app.state::<Jobs>();
 
