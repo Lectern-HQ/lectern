@@ -7,6 +7,8 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use lectern_cookie_reader::host_of_link;
+
 use crate::system::process::{self, Cancel, ToolError};
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
@@ -16,15 +18,31 @@ const PROGRESS_MARK: &str = "lectern-progress ";
 /// its own that looks like one of these marks.
 const DONE_MARK: &str = "lectern-done ";
 
-/// Where a lecture site sends a visitor whose session has expired, in lower case: the
-/// Swiss university login (SWITCH WAYF, then SWITCH edu-ID), Shibboleth's login page, and
-/// UNIGE's own step before them (`/shiblogin`).
-const LOGIN_PAGES: &[&str] = &[
-    "wayf.switch.ch",
-    "login.eduid.ch",
-    "shibboleth.sso",
-    "/shiblogin?",
+/// Words that mark a sign-in page on the lecture's own site when they stand alone in its
+/// address (`/Login?`, `/cas/login`), in lower case: the usual names of sign-in pages and
+/// single sign-on systems (SAML, OAuth, CAS, Shibboleth). General, not any one
+/// university's; a sign-in on another site is recognised by the site alone.
+const LOGIN_WORDS: &[&str] = &[
+    "login",
+    "logon",
+    "signin",
+    "sso",
+    "saml",
+    "saml2",
+    "oauth",
+    "oauth2",
+    "cas",
+    "shiblogin",
+    "shibboleth",
+    "idp",
+    "auth",
+    "authorize",
+    "authenticate",
 ];
+/// What yt-dlp says when the site refuses a visitor who is not logged in. Lower case.
+const UNAUTHORIZED: &[&str] = &["http error 401"];
+/// How yt-dlp names a page it cannot read, followed by its address. Lower case.
+const UNSUPPORTED_PAGE: &str = "unsupported url:";
 /// What yt-dlp says when it has no way to read a site. Lower case.
 const UNSUPPORTED_SITE: &[&str] = &["unsupported url"];
 /// What yt-dlp says about a recording protected against downloading. Lower case; whole
@@ -144,6 +162,12 @@ pub fn parse_done(line: &str) -> Option<DoneLine> {
     serde_json::from_str(line.strip_prefix(DONE_MARK)?).ok()
 }
 
+/// The lecture's site, or an empty host when the link has none (then no page counts as the
+/// lecture's own).
+fn lecture_host(link: &str) -> String {
+    host_of_link(link).unwrap_or_default()
+}
+
 /// Whether `file` is inside `dir`, with no `..` that could lead out of it.
 fn is_inside(file: &Path, dir: &Path) -> bool {
     file.starts_with(dir) && !file.components().any(|c| c == Component::ParentDir)
@@ -158,12 +182,21 @@ pub struct Downloaded {
     pub title: Option<String>,
 }
 
-/// The site's reason for a failed download, read from the end of yt-dlp's error output, or
-/// `None` when the reason is not the site's. The login check comes first: an expired
-/// session also makes yt-dlp say "Unsupported URL", about the login page.
-pub fn site_reason(stderr: &str) -> Option<DownloadError> {
+/// Where a download goes: the lecture's link, and the work folder the file must be in.
+pub struct Target<'a> {
+    /// The lecture's https link.
+    pub link: &'a str,
+    /// The private work folder.
+    pub work_dir: &'a Path,
+}
+
+/// The site's reason for a failed download of a lecture on `lecture_host`, read from the
+/// end of yt-dlp's error output, or `None` when the reason is not the site's. The login
+/// check comes first: an expired session also makes yt-dlp say "Unsupported URL", about
+/// the sign-in page it was sent to.
+pub fn site_reason(stderr: &str, lecture_host: &str) -> Option<DownloadError> {
     let says = |phrases| process::mentions_any(stderr, phrases);
-    if says(LOGIN_PAGES) {
+    if sent_to_login(stderr, lecture_host) || says(UNAUTHORIZED) {
         Some(DownloadError::SessionExpired)
     } else if says(UNSUPPORTED_SITE) {
         Some(DownloadError::UnsupportedSite)
@@ -174,13 +207,49 @@ pub fn site_reason(stderr: &str) -> Option<DownloadError> {
     }
 }
 
+/// Whether yt-dlp ended on a page it cannot read that is a sign-in page: one on another
+/// site than the lecture's (any single sign-on: the university's, Microsoft's, Google's,
+/// SWITCH's...), or one on the lecture's site with a sign-in word in its address.
+fn sent_to_login(stderr: &str, lecture_host: &str) -> bool {
+    stderr.lines().filter_map(unsupported_page).any(|page| {
+        let elsewhere = host_of_link(&page).is_ok_and(|host| host != lecture_host);
+        elsewhere || words(&page).any(|word| LOGIN_WORDS.contains(&word))
+    })
+}
+
+/// The words of a page's address: its parts between punctuation, with `-` and `_` joined
+/// so `sign-in` reads as `signin`.
+fn words(page: &str) -> impl Iterator<Item = &str> {
+    page.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .map(|w| w.trim_matches(['-', '_']))
+        .filter(|w| !w.is_empty())
+        .flat_map(|w| std::iter::once(w).chain(joined(w)))
+}
+
+/// `sign-in` as `signin`: one word for a word written with `-` or `_`.
+fn joined(word: &str) -> Option<&'static str> {
+    let compact: String = word.chars().filter(|c| *c != '-' && *c != '_').collect();
+    LOGIN_WORDS
+        .iter()
+        .copied()
+        .find(|w| *w == compact && compact != word)
+}
+
+/// The address of the page yt-dlp could not read on `line`, in lower case, if it names one.
+fn unsupported_page(line: &str) -> Option<String> {
+    let lower = line.to_ascii_lowercase();
+    let at = lower.find(UNSUPPORTED_PAGE)? + UNSUPPORTED_PAGE.len();
+    lower[at..].split_whitespace().next().map(str::to_owned)
+}
+
 /// Runs yt-dlp (`program`) with `args` and returns the downloaded file and title. A file
-/// is accepted only inside `work_dir`, where the arguments ask yt-dlp to save it.
+/// is accepted only inside the target's work folder, where the arguments ask yt-dlp to
+/// save it.
 pub fn run(
     program: &Path,
     args: &[String],
     cancel: &Cancel,
-    work_dir: &Path,
+    target: &Target,
     mut on_progress: impl FnMut(Progress),
 ) -> Result<Downloaded, DownloadError> {
     let mut done = DoneLine::default();
@@ -202,11 +271,13 @@ pub fn run(
         .map(|t| t.trim().to_owned())
         .filter(|t| !t.is_empty() && t != "NA");
     match (finished.status.success(), done.filepath) {
-        (true, Some(file)) if is_inside(&file, work_dir) => Ok(Downloaded { file, title }),
+        (true, Some(file)) if is_inside(&file, target.work_dir) => Ok(Downloaded { file, title }),
         (true, Some(_)) => Err(DownloadError::FileOutside),
         (true, None) => Err(DownloadError::NoFile),
-        (false, _) => Err(site_reason(&finished.stderr_tail)
-            .unwrap_or_else(|| process::failure(program, &finished.stderr_tail).into())),
+        (false, _) => Err(
+            site_reason(&finished.stderr_tail, &lecture_host(target.link))
+                .unwrap_or_else(|| process::failure(program, &finished.stderr_tail).into()),
+        ),
     }
 }
 
@@ -294,38 +365,69 @@ mod tests {
         );
     }
 
+    /// The lecture's site in the tests.
+    const HOST: &str = "video.uni.example";
+
     #[test]
-    fn a_redirect_to_the_university_login_means_the_session_expired() {
-        let stderr = "ERROR: Unsupported URL: https://wayf.switch.ch/SWITCHaai/WAYF?entityID=x";
-        assert_eq!(site_reason(stderr), Some(DownloadError::SessionExpired));
+    fn being_sent_to_any_sign_in_page_means_the_session_expired() {
         for page in [
-            "https://login.eduid.ch/idp/profile/SAML2/Redirect/SSO?x=1",
-            "https://mediaserver.unige.ch/shiblogin?target=x",
+            // Sign-in on another site: any single sign-on.
+            "https://wayf.switch.ch/SWITCHaai/WAYF?entityID=x",
+            "https://login.microsoftonline.com/common/oauth2/authorize?x=1",
+            "https://accounts.google.com/o/oauth2/auth?x=1",
+            "https://idp.uni.example/idp/profile/SAML2/Redirect/SSO?x=1",
+            // Sign-in on the lecture's own site.
+            "https://video.uni.example/shiblogin?target=x",
+            "https://video.uni.example/Login?ReturnUrl=%2fplay",
+            "https://video.uni.example/cas/login?service=x",
+            "https://video.uni.example/sign-in?next=x",
         ] {
             assert_eq!(
-                site_reason(&format!("ERROR: Unsupported URL: {page}\n")),
+                site_reason(&format!("ERROR: Unsupported URL: {page}\n"), HOST),
                 Some(DownloadError::SessionExpired),
                 "{page}"
             );
         }
+        assert_eq!(
+            site_reason("ERROR: HTTP Error 401: Unauthorized\n", HOST),
+            Some(DownloadError::SessionExpired)
+        );
     }
 
     #[test]
     fn unsupported_sites_and_protected_recordings_are_the_sites_reasons() {
         assert_eq!(
-            site_reason("ERROR: Unsupported URL: https://example.com/x\n"),
-            Some(DownloadError::UnsupportedSite)
+            site_reason(
+                "ERROR: Unsupported URL: https://video.uni.example/play/1\n",
+                HOST
+            ),
+            Some(DownloadError::UnsupportedSite),
+            "the lecture page itself is not a sign-in"
         );
         assert_eq!(
-            site_reason("ERROR: [generic] x: This video is DRM protected\n"),
+            site_reason(
+                "ERROR: Unsupported URL: https://video.uni.example/lessons/sso-free\n",
+                HOST
+            ),
+            Some(DownloadError::UnsupportedSite),
+            "a word inside another word does not count"
+        );
+        assert_eq!(
+            site_reason("ERROR: [generic] x: This video is DRM protected\n", HOST),
             Some(DownloadError::ProtectedStream)
         );
         assert_eq!(
-            site_reason("ERROR: unable to write data: [Errno 28] No space left on device\n"),
+            site_reason(
+                "ERROR: unable to write data: [Errno 28] No space left on device\n",
+                HOST
+            ),
             None
         );
         assert_eq!(
-            site_reason("ERROR: HTTP Error 404 https://cdn.example/drm/v.mp4\n"),
+            site_reason(
+                "ERROR: HTTP Error 404 https://cdn.example/drm/v.mp4\n",
+                HOST
+            ),
             None
         );
     }
@@ -354,13 +456,19 @@ mod tests {
         );
     }
 
+    /// The target the fake tools name: a lecture on `HOST`, saved into `/work`.
+    static WORK: std::sync::LazyLock<Target<'static>> = std::sync::LazyLock::new(|| Target {
+        link: "https://video.uni.example/play/1",
+        work_dir: Path::new("/work"),
+    });
+
     #[test]
     fn a_missing_yt_dlp_cannot_start() {
         let err = run(
             Path::new("/no/such/yt-dlp"),
             &[],
             &Cancel::default(),
-            Path::new("/work"),
+            &WORK,
             |_| {},
         )
         .unwrap_err();
@@ -371,14 +479,7 @@ mod tests {
         let cancel = Cancel::default();
         cancel.cancel();
         assert_eq!(
-            run(
-                Path::new("/unused"),
-                &[],
-                &cancel,
-                Path::new("/work"),
-                |_| {}
-            )
-            .unwrap_err(),
+            run(Path::new("/unused"), &[], &cancel, &WORK, |_| {}).unwrap_err(),
             DownloadError::Tool(ToolError::Cancelled)
         );
     }
@@ -388,9 +489,9 @@ mod tests {
         use super::super::*;
         use crate::testing::{FakeTool, TempFolder};
 
-        /// The work folder the fake tools name.
-        fn work() -> &'static Path {
-            Path::new("/work")
+        /// The target the fake tools name.
+        fn work() -> &'static Target<'static> {
+            &super::WORK
         }
 
         #[test]
@@ -499,9 +600,17 @@ mod tests {
 
             let mut seen = Vec::new();
             let work = dir.join("work");
-            let done = run(Path::new("yt-dlp"), &args, &Cancel::default(), &work, |p| {
-                seen.push(p)
-            })
+            let target = Target {
+                link: &link,
+                work_dir: &work,
+            };
+            let done = run(
+                Path::new("yt-dlp"),
+                &args,
+                &Cancel::default(),
+                &target,
+                |p| seen.push(p),
+            )
             .unwrap();
 
             assert_eq!(done.file, dir.join("work/media.mp4"));
