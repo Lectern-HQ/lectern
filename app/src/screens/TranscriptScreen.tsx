@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { exportTranscript, type ExportFormat, type Transcript } from "../api/tauri";
+import { exportTranscript, showTranscript, type ExportFormat, type Transcript } from "../api/tauri";
 import { ExportMenu } from "../components/ExportMenu";
 import { Icon } from "../components/Icons";
 import { TranscriptText } from "../components/TranscriptText";
@@ -36,6 +36,7 @@ export function TranscriptScreen({ transcript, onBack }: Props) {
       .writeText(transcript.text)
       .then(() => setStatus("Copied the whole transcript."))
       .catch(() => setStatus("The transcript could not be copied."));
+  const show = () => showTranscript().catch((reason: unknown) => setStatus(sentence(String(reason))));
   const exportAs = (format: ExportFormat) =>
     exportTranscript(format)
       .then((place) => setStatus(place ? `Exported to ${place}.` : undefined))
@@ -98,6 +99,10 @@ export function TranscriptScreen({ transcript, onBack }: Props) {
           Copy all
         </button>
         <ExportMenu onExport={(format) => void exportAs(format)} />
+        <button className="btn" type="button" onClick={() => void show()}>
+          <Icon name="folder" small />
+          Show in Finder
+        </button>
       </div>
       {status && (
         <p className="t-cap transcript-status" role="status">

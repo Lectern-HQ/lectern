@@ -133,4 +133,15 @@ describe("the transcript view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(screen.queryByRole("menu")).toBeNull();
   });
+
+  it("asks Rust to show the transcript in the Finder, and says why if it cannot", async () => {
+    fake.handlers.set("show_transcript", () => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Show in Finder" }));
+    expect(invoke).toHaveBeenCalledWith("show_transcript");
+    await act(async () => {});
+    expect(screen.queryByRole("status")).toBeNull();
+    fake.handlers.set("show_transcript", () => Promise.reject("no transcript has been made yet"));
+    fireEvent.click(screen.getByRole("button", { name: "Show in Finder" }));
+    expect((await screen.findByRole("status")).textContent).toBe("No transcript has been made yet.");
+  });
 });

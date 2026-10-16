@@ -174,6 +174,11 @@ export function exportTranscript(format: ExportFormat): Promise<string | null> {
   return invoke<string | null>("export_transcript", { format });
 }
 
+/** Shows the last transcript selected in the Finder; Rust asks the system. Rejects with the reason. */
+export function showTranscript(): Promise<void> {
+  return invoke("show_transcript");
+}
+
 /** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */
 export function siteLogins(): Promise<SiteLogins> {
   return invoke<SiteLogins>("site_logins");

@@ -53,6 +53,7 @@ pub fn run() {
             commands::site_logins,
             commands::choose_keep_media,
             commands::export_transcript,
+            commands::show_transcript,
             commands::model_status,
             commands::install_models,
             commands::watch_quit,
