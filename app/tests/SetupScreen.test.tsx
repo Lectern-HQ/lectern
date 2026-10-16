@@ -81,6 +81,17 @@ describe("the first run", () => {
     expect(invoke.mock.calls.filter(([c]) => c === "install_models")).toHaveLength(2);
   });
 
+  it("asks before quitting during the download, saying what is kept", async () => {
+    fake.handlers.set("watch_quit", () => undefined);
+    fake.handlers.set("quit_app", () => undefined);
+    await startDownload();
+    act(() => fake.sendQuitRequest());
+    expect(screen.getByRole("alertdialog", { name: "Stop the download and quit?" })).toBeTruthy();
+    expect(screen.getByText(/What was downloaded is kept/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Quit" }));
+    expect(invoke).toHaveBeenCalledWith("quit_app");
+  });
+
   it("says why a download failed and offers Retry", async () => {
     await startDownload();
     await act(async () => fail({ kind: "modelDownloadFailed", detail: "the connection timed out" }));

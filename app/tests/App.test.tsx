@@ -29,6 +29,8 @@ beforeEach(() => {
   );
   fake.handlers.set("cancel_job", () => undefined);
   fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
+  fake.handlers.set("watch_quit", () => undefined);
+  fake.handlers.set("quit_app", () => undefined);
 });
 
 afterEach(() => {
@@ -143,5 +145,27 @@ describe("transcribing a lecture", () => {
     await startTranscribing();
     await act(async () => failJob({}));
     expect(screen.getByText("Something went wrong.")).toBeTruthy();
+  });
+
+  it("asks before quitting while a transcription runs, and keeps going by default", async () => {
+    await startTranscribing();
+    act(() => fake.sendQuitRequest());
+    const dialog = screen.getByRole("alertdialog", { name: "Stop the transcription and quit?" });
+    expect(within(dialog).getByText(/will stop now and delete the files it made so far/)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep going" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep going" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(invoke).not.toHaveBeenCalledWith("quit_app");
+    act(() => fake.sendQuitRequest());
+    fireEvent.click(screen.getByRole("button", { name: "Quit" }));
+    expect(invoke).toHaveBeenCalledWith("quit_app");
+  });
+
+  it("quits without asking when the work ended before the question", async () => {
+    render(<App />);
+    await screen.findByLabelText("Lecture link");
+    act(() => fake.sendQuitRequest());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("quit_app");
   });
 });

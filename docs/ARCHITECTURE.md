@@ -55,7 +55,8 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
 | Window commands (thin) | `app/src-tauri/src/commands.rs` |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
-| Quitting: stop the job, then remove the cookie files | `quit.rs` |
+| Quitting: ask first while work runs, stop the job, then remove the cookie files | `quit.rs` |
+| The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
 | The browsers to choose on the first run, and the saved choice | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
 | The job: steps in order, the events sent to the window, and why a job stopped | `job/mod.rs`, `job/events.rs`, `job/failure.rs` |
 | One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `naming.rs`, `mod.rs` writes) |
@@ -88,7 +89,8 @@ Each folder has one kind of code, so a file does one thing:
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
 | `browsers.rs` | The installed browsers, what reading each needs (Keychain, Full Disk Access or nothing) and the best guess. | nothing (the cookie library) |
 | `settings.rs` | What Lectern remembers between runs (the chosen browser), in the store plugin's file. The window has no store permission. | nothing |
-| `quit.rs` | On quit, stops the running job and waits for it, then removes the cookie reader's work folders. | `jobs.rs` |
+| `quit.rs` | Whether a quit asks the window first (work runs), and on quit, stops the running job and waits for it, then removes the cookie reader's work folders. | `jobs.rs`, `system/` |
+| `window.rs` | Closing, reopening and quitting as macOS and Windows expect, and the Mac menu's Quit item. | `quit.rs`, `jobs.rs` |
 | `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
 | `commands.rs` | The window's commands, kept thin. | everything above |
 | `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
@@ -108,6 +110,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
 | Why a job stopped: each kind, what the window says, whether it offers Retry | `app/shared/failures.json` | the failure banner (`job/failures.ts`); `JobFailure` is tested against it (`shared.rs`), and every step error is mapped to a kind in `job/failure.rs` |
 | Which tool output means an expired session, an unsupported site or a protected recording | the constants in `steps/download.rs` | `site_reason` |
+| What yt-dlp says it downloaded (title and file, one JSON line; a file only inside the work folder) | `DONE_MARK`, `parse_done` and `is_inside` in `steps/download.rs` | `download::run` |
 | Why a tool did not do its work (cancelled, cannot start, disk full, stopped) | `ToolError` in `system/process.rs` | every step that runs a tool; mapped to a kind once in `job/failure.rs` |
 | The transcript's file formats and the fallback title | `SavedFiles::at` and `FALLBACK_TITLE` in `steps/save` | writing the files, the free-name check, the job's title |
 | Where tools and models are looked for (own folder, development folders only in development builds) | `search_folders` in `system/mod.rs` | `tools.rs`, `models.rs` |
