@@ -284,8 +284,11 @@ fn fetch<F: Sink>(
         request.work_dir,
         &job.tools.ffmpeg,
     );
-    let work_dir = job.request.work_dir;
-    let result = download::run(&job.tools.yt_dlp, &args, job.cancel, work_dir, |p| {
+    let target = download::Target {
+        link: request.link,
+        work_dir: request.work_dir,
+    };
+    let result = download::run(&job.tools.yt_dlp, &args, job.cancel, &target, |p| {
         events.progress(
             StepId::Download,
             p.downloaded_bytes as f64,
