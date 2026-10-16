@@ -1,0 +1,69 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { TranscribeScreen } from "../src/screens/TranscribeScreen";
+import { fake, invoke } from "./fakeTauri";
+
+vi.mock("@tauri-apps/api/core", async () => {
+  const tauri = await import("./fakeTauri");
+  return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
+});
+
+const LINK = "https://video.uni.example/play/7";
+let onTranscribe: (link: string, language: string) => void;
+
+beforeEach(() => {
+  fake.handlers.clear();
+  fake.handlers.set("check_link", () => ({
+    kind: "usable",
+    host: "video.uni.example",
+    browser: "Arc",
+    unreadable: [],
+    needsAccess: [],
+  }));
+  onTranscribe = vi.fn<(link: string, language: string) => void>();
+  render(<TranscribeScreen onTranscribe={onTranscribe} />);
+});
+
+afterEach(() => {
+  cleanup();
+  invoke.mockClear();
+});
+
+/** Types `link` and presses Transcribe, so the question is asked. */
+function ask(link = LINK) {
+  fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: link } });
+  fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+  expect(screen.getByRole("alertdialog", { name: "Does your teacher allow downloads?" })).toBeTruthy();
+}
+
+describe("the teacher's permission", () => {
+  it("starts the job only when the user says downloads are allowed", () => {
+    ask();
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    expect(onTranscribe).toHaveBeenCalledWith(LINK, "en");
+  });
+
+  it("downloads nothing when they are not, and says so until the link changes", () => {
+    ask();
+    fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));
+    expect(onTranscribe).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText("Downloads are turned off for this lecture")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: "https://video.uni.example/play/8" } });
+    expect(screen.queryByText("Downloads are turned off for this lecture")).toBeNull();
+  });
+
+  it("clears the refusal once a later answer allows the lecture, and Cancel does nothing", () => {
+    ask();
+    fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onTranscribe).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    expect(screen.queryByText("Downloads are turned off for this lecture")).toBeNull();
+    expect(onTranscribe).toHaveBeenCalledWith(LINK, "en");
+  });
+});
