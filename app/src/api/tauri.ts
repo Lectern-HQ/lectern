@@ -23,8 +23,10 @@ export interface LoginStatus {
   host: string;
   /** The browser logged in to the site, or null when none is. */
   browser: string | null;
-  /** Browsers that could not be checked. */
+  /** Browsers that could not be checked, apart from those below. */
   unreadable: string[];
+  /** Browsers Lectern can check only with Full Disk Access. */
+  needsAccess: string[];
 }
 
 /**

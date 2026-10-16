@@ -15,8 +15,15 @@ export type JobFailure =
       host: string;
       /** The browser to log in with, or null when none could be suggested. */
       browser: string | null;
-      /** Browsers that could not be checked. */
+      /** Browsers that could not be checked, apart from those below. */
       unreadable: string[];
+      /** Browsers Lectern can check only with Full Disk Access. */
+      needsAccess: string[];
+    }
+  | {
+      kind: "needsAccess" | "browserOpen" | "appBound" | "keychainDenied";
+      /** The browser logged in to the site. */
+      browser: string;
     }
   | {
       kind: "sessionExpired";
@@ -39,7 +46,7 @@ export type JobFailure =
 interface FailureText {
   /** The failure's kind. */
   readonly kind: string;
-  /** The banner's first line. */
+  /** The banner's first line, with `{field}` filled as in the body. */
   readonly title: string;
   /**
    * The explanation, with `{field}` filled from the failure. A part in `[...]` is left out
@@ -83,11 +90,11 @@ export function toFailure(error: unknown): JobFailure {
 export function failureMessage(failure: JobFailure): FailureMessage {
   const text = byKind(failure.kind) ?? byKind("other")!;
   const value = (field: string) => fieldText(failure, field) || text.defaults?.[field] || "";
-  const template = text.body.replace(OPTIONAL, (_, part: string) =>
+  const fill = (template: string) => template.replace(FIELD, (_, field: string) => value(field));
+  const body = text.body.replace(OPTIONAL, (_, part: string) =>
     [...part.matchAll(FIELD)].every(([, field]) => value(field)) ? part : "",
   );
-  const body = template.replace(FIELD, (_, field: string) => value(field));
-  return { title: text.title, body: sentence(body), retry: text.retry };
+  return { title: fill(text.title), body: sentence(fill(body)), retry: text.retry };
 }
 
 /** The shared list's entry for `kind`, if it has one. */

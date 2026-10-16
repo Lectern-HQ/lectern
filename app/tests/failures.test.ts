@@ -20,7 +20,7 @@ describe("failures from the Rust side", () => {
 describe("failure messages", () => {
   it("exist for every kind in the shared list, as full sentences", () => {
     for (const { kind } of shared) {
-      const message = failureMessage({ kind, detail: "x", tool: "ffmpeg", browser: "Dia", host: "a.ch", unreadable: [] } as JobFailure);
+      const message = failureMessage({ kind, detail: "x", tool: "ffmpeg", browser: "Dia", host: "a.ch", unreadable: [], needsAccess: [] } as JobFailure);
       expect(message.title, kind).not.toBe("");
       expect(message.body, kind).toMatch(/^[A-Z].*[.!?]$/);
       expect(message.body, kind).not.toMatch(/[{}[\]]/);
@@ -32,20 +32,37 @@ describe("failure messages", () => {
       kind: "notLoggedIn",
       host: "mediaserver.unige.ch",
       browser: "Arc",
-      unreadable: ["Google Chrome", "Brave"],
+      unreadable: ["Brave"],
+      needsAccess: ["Google Chrome", "Firefox"],
     });
     expect(message).toEqual({
       title: "You are not logged in",
       body:
         "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then retry. " +
-        "Lectern could not check Google Chrome, Brave.",
+        "To check Google Chrome, Firefox too, turn on Full Disk Access for Lectern in System Settings > " +
+        "Privacy & Security, then quit and reopen Lectern. Lectern could not check Brave.",
       retry: true,
     });
   });
 
   it("use default words for an empty field and leave out a part whose field is empty", () => {
-    const { body } = failureMessage({ kind: "notLoggedIn", host: "a.ch", browser: null, unreadable: [] });
+    const { body } = failureMessage({ kind: "notLoggedIn", host: "a.ch", browser: null, unreadable: [], needsAccess: [] });
     expect(body).toBe("No browser is logged in to a.ch. Log in to a.ch in your browser, then retry.");
+  });
+
+  it("name the browser, in the title too, when its login cannot be read", () => {
+    expect(failureMessage({ kind: "browserOpen", browser: "Microsoft Edge" })).toEqual({
+      title: "Quit Microsoft Edge first",
+      body: "Microsoft Edge is open and keeps its login locked. Quit Microsoft Edge, then retry.",
+      retry: true,
+    });
+    const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
+    expect(access.body).toMatch(/^Your Mac protects the login in Google Chrome\. Turn on Full Disk Access/);
+    expect(access.retry).toBe(false);
+    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
+      "Google Chrome keeps its login to itself",
+    );
+    expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("choose Allow");
   });
 
   it("say to open a lecture in the browser whose login expired", () => {

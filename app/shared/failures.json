@@ -2,8 +2,32 @@
   {
     "kind": "notLoggedIn",
     "title": "You are not logged in",
-    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then retry.[ Lectern could not check {unreadable}.]",
+    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then retry.[ To check {needsAccess} too, turn on Full Disk Access for Lectern in System Settings > Privacy & Security, then quit and reopen Lectern.][ Lectern could not check {unreadable}.]",
     "defaults": { "browser": "your browser" },
+    "retry": true
+  },
+  {
+    "kind": "needsAccess",
+    "title": "Lectern needs Full Disk Access",
+    "body": "Your Mac protects the login in {browser}. Turn on Full Disk Access for Lectern in System Settings > Privacy & Security > Full Disk Access, then quit and reopen Lectern.",
+    "retry": false
+  },
+  {
+    "kind": "browserOpen",
+    "title": "Quit {browser} first",
+    "body": "{browser} is open and keeps its login locked. Quit {browser}, then retry.",
+    "retry": true
+  },
+  {
+    "kind": "appBound",
+    "title": "{browser} keeps its login to itself",
+    "body": "{browser} lets no other app read its login. Log in to the site in another browser, then retry.",
+    "retry": true
+  },
+  {
+    "kind": "keychainDenied",
+    "title": "Lectern could not read your login",
+    "body": "To read your login in {browser}, Lectern asks your Mac for the key {browser} keeps in the Keychain. Retry and choose Allow in the dialog.",
     "retry": true
   },
   {

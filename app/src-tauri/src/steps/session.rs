@@ -3,8 +3,8 @@
 //! the choice of profile come from `lectern-cookie-reader`, so the rules live there once.
 
 use lectern_cookie_reader::{
-    CookieFile, Error, Profile, Reason, Suggestion, default_browser, find_logins, host_of_link,
-    read_cookies, suggest,
+    CookieFile, Engine, Error, Profile, Reason, Scan, Skipped, Suggestion, default_browser,
+    find_logins, host_of_link, read_cookies, suggest,
 };
 
 /// Why the browser session could not be used.
@@ -20,9 +20,45 @@ pub enum SessionError {
         browser: Option<String>,
         /// Browsers that could not be checked, by name.
         unreadable: Vec<String>,
+        /// Browsers the system lets Lectern check only with Full Disk Access, by name.
+        needs_access: Vec<String>,
     },
-    /// Reading the cookies failed (for example the Keychain dialog was denied).
+    /// The browser's login was found, but something the user can change stopped Lectern
+    /// from reading it.
+    Refused {
+        /// The browser's name, for example `Google Chrome`.
+        browser: String,
+        /// What stopped it.
+        refusal: Refusal,
+    },
+    /// Reading the cookies failed for another reason.
     Cookies(String),
+}
+
+/// What stopped Lectern from reading a browser's login, each with its own advice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The system protects the browser's data: Lectern needs Full Disk Access.
+    NeedsAccess,
+    /// The running browser keeps its cookie database locked (Windows).
+    BrowserOpen,
+    /// The browser keeps its login readable only by itself (app-bound encryption).
+    AppBound,
+    /// The user said no to the Keychain dialog.
+    KeychainDenied,
+}
+
+impl Refusal {
+    /// The refusal behind a cookie library error, if the user can do something about it.
+    fn of(error: &Error) -> Option<Self> {
+        match error {
+            Error::PermissionNeeded(_) => Some(Refusal::NeedsAccess),
+            Error::DatabaseLocked(_) => Some(Refusal::BrowserOpen),
+            Error::AppBoundEncryption { .. } => Some(Refusal::AppBound),
+            Error::KeyAccessDenied => Some(Refusal::KeychainDenied),
+            _ => None,
+        }
+    }
 }
 
 impl std::fmt::Display for SessionError {
@@ -31,6 +67,9 @@ impl std::fmt::Display for SessionError {
             SessionError::InvalidLink(reason) => write!(f, "not a usable lecture link: {reason}"),
             SessionError::NotLoggedIn { host, .. } => {
                 write!(f, "no browser is logged in to {host}")
+            }
+            SessionError::Refused { browser, refusal } => {
+                write!(f, "the login in {browser} could not be read: {refusal:?}")
             }
             SessionError::Cookies(reason) => {
                 write!(f, "your browser login could not be read: {reason}")
@@ -64,8 +103,10 @@ pub struct LoginStatus {
     pub host: String,
     /// The browser logged in to the site, if one is.
     pub browser: Option<String>,
-    /// Browsers that could not be checked (for example macOS refused access).
+    /// Browsers that could not be checked, apart from those below.
     pub unreadable: Vec<String>,
+    /// Browsers Lectern can check only with Full Disk Access.
+    pub needs_access: Vec<String>,
 }
 
 /// The cookie file for a lecture's site, and the browser it was read from.
@@ -84,6 +125,8 @@ struct Login {
     suggestion: Option<Suggestion>,
     /// Browsers that could not be checked, by name.
     unreadable: Vec<String>,
+    /// Browsers that can be checked only with Full Disk Access, by name.
+    needs_access: Vec<String>,
 }
 
 impl Login {
@@ -111,16 +154,42 @@ fn find_login(link: &str) -> Result<Login, SessionError> {
     })?;
     let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
     let suggestion = suggest(&scan, default_browser().as_ref());
-    let unreadable = scan
-        .skipped
-        .iter()
-        .map(|s| s.browser.name().to_owned())
-        .collect();
+    let (needs_access, unreadable) = not_checked(&scan);
     Ok(Login {
         host,
         suggestion,
         unreadable,
+        needs_access,
     })
+}
+
+/// The browsers the scan could not check, by name: first those Full Disk Access would let
+/// Lectern check, then the others. Safari is left out: the scan never reads it, even with
+/// Full Disk Access, so naming it would only give advice that cannot help.
+fn not_checked(scan: &Scan) -> (Vec<String>, Vec<String>) {
+    let (needs_access, unreadable): (Vec<_>, Vec<_>) = scan
+        .skipped
+        .iter()
+        .filter(|s| !matches!(s.browser.engine(), Engine::Safari))
+        .partition(|s| Refusal::of(&s.error) == Some(Refusal::NeedsAccess));
+    let names = |skipped: Vec<&Skipped>| {
+        skipped
+            .iter()
+            .map(|s| s.browser.name().to_owned())
+            .collect()
+    };
+    (names(needs_access), names(unreadable))
+}
+
+/// The session error for a failed read of `profile`'s cookies.
+fn read_failed(error: Error, profile: &Profile) -> SessionError {
+    match Refusal::of(&error) {
+        Some(refusal) => SessionError::Refused {
+            browser: browser_name(profile),
+            refusal,
+        },
+        None => SessionError::Cookies(error.to_string()),
+    }
 }
 
 /// Whether `link` can be used and, if so, which browser is logged in to its site, without
@@ -131,6 +200,7 @@ pub fn check_link(link: &str) -> Result<LinkCheck, SessionError> {
             browser: login.logged_in().map(browser_name),
             host: login.host,
             unreadable: login.unreadable,
+            needs_access: login.needs_access,
         })),
         Err(SessionError::InvalidLink(problem)) => Ok(LinkCheck::Unusable { problem }),
         Err(other) => Err(other),
@@ -145,10 +215,10 @@ pub fn cookie_file_for(link: &str) -> Result<BrowserLogin, SessionError> {
             browser: login.suggestion.as_ref().map(|s| browser_name(&s.profile)),
             host: login.host,
             unreadable: login.unreadable,
+            needs_access: login.needs_access,
         });
     };
-    let cookies =
-        read_cookies(profile, &login.host).map_err(|e| SessionError::Cookies(e.to_string()))?;
+    let cookies = read_cookies(profile, &login.host).map_err(|e| read_failed(e, profile))?;
     Ok(BrowserLogin {
         cookies: CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?,
         browser: browser_name(profile),
@@ -165,11 +235,78 @@ mod tests {
         let err = SessionError::NotLoggedIn {
             host: "mediaserver.unige.ch".into(),
             browser: Some("Arc".into()),
-            unreadable: vec!["Google Chrome".into()],
+            unreadable: vec!["Brave".into()],
+            needs_access: vec!["Google Chrome".into()],
         };
         assert_eq!(
             err.to_string(),
             "no browser is logged in to mediaserver.unige.ch"
+        );
+    }
+
+    /// A browser the scan skipped because of `error`.
+    fn skipped(id: &str, error: Error) -> Skipped {
+        Skipped {
+            browser: lectern_cookie_reader::Browser::by_id(id).unwrap(),
+            path: "/x".into(),
+            error,
+        }
+    }
+
+    #[test]
+    fn browsers_not_checked_are_split_by_whether_full_disk_access_helps() {
+        let scan = Scan {
+            logins: Vec::new(),
+            checked: Vec::new(),
+            skipped: vec![
+                skipped("chrome", Error::PermissionNeeded("/x".into())),
+                skipped("safari", Error::PermissionNeeded("/x".into())),
+                skipped("brave", Error::DatabaseQuery("q".into())),
+            ],
+        };
+        assert_eq!(
+            not_checked(&scan),
+            (vec!["Google Chrome".into()], vec!["Brave".into()])
+        );
+    }
+
+    #[test]
+    fn read_errors_the_user_can_fix_name_the_browser() {
+        let profile = Profile {
+            browser: lectern_cookie_reader::Browser::by_id("dia").unwrap(),
+            name: "Default".into(),
+            path: "/x".into(),
+        };
+        let refused = |error| match read_failed(error, &profile) {
+            SessionError::Refused { browser, refusal } => {
+                assert_eq!(browser, "Dia");
+                Some(refusal)
+            }
+            _ => None,
+        };
+        assert_eq!(
+            refused(Error::PermissionNeeded("/x".into())),
+            Some(Refusal::NeedsAccess)
+        );
+        assert_eq!(
+            refused(Error::DatabaseLocked("/x".into())),
+            Some(Refusal::BrowserOpen)
+        );
+        assert_eq!(
+            refused(Error::AppBoundEncryption {
+                browser: "Dia".into()
+            }),
+            Some(Refusal::AppBound)
+        );
+        assert_eq!(
+            refused(Error::KeyAccessDenied),
+            Some(Refusal::KeychainDenied)
+        );
+        assert_eq!(refused(Error::InvalidKey), None);
+        assert!(
+            read_failed(Error::KeyAccessDenied, &profile)
+                .to_string()
+                .contains("Dia")
         );
     }
 
@@ -210,10 +347,11 @@ mod tests {
             host: "a.ch".into(),
             browser: Some("Dia".into()),
             unreadable: Vec::new(),
+            needs_access: Vec::new(),
         });
         assert_eq!(
             serde_json::to_value(usable).unwrap(),
-            serde_json::json!({"kind": "usable", "host": "a.ch", "browser": "Dia", "unreadable": []})
+            serde_json::json!({"kind": "usable", "host": "a.ch", "browser": "Dia", "unreadable": [], "needsAccess": []})
         );
     }
 

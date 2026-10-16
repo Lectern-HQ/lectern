@@ -98,7 +98,7 @@ describe("the first run", () => {
 
   it("shows the download again when a job finds the model missing", async () => {
     status = { installed: true, downloadBytes: 0, freeBytes: null as unknown as number };
-    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [] }));
+    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
     fake.handlers.set("start_job", () => Promise.reject({ kind: "modelMissing" }));
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: "https://a.ch/play/1" } });
