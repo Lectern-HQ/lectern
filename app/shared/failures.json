@@ -33,7 +33,7 @@
   {
     "kind": "sessionExpired",
     "title": "Your login has expired",
-    "body": "Open any lecture in {browser}, then retry. If you just logged in, wait a few seconds before you retry.",
+    "body": "Open any lecture in {browser}, then retry. After you log in, {browser} can take up to half a minute to save the new login; {app} waits for it.",
     "retry": true
   },
   {

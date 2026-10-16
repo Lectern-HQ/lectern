@@ -9,7 +9,7 @@ mod events;
 mod failure;
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use lectern_cookie_reader::CookieFile;
 use serde::Serialize;
@@ -24,10 +24,13 @@ use crate::steps::session::{BrowserLogin, SessionError};
 use crate::steps::transcribe::{Segment, Whisper};
 use crate::system::process::Cancel;
 
-/// How long to wait before reading the session again when the site says it has expired. A
-/// browser saves new cookies to disk a few seconds after the user logs in, so a job started
-/// right after logging in may first read the old ones.
-pub const SESSION_SETTLE: Duration = Duration::from_secs(5);
+/// How often the session is read again while waiting for a new login, after the site said
+/// the one read had expired.
+pub const SESSION_POLL: Duration = Duration::from_secs(3);
+/// How long to wait for the browser to save a new login. Chromium browsers write cookies to
+/// disk in batches, about every 30 seconds, so a job started right after logging in may
+/// first read the old login.
+pub const SESSION_PATIENCE: Duration = Duration::from_secs(35);
 
 /// What the user asked for, and where the job works and saves.
 pub struct Request<'a> {
@@ -59,9 +62,11 @@ pub struct Tools {
 pub struct Session<L> {
     /// Reads the cookie file for a link from the browser profile logged in to its site.
     pub login: L,
-    /// How long to wait before reading it again when the site says it has expired
-    /// ([`SESSION_SETTLE`] in the app).
-    pub settle: Duration,
+    /// How often to read it again when the site says it has expired ([`SESSION_POLL`] in
+    /// the app).
+    pub poll: Duration,
+    /// How long to wait at most for a new login ([`SESSION_PATIENCE`] in the app).
+    pub patience: Duration,
 }
 
 /// What every step of one job uses: the request, the tools and the job's Cancel.
@@ -155,7 +160,7 @@ where
 }
 
 /// The download step. If the site says the session has expired, the browser may not have
-/// saved a login made just now: waits, reads the session again and downloads once more.
+/// saved a login made just now: waits for a new one and downloads once more with it.
 fn download<L, F>(
     job: &Context,
     session: &mut Session<L>,
@@ -167,19 +172,47 @@ where
     F: Sink,
 {
     events.started(StepId::Download);
+    let browser = login.browser.clone();
+    let refused = login.fingerprint();
     let downloaded = match fetch(job, login.cookies, events) {
         Err(DownloadError::SessionExpired) => {
-            if !job.cancel.wait(session.settle) {
-                return Err(JobFailure::Cancelled);
-            }
-            let again = (session.login)(job.request.link)?;
+            let again = new_login(job, session, refused)?
+                .ok_or_else(|| JobFailure::of_download(DownloadError::SessionExpired, &browser))?;
             fetch(job, again.cookies, events)
                 .map_err(|e| JobFailure::of_download(e, &again.browser))?
         }
-        result => result.map_err(|e| JobFailure::of_download(e, &login.browser))?,
+        result => result.map_err(|e| JobFailure::of_download(e, &browser))?,
     };
     events.done(StepId::Download);
     Ok(downloaded)
+}
+
+/// Reads the session again every `session.poll` until it differs from the one the site
+/// refused (`refused` is its fingerprint), for at most `session.patience`. `None` if the
+/// browser saved no new login in that time. A login whose file cannot be compared counts
+/// as new, so it is tried rather than ignored.
+fn new_login<L>(
+    job: &Context,
+    session: &mut Session<L>,
+    refused: Option<u64>,
+) -> Result<Option<BrowserLogin>, JobFailure>
+where
+    L: FnMut(&str) -> Result<BrowserLogin, SessionError>,
+{
+    let deadline = Instant::now() + session.patience;
+    loop {
+        if !job.cancel.wait(session.poll) {
+            return Err(JobFailure::Cancelled);
+        }
+        let again = (session.login)(job.request.link)?;
+        let unchanged = refused.is_some() && again.fingerprint() == refused;
+        if !unchanged {
+            return Ok(Some(again));
+        }
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+    }
 }
 
 /// One run of yt-dlp. Takes the cookie file by value, so it is deleted here as soon as
@@ -337,12 +370,29 @@ mod tests {
         })
     }
 
-    /// A session that does not wait before reading the login again.
+    /// A session that reads the login again at once, and only once.
     fn session<L>(login: L) -> Session<L> {
         Session {
             login,
-            settle: Duration::ZERO,
+            poll: Duration::ZERO,
+            patience: Duration::ZERO,
         }
+    }
+
+    /// A login whose cookie is `old` for the first `old_reads` reads, then `new`. Each
+    /// cookie file's path is added to `paths`, to check that it was deleted.
+    fn login_saved_late(
+        paths: &mut Vec<PathBuf>,
+        old_reads: usize,
+    ) -> Result<BrowserLogin, SessionError> {
+        let value = if paths.len() < old_reads {
+            "old"
+        } else {
+            "new"
+        };
+        let login = crate::testing::login_with(value);
+        paths.push(login.cookies.path().to_owned());
+        Ok(login)
     }
 
     #[test]
@@ -478,7 +528,7 @@ mod tests {
             "echo 'ERROR: Unsupported URL: https://wayf.switch.ch/x?y=1' >&2\nexit 1";
 
         #[test]
-        fn an_expired_session_is_read_again_and_the_download_retried_once() {
+        fn after_an_expired_session_the_download_is_retried_once_the_login_changed() {
             let work = TempFolder::new("job-retry");
             let marker = work.join("tried");
             let yt_dlp = FakeTool::new(
@@ -500,7 +550,11 @@ mod tests {
                 &request(&work, Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut cookie_paths)),
+                Session {
+                    login: |_: &str| login_saved_late(&mut cookie_paths, 2),
+                    poll: Duration::ZERO,
+                    patience: Duration::from_secs(5),
+                },
                 &mut sent.events(),
             )
             .unwrap_err();
@@ -509,7 +563,7 @@ mod tests {
                 matches!(err, JobFailure::Other { .. }),
                 "the job went on to the audio step: {err:?}"
             );
-            assert_eq!(cookie_paths.len(), 2, "the session was read again");
+            assert_eq!(cookie_paths.len(), 3, "read until the login changed");
             assert!(cookie_paths.iter().all(|p| !p.exists()));
             assert_eq!(
                 sent.kinds(),
@@ -524,14 +578,27 @@ mod tests {
             );
         }
 
+        /// A fake yt-dlp that adds a line to `runs` each time it runs, then says the
+        /// session expired.
+        fn expired_yt_dlp(name: &str, runs: &Path) -> FakeTool {
+            FakeTool::new(name, &format!("echo x >> {}\n{EXPIRED}", runs.display()))
+        }
+
+        /// How many times the fake yt-dlp of [`expired_yt_dlp`] ran.
+        fn runs(file: &Path) -> usize {
+            std::fs::read_to_string(file).map_or(0, |s| s.lines().count())
+        }
+
         #[test]
-        fn a_session_still_expired_after_the_retry_names_the_browser() {
-            let yt_dlp = FakeTool::new("job-ytdlp-expired", EXPIRED);
+        fn an_unchanged_login_names_the_browser_without_a_second_download() {
+            let work = TempFolder::new("job-unchanged");
+            let count = work.join("runs");
+            let yt_dlp = expired_yt_dlp("job-ytdlp-expired", &count);
             let mut tools = unused_tools();
             tools.yt_dlp = yt_dlp.path();
             let mut cookie_paths = Vec::new();
             let err = run(
-                &request(Path::new("/w"), Path::new("/unused")),
+                &request(&work, Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
                 session(|_: &str| remembered_login(&mut cookie_paths)),
@@ -544,8 +611,36 @@ mod tests {
                     browser: "Arc".into()
                 }
             );
+            assert_eq!(runs(&count), 1, "the same login is not tried twice");
             assert_eq!(cookie_paths.len(), 2);
             assert!(cookie_paths.iter().all(|p| !p.exists()));
+        }
+
+        #[test]
+        fn the_login_is_read_again_until_the_patience_runs_out() {
+            let work = TempFolder::new("job-patience");
+            let count = work.join("runs");
+            let yt_dlp = expired_yt_dlp("job-ytdlp-patience", &count);
+            let mut tools = unused_tools();
+            tools.yt_dlp = yt_dlp.path();
+            let mut cookie_paths = Vec::new();
+            let started = std::time::Instant::now();
+            let err = run(
+                &request(&work, Path::new("/unused")),
+                &tools,
+                &Cancel::default(),
+                Session {
+                    login: |_: &str| login_saved_late(&mut cookie_paths, usize::MAX),
+                    poll: Duration::from_millis(20),
+                    patience: Duration::from_millis(200),
+                },
+                &mut Sent::default().events(),
+            )
+            .unwrap_err();
+            assert!(matches!(err, JobFailure::SessionExpired { .. }));
+            assert!(started.elapsed() >= Duration::from_millis(200));
+            assert!(cookie_paths.len() > 3, "read {} times", cookie_paths.len());
+            assert_eq!(runs(&count), 1);
         }
 
         #[test]
@@ -579,7 +674,8 @@ mod tests {
                         logins += 1;
                         remembered_login(&mut Vec::new())
                     },
-                    settle: Duration::from_secs(30),
+                    poll: Duration::from_secs(30),
+                    patience: Duration::from_secs(60),
                 },
                 &mut Sent::default().events(),
             )
