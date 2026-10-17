@@ -1,9 +1,10 @@
 import type { BrowserChoice } from "../../api/tauri";
+import { chosenBrowser } from "../../job/browsers";
 import { APP_NAME } from "../../job/messages";
 
 /** What Lectern reads, what it never sends, and when it goes online, as the app does today. */
 export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
-  const browser = chosenName(choice);
+  const browser = chosenBrowser(choice) ?? "your browser";
   return (
     <div className="settings-privacy">
       <div className="privacy-row">
@@ -47,9 +48,4 @@ function PrivacyList({ title, items }: { title: string; items: string[] }) {
       </ul>
     </section>
   );
-}
-
-/** The chosen browser's name, or "your browser" when none is chosen. */
-function chosenName(choice: BrowserChoice | null): string {
-  return choice?.browsers.find((b) => b.id === choice.chosen)?.name ?? "your browser";
 }

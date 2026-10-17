@@ -30,7 +30,7 @@ describe("the main screen", () => {
     render(<TranscribeScreen onTranscribe={() => {}} />);
     const button = screen.getByRole("button", { name: "Transcribe" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(screen.getByText(/copy its address from the top bar/)).toBeTruthy();
+    expect(screen.getByText("You can also drop a cookies.txt anywhere in this window.")).toBeTruthy();
     type("http://mediaserver.unige.ch/play/1");
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(screen.getByRole("alert").textContent).toBe(
@@ -38,6 +38,18 @@ describe("the main screen", () => {
     );
     expect(button.disabled).toBe(true);
     expect(screen.queryByText(/logged in/)).toBeNull();
+  });
+
+  it("shows the chosen browser's login before a link, with Change to Settings", async () => {
+    fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Arc", unreadable: [], needsAccess: [] }));
+    const onChange = vi.fn();
+    render(<TranscribeScreen onTranscribe={() => {}} browser="Dia" onChangeBrowser={onChange} />);
+    expect(screen.getByText("Using your Dia login")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(onChange).toHaveBeenCalled();
+    type("https://a.ch/play/1");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByText("Using your Arc login")).toBeTruthy();
   });
 
   it("names the browser that is logged in to the site", async () => {

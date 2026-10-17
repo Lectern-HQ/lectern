@@ -10,6 +10,7 @@ import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
+import { chosenBrowser } from "./job/browsers";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
 import { MainArea } from "./screens/MainArea";
@@ -31,7 +32,6 @@ export function App() {
   const { asking, quit, keep, work } = useQuitWhileWorking(jobs.state, setup);
   const quitDialog = asking && work && <QuitDialog work={work} onQuit={quit} onKeep={keep} />;
   const { general } = settings;
-  const deleteDropped = (remove: boolean) => void settings.chooseDeleteDropped(remove);
 
   if (setup.phase === "checking" || choice === undefined || general === undefined) return <AppShell>{null}</AppShell>;
   // Outside the app (`choice` is null) there is no browser to choose.
@@ -60,9 +60,10 @@ export function App() {
           jobs={jobs}
           general={general}
           drops={drops}
-          onDeleteDropped={deleteDropped}
+          onDeleteDropped={settings.chooseDeleteDropped}
           onBackToStart={backToStart}
-          onSeeAll={() => setView("history")}
+          onNavigate={setView}
+          browser={chosenBrowser(choice)}
         />
       )}
       {quitDialog}
