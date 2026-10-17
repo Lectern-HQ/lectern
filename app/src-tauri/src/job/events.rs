@@ -1,12 +1,13 @@
 //! What a job tells the window while it runs: the whole [`JobView`], sent each time it
 //! changes. The shape matches the interface's types (`app/src/job/view.ts`).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 
 use super::JobFailure;
 use super::view::{JobView, Measure, StepId};
 use crate::steps::audio::{Silence, break_minutes};
-use crate::system::lock::lock;
 
 /// What delivers each new state of the job: the window's channel, or a test's list.
 pub trait Sink: FnMut(JobView) + Send + 'static {}
@@ -83,7 +84,7 @@ impl<F: Sink> Events<F> {
     /// Applies `apply` and sends the new state if it changed. It is sent while the state
     /// is locked, so states arrive in the order they were made.
     fn change(&mut self, apply: impl FnOnce(&mut JobView)) {
-        let mut guard = lock(&self.0);
+        let mut guard = self.0.lock();
         let (view, send) = &mut *guard;
         let before = view.clone();
         apply(view);
@@ -101,7 +102,7 @@ mod tests {
     fn recorded() -> (Events<impl Sink>, Arc<Mutex<Vec<JobView>>>) {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let sink = sent.clone();
-        (Events::new(move |v| sink.lock().unwrap().push(v)), sent)
+        (Events::new(move |v| sink.lock().push(v)), sent)
     }
 
     #[test]
@@ -112,7 +113,7 @@ mod tests {
         events.started(StepId::Download);
         events.waiting_for_login("Arc");
         events.progress(StepId::Download, 5.0, None);
-        let last = serde_json::to_value(sent.lock().unwrap().last().unwrap()).unwrap();
+        let last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         assert_eq!(
             last,
             serde_json::json!({
@@ -127,7 +128,7 @@ mod tests {
                 ]
             })
         );
-        let waiting = serde_json::to_value(&sent.lock().unwrap()[3]).unwrap();
+        let waiting = serde_json::to_value(&sent.lock()[3]).unwrap();
         assert_eq!(
             waiting["steps"][1]["measure"],
             serde_json::json!({"kind": "waitingForLogin", "browser": "Arc"})
@@ -148,7 +149,7 @@ mod tests {
         }]);
         events.end(&Ok::<(), JobFailure>(()));
         events.end(&Err::<(), _>(JobFailure::Cancelled));
-        let last = serde_json::to_value(sent.lock().unwrap().last().unwrap()).unwrap();
+        let last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         assert_eq!(last["state"], "cancelled");
         assert_eq!(last["steps"][3]["state"], "cancelled");
         assert_eq!(
@@ -171,7 +172,7 @@ mod tests {
         }
         events.started(StepId::Transcribe);
         events.transcribing(0.62, Some(2));
-        let last = serde_json::to_value(sent.lock().unwrap().last().unwrap()).unwrap();
+        let last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         assert_eq!(
             last["steps"][4]["measure"],
             serde_json::json!({"kind": "progress", "done": 0.62, "total": 1.0, "minutesLeft": 2})
@@ -185,10 +186,7 @@ mod tests {
         events.progress(StepId::Download, 1.0, None);
         events.done(StepId::Save);
         events.progress(StepId::Audio, 1.0, None);
-        assert!(
-            sent.lock().unwrap().is_empty(),
-            "download cannot start first"
-        );
+        assert!(sent.lock().is_empty(), "download cannot start first");
     }
 
     #[test]
@@ -204,7 +202,7 @@ mod tests {
         .join()
         .unwrap();
         events.done(StepId::Login);
-        let sent = sent.lock().unwrap();
+        let sent = sent.lock();
         assert_eq!(sent.len(), 52);
         assert_eq!(
             sent.last().unwrap().steps[0].state,

@@ -9,7 +9,7 @@ import type { Drops } from "../hooks/useDrops";
 import { useLinkCheck } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { sentence } from "../job/messages";
-import { LinkLogin } from "./LinkLogin";
+import { LoginArea } from "./LinkLogin";
 import { TeacherQuestion } from "./TeacherQuestion";
 
 /** Props of {@link TranscribeScreen}. */
@@ -24,6 +24,10 @@ interface Props {
   deleteDropped?: boolean | null;
   /** Saves the answer to "delete the cookies.txt after use?". */
   onDeleteDropped?: (remove: boolean) => void;
+  /** The chosen browser's name, for the login line before a link is pasted. */
+  browser?: string;
+  /** Goes to Settings to change the browser. */
+  onChangeBrowser?: () => void;
   /** Shown under the controls, such as the Recent list. */
   children?: ReactNode;
 }
@@ -32,6 +36,7 @@ interface Props {
  *  download it asks whether the teacher allows it ({@link TeacherQuestion}). */
 export function TranscribeScreen(props: Props) {
   const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped, children } = props;
+  const { browser, onChangeBrowser } = props;
   const [text, setText] = useState("");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [asking, setAsking] = useState(false);
@@ -48,9 +53,7 @@ export function TranscribeScreen(props: Props) {
     <form className="transcribe screen-col" onSubmit={submit}>
       <LinkField value={text} onChange={setText} problem={problemText(check)} />
       <div className="hero-row">
-        <div className="quiet-line login-line" aria-live="polite">
-          {link && !unusable && <LinkLogin link={link} status={check} drops={drops} />}
-        </div>
+        <LoginArea link={unusable ? "" : link} status={check} drops={drops} browser={browser} onChange={onChangeBrowser} />
         <LanguagePicker value={language} onChange={setLanguage} />
         <button className="btn btn-primary btn-lg" type="submit" disabled={!link || unusable}>
           Transcribe

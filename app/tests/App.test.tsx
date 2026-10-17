@@ -217,6 +217,15 @@ describe("the sidebar", () => {
   });
 });
 
+describe("the main screen's first visit", () => {
+  it("says there is no transcript yet and where the link comes from", async () => {
+    fake.handlers.set("history_rows", () => []);
+    render(<App />);
+    expect(await screen.findByText("No transcripts yet")).toBeTruthy();
+    expect(screen.getByText(/Open the lecture in your browser, copy its address from the top bar/)).toBeTruthy();
+  });
+});
+
 describe("the main screen's Recent list", () => {
   const rows = [
     { id: 3, title: "Macroeconomics II, Lecture 7", language: "en", date: "2026-10-13", duration: 6300 },

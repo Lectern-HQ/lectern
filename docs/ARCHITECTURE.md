@@ -131,7 +131,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | The app's name | `productName` in `tauri.conf.json` | the window title (`lib.rs`), every text in the window (`APP_NAME` and `{app}` in `job/messages.ts`), the transcripts folder (`places.rs`) |
 | Phrases said in more than one place (the Full Disk Access warning, the skipped break) | `app/shared/words.json` | the window (`job/messages.ts`) and the `.txt` (`shared.rs`) |
 | The transcripts folder as shown (`~/...`) | `shown` in `places.rs`, from the system's home folder | the transcript's `folder`, shown by the window |
-| Locking shared state, also after a panic | `lock` and `recover` in `system/lock.rs` | `Cancel`, `Jobs`, the audio steps |
+| Locking shared state (never poisoned, so no recovery code) | `parking_lot::Mutex` and `Condvar` | `Cancel`, `Jobs`, History, the audio steps |
 | Parsing a list built into the app | `parse` in `system/built_in.rs` | `models.rs`, `shared.rs` |
 | How often a wait checks Cancel | `CANCEL_CHECK` in `system/process.rs` | `Cancel::wait`, the model download |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
