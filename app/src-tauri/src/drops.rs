@@ -2,8 +2,8 @@
 //! window never handles a path. Only one `cookies.txt` is taken: Rust checks it and keeps
 //! its path until a job reads it, and tells the window what happened over a channel.
 
+use parking_lot::Mutex;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::DragDropEvent;
@@ -12,7 +12,6 @@ use tauri::ipc::Channel;
 use crate::listener::Listener;
 use crate::places;
 use crate::steps::cookies_txt;
-use crate::system::lock::lock;
 
 /// What the window is told about files dragged over it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -57,12 +56,12 @@ impl Drops {
 
     /// The dropped `cookies.txt`, if one is waiting to be used.
     pub fn file(&self) -> Option<PathBuf> {
-        lock(&self.file).clone()
+        self.file.lock().clone()
     }
 
     /// Stops using the dropped file; the file itself is left alone.
     pub fn forget(&self) {
-        *lock(&self.file) = None;
+        *self.file.lock() = None;
     }
 
     /// Handles one drag event from the window: reports hovering, and on a drop takes one
@@ -91,7 +90,7 @@ impl Drops {
         if let Err(e) = cookies_txt::check(path) {
             return refused(e.to_string());
         }
-        *lock(&self.file) = Some(path.clone());
+        *self.file.lock() = Some(path.clone());
         DropEvent::Taken {
             file_name: places::file_name(path),
         }
@@ -113,9 +112,7 @@ mod tests {
         let sink = seen.clone();
         drops.watch(Channel::new(move |body| {
             if let InvokeResponseBody::Json(json) = body {
-                sink.lock()
-                    .unwrap()
-                    .push(serde_json::from_str(&json).unwrap());
+                sink.lock().push(serde_json::from_str(&json).unwrap());
             }
             Ok(())
         }));
@@ -138,12 +135,7 @@ mod tests {
             position: PhysicalPosition::new(0.0, 0.0),
         });
         drops.on_drag_drop(&DragDropEvent::Leave);
-        let kinds: Vec<_> = seen
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|e| e["kind"].clone())
-            .collect();
+        let kinds: Vec<_> = seen.lock().iter().map(|e| e["kind"].clone()).collect();
         assert_eq!(kinds, ["hover", "leave"]);
     }
 
@@ -159,7 +151,7 @@ mod tests {
         .unwrap();
         drops.on_drag_drop(&dropped(vec![path.clone()]));
         assert_eq!(
-            seen.lock().unwrap()[0],
+            seen.lock()[0],
             serde_json::json!({"kind": "taken", "fileName": "cookies.txt"})
         );
         assert_eq!(drops.file(), Some(path.clone()));
@@ -172,7 +164,7 @@ mod tests {
         drops.forget();
         assert_eq!(drops.file(), None);
         assert_eq!(
-            seen.lock().unwrap()[1],
+            seen.lock()[1],
             serde_json::json!({"kind": "refused", "reason": "drop one cookies.txt file at a time", "kept": "cookies.txt"})
         );
     }
@@ -184,7 +176,7 @@ mod tests {
         let path = dir.join("lecture.mp4");
         std::fs::write(&path, [0xff, 0x00]).unwrap();
         drops.on_drag_drop(&dropped(vec![path]));
-        let event = seen.lock().unwrap()[0].clone();
+        let event = seen.lock()[0].clone();
         assert_eq!(event["kind"], "refused");
         assert!(
             event["reason"]

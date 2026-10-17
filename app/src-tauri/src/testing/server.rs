@@ -4,7 +4,9 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 use std::time::Duration;
 
 /// How the server answers.
@@ -59,7 +61,7 @@ impl Server {
 
     /// The `Range` header of each request so far.
     pub(crate) fn ranges(&self) -> Vec<Option<String>> {
-        self.ranges.lock().unwrap().clone()
+        self.ranges.lock().clone()
     }
 
     /// A link to a port nothing listens on.
@@ -81,7 +83,7 @@ fn answer(
     seen: &Mutex<Vec<Option<String>>>,
 ) {
     let range = read_range(&mut stream);
-    seen.lock().unwrap().push(range.clone());
+    seen.lock().push(range.clone());
     let from = range
         .as_deref()
         .and_then(|r| r.strip_prefix("bytes="))

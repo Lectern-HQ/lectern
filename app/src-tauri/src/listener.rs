@@ -2,11 +2,9 @@
 //! onto it, or that the user wants to quit while work runs. The one way Rust holds and uses
 //! such a channel.
 
-use std::sync::Mutex;
+use parking_lot::Mutex;
 
 use tauri::ipc::{Channel, IpcResponse};
-
-use crate::system::lock::lock;
 
 /// The window's channel for one kind of event, once it listens.
 pub struct Listener<T: IpcResponse>(Mutex<Option<Channel<T>>>);
@@ -20,12 +18,13 @@ impl<T: IpcResponse> Default for Listener<T> {
 impl<T: IpcResponse> Listener<T> {
     /// Starts sending events to `channel` (the window calls this once).
     pub fn watch(&self, channel: Channel<T>) {
-        *lock(&self.0) = Some(channel);
+        *self.0.lock() = Some(channel);
     }
 
     /// Sends `event` to the window. False when no window listens or it is gone.
     pub fn send(&self, event: T) -> bool {
-        lock(&self.0)
+        self.0
+            .lock()
             .as_ref()
             .is_some_and(|c| c.send(event).is_ok())
     }
@@ -44,11 +43,11 @@ mod tests {
         let sink = got.clone();
         listener.watch(Channel::new(move |body| {
             if let tauri::ipc::InvokeResponseBody::Json(json) = body {
-                sink.lock().unwrap().push(json);
+                sink.lock().push(json);
             }
             Ok(())
         }));
         assert!(listener.send(2));
-        assert_eq!(*got.lock().unwrap(), ["2"]);
+        assert_eq!(*got.lock(), ["2"]);
     }
 }

@@ -1,10 +1,10 @@
 //! One job at a time: the running job's Cancel, shared between the commands and the quit
 //! handler.
 
-use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use crate::system::lock::{lock, recover};
+use parking_lot::{Condvar, Mutex};
+
 use crate::system::process::Cancel;
 
 /// The job that is running, if any.
@@ -19,7 +19,7 @@ pub struct Jobs {
 impl Jobs {
     /// Registers a new job, or refuses if one is already running.
     pub fn begin(&self) -> Result<Cancel, String> {
-        let mut running = self.lock();
+        let mut running = self.running.lock();
         if running.is_some() {
             return Err("a job is already running".into());
         }
@@ -30,18 +30,18 @@ impl Jobs {
 
     /// Makes room for the next job.
     pub fn end(&self) {
-        *self.lock() = None;
+        *self.running.lock() = None;
         self.ended.notify_all();
     }
 
     /// Whether a job or a model download is running.
     pub fn is_busy(&self) -> bool {
-        self.lock().is_some()
+        self.running.lock().is_some()
     }
 
     /// Stops the running job, if any.
     pub fn cancel(&self) {
-        if let Some(cancel) = self.lock().as_ref() {
+        if let Some(cancel) = self.running.lock().as_ref() {
             cancel.cancel();
         }
     }
@@ -50,16 +50,10 @@ impl Jobs {
     /// and its files are gone. True when no job is left running.
     pub fn stop_and_wait(&self, time: Duration) -> bool {
         self.cancel();
-        let waited = self
-            .ended
-            .wait_timeout_while(self.lock(), time, |running| running.is_some());
-        let (running, _) = recover(waited);
+        let mut running = self.running.lock();
+        self.ended
+            .wait_while_for(&mut running, |running| running.is_some(), time);
         running.is_none()
-    }
-
-    /// The running job, also after a thread panicked while holding it.
-    fn lock(&self) -> MutexGuard<'_, Option<Cancel>> {
-        lock(&self.running)
     }
 }
 

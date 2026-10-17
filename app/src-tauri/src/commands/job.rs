@@ -152,12 +152,12 @@ mod tests {
         app.manage(Drops::default());
         let handle = app.handle().clone();
         let jobs = app.state::<Jobs>();
-        let states = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let states = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
         let sink = states.clone();
         let channel = Channel::new(move |body| {
             if let tauri::ipc::InvokeResponseBody::Json(json) = body {
                 let view: serde_json::Value = serde_json::from_str(&json).unwrap();
-                sink.lock().unwrap().push(view["state"].clone());
+                sink.lock().push(view["state"].clone());
             }
             Ok(())
         });
@@ -175,7 +175,7 @@ mod tests {
             JobFailure::other("a job is already running")
         );
         assert_eq!(
-            *states.lock().unwrap(),
+            *states.lock(),
             ["failed"],
             "the window is told the job ended"
         );

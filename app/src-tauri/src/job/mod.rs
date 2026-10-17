@@ -343,7 +343,8 @@ mod tests {
     use super::view::JobState;
     use super::*;
     use crate::system::models::Models;
-    use std::sync::{Arc, Mutex};
+    use parking_lot::Mutex;
+    use std::sync::Arc;
 
     /// Collects the states a job sends.
     #[derive(Clone, Default)]
@@ -352,7 +353,7 @@ mod tests {
     impl Sent {
         fn events(&self) -> Events<impl Sink> {
             let sent = self.0.clone();
-            Events::new(move |v| sent.lock().unwrap().push(v))
+            Events::new(move |v| sent.lock().push(v))
         }
 
         /// Each state sent, as what it changed: a step's new state (`download:running`)
@@ -361,7 +362,7 @@ mod tests {
             let name = |value: serde_json::Value| value.as_str().unwrap_or_default().to_owned();
             let mut before = JobView::default();
             let mut trail = Vec::new();
-            for view in self.0.lock().unwrap().iter() {
+            for view in self.0.lock().iter() {
                 for (old, new) in before.steps.iter().zip(&view.steps) {
                     let id = name(serde_json::to_value(new.id).unwrap());
                     if old.state != new.state {
@@ -601,7 +602,7 @@ mod tests {
                     "save:done",
                 ]
             );
-            let last = sent.0.lock().unwrap().last().cloned().unwrap();
+            let last = sent.0.lock().last().cloned().unwrap();
             assert_eq!(last.state, JobState::Done);
         }
 
