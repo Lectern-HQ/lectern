@@ -12,7 +12,7 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 
 use crate::system::http::{Client, Head};
-use crate::system::process::{CANCEL_CHECK, Cancel};
+use crate::system::process::Cancel;
 /// A download that sends nothing for this long has stalled.
 const IDLE_LIMIT: Duration = if cfg!(test) {
     Duration::from_secs(1)
@@ -152,11 +152,18 @@ impl Download<'_> {
         on_progress: &mut dyn FnMut(u64),
     ) -> Result<(), FetchError> {
         let asked = client.get_from(self.expected.url, self.have);
-        let mut reply = until_cancelled(cancel, idle_limited(asked)).await??;
+        let mut reply = cancel
+            .or(idle_limited(asked))
+            .await
+            .ok_or(FetchError::Cancelled)??;
         if start_of(&reply.head(), self.have, self.expected.bytes)? == 0 && self.have > 0 {
             self.start_over()?;
         }
-        while let Some(bytes) = until_cancelled(cancel, idle_limited(reply.next())).await?? {
+        while let Some(bytes) = cancel
+            .or(idle_limited(reply.next()))
+            .await
+            .ok_or(FetchError::Cancelled)??
+        {
             self.append(&bytes)?;
             on_progress(self.have);
         }
@@ -214,24 +221,6 @@ async fn idle_limited<T>(step: impl Future<Output = Result<T, String>>) -> Resul
     match tokio::time::timeout(IDLE_LIMIT, step).await {
         Ok(result) => result.map_err(FetchError::Network),
         Err(_) => Err(FetchError::Stalled),
-    }
-}
-
-/// The output of `work`, or `Cancelled` as soon as the user presses Cancel.
-async fn until_cancelled<T>(
-    cancel: &Cancel,
-    work: impl Future<Output = T>,
-) -> Result<T, FetchError> {
-    tokio::select! {
-        output = work => Ok(output),
-        () = cancelled(cancel) => Err(FetchError::Cancelled),
-    }
-}
-
-/// Ends once the user has pressed Cancel.
-async fn cancelled(cancel: &Cancel) {
-    while !cancel.is_cancelled() {
-        tokio::time::sleep(CANCEL_CHECK).await;
     }
 }
 
