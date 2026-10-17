@@ -119,9 +119,14 @@ pub fn install(
             bytes: model.bytes,
             sha256: &model.sha256,
         };
-        fetch::fetch(client, expected, &part, cancel, &mut |have| {
-            reporter.report(before + have)
-        })
+        // The install runs on the job's worker thread; the download itself is async.
+        tauri::async_runtime::block_on(fetch::fetch(
+            client,
+            expected,
+            &part,
+            cancel,
+            &mut |have| reporter.report(before + have),
+        ))
         .map_err(InstallError::Fetch)?;
         std::fs::rename(&part, dir.join(&model.file))?;
         before += model.bytes;

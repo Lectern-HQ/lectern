@@ -14,7 +14,7 @@ const STDERR_KEEP: usize = 4096;
 
 /// How often a wait checks whether the user pressed Cancel: the one interval for every
 /// wait that can be cancelled.
-pub const CANCEL_CHECK: Duration = Duration::from_millis(100);
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
 
 /// What the operating system says when the disk is full, in lower case: macOS and Linux,
 /// then Windows.
@@ -51,6 +51,22 @@ impl Cancel {
     /// Whether the user pressed Cancel.
     pub fn is_cancelled(&self) -> bool {
         self.0.lock().cancelled
+    }
+
+    /// The output of `work`, or `None` as soon as the user presses Cancel: the async
+    /// counterpart of [`Cancel::wait`], for a download that awaits the network.
+    pub async fn or<T>(&self, work: impl std::future::Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            output = work => Some(output),
+            () = self.pressed() => None,
+        }
+    }
+
+    /// Ends once the user has pressed Cancel.
+    async fn pressed(&self) {
+        while !self.is_cancelled() {
+            tokio::time::sleep(CANCEL_CHECK).await;
+        }
     }
 
     /// Waits `time` unless the user presses Cancel first. Returns `false` if cancelled.
