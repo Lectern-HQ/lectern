@@ -171,7 +171,7 @@ export interface ModelStatus {
   freeBytes: number | null;
 }
 
-/** How far the model download is, in bytes over all missing models. */
+/** How far a download is (the speech models or an update), in bytes. */
 export interface ModelProgress {
   /** Bytes present so far. */
   done: number;
@@ -324,4 +324,24 @@ function invokeStreaming<T, M>(
   const channel = new Channel<M>();
   channel.onmessage = onMessage;
   return invoke<T>(command, { ...args, [name]: channel });
+}
+
+/** What Rust says about updates of the app (`UpdateStatus` in `updates.rs`). */
+export type UpdateStatus =
+  | { kind: "notSetUp" | "upToDate" }
+  | {
+      kind: "available";
+      /** The newer version, for example `0.2.0`. */
+      version: string;
+    };
+
+/** Whether a newer version is published. Asks nothing online while updates are not set up. */
+export function checkUpdate(): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("check_update");
+}
+
+/** Has Rust download, check and install the newer version; `onProgress` receives the bytes so
+ *  far. The app restarts when it is done; rejects with a failure. */
+export function installUpdate(onProgress: (progress: ModelProgress) => void): Promise<void> {
+  return invokeStreaming<void, ModelProgress>("install_update", {}, "onProgress", onProgress);
 }

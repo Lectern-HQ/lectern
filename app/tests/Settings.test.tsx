@@ -184,8 +184,16 @@ describe("Settings", () => {
     expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
     expect(within(panel).getByText("Download the speech model, once.")).toBeTruthy();
     expect(within(panel).queryByText(/licence/i)).toBeNull();
+    expect(within(panel).queryByText(/new version/)).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("says on the Privacy tab that updates are checked, once they are set up", async () => {
+    fake.handlers.set("check_update", () => ({ kind: "upToDate" }));
+    await openSettings();
+    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    expect(screen.getByText("Check for a new version of Lectern, with nothing that identifies you.")).toBeTruthy();
   });
 
   it("says 'your browser' when Rust gives no browser list", async () => {

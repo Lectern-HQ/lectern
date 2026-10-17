@@ -11,6 +11,7 @@ pub mod models;
 pub mod quit;
 pub mod settings;
 pub mod transcript;
+pub mod updates;
 
 use tauri::{AppHandle, Runtime};
 

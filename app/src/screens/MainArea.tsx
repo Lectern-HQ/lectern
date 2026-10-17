@@ -3,8 +3,10 @@ import { useState } from "react";
 import type { GeneralSettings, Transcript } from "../api/tauri";
 import type { View } from "../components/AppShell";
 import { RecentList } from "../components/RecentList";
+import { UpdateBanner } from "../components/UpdateBanner";
 import type { Drops } from "../hooks/useDrops";
 import type { useJob } from "../hooks/useJob";
+import type { Updates } from "../hooks/useUpdate";
 import { ProgressScreen } from "./ProgressScreen";
 import { TranscribeScreen } from "./TranscribeScreen";
 import { TranscriptScreen } from "./TranscriptScreen";
@@ -21,6 +23,8 @@ interface Props {
   onDeleteDropped: (remove: boolean) => void;
   /** Leaves a finished job. */
   onBackToStart: () => void;
+  /** The app's updates, shown above the main screen when one is published. */
+  updates?: Updates;
   /** Goes to another screen: History for See all, Settings to change the browser. */
   onNavigate: (view: View) => void;
   /** The chosen browser's name. */
@@ -30,7 +34,7 @@ interface Props {
 /** The Transcribe area: the main screen, the running job, or a transcript. A job's
  *  transcript stays open only for the job it belongs to. */
 export function MainArea(props: Props) {
-  const { jobs, general, drops, onDeleteDropped, onBackToStart, onNavigate, browser } = props;
+  const { jobs, general, drops, onDeleteDropped, onBackToStart, onNavigate, browser, updates } = props;
   const { state, start, cancel, retry } = jobs;
   const [readingJob, setReadingJob] = useState<string>();
   const [past, setPast] = useState<Transcript>();
@@ -51,16 +55,19 @@ export function MainArea(props: Props) {
   }
   if (past) return <TranscriptScreen transcript={past} onBack={() => setPast(undefined)} />;
   return (
-    <TranscribeScreen
-      onTranscribe={start}
-      defaultLanguage={general?.language ?? undefined}
-      drops={drops}
-      deleteDropped={general?.deleteDropped}
-      onDeleteDropped={onDeleteDropped}
-      browser={browser}
-      onChangeBrowser={() => onNavigate("settings")}
-    >
-      <RecentList onRead={setPast} onSeeAll={() => onNavigate("history")} browser={browser} />
-    </TranscribeScreen>
+    <>
+      {updates && <UpdateBanner updates={updates} />}
+      <TranscribeScreen
+        onTranscribe={start}
+        defaultLanguage={general?.language ?? undefined}
+        drops={drops}
+        deleteDropped={general?.deleteDropped}
+        onDeleteDropped={onDeleteDropped}
+        browser={browser}
+        onChangeBrowser={() => onNavigate("settings")}
+      >
+        <RecentList onRead={setPast} onSeeAll={() => onNavigate("history")} browser={browser} />
+      </TranscribeScreen>
+    </>
   );
 }

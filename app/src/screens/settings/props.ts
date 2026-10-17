@@ -17,4 +17,6 @@ export interface SettingsProps {
   onKeepMedia: (keep: boolean) => void;
   /** Asks Rust to save whether a dropped cookies.txt is deleted after use. */
   onDeleteDropped: (remove: boolean) => void;
+  /** Whether the app checks for updates, for the Privacy tab. */
+  updatesOn?: boolean;
 }

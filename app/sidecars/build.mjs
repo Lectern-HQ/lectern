@@ -184,6 +184,9 @@ const releaseConfig = {
       hardenedRuntime: true,
       entitlements: ENTITLEMENTS,
     },
+    // With the update signing key (TAURI_SIGNING_PRIVATE_KEY), the build also makes the
+    // update archive and its signature for the update feed (docs/RELEASING.md).
+    createUpdaterArtifacts: Boolean(process.env.TAURI_SIGNING_PRIVATE_KEY),
   },
 };
 writeFileSync(join(OUT, "release.conf.json"), `${JSON.stringify(releaseConfig, null, 2)}\n`);

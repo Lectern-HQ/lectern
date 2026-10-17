@@ -53,7 +53,7 @@ function ModelCard({ setup }: { setup: Setup }) {
         <div className="strong">Speech model</div>
         <div className="t-cap">{languages.join(", ")}</div>
       </div>
-      {progress && <DownloadProgress progress={progress} />}
+      {progress && <DownloadProgress progress={progress} label="Speech model" />}
       <dl className="setup-sizes">
         <div>
           <dt className="t-cap">Download size</dt>

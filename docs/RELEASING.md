@@ -43,7 +43,56 @@ How a version of Lectern goes from `dev` to a DMG people can open. macOS only fo
    Transcribe one real lecture with the installed app.
 9. **Publish** the DMG where testers or buyers download it, with the changelog's section for this version.
 
+## Updates
+
+Lectern checks a feed for a newer version each time it opens, and installs one when the user presses Install and restart. The update must be signed with Lectern's update key, which only the release manager has.
+
+**Once:**
+
+1. Make the key, kept out of the repository and backed up in a password manager:
+
+   ```sh
+   npx tauri signer generate -w ~/.tauri/lectern-updater.key
+   ```
+
+2. Put the public key (the contents of `~/.tauri/lectern-updater.key.pub`) and the feed's address in `app/src-tauri/tauri.conf.json`, under `plugins.updater`:
+
+   ```json
+   "updater": {
+     "pubkey": "<contents of lectern-updater.key.pub>",
+     "endpoints": ["https://<website>/updates/latest.json"]
+   }
+   ```
+
+   While either is empty, the app never checks for updates.
+
+**For each version**, build with the key so the build also makes `Lectern.app.tar.gz` and its `.sig`:
+
+```sh
+TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/lectern-updater.key)" \
+TAURI_SIGNING_PRIVATE_KEY_PASSWORD=<key password> \
+npm run dmg
+```
+
+Then publish the archive and `latest.json` at the feed's address. `latest.json` names the version, the notes and, for each platform, the archive's link and the text of its `.sig`:
+
+```json
+{
+  "version": "0.2.0",
+  "notes": "<this version's section of CHANGELOG.md>",
+  "pub_date": "2026-11-01T12:00:00Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://<website>/updates/Lectern_0.2.0_aarch64.app.tar.gz",
+      "signature": "<contents of Lectern.app.tar.gz.sig>"
+    }
+  }
+}
+```
+
+The update request carries nothing that identifies the user: only the plugin's name and version as its user agent.
+
 ## Not automated yet
 
 - Building and notarizing in CI (#51): it needs the certificate and the notarization secrets in GitHub, so it waits for the Apple Developer account.
-- The update feed for automatic updates (#15).
+- The update feed's address: it waits for the website. Until then `plugins.updater` is empty and the app never checks.

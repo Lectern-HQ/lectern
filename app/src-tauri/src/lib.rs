@@ -29,6 +29,7 @@ mod steps;
 mod system;
 #[cfg(test)]
 mod testing;
+mod updates;
 mod window;
 
 use tauri::{Manager, RunEvent};
@@ -45,6 +46,8 @@ pub fn run() {
         // Only Rust opens dialogs (the folder for transcripts); the window has no dialog
         // permission, which the test below checks.
         .plugin(tauri_plugin_dialog::init())
+        // Rust checks for and installs updates; the window has no updater permission.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(jobs::Jobs::default())
         .manage(finished::Finished::default())
         .manage(drops::Drops::default())
@@ -73,7 +76,9 @@ pub fn run() {
             commands::models::model_status,
             commands::models::install_models,
             commands::quit::watch_quit,
-            commands::quit::quit_app
+            commands::quit::quit_app,
+            commands::updates::check_update,
+            commands::updates::install_update
         ])
         .setup(setup);
     #[cfg(target_os = "macos")]

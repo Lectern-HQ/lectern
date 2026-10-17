@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import type { BrowserChoice } from "./api/tauri";
 import { AppShell, type View } from "./components/AppShell";
@@ -10,6 +10,7 @@ import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
+import { useUpdate } from "./hooks/useUpdate";
 import { chosenBrowser } from "./job/browsers";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
@@ -26,6 +27,7 @@ export function App() {
   const { choice, choose } = useBrowsers();
   const settings = useGeneralSettings();
   const drops = useDrops();
+  const updates = useUpdate();
   const [view, setView] = useState<View>("transcribe");
   const [firstRunDone, setFirstRunDone] = useState(false);
   const { setup } = models;
@@ -38,14 +40,7 @@ export function App() {
   if (choice && choice.chosen === null && !firstRunDone) {
     return <FirstRunScreen choice={choice} onChoose={choose} onDone={() => setFirstRunDone(true)} />;
   }
-  if (setup.phase !== "ready") {
-    return (
-      <div className="frame">
-        <SetupScreen setup={setup} firstRun={firstRunDone} onDownload={models.download} onPause={models.pause} />
-        {quitDialog}
-      </div>
-    );
-  }
+  if (setup.phase !== "ready") return <SetupFrame setup={setup} models={models} firstRun={firstRunDone} quitDialog={quitDialog} />;
   // Leaving a finished job checks the models again, in case they went missing.
   const backToStart = () => {
     jobs.reset();
@@ -53,7 +48,7 @@ export function App() {
   };
   return (
     <AppShell view={view} onNavigate={setView}>
-      {view === "settings" && settingsScreen(choice, choose, settings)}
+      {view === "settings" && settingsScreen(choice, choose, settings, updates.status?.kind)}
       {view === "history" && <HistoryArea onTranscribe={() => setView("transcribe")} />}
       {view === "transcribe" && (
         <MainArea
@@ -62,6 +57,7 @@ export function App() {
           drops={drops}
           onDeleteDropped={settings.chooseDeleteDropped}
           onBackToStart={backToStart}
+          updates={updates}
           onNavigate={setView}
           browser={chosenBrowser(choice)}
         />
@@ -71,13 +67,41 @@ export function App() {
   );
 }
 
+/** Props of {@link SetupFrame}. */
+interface SetupFrameProps {
+  /** Where the model download is, once Rust has checked. */
+  setup: ComponentProps<typeof SetupScreen>["setup"];
+  /** The download's calls. */
+  models: ReturnType<typeof useModels>;
+  /** Whether this is the first run's last step. */
+  firstRun: boolean;
+  /** The quit question, while it is asked. */
+  quitDialog: ReactNode;
+}
+
+/** The model download, without the sidebar, and the quit question if it is asked. */
+function SetupFrame(props: SetupFrameProps) {
+  const { setup, models, firstRun, quitDialog } = props;
+  return (
+    <div className="frame">
+      <SetupScreen setup={setup} firstRun={firstRun} onDownload={models.download} onPause={models.pause} />
+      {quitDialog}
+    </div>
+  );
+}
+
 /** The History screen, loaded from Rust each time it is shown. */
 function HistoryArea({ onTranscribe }: { onTranscribe: () => void }) {
   return <HistoryScreen history={useHistory()} onTranscribe={onTranscribe} />;
 }
 
 /** The Settings screen with Rust's settings and the calls that change them. */
-function settingsScreen(choice: BrowserChoice | null, choose: (id: string) => Promise<void>, settings: General) {
+function settingsScreen(
+  choice: BrowserChoice | null,
+  choose: (id: string) => Promise<void>,
+  settings: General,
+  updates: string | undefined,
+) {
   return (
     <SettingsScreen
       choice={choice}
@@ -87,6 +111,7 @@ function settingsScreen(choice: BrowserChoice | null, choose: (id: string) => Pr
       onChooseFolder={settings.chooseOutputFolder}
       onKeepMedia={(keep) => void settings.chooseKeepMedia(keep)}
       onDeleteDropped={(remove) => void settings.chooseDeleteDropped(remove)}
+      updatesOn={updates !== undefined && updates !== "notSetUp"}
     />
   );
 }
