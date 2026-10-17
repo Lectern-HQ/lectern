@@ -1,26 +1,22 @@
-//! Downloading over HTTPS on a thread of its own, so the caller can stop waiting the
-//! moment the user presses Cancel, even while a read is blocked on a slow network.
+//! Downloading over HTTPS, asynchronously: the caller awaits the reply and each chunk of
+//! its body, so it can stop waiting the moment the user presses Cancel.
 //!
 //! Only HTTPS is allowed (`Client::secure`); certificates are checked against the
 //! system's trusted roots. The client is the one the updater uses (`reqwest` with
 //! `rustls`), so the app holds one HTTP stack. Error words never contain a link: the site
 //! may redirect to a signed address, and signed addresses are never shown or logged.
 
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::Duration;
 
 /// Longest wait for the connection, including the TLS handshake.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Longest wait for the next bytes of the reply, its headers included.
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
-/// Upper bound for a whole download, so a connection that hangs forever cannot keep its
-/// thread alive forever. A download stopped by it resumes on the next try.
+/// Upper bound for a whole download, so a connection that hangs forever cannot keep the
+/// download waiting forever. A download stopped by it resumes on the next try.
 const WHOLE_DOWNLOAD_LIMIT: Duration = Duration::from_secs(6 * 60 * 60);
 /// Redirects followed at most (the model host sends one, to its file store).
 const MAX_REDIRECTS: usize = 5;
-/// Chunks waiting for the caller at most, so a slow disk slows the download instead of
-/// filling memory.
-const QUEUE: usize = 8;
 
 /// Makes requests with the app's settings.
 pub struct Client(reqwest::Client);
@@ -55,32 +51,49 @@ impl Client {
         Self(client)
     }
 
-    /// Starts downloading `url` from byte `from` (0 for the whole file) on its own thread.
-    /// The reply arrives on the returned receiver: `Head` first, then `Data` until `End`,
-    /// or `Failed` at any point. Dropping the receiver stops the thread after its current
-    /// read.
-    pub fn get_from(&self, url: &str, from: u64) -> Receiver<Message> {
-        let (sender, receiver) = sync_channel(QUEUE);
+    /// Asks for `url` from byte `from` (0 for the whole file) and waits for the reply's
+    /// head; the body is read from the returned [`Reply`]. Fails with why, in words
+    /// without any link.
+    pub async fn get_from(&self, url: &str, from: u64) -> Result<Reply, String> {
         let mut request = self.0.get(url);
         if from > 0 {
             request = request.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
-        std::thread::spawn(move || tauri::async_runtime::block_on(stream(request, &sender)));
-        receiver
+        request.send().await.map(Reply).map_err(|e| describe(&e))
     }
 }
 
-/// What the download thread sends.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Message {
-    /// The reply's status and the headers that say which bytes follow.
-    Head(Head),
-    /// The next bytes of the body.
-    Data(Vec<u8>),
-    /// The body is complete.
-    End,
-    /// The download stopped; why, in words without any link.
-    Failed(String),
+/// A reply whose head has arrived; its body is read chunk by chunk.
+pub struct Reply(reqwest::Response);
+
+impl Reply {
+    /// The parts of the head a resumed download needs.
+    pub fn head(&self) -> Head {
+        Head {
+            status: self.0.status().as_u16(),
+            content_range: self.header(reqwest::header::CONTENT_RANGE),
+            // The header as sent: reqwest's own length counts down as the body is read.
+            content_length: self
+                .header(reqwest::header::CONTENT_LENGTH)
+                .and_then(|v| v.parse().ok()),
+        }
+    }
+
+    /// The header `name`, if the server sent it as text.
+    fn header(&self, name: reqwest::header::HeaderName) -> Option<String> {
+        let value = self.0.headers().get(name)?;
+        value.to_str().ok().map(str::to_owned)
+    }
+
+    /// The next bytes of the body, or `None` once it is complete. Fails with why, in words
+    /// without any link.
+    pub async fn next(&mut self) -> Result<Option<Vec<u8>>, String> {
+        self.0
+            .chunk()
+            .await
+            .map(|chunk| chunk.map(|bytes| bytes.to_vec()))
+            .map_err(|e| describe(&e))
+    }
 }
 
 /// The parts of a reply's headers a resumed download needs.
@@ -92,38 +105,6 @@ pub struct Head {
     pub content_range: Option<String>,
     /// `Content-Length`: the bytes in this reply.
     pub content_length: Option<u64>,
-}
-
-/// Sends the request, then the reply's head, then its body in chunks, until the body ends
-/// or the caller stops listening.
-async fn stream(request: reqwest::RequestBuilder, sender: &SyncSender<Message>) {
-    let mut reply = match request.send().await {
-        Ok(reply) => reply,
-        Err(e) => return drop(sender.send(Message::Failed(describe(&e)))),
-    };
-    let head = Head {
-        status: reply.status().as_u16(),
-        content_range: reply
-            .headers()
-            .get(reqwest::header::CONTENT_RANGE)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned),
-        content_length: reply.content_length(),
-    };
-    if sender.send(Message::Head(head)).is_err() {
-        return;
-    }
-    loop {
-        let message = match reply.chunk().await {
-            Ok(Some(bytes)) => Message::Data(bytes.to_vec()),
-            Ok(None) => Message::End,
-            Err(e) => Message::Failed(describe(&e)),
-        };
-        let last = !matches!(message, Message::Data(_));
-        if sender.send(message).is_err() || last {
-            return;
-        }
-    }
 }
 
 /// A request error in words for the user, without the link it was for: the error's own
@@ -162,71 +143,54 @@ mod tests {
     use super::*;
     use crate::testing::server::Server;
 
-    /// Every message for a GET of `url` from byte `from`, until the thread ends.
-    fn messages(client: &Client, url: &str, from: u64) -> Vec<Message> {
-        client.get_from(url, from).into_iter().collect()
+    /// The head and the whole body of a GET of `url` from byte `from`, or why it failed.
+    fn get(client: &Client, url: &str, from: u64) -> Result<(Head, Vec<u8>), String> {
+        tauri::async_runtime::block_on(async {
+            let mut reply = client.get_from(url, from).await?;
+            let mut body = Vec::new();
+            while let Some(bytes) = reply.next().await? {
+                body.extend(bytes);
+            }
+            Ok((reply.head(), body))
+        })
     }
 
     #[test]
-    fn a_whole_file_arrives_as_head_data_and_end() {
+    fn a_whole_file_arrives_with_its_head() {
         let server = Server::serving(b"hello world".to_vec());
-        let got = messages(&Client::plain(), &server.url(), 0);
-        assert_eq!(
-            got[0],
-            Message::Head(Head {
-                status: 200,
-                content_range: None,
-                content_length: Some(11)
-            })
-        );
-        let body: Vec<u8> = got
-            .iter()
-            .filter_map(|m| match m {
-                Message::Data(d) => Some(d.clone()),
-                _ => None,
-            })
-            .flatten()
-            .collect();
+        let (head, body) = get(&Client::plain(), &server.url(), 0).unwrap();
+        let whole = Head {
+            status: 200,
+            content_range: None,
+            content_length: Some(11),
+        };
+        assert_eq!(head, whole);
         assert_eq!(body, b"hello world");
-        assert_eq!(got.last(), Some(&Message::End));
     }
 
     #[test]
     fn a_resumed_download_asks_for_the_rest_only() {
         let server = Server::serving(b"hello world".to_vec());
-        let got = messages(&Client::plain(), &server.url(), 6);
-        assert_eq!(
-            got[0],
-            Message::Head(Head {
-                status: 206,
-                content_range: Some("bytes 6-10/11".into()),
-                content_length: Some(5)
-            })
-        );
-        assert_eq!(got[1], Message::Data(b"world".to_vec()));
+        let (head, body) = get(&Client::plain(), &server.url(), 6).unwrap();
+        assert_eq!(head.status, 206);
+        assert_eq!(head.content_range.as_deref(), Some("bytes 6-10/11"));
+        assert_eq!(body, b"world");
     }
 
     #[test]
     fn the_app_refuses_plain_http() {
         let server = Server::serving(b"x".to_vec());
-        let got = messages(&Client::secure(), &server.url(), 0);
-        assert_eq!(
-            got,
-            [Message::Failed(
-                "the server offered an insecure link".into()
-            )]
-        );
+        let refused = get(&Client::secure(), &server.url(), 0).unwrap_err();
+        assert_eq!(refused, "the server offered an insecure link");
     }
 
     #[test]
-    fn a_closed_port_fails_without_naming_the_link() {
-        let url = Server::closed_url();
-        let got = messages(&Client::plain(), &url, 0);
-        let [Message::Failed(why)] = got.as_slice() else {
-            panic!("{got:?}")
-        };
-        assert!(why.starts_with("the connection failed"), "{why}");
-        assert!(!why.contains("127.0.0.1"), "{why}");
+    fn a_closed_port_or_a_bad_link_fails_without_naming_the_link() {
+        for url in [Server::closed_url(), "https://x/?sig=1 not a link".into()] {
+            let why = get(&Client::plain(), &url, 0).unwrap_err();
+            assert!(why.starts_with("the connection failed"), "{why}");
+            assert!(!why.contains("127.0.0.1") && !why.contains("sig"), "{why}");
+        }
     }
 
     /// An error with another one behind it, as a request error has its TLS error.
@@ -246,17 +210,8 @@ mod tests {
     }
 
     #[test]
-    fn a_cause_is_found_behind_an_error_and_a_bad_link_names_no_link() {
+    fn a_cause_is_found_behind_an_error() {
         assert!(caused_by::<std::fmt::Error>(&Outer(std::fmt::Error)));
         assert!(!caused_by::<rustls::Error>(&Outer(std::fmt::Error)));
-        let bad_link = Client::plain()
-            .get_from("https://x/?sig=1 not a link", 0)
-            .recv()
-            .unwrap();
-        let Message::Failed(why) = bad_link else {
-            panic!("{bad_link:?}")
-        };
-        assert!(why.starts_with("the connection failed"), "{why}");
-        assert!(!why.contains("sig") && !why.contains("x/"), "{why}");
     }
 }

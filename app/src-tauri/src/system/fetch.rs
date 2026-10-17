@@ -4,14 +4,14 @@
 //! next try starts clean.
 
 use std::fs::{File, OpenOptions};
+use std::future::Future;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
-use std::sync::mpsc::RecvTimeoutError;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use crate::system::http::{Client, Head, Message};
+use crate::system::http::{Client, Head};
 use crate::system::process::{CANCEL_CHECK, Cancel};
 /// A download that sends nothing for this long has stalled.
 const IDLE_LIMIT: Duration = if cfg!(test) {
@@ -77,7 +77,7 @@ impl From<std::io::Error> for FetchError {
 /// Downloads `expected` into `part`, continuing after the bytes already there, and checks
 /// it. `on_progress` receives the bytes present after each chunk. On success `part` holds
 /// exactly the expected file.
-pub fn fetch(
+pub async fn fetch(
     client: &Client,
     expected: Expected<'_>,
     part: &Path,
@@ -103,7 +103,7 @@ pub fn fetch(
     };
     download.hash_what_is_there(cancel)?;
     if download.have < expected.bytes {
-        download.receive(client, cancel, on_progress)?;
+        download.receive(client, cancel, on_progress).await?;
     }
     download.finish(part)
 }
@@ -143,44 +143,24 @@ impl Download<'_> {
         Ok(())
     }
 
-    /// Asks the server for the missing bytes and appends them, until the reply ends.
-    fn receive(
+    /// Asks the server for the missing bytes and appends them, until the reply ends. Stops
+    /// at once on Cancel, and when nothing arrives for [`IDLE_LIMIT`].
+    async fn receive(
         &mut self,
         client: &Client,
         cancel: &Cancel,
         on_progress: &mut dyn FnMut(u64),
     ) -> Result<(), FetchError> {
-        if cancel.is_cancelled() {
-            return Err(FetchError::Cancelled);
+        let asked = client.get_from(self.expected.url, self.have);
+        let mut reply = until_cancelled(cancel, idle_limited(asked)).await??;
+        if start_of(&reply.head(), self.have, self.expected.bytes)? == 0 && self.have > 0 {
+            self.start_over()?;
         }
-        let reply = client.get_from(self.expected.url, self.have);
-        let mut last_data = Instant::now();
-        loop {
-            if cancel.is_cancelled() {
-                return Err(FetchError::Cancelled);
-            }
-            match reply.recv_timeout(CANCEL_CHECK) {
-                Ok(Message::Head(head)) => {
-                    if start_of(&head, self.have, self.expected.bytes)? == 0 && self.have > 0 {
-                        self.start_over()?;
-                    }
-                }
-                Ok(Message::Data(bytes)) => {
-                    self.append(&bytes)?;
-                    on_progress(self.have);
-                    last_data = Instant::now();
-                }
-                Ok(Message::End) => return Ok(()),
-                Ok(Message::Failed(why)) => return Err(FetchError::Network(why)),
-                Err(RecvTimeoutError::Timeout) if last_data.elapsed() >= IDLE_LIMIT => {
-                    return Err(FetchError::Stalled);
-                }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => {
-                    return Err(FetchError::Network("the connection closed".into()));
-                }
-            }
+        while let Some(bytes) = until_cancelled(cancel, idle_limited(reply.next())).await?? {
+            self.append(&bytes)?;
+            on_progress(self.have);
         }
+        Ok(())
     }
 
     /// Empties the file: the server sent the whole file instead of the missing part.
@@ -229,6 +209,32 @@ fn start_of(head: &Head, have: u64, total: u64) -> Result<u64, FetchError> {
     }
 }
 
+/// The result of `step`, a network wait, or `Stalled` when it takes [`IDLE_LIMIT`].
+async fn idle_limited<T>(step: impl Future<Output = Result<T, String>>) -> Result<T, FetchError> {
+    match tokio::time::timeout(IDLE_LIMIT, step).await {
+        Ok(result) => result.map_err(FetchError::Network),
+        Err(_) => Err(FetchError::Stalled),
+    }
+}
+
+/// The output of `work`, or `Cancelled` as soon as the user presses Cancel.
+async fn until_cancelled<T>(
+    cancel: &Cancel,
+    work: impl Future<Output = T>,
+) -> Result<T, FetchError> {
+    tokio::select! {
+        output = work => Ok(output),
+        () = cancelled(cancel) => Err(FetchError::Cancelled),
+    }
+}
+
+/// Ends once the user has pressed Cancel.
+async fn cancelled(cancel: &Cancel) {
+    while !cancel.is_cancelled() {
+        tokio::time::sleep(CANCEL_CHECK).await;
+    }
+}
+
 /// The `Content-Range` a server sends for the bytes from `from` to the end of a file of
 /// `total` bytes.
 fn content_range(from: u64, total: u64) -> String {
@@ -240,6 +246,8 @@ mod tests {
     use super::*;
     use crate::testing::TempFolder;
     use crate::testing::server::{Behaviour, Server};
+    use std::time::Instant;
+    use tauri::async_runtime::block_on;
 
     /// The test file: 3 chunks of the download thread and a bit, so it arrives in parts.
     fn content() -> Vec<u8> {
@@ -266,9 +274,9 @@ mod tests {
             sha256: &hash,
         };
         let mut progress = Vec::new();
-        let result = fetch(&Client::plain(), expected, part, cancel, &mut |n| {
+        let result = block_on(fetch(&Client::plain(), expected, part, cancel, &mut |n| {
             progress.push(n)
-        });
+        }));
         (result, progress)
     }
 
@@ -436,13 +444,13 @@ mod tests {
             bytes: body.len() as u64,
             sha256: &hash,
         };
-        let result = fetch(
+        let result = block_on(fetch(
             &Client::plain(),
             expected,
             &dir.join("p"),
             &Cancel::default(),
             &mut |_| {},
-        );
+        ));
         let error = result.unwrap_err();
         assert!(matches!(error, FetchError::Network(_)));
         assert!(error.to_string().starts_with("the connection failed"));
@@ -515,7 +523,14 @@ mod tests {
         let dir = TempFolder::new("fetch-real");
         let part = dir.join("p");
         let cancel = Cancel::default();
-        fetch(&Client::secure(), expected, &part, &cancel, &mut |_| {}).unwrap();
+        block_on(fetch(
+            &Client::secure(),
+            expected,
+            &part,
+            &cancel,
+            &mut |_| {},
+        ))
+        .unwrap();
         std::fs::File::options()
             .write(true)
             .open(&part)
@@ -523,9 +538,15 @@ mod tests {
             .set_len(300_000)
             .unwrap();
         let mut first = None;
-        fetch(&Client::secure(), expected, &part, &cancel, &mut |n| {
-            first.get_or_insert(n);
-        })
+        block_on(fetch(
+            &Client::secure(),
+            expected,
+            &part,
+            &cancel,
+            &mut |n| {
+                first.get_or_insert(n);
+            },
+        ))
         .unwrap();
         assert!(first.unwrap() > 300_000, "continued, did not start over");
         assert_eq!(std::fs::metadata(&part).unwrap().len(), model.bytes);
