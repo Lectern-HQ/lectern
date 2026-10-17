@@ -7,7 +7,10 @@ mod formats;
 mod naming;
 mod reading;
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 
 use crate::shared::is_export_format;
 use crate::steps::audio::Silence;
@@ -71,13 +74,41 @@ pub fn write(
     std::fs::write(&files.txt, to_txt(segments, silences))?;
     std::fs::write(&files.srt, to_srt(segments))?;
     std::fs::write(&files.vtt, to_vtt(segments))?;
-    let json = serde_json::to_string_pretty(&serde_json::json!({
-        "segments": segments,
-        "silences": silences,
-    }))
-    .expect("segments always serialise");
+    let stored = Stored {
+        segments: Cow::Borrowed(segments),
+        silences: Cow::Borrowed(silences),
+    };
+    let json = serde_json::to_string_pretty(&stored).expect("segments always serialise");
     std::fs::write(&files.json, json)?;
     Ok(files)
+}
+
+/// What the `.json` file holds: the speech and the long silences.
+#[derive(Serialize, Deserialize)]
+struct Stored<'a> {
+    /// The speech, one segment per stretch.
+    segments: Cow<'a, [Segment]>,
+    /// The long silences.
+    silences: Cow<'a, [Silence]>,
+}
+
+/// The speech and silences of a transcript saved by [`write`], read back from its `.json`.
+pub fn read(files: &SavedFiles) -> std::io::Result<(Vec<Segment>, Vec<Silence>)> {
+    let text = std::fs::read_to_string(&files.json)?;
+    let stored: Stored = serde_json::from_str(&text).map_err(std::io::Error::other)?;
+    Ok((stored.segments.into_owned(), stored.silences.into_owned()))
+}
+
+/// Deletes the four files of a transcript. A file already gone is not an error; a kept
+/// recording is left alone.
+pub fn remove(files: &SavedFiles) -> std::io::Result<()> {
+    for path in files.all() {
+        match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Moves the downloaded recording `media` into `out_dir` as `stem` with its own extension,
@@ -157,5 +188,35 @@ mod tests {
             file_stem(&dir, "2026-10-14", "Macro (1)"),
             "2026-10-14 Macro (1) (2)"
         );
+    }
+
+    #[test]
+    fn a_saved_transcript_reads_back_and_is_removed_without_its_recording() {
+        let dir = TempFolder::new("save-read");
+        let silences = [Silence {
+            start: 3.0,
+            end: None,
+        }];
+        let files = write(&dir, "s", &[seg(1.0, 2.0, "Hi.")], &silences).unwrap();
+        let recording = dir.join("s.mp4");
+        std::fs::write(&recording, b"video").unwrap();
+        let (segments, read_silences) = read(&files).unwrap();
+        assert_eq!(segments, [seg(1.0, 2.0, "Hi.")]);
+        assert_eq!(read_silences, silences);
+        std::fs::remove_file(&files.srt).unwrap();
+        remove(&files).unwrap();
+        assert!(files.all().iter().all(|p| !p.exists()));
+        assert!(recording.exists());
+        assert!(read(&files).is_err());
+        std::fs::write(&files.json, "not json").unwrap();
+        assert!(read(&files).is_err());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_deleted_is_an_error() {
+        let dir = TempFolder::new("save-remove");
+        let files = SavedFiles::at(&dir, "s");
+        std::fs::create_dir(&files.txt).unwrap();
+        assert!(remove(&files).is_err());
     }
 }

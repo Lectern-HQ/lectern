@@ -24,11 +24,11 @@ export function progressDetail(unit: ProgressUnit | undefined, done: number, tot
   return unit ? DETAIL[unit](done, total) : undefined;
 }
 
-/** A recording's length as the design writes it: `1h 45min`, or `52 min` under an hour. */
+/** A recording's length as the design writes it: `1h 45min`, `2h 02min`, or `52 min` under an hour. */
 export function formatDuration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   const hours = Math.floor(minutes / 60);
-  return hours ? `${hours}h ${minutes % 60}min` : `${minutes} min`;
+  return hours ? `${hours}h ${String(minutes % 60).padStart(2, "0")}min` : `${minutes} min`;
 }
 
 /** The months as the design writes them. */

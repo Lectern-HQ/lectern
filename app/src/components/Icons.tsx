@@ -57,6 +57,9 @@ const paths = {
       <path d="M9 9l6 6M15 9l-6 6" />
     </>
   ),
+  open: <path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" />,
+  download: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />,
+  trash: <path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

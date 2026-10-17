@@ -1,5 +1,6 @@
-//! The last finished transcript's files, kept by Rust, so the window can export one by its
-//! format and never passes a path.
+//! The last finished job's transcript files, kept by Rust, so the window can export one by
+//! its format and never passes a path. A transcript in History is named by its id instead;
+//! this is for one History could not take.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -21,11 +22,16 @@ impl Finished {
     pub fn file(&self, format: &str) -> Result<PathBuf, String> {
         let last = lock(&self.0);
         let files = last.as_ref().ok_or("no transcript has been made yet")?;
-        files
-            .exported(format)
-            .map(PathBuf::from)
-            .ok_or_else(|| format!("{format} is not a format to export"))
+        file_of(files, format)
     }
+}
+
+/// The file of `format` among `files`, if it is a format to export.
+pub fn file_of(files: &SavedFiles, format: &str) -> Result<PathBuf, String> {
+    files
+        .exported(format)
+        .map(PathBuf::from)
+        .ok_or_else(|| format!("{format} is not a format to export"))
 }
 
 #[cfg(test)]

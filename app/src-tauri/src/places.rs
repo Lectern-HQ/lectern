@@ -28,12 +28,7 @@ pub struct Places {
 impl Places {
     /// The folders for this app, created where needed (the work folder is made private).
     pub fn of<R: Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
-        // The local data folder: on Windows %LOCALAPPDATA%, which is not copied between
-        // computers, as 1.6 GB of models should not be.
-        let data = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|e| format!("no data folder for the app: {e}"))?;
+        let data = data_dir(app)?;
         let dev_models = std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from);
         let output = output_dir(app)?;
         Ok(Self {
@@ -43,6 +38,14 @@ impl Places {
             models: models::search_folders(&data, dev_models),
         })
     }
+}
+
+/// The app's local data folder (models, History). On Windows %LOCALAPPDATA%, which is not
+/// copied between computers, as 1.6 GB of models should not be.
+pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map_err(|e| format!("no data folder for the app: {e}"))
 }
 
 /// Where transcripts are saved, as the window shows it (`~/Documents/...`). Creates nothing.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countMatches, splitMatches } from "../src/job/search";
+import { countMatches, matches, splitMatches } from "../src/job/search";
 import { formatDay, formatDuration } from "../src/job/units";
 
 describe("search in the transcript", () => {
@@ -14,6 +14,9 @@ describe("search in the transcript", () => {
     expect(splitMatches("abc", " ")).toEqual([{ text: "abc" }]);
     expect(splitMatches("abc", "x")).toEqual([{ text: "abc" }]);
     expect(countMatches("aaa", "a")).toBe(3);
+    expect(matches("Droit des obligations", "DROIT")).toBe(true);
+    expect(matches("Droit", "physics")).toBe(false);
+    expect(matches("Droit", "  ")).toBe(true);
   });
 });
 
@@ -21,7 +24,8 @@ describe("the transcript's chips", () => {
   it("write the length and the day as the design does", () => {
     expect(formatDuration(6300)).toBe("1h 45min");
     expect(formatDuration(3120)).toBe("52 min");
-    expect(formatDuration(3600)).toBe("1h 0min");
+    expect(formatDuration(3600)).toBe("1h 00min");
+    expect(formatDuration(7320)).toBe("2h 02min");
     expect(formatDay("2026-10-13")).toBe("13 Oct 2026");
   });
 });

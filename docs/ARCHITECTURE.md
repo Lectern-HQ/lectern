@@ -55,6 +55,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
 | Window commands (thin) | `app/src-tauri/src/commands/` (one file per area) |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
+| The transcripts made before, for History: listed, opened and deleted by id | `history.rs`, `job/transcript.rs` |
 | Quitting: ask first while work runs, stop the job, then remove the cookie files | `quit.rs` |
 | The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
 | The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
@@ -93,14 +94,15 @@ Each folder has one kind of code, so a file does one thing:
 | `system/` | Running a program with Cancel, finding the bundled tools and the models, downloading the models, the work folder and keeping the computer awake. | nothing above it |
 | `job/` | Runs the steps in order, one short function per step, keeps the job's state (`view.rs`) and sends it after each change (`events.rs`). Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
+| `history.rs` | The transcripts made before, in `history.json` in the app's data folder: rows for the window without paths, one read back from its saved files as the same `Transcript` a job makes (`job/transcript.rs`), and deleting its four files (a kept recording stays). Written to a new file, then renamed. Export and Show in Finder name a transcript by its History id, so opening an old one never changes which files a newer view acts on. | `job`, `steps/save`, `places` |
 | `browsers.rs` | The installed browsers, what reading each needs (Keychain, Full Disk Access or nothing) and the best guess. | nothing (the cookie library) |
 | `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language, the output folder, saved only if Lectern can write there, whether to keep the downloaded recording, and the last lecture site's host name, never the link), in the store plugin's file. The folder dialog is opened by a Rust command through the dialog plugin; the window has no dialog permission. The window has no store permission. | nothing |
 | `drops.rs` | Files dropped on the window, received from the window's own drop event (the window never handles a path): one `cookies.txt` is checked and its path kept until a job reads it; hover, take and refusal are sent to the window over a channel. | `steps/cookies_txt` |
-| `finished.rs` | The last finished transcript's files, so the window exports one by its format, or shows it in the Finder (the opener crate's function, no plugin registered), and never passes a path. | `steps/save` |
+| `finished.rs` | The last finished job's transcript files, for export and Show in Finder (the opener crate's function, no plugin registered) when History could not take that transcript; otherwise the window names a transcript by its History id and never passes a path. | `steps/save` |
 | `quit.rs` | Whether a quit asks the window first (work runs), and on quit, stops the running job and waits for it, then removes the cookie reader's work folders. | `jobs.rs`, `system/` |
 | `window.rs` | Closing, reopening and quitting as macOS and Windows expect, and the Mac menu's Quit item. | `quit.rs`, `jobs.rs` |
 | `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
-| `commands/` | The window's commands, kept thin, one file per area (job, models, browsers, settings, transcript, drops, quit); `mod.rs` has the two helpers they share (one job at a time, work on a worker thread). | everything above |
+| `commands/` | The window's commands, kept thin, one file per area (job, models, browsers, settings, transcript, history, drops, quit); `mod.rs` has the two helpers they share (one job at a time, work on a worker thread). | everything above |
 | `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
 
 Rules: one responsibility per file, no function with more than 5 arguments, no suppressed lint.

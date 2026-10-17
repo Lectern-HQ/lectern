@@ -6,10 +6,12 @@ import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
 import { useDrops } from "./hooks/useDrops";
 import { useGeneralSettings, type General } from "./hooks/useGeneralSettings";
+import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
+import { HistoryScreen } from "./screens/HistoryScreen";
 import { MainArea } from "./screens/MainArea";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { SetupScreen } from "./screens/SetupScreen";
@@ -51,9 +53,9 @@ export function App() {
   };
   return (
     <AppShell view={view} onNavigate={setView}>
-      {view === "settings" ? (
-        settingsScreen(choice, choose, settings)
-      ) : (
+      {view === "settings" && settingsScreen(choice, choose, settings)}
+      {view === "history" && <HistoryArea onTranscribe={() => setView("transcribe")} />}
+      {view === "transcribe" && (
         <MainArea
           jobs={jobs}
           general={general}
@@ -65,6 +67,11 @@ export function App() {
       {quitDialog}
     </AppShell>
   );
+}
+
+/** The History screen, loaded from Rust each time it is shown. */
+function HistoryArea({ onTranscribe }: { onTranscribe: () => void }) {
+  return <HistoryScreen history={useHistory()} onTranscribe={onTranscribe} />;
 }
 
 /** The Settings screen with Rust's settings and the calls that change them. */
