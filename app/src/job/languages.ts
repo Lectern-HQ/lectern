@@ -19,5 +19,10 @@ export interface Language {
 /** The offered languages, in the order of the picker. */
 export const LANGUAGES: readonly Language[] = shared.languages;
 
+/** The name shown for a language code, or the code itself if it is not offered. */
+export function languageName(code: LanguageCode): string {
+  return LANGUAGES.find((l) => l.code === code)?.label ?? code;
+}
+
 /** The language selected when the app opens. */
 export const DEFAULT_LANGUAGE: LanguageCode = shared.default;

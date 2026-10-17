@@ -62,6 +62,7 @@ export function App() {
           drops={drops}
           onDeleteDropped={deleteDropped}
           onBackToStart={backToStart}
+          onSeeAll={() => setView("history")}
         />
       )}
       {quitDialog}
