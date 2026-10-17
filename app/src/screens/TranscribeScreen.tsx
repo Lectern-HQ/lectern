@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import type { LinkCheck } from "../api/tauri";
 import { DropNotes } from "../components/DropNotes";
@@ -24,17 +24,14 @@ interface Props {
   deleteDropped?: boolean | null;
   /** Saves the answer to "delete the cookies.txt after use?". */
   onDeleteDropped?: (remove: boolean) => void;
+  /** Shown under the controls, such as the Recent list. */
+  children?: ReactNode;
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
  *  download it asks whether the teacher allows it ({@link TeacherQuestion}). */
-export function TranscribeScreen({
-  onTranscribe,
-  defaultLanguage = DEFAULT_LANGUAGE,
-  drops,
-  deleteDropped,
-  onDeleteDropped,
-}: Props) {
+export function TranscribeScreen(props: Props) {
+  const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped, children } = props;
   const [text, setText] = useState("");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [asking, setAsking] = useState(false);
@@ -75,6 +72,7 @@ export function TranscribeScreen({
         }}
         onDone={() => setAsking(false)}
       />
+      {children}
     </form>
   );
 }

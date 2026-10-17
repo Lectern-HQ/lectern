@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import type { GeneralSettings } from "../api/tauri";
+import type { GeneralSettings, Transcript } from "../api/tauri";
+import { RecentList } from "../components/RecentList";
 import type { Drops } from "../hooks/useDrops";
 import type { useJob } from "../hooks/useJob";
 import { ProgressScreen } from "./ProgressScreen";
@@ -19,13 +20,16 @@ interface Props {
   onDeleteDropped: (remove: boolean) => void;
   /** Leaves a finished job. */
   onBackToStart: () => void;
+  /** Goes to the History screen. */
+  onSeeAll: () => void;
 }
 
-/** The Transcribe area: the main screen, the running job, or its transcript. The transcript
- *  stays open only for the job it belongs to. */
-export function MainArea({ jobs, general, drops, onDeleteDropped, onBackToStart }: Props) {
+/** The Transcribe area: the main screen, the running job, or a transcript. A job's
+ *  transcript stays open only for the job it belongs to. */
+export function MainArea({ jobs, general, drops, onDeleteDropped, onBackToStart, onSeeAll }: Props) {
   const { state, start, cancel, retry } = jobs;
   const [readingJob, setReadingJob] = useState<string>();
+  const [past, setPast] = useState<Transcript>();
   if (state?.transcript && readingJob === state.job.id) {
     return <TranscriptScreen transcript={state.transcript} onBack={() => setReadingJob(undefined)} />;
   }
@@ -41,6 +45,7 @@ export function MainArea({ jobs, general, drops, onDeleteDropped, onBackToStart 
       />
     );
   }
+  if (past) return <TranscriptScreen transcript={past} onBack={() => setPast(undefined)} />;
   return (
     <TranscribeScreen
       onTranscribe={start}
@@ -48,6 +53,8 @@ export function MainArea({ jobs, general, drops, onDeleteDropped, onBackToStart 
       drops={drops}
       deleteDropped={general?.deleteDropped}
       onDeleteDropped={onDeleteDropped}
-    />
+    >
+      <RecentList onRead={setPast} onSeeAll={onSeeAll} />
+    </TranscribeScreen>
   );
 }

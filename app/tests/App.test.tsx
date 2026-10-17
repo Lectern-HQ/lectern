@@ -216,3 +216,51 @@ describe("the sidebar", () => {
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });
 });
+
+describe("the main screen's Recent list", () => {
+  const rows = [
+    { id: 3, title: "Macroeconomics II, Lecture 7", language: "en", date: "2026-10-13", duration: 6300 },
+    { id: 2, title: "Droit des obligations, cours 5", language: "fr", date: "2026-10-02", duration: 7320 },
+    { id: 1, title: "Statistics, Lecture 4", language: "en", date: "2026-09-29", duration: 5280 },
+    { id: 0, title: "Oldest lecture", language: "de", date: "2026-09-25", duration: 5580 },
+  ];
+
+  it("lists the three latest transcripts, opens one and goes back", async () => {
+    fake.handlers.set("history_rows", () => rows);
+    fake.handlers.set("open_history", () => ({
+      title: "Droit des obligations, cours 5",
+      language: "fr",
+      silences: [],
+      segments: [],
+      fileName: "a.txt",
+      media: null,
+      passages: [],
+      text: "",
+      date: "2026-10-02",
+      duration: 7320,
+      folder: "~/Documents/Lectern Transcripts",
+      historyId: 2,
+      historyError: null,
+    }));
+    render(<App />);
+    const recent = await screen.findByRole("region", { name: "Recent" });
+    expect(within(recent).getByText("2 Oct 2026, French, 2h 02min")).toBeTruthy();
+    expect(within(recent).queryByText("Oldest lecture")).toBeNull();
+    fireEvent.click(within(recent).getByRole("button", { name: /Droit des obligations/ }));
+    expect(await screen.findByRole("heading", { name: "Droit des obligations, cours 5" })).toBeTruthy();
+    expect(invoke).toHaveBeenCalledWith("open_history", { id: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
+  });
+
+  it("leads to History with See all, and says why a transcript could not be opened", async () => {
+    fake.handlers.set("history_rows", () => rows);
+    fake.handlers.set("open_history", () => Promise.reject("this transcript's files could not be read: gone"));
+    render(<App />);
+    const recent = await screen.findByRole("region", { name: "Recent" });
+    fireEvent.click(within(recent).getByRole("button", { name: /Statistics/ }));
+    expect(await screen.findByText("This transcript's files could not be read: gone.")).toBeTruthy();
+    fireEvent.click(within(recent).getByRole("button", { name: "See all" }));
+    expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
+  });
+});
