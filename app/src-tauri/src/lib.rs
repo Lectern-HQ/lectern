@@ -6,7 +6,12 @@
 //!
 //! The app's name is written in one place only, `productName` in `tauri.conf.json`.
 //! The window title and the name shown in the window are read from it at start.
-#![cfg_attr(not(test), deny(clippy::missing_docs_in_private_items))]
+//!
+//! No function has more than 50 lines or 5 arguments (`clippy.toml`); tests are exempt.
+#![cfg_attr(
+    not(test),
+    deny(clippy::missing_docs_in_private_items, clippy::too_many_lines)
+)]
 
 mod browsers;
 mod commands;
@@ -69,15 +74,7 @@ pub fn run() {
             commands::quit::watch_quit,
             commands::quit::quit_app
         ])
-        .setup(|app| {
-            places::clean_work_dir_at_start(app.handle())?;
-            app.manage(history::History::of(app.handle())?);
-            let name = app.package_info().name.clone();
-            if let Some(window) = app.get_webview_window("main") {
-                window.set_title(&name)?;
-            }
-            Ok(())
-        });
+        .setup(setup);
     #[cfg(target_os = "macos")]
     let builder = builder
         .menu(window::menu::build)
@@ -85,15 +82,32 @@ pub fn run() {
     builder
         .build(tauri::generate_context!())
         .expect("the app window could not be opened")
-        .run(|app, event| match event {
-            RunEvent::Exit => quit::clean_up(
-                &app.state::<jobs::Jobs>(),
-                lectern_cookie_reader::remove_work_folders,
-            ),
-            #[cfg(target_os = "macos")]
-            RunEvent::Reopen { .. } => window::show(app),
-            _ => {}
-        });
+        .run(on_run_event);
+}
+
+/// At start: empties the work folder, opens History and names the window after the app.
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    places::clean_work_dir_at_start(app.handle())?;
+    app.manage(history::History::of(app.handle())?);
+    let name = app.package_info().name.clone();
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_title(&name)?;
+    }
+    Ok(())
+}
+
+/// On quit, stops the job and removes the cookie reader's folders; on macOS, the Dock
+/// icon brings the window back.
+fn on_run_event(app: &tauri::AppHandle, event: RunEvent) {
+    match event {
+        RunEvent::Exit => quit::clean_up(
+            &app.state::<jobs::Jobs>(),
+            lectern_cookie_reader::remove_work_folders,
+        ),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => window::show(app),
+        _ => {}
+    }
 }
 
 #[cfg(test)]

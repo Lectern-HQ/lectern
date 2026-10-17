@@ -27,7 +27,7 @@ use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, SavedFiles};
 use crate::steps::session::{LoginSource, SessionError, SiteLogin};
-use crate::steps::transcribe::{Segment, Whisper};
+use crate::steps::transcribe::{Audio, Segment, Whisper};
 use crate::system::process::Cancel;
 
 /// How often the session is read again while waiting for a new login, after the site said
@@ -294,13 +294,16 @@ fn transcribe<F: Sink>(
     events.started(StepId::Transcribe);
     let mut progress = events.clone();
     let time_left = TimeLeft::start();
-    let segments = job.tools.whisper.transcribe(
-        &audio.wav,
-        job.request.language,
-        &audio.silences,
-        job.cancel,
-        move |share| progress.transcribing(share, time_left.minutes_at(share)),
-    )?;
+    let heard = Audio {
+        wav: &audio.wav,
+        silences: &audio.silences,
+    };
+    let segments =
+        job.tools
+            .whisper
+            .transcribe(heard, job.request.language, job.cancel, move |share| {
+                progress.transcribing(share, time_left.minutes_at(share))
+            })?;
     events.done(StepId::Transcribe);
     Ok(segments)
 }
