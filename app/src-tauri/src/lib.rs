@@ -20,6 +20,7 @@ mod finished;
 mod history;
 mod job;
 mod jobs;
+mod listener;
 mod places;
 mod quit;
 mod settings;

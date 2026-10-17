@@ -105,7 +105,7 @@ Each folder has one kind of code, so a file does one thing:
 | `commands/` | The window's commands, kept thin, one file per area (job, models, browsers, settings, transcript, history, drops, quit); `mod.rs` has the two helpers they share (one job at a time, work on a worker thread). | everything above |
 | `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
 
-Rules: one responsibility per file, no function longer than 50 lines or with more than 5 arguments (checked by `app/src-tauri/clippy.toml` for Rust and `app/tests/limits.test.ts` for the interface), no code written twice (`app/tests/duplicates.test.ts` checks both sides; the same behaviour written differently is checked in review), no suppressed lint. `scripts/check.sh` runs every check.
+Rules: one responsibility per file, no function longer than 50 lines or with more than 5 arguments (checked by `app/src-tauri/clippy.toml` for Rust and `app/tests/limits.test.ts` for the interface), no code written twice (`app/tests/duplicates.test.ts` checks both sides; the same behaviour written differently is checked in review with `scripts/functions.py`), no suppressed lint. `scripts/check.sh` runs every check.
 
 ## One place for each list and rule
 

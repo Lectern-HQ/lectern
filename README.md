@@ -78,6 +78,8 @@ Before a pull request, run every check with `zsh scripts/check.sh`: type check, 
 git config core.hooksPath .githooks
 ```
 
+Copied code fails the tests, but the same behaviour written a different way does not, so before a pull request also read `python3 scripts/functions.py` (every function with its description, sorted, or only those with the words given) and merge any two that do one job.
+
 CI does not run on its own for this repository; [.github/workflows/ci.yml](.github/workflows/ci.yml) can be started by hand.
 
 ### Bundled tools

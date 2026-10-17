@@ -3,34 +3,18 @@
 //! without dropping what the job thread holds, so its cookie file would stay on disk unless
 //! it is removed here.
 
-use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::ipc::Channel;
-
 use crate::jobs::Jobs;
-use crate::system::lock::lock;
+use crate::listener::Listener;
 
 /// The window's channel for "the user wants to quit while work runs", once it listens.
-#[derive(Default)]
-pub struct QuitWatch(Mutex<Option<Channel<()>>>);
-
-impl QuitWatch {
-    /// Starts sending quit requests to `channel` (the window calls this once).
-    pub fn watch(&self, channel: Channel<()>) {
-        *lock(&self.0) = Some(channel);
-    }
-
-    /// Tells the window the user wants to quit. False when no window listens.
-    fn ask(&self) -> bool {
-        lock(&self.0).as_ref().is_some_and(|c| c.send(()).is_ok())
-    }
-}
+pub type QuitWatch = Listener<()>;
 
 /// Whether a quit must wait for the user: work runs, and the window was asked to confirm.
 /// With nothing running, or no window to ask, the app quits at once.
 pub fn ask_first(jobs: &Jobs, watch: &QuitWatch) -> bool {
-    jobs.is_busy() && watch.ask()
+    jobs.is_busy() && watch.send(())
 }
 
 /// How long a quit waits for the running job to stop.
@@ -50,6 +34,7 @@ pub fn clean_up<T>(jobs: &Jobs, remove: impl FnOnce() -> T) {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::ipc::Channel;
 
     #[test]
     fn quitting_stops_the_job_before_removing_the_cookie_files() {
