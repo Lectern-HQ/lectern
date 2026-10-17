@@ -5,11 +5,12 @@
 //! lecture 311754 exactly: -45 dB for at least 30 seconds.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::system::lock::lock;
 use crate::system::process::{self, Cancel, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
@@ -176,7 +177,7 @@ pub fn make_wav(
         cancel,
         |line| {
             if let Some(done_seconds) = parse_progress_seconds(line) {
-                let total_seconds = *lock(&total);
+                let total_seconds = *total.lock();
                 on_progress(Progress {
                     done_seconds,
                     total_seconds,
@@ -185,7 +186,7 @@ pub fn make_wav(
         },
         move |line| {
             if let Some(seconds) = parse_duration(line) {
-                lock(&found).get_or_insert(seconds);
+                found.lock().get_or_insert(seconds);
             }
         },
     )?;
@@ -207,13 +208,13 @@ pub fn find_silences(
         |_| {},
         move |line| {
             if line.contains("silence_") {
-                let mut text = lock(&collected);
+                let mut text = collected.lock();
                 text.push_str(line);
                 text.push('\n');
             }
         },
     )?;
-    let text = lock(&lines);
+    let text = lines.lock();
     Ok(parse_silences(&text))
 }
 

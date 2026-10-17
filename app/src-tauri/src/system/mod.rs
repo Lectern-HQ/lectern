@@ -6,7 +6,6 @@ pub mod built_in;
 pub mod fetch;
 pub mod http;
 pub mod install;
-pub mod lock;
 pub mod models;
 pub mod process;
 pub mod tools;

@@ -2,15 +2,14 @@
 //! app's data folder, read and written by Rust only. The window gets rows without paths,
 //! and opens, exports or deletes a transcript by its id.
 
+use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
 use crate::job::{Saved, Transcript};
 use crate::places;
 use crate::steps::save::{self, SavedFiles};
-use crate::system::lock::lock;
 
 /// The history file's name in the app's data folder.
 const FILE_NAME: &str = "history.json";
@@ -119,7 +118,7 @@ impl History {
 
     /// Adds a new transcript, with a new id, and returns that id.
     pub fn add(&self, transcript: &Transcript) -> Result<u64, String> {
-        let _busy = lock(&self.busy);
+        let _busy = self.busy.lock();
         let entries = self.load()?;
         let after_last = entries
             .iter()
@@ -136,7 +135,7 @@ impl History {
     /// The transcripts whose files are still there, newest first. One the user moved or
     /// deleted in the Finder is left out.
     pub fn rows(&self) -> Result<Vec<Row>, String> {
-        let _busy = lock(&self.busy);
+        let _busy = self.busy.lock();
         let entries = self.load()?;
         Ok(entries
             .iter()
@@ -148,7 +147,7 @@ impl History {
 
     /// The entry with `id`.
     pub fn entry(&self, id: u64) -> Result<Entry, String> {
-        let _busy = lock(&self.busy);
+        let _busy = self.busy.lock();
         self.load()?
             .into_iter()
             .find(|e| e.id == id)
@@ -162,7 +161,7 @@ impl History {
         save::remove(&entry.files())
             .map_err(|e| format!("the transcript's files could not be deleted: {e}"))?;
         {
-            let _busy = lock(&self.busy);
+            let _busy = self.busy.lock();
             let left: Vec<Entry> = self.load()?.into_iter().filter(|e| e.id != id).collect();
             self.store(&left)?;
         }
