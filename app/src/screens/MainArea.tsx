@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { GeneralSettings, Transcript } from "../api/tauri";
+import type { View } from "../components/AppShell";
 import { RecentList } from "../components/RecentList";
 import type { Drops } from "../hooks/useDrops";
 import type { useJob } from "../hooks/useJob";
@@ -20,13 +21,16 @@ interface Props {
   onDeleteDropped: (remove: boolean) => void;
   /** Leaves a finished job. */
   onBackToStart: () => void;
-  /** Goes to the History screen. */
-  onSeeAll: () => void;
+  /** Goes to another screen: History for See all, Settings to change the browser. */
+  onNavigate: (view: View) => void;
+  /** The chosen browser's name. */
+  browser?: string;
 }
 
 /** The Transcribe area: the main screen, the running job, or a transcript. A job's
  *  transcript stays open only for the job it belongs to. */
-export function MainArea({ jobs, general, drops, onDeleteDropped, onBackToStart, onSeeAll }: Props) {
+export function MainArea(props: Props) {
+  const { jobs, general, drops, onDeleteDropped, onBackToStart, onNavigate, browser } = props;
   const { state, start, cancel, retry } = jobs;
   const [readingJob, setReadingJob] = useState<string>();
   const [past, setPast] = useState<Transcript>();
@@ -53,8 +57,10 @@ export function MainArea({ jobs, general, drops, onDeleteDropped, onBackToStart,
       drops={drops}
       deleteDropped={general?.deleteDropped}
       onDeleteDropped={onDeleteDropped}
+      browser={browser}
+      onChangeBrowser={() => onNavigate("settings")}
     >
-      <RecentList onRead={setPast} onSeeAll={onSeeAll} />
+      <RecentList onRead={setPast} onSeeAll={() => onNavigate("history")} browser={browser} />
     </TranscribeScreen>
   );
 }

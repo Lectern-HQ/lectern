@@ -32,7 +32,7 @@ export function LinkField({ value, onChange, problem }: Props) {
         />
       </label>
       <div className="t-cap" id={hintId} role={problem ? "alert" : undefined}>
-        {problem ?? "Open the lecture in your browser, copy its address from the top bar, and paste it here."}
+        {problem ?? "You can also drop a cookies.txt anywhere in this window."}
       </div>
     </div>
   );
