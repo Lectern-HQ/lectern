@@ -24,7 +24,8 @@ describe("the transcript's chips", () => {
   it("write the length and the day as the design does", () => {
     expect(formatDuration(6300)).toBe("1h 45min");
     expect(formatDuration(3120)).toBe("52 min");
-    expect(formatDuration(3600)).toBe("1h 0min");
+    expect(formatDuration(3600)).toBe("1h 00min");
+    expect(formatDuration(7320)).toBe("2h 02min");
     expect(formatDay("2026-10-13")).toBe("13 Oct 2026");
   });
 });
