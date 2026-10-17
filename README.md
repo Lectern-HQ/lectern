@@ -72,7 +72,15 @@ cargo test -- --ignored
 
 Add `LECTERN_FFMPEG=<path to ffmpeg>` to give yt-dlp a specific ffmpeg, for example the bundled one in `app/src-tauri/binaries/`.
 
-CI runs the format, lint, test, type check, coverage and build steps on every pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+Before a pull request, run every check with `zsh scripts/check.sh`: type check, interface tests with coverage (including the rules on doc comments, function size and duplicated code), build, format, clippy and the Rust tests. To have git run it before each push:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Copied code fails the tests, but the same behaviour written a different way does not, so before a pull request also read `python3 scripts/functions.py` (every function with its description, sorted, or only those with the words given) and merge any two that do one job.
+
+CI does not run on its own for this repository; [.github/workflows/ci.yml](.github/workflows/ci.yml) can be started by hand.
 
 ### Bundled tools
 

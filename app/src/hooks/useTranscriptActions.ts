@@ -18,7 +18,7 @@ export interface TranscriptActions {
 /** Copy, export and Show in Finder; export and Finder are done by Rust. */
 export function useTranscriptActions(): TranscriptActions {
   const [status, setStatus] = useState<string>();
-  const failed = (reason: unknown) => setStatus(sentence(String(reason)));
+  const failed = (reason: unknown) => setStatus(sentence(reason));
   return {
     status,
     copy: (text) =>

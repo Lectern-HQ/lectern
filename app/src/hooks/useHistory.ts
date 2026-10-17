@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { deleteHistory, historyRows, openHistory, type ExportFormat, type HistoryRow, type Transcript } from "../api/tauri";
-import { sentence } from "../job/messages";
+import { deleteHistory, historyRows, type ExportFormat, type HistoryRow, type Transcript } from "../api/tauri";
+import { usePastTranscript } from "./usePastTranscript";
 import { useSaved } from "./useSaved";
 import { useTranscriptActions } from "./useTranscriptActions";
 
@@ -30,28 +30,22 @@ export interface History {
 export function useHistory(): History {
   const { value, save } = useSaved("history", historyRows);
   const [reading, setReading] = useState<Transcript>();
-  const [problem, setProblem] = useState<string>();
+  const past = usePastTranscript();
   const actions = useTranscriptActions();
-  const failed = (reason: unknown) => setProblem(sentence(String(reason)));
-  /** Opens `id` in Rust, then does `then` with it. */
-  const withOpened = (id: number, then: (transcript: Transcript) => void) => {
-    setProblem(undefined);
-    openHistory(id).then(then, failed);
-  };
   return {
     rows: value,
     reading,
-    status: problem ?? actions.status,
-    open: (id) => withOpened(id, setReading),
+    status: past.problem ?? actions.status,
+    open: (id) => past.open(id, setReading),
     close: () => setReading(undefined),
-    copy: (id) => withOpened(id, (transcript) => actions.copy(transcript.text)),
+    copy: (id) => past.open(id, (transcript) => actions.copy(transcript.text)),
     exportAs: (id, format) => {
-      setProblem(undefined);
+      past.clear();
       actions.exportAs(format, id);
     },
     remove: (id) => {
-      setProblem(undefined);
-      void save(deleteHistory(id)).then((reason) => reason && failed(reason));
+      past.clear();
+      void save(deleteHistory(id)).then((reason) => reason && past.report(reason));
     },
   };
 }

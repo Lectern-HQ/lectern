@@ -1,10 +1,9 @@
 name: CI
 
+# The checks run locally (scripts/check.sh, run by git before each push). This workflow
+# runs only when started by hand, so the private repository uses no paid minutes.
 on:
-  pull_request:
-    branches: [main, dev]
-  push:
-    branches: [main, dev]
+  workflow_dispatch:
 
 permissions:
   contents: read

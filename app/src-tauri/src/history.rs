@@ -126,7 +126,8 @@ impl History {
             .map(|e| e.id.saturating_add(1))
             .max()
             .unwrap_or(0);
-        let id = now_millis().max(after_last);
+        let now = u64::try_from(places::since_1970().as_millis()).unwrap_or(u64::MAX);
+        let id = now.max(after_last);
         let added = entry_for(id, transcript)?;
         self.store(&[entries, vec![added]].concat())?;
         Ok(id)
@@ -190,13 +191,6 @@ impl History {
         std::fs::write(&fresh, json).map_err(failed)?;
         std::fs::rename(&fresh, &self.file).map_err(failed)
     }
-}
-
-/// The time now in milliseconds since 1970.
-fn now_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// The entry numbered `id` for a transcript just saved.

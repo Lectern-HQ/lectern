@@ -9,6 +9,7 @@ use serde::Serialize;
 use tauri::DragDropEvent;
 use tauri::ipc::Channel;
 
+use crate::listener::Listener;
 use crate::places;
 use crate::steps::cookies_txt;
 use crate::system::lock::lock;
@@ -45,13 +46,13 @@ pub struct Drops {
     /// The dropped file's path.
     file: Mutex<Option<PathBuf>>,
     /// Where drop events go, once the window listens.
-    watcher: Mutex<Option<Channel<DropEvent>>>,
+    watcher: Listener<DropEvent>,
 }
 
 impl Drops {
     /// Starts sending drop events to `channel` (the window calls this once).
     pub fn watch(&self, channel: Channel<DropEvent>) {
-        *lock(&self.watcher) = Some(channel);
+        self.watcher.watch(channel);
     }
 
     /// The dropped `cookies.txt`, if one is waiting to be used.
@@ -73,10 +74,8 @@ impl Drops {
             DragDropEvent::Drop { paths, .. } => self.take(paths),
             _ => return,
         };
-        if let Some(channel) = lock(&self.watcher).as_ref() {
-            // The window may be gone; the drop is then simply not shown.
-            drop(channel.send(reply));
-        }
+        // The window may be gone; the drop is then simply not shown.
+        self.watcher.send(reply);
     }
 
     /// Takes `paths` if they are one usable `cookies.txt`. A refused drop keeps the file

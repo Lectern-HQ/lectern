@@ -5,6 +5,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { HistoryList } from "../components/HistoryList";
 import { Icon } from "../components/Icons";
 import { SearchBox } from "../components/SearchBox";
+import { StatusLine } from "../components/StatusLine";
 import type { History } from "../hooks/useHistory";
 import { matches } from "../job/search";
 import { TranscriptScreen } from "./TranscriptScreen";
@@ -33,11 +34,7 @@ export function HistoryScreen({ history, onTranscribe }: Props) {
           <SearchBox label="Search transcripts" className="history-search" query={query} onQuery={setQuery} />
         )}
       </div>
-      {status && (
-        <p className="t-cap transcript-status" role="status">
-          {status}
-        </p>
-      )}
+      <StatusLine text={status} />
       {rows === null && <p className="text2">History could not be read.</p>}
       {rows?.length === 0 && <EmptyHistory onTranscribe={onTranscribe} />}
       {rows && rows.length > 0 && (

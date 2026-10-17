@@ -192,16 +192,25 @@ pub struct Whisper {
     pub models: Models,
 }
 
+/// The audio to transcribe: the WAV file and the long silences found in it.
+#[derive(Debug, Clone, Copy)]
+pub struct Audio<'a> {
+    /// The 16 kHz mono WAV file.
+    pub wav: &'a Path,
+    /// The long silences in it, used to correct segment starts.
+    pub silences: &'a [Silence],
+}
+
 impl Whisper {
-    /// Transcribes `wav` and returns its segments, corrected with `silences`.
+    /// Transcribes `audio` and returns its segments, corrected with its silences.
     pub fn transcribe(
         &self,
-        wav: &Path,
+        audio: Audio,
         language: &str,
-        silences: &[Silence],
         cancel: &Cancel,
         mut on_progress: impl FnMut(f64) + Send + 'static,
     ) -> Result<Vec<Segment>, TranscribeError> {
+        let Audio { wav, silences } = audio;
         if !is_offered_language(language) {
             return Err(TranscribeError::UnknownLanguage(language.into()));
         }
@@ -393,9 +402,11 @@ mod tests {
         };
         let err = whisper
             .transcribe(
-                Path::new("/w/audio.wav"),
+                Audio {
+                    wav: Path::new("/w/audio.wav"),
+                    silences: &[],
+                },
                 "xx; rm -rf",
-                &[],
                 &Cancel::default(),
                 |_| {},
             )
@@ -448,12 +459,14 @@ mod tests {
             };
             let segments = whisper
                 .transcribe(
-                    &dir.join("audio.wav"),
+                    Audio {
+                        wav: &dir.join("audio.wav"),
+                        silences: &[Silence {
+                            start: 7.0,
+                            end: Some(42.31),
+                        }],
+                    },
                     "en",
-                    &[Silence {
-                        start: 7.0,
-                        end: Some(42.31),
-                    }],
                     &Cancel::default(),
                     move |f| progress.lock().unwrap().push(f),
                 )
@@ -512,7 +525,15 @@ mod tests {
                 models,
             };
             let segments = whisper
-                .transcribe(&wav, "en", &silences, &Cancel::default(), |_| {})
+                .transcribe(
+                    Audio {
+                        wav: &wav,
+                        silences: &silences,
+                    },
+                    "en",
+                    &Cancel::default(),
+                    |_| {},
+                )
                 .unwrap();
 
             let text: String = segments.iter().map(|s| s.text.as_str()).collect();
@@ -537,9 +558,11 @@ mod tests {
                 models: models.clone(),
             }
             .transcribe(
-                &dir.join("audio.wav"),
+                Audio {
+                    wav: &dir.join("audio.wav"),
+                    silences: &[],
+                },
                 "en",
-                &[],
                 &Cancel::default(),
                 |_| {},
             )
@@ -560,9 +583,11 @@ mod tests {
                 models: models.clone(),
             }
             .transcribe(
-                &dir.join("audio.wav"),
+                Audio {
+                    wav: &dir.join("audio.wav"),
+                    silences: &[],
+                },
                 "en",
-                &[],
                 &Cancel::default(),
                 |_| {},
             )
@@ -574,9 +599,11 @@ mod tests {
                 models,
             }
             .transcribe(
-                &dir.join("audio.wav"),
+                Audio {
+                    wav: &dir.join("audio.wav"),
+                    silences: &[],
+                },
                 "en",
-                &[],
                 &Cancel::default(),
                 |_| {},
             )

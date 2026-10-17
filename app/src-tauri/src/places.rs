@@ -73,10 +73,14 @@ pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
 
 /// Today's date (UTC) as `YYYY-MM-DD`.
 pub fn today() -> String {
-    let days = std::time::SystemTime::now()
+    save::date_from_days((since_1970().as_secs() / 86_400) as i64)
+}
+
+/// The time now, since 1970-01-01 UTC; zero if the clock is set before that.
+pub fn since_1970() -> std::time::Duration {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() / 86_400);
-    save::date_from_days(days as i64)
+        .unwrap_or_default()
 }
 
 /// The app's private work folder, created readable only by the user.

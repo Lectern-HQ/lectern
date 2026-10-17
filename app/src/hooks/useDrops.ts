@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { forgetDropped, watchDrops, type DropEvent } from "../api/tauri";
+import { useWatch } from "./useWatch";
 
 /** What the window shows about files dragged onto it, as Rust reported it. */
 export interface Drops {
@@ -31,10 +32,7 @@ function apply(drops: Omit<Drops, "forget">, event: DropEvent): Omit<Drops, "for
 /** Listens, once, for files dragged onto the window; Rust takes a cookies.txt and says so. */
 export function useDrops(): Drops {
   const [drops, setDrops] = useState<Omit<Drops, "forget">>({ hovering: false });
-  useEffect(() => {
-    // Outside the app there is nothing to listen to.
-    watchDrops((event) => setDrops((d) => apply(d, event))).catch(() => undefined);
-  }, []);
+  useWatch(() => watchDrops((event) => setDrops((d) => apply(d, event))));
   const forget = useCallback(() => {
     void forgetDropped().then(() => setDrops({ hovering: false }));
   }, []);

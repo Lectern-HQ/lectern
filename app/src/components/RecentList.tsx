@@ -1,10 +1,9 @@
-import { useState } from "react";
-
-import { historyRows, openHistory, type Transcript } from "../api/tauri";
+import { historyRows, type Transcript } from "../api/tauri";
 import { useLoaded } from "../hooks/useLoaded";
+import { usePastTranscript } from "../hooks/usePastTranscript";
 import { languageName } from "../job/languages";
-import { sentence } from "../job/messages";
 import { formatDay, formatDuration } from "../job/units";
+import { StatusLine } from "./StatusLine";
 
 /** How many of the latest transcripts the main screen lists. */
 const RECENT_COUNT = 3;
@@ -21,9 +20,8 @@ interface Props {
  *  See all. Loaded from Rust each time the screen is shown; nothing while History is empty. */
 export function RecentList({ onRead, onSeeAll }: Props) {
   const rows = useLoaded("recent", historyRows);
-  const [problem, setProblem] = useState<string>();
+  const past = usePastTranscript();
   if (!rows?.length) return null;
-  const open = (id: number) => openHistory(id).then(onRead, (reason: unknown) => setProblem(sentence(String(reason))));
   return (
     <section className="recent" aria-labelledby="recent-title">
       <div className="between">
@@ -37,7 +35,7 @@ export function RecentList({ onRead, onSeeAll }: Props) {
       <ul className="rows">
         {rows.slice(0, RECENT_COUNT).map((row) => (
           <li className="row" key={row.id}>
-            <button className="recent-row" type="button" onClick={() => void open(row.id)}>
+            <button className="recent-row" type="button" onClick={() => past.open(row.id, onRead)}>
               <span className="recent-name">{row.title}</span>
               <span className="t-cap">
                 {formatDay(row.date)}, {languageName(row.language)}, {formatDuration(row.duration)}
@@ -46,11 +44,7 @@ export function RecentList({ onRead, onSeeAll }: Props) {
           </li>
         ))}
       </ul>
-      {problem && (
-        <p className="t-cap transcript-status" role="status">
-          {problem}
-        </p>
-      )}
+      <StatusLine text={past.problem} />
     </section>
   );
 }
