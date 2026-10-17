@@ -2,11 +2,10 @@
 //! its format and never passes a path. A transcript in History is named by its id instead;
 //! this is for one History could not take.
 
+use parking_lot::Mutex;
 use std::path::PathBuf;
-use std::sync::Mutex;
 
 use crate::steps::save::SavedFiles;
-use crate::system::lock::lock;
 
 /// The files of the last transcript this run of the app made, if any.
 #[derive(Default)]
@@ -15,12 +14,12 @@ pub struct Finished(Mutex<Option<SavedFiles>>);
 impl Finished {
     /// Remembers `files` as the last transcript's.
     pub fn set(&self, files: SavedFiles) {
-        *lock(&self.0) = Some(files);
+        *self.0.lock() = Some(files);
     }
 
     /// The last transcript's file of `format` (`txt`, `srt` or `vtt`).
     pub fn file(&self, format: &str) -> Result<PathBuf, String> {
-        let last = lock(&self.0);
+        let last = self.0.lock();
         let files = last.as_ref().ok_or("no transcript has been made yet")?;
         file_of(files, format)
     }

@@ -6,13 +6,14 @@
 //! using the silences the audio step found.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
 
 use crate::shared::is_offered_language;
 use crate::steps::audio::{Silence, wav_seconds};
-use crate::system::lock::lock;
 use crate::system::models::Models;
 use crate::system::process::{self, Cancel, ToolError};
 
@@ -227,12 +228,12 @@ impl Whisper {
             cancel,
             |line| {
                 if let (Some(end), Some(length)) = (parse_segment_end(line), length) {
-                    lock(&furthest).offer(end / length);
+                    furthest.lock().offer(end / length);
                 }
             },
             move |line| {
                 if let Some(fraction) = parse_progress(line) {
-                    lock(&from_callback).offer(fraction);
+                    from_callback.lock().offer(fraction);
                 }
             },
         )?;
@@ -434,7 +435,8 @@ mod tests {
     mod with_a_fake_whisper {
         use super::super::*;
         use crate::testing::{FakeTool, TempFolder};
-        use std::sync::{Arc, Mutex};
+        use parking_lot::Mutex;
+        use std::sync::Arc;
 
         #[test]
         fn reports_progress_reads_the_output_and_fixes_starts() {
@@ -468,11 +470,11 @@ mod tests {
                     },
                     "en",
                     &Cancel::default(),
-                    move |f| progress.lock().unwrap().push(f),
+                    move |f| progress.lock().push(f),
                 )
                 .unwrap();
             assert_eq!(segments[0].start, 42.31);
-            assert_eq!(*seen.lock().unwrap(), [0.5]);
+            assert_eq!(*seen.lock(), [0.5]);
         }
 
         /// The real whisper.cpp on speech made with macOS `say`, a 35 s gap, and the same

@@ -4,7 +4,9 @@
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
 use std::time::{Duration, Instant};
 
 /// Keep only the end of a tool's error output: the reason is in the last lines.
@@ -38,7 +40,7 @@ struct CancelState {
 impl Cancel {
     /// Stops the running tool, if any, and every later step.
     pub fn cancel(&self) {
-        let mut state = self.lock();
+        let mut state = self.0.lock();
         state.cancelled = true;
         if let Some(child) = state.child.as_mut() {
             // The tool may have ended on its own just now; nothing left to stop then.
@@ -48,7 +50,7 @@ impl Cancel {
 
     /// Whether the user pressed Cancel.
     pub fn is_cancelled(&self) -> bool {
-        self.lock().cancelled
+        self.0.lock().cancelled
     }
 
     /// Waits `time` unless the user presses Cancel first. Returns `false` if cancelled.
@@ -62,11 +64,6 @@ impl Cancel {
             std::thread::sleep(left.min(CANCEL_CHECK));
         }
         false
-    }
-
-    /// The shared state, usable even if another thread panicked while holding it.
-    fn lock(&self) -> std::sync::MutexGuard<'_, CancelState> {
-        super::lock::lock(&self.0)
     }
 }
 
@@ -168,6 +165,7 @@ pub fn run(
     }
 
     let mut child = cancel
+        .0
         .lock()
         .child
         .take()
@@ -201,7 +199,7 @@ fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> St
 /// Gives the started `child` to `cancel`, so Cancel can stop it. If the user cancelled
 /// between the check before the start and now, it is stopped right away.
 fn hand_to_cancel(cancel: &Cancel, mut child: std::process::Child) {
-    let mut state = cancel.lock();
+    let mut state = cancel.0.lock();
     if state.cancelled {
         let _ = child.kill();
     }
@@ -410,11 +408,11 @@ mod tests {
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.to_owned()),
-                move |l| seen.lock().unwrap().push(l.to_owned()),
+                move |l| seen.lock().push(l.to_owned()),
             )
             .unwrap();
             assert_eq!(lines, ["one", "two"]);
-            assert_eq!(*err_lines.lock().unwrap(), ["oops"]);
+            assert_eq!(*err_lines.lock(), ["oops"]);
             assert_eq!(finished.stderr_tail, "oops\n");
             assert_eq!(finished.status.code(), Some(3));
         }

@@ -14,14 +14,17 @@ interface Props {
   onRead: (transcript: Transcript) => void;
   /** Goes to the History screen. */
   onSeeAll: () => void;
+  /** The chosen browser's name, for the first visit's hint. */
+  browser?: string;
 }
 
 /** The main screen's Recent list: the latest transcripts, each opening its transcript, and
- *  See all. Loaded from Rust each time the screen is shown; nothing while History is empty. */
-export function RecentList({ onRead, onSeeAll }: Props) {
+ *  See all. Loaded from Rust each time the screen is shown; on a first visit, how to start. */
+export function RecentList({ onRead, onSeeAll, browser }: Props) {
   const rows = useLoaded("recent", historyRows);
   const past = usePastTranscript();
-  if (!rows?.length) return null;
+  if (rows?.length === 0) return <FirstVisit browser={browser} />;
+  if (!rows) return null;
   return (
     <section className="recent" aria-labelledby="recent-title">
       <div className="between">
@@ -46,5 +49,15 @@ export function RecentList({ onRead, onSeeAll }: Props) {
       </ul>
       <StatusLine text={past.problem} />
     </section>
+  );
+}
+
+/** The design's first visit: no transcript yet, and where the link comes from. */
+function FirstVisit({ browser = "your browser" }: { browser?: string }) {
+  return (
+    <div className="first-visit">
+      <p className="strong">No transcripts yet</p>
+      <p className="text2">Open the lecture in {browser}, copy its address from the top bar, and paste it above.</p>
+    </div>
   );
 }

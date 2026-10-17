@@ -1,6 +1,6 @@
-import { droppedCookies, type LoginStatus } from "../api/tauri";
+import { droppedCookies, type LinkCheck, type LoginStatus } from "../api/tauri";
 import { DroppedLine } from "../components/DroppedLine";
-import { LoginLine } from "../components/LoginLine";
+import { LoginLine, UsingLogin } from "../components/LoginLine";
 import type { Drops } from "../hooks/useDrops";
 import { useLoaded } from "../hooks/useLoaded";
 
@@ -26,4 +26,34 @@ export function LinkLogin({ link, status, drops }: Props) {
   const dropped = useLoaded(taken ? `${taken}\n${link}` : undefined, loadDropped);
   if (taken && drops) return <DroppedLine dropped={dropped} onRemove={drops.forget} />;
   return <LoginLine status={status} />;
+}
+
+/** Props of {@link LoginArea}. */
+interface AreaProps {
+  /** The lecture's link once usable, else empty. */
+  link: string;
+  /** Rust's check of the link: `undefined` while checking. */
+  status: LinkCheck | null | undefined;
+  /** Files dragged onto the window, as Rust reported them. */
+  drops?: Drops;
+  /** The chosen browser's name, shown before a link is pasted. */
+  browser?: string;
+  /** Goes to Settings to change the browser. */
+  onChange?: () => void;
+}
+
+/** The main screen's login line: the chosen browser before a link is pasted, then the
+ *  login the job will use, with Change unless a dropped cookies.txt is used. */
+export function LoginArea({ link, status, drops, browser, onChange }: AreaProps) {
+  const checked = status?.kind === "usable" ? status : status && null;
+  return (
+    <div className="quiet-line login-line" aria-live="polite">
+      {link ? <LinkLogin link={link} status={checked} drops={drops} /> : browser && <UsingLogin browser={browser} />}
+      {!drops?.taken && browser && onChange && (
+        <button className="lnk" type="button" onClick={onChange}>
+          Change
+        </button>
+      )}
+    </div>
+  );
 }
