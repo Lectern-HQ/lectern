@@ -48,7 +48,7 @@ export function TranscribeScreen({
   }
 
   return (
-    <form className="transcribe" onSubmit={submit}>
+    <form className="transcribe screen-col" onSubmit={submit}>
       <LinkField value={text} onChange={setText} problem={problemText(check)} />
       <div className="hero-row">
         <div className="quiet-line login-line" aria-live="polite">

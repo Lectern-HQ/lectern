@@ -23,7 +23,7 @@ export function BrowserScreen({ choice, onChoose, onBack }: Props) {
   return (
     <main className="page">
       <form
-        className="col"
+        className="col browser-col"
         onSubmit={(event) => {
           event.preventDefault();
           if (picked) onChoose(picked);
@@ -43,11 +43,12 @@ export function BrowserScreen({ choice, onChoose, onBack }: Props) {
           onPick={setPicked}
           guess={choice.guess}
         />
+        <div className="t-cap">You can change this later in Settings.</div>
         <div className="foot">
           <button className="btn btn-quiet" type="button" onClick={onBack}>
             Back
           </button>
-          <button className="btn btn-primary btn-lg" type="submit" disabled={!picked}>
+          <button className="btn btn-primary btn-lg foot-next" type="submit" disabled={!picked}>
             Continue
           </button>
         </div>

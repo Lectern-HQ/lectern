@@ -20,7 +20,15 @@ describe("failures from the Rust side", () => {
 describe("failure messages", () => {
   it("exist for every kind in the shared list, as full sentences", () => {
     for (const { kind } of shared) {
-      const message = failureMessage({ kind, detail: "x", tool: "ffmpeg", browser: "Dia", host: "a.ch", unreadable: [], needsAccess: [] } as JobFailure);
+      const message = failureMessage({
+        kind,
+        detail: "x",
+        tool: "ffmpeg",
+        browser: "Dia",
+        host: "a.ch",
+        unreadable: [],
+        needsAccess: [],
+      } as JobFailure);
       expect(message.title, kind).not.toBe("");
       expect(message.body, kind).toMatch(/^[A-Z].*[.!?]$/);
       expect(message.body, kind).not.toMatch(/[{}[\]]/);
@@ -43,11 +51,18 @@ describe("failure messages", () => {
         "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
         "Lectern could not check Brave.",
       retry: true,
+      error: false,
     });
   });
 
   it("use default words for an empty field and leave out a part whose field is empty", () => {
-    const { body } = failureMessage({ kind: "notLoggedIn", host: "a.ch", browser: null, unreadable: [], needsAccess: [] });
+    const { body } = failureMessage({
+      kind: "notLoggedIn",
+      host: "a.ch",
+      browser: null,
+      unreadable: [],
+      needsAccess: [],
+    });
     expect(body).toBe("No browser is logged in to a.ch. Log in to a.ch in your browser, then try again.");
   });
 
@@ -56,6 +71,7 @@ describe("failure messages", () => {
       title: "Quit Microsoft Edge first",
       body: "Microsoft Edge is open and keeps its login locked. Quit Microsoft Edge, then retry.",
       retry: true,
+      error: false,
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
     expect(access.title).toBe("Lectern cannot read Google Chrome");
@@ -70,7 +86,9 @@ describe("failure messages", () => {
 
   it("say to open a lecture in the browser whose login expired", () => {
     const message = failureMessage({ kind: "sessionExpired", browser: "Dia" });
-    expect(message.body).toMatch(/^Open any lecture in Dia, then retry\. After you log in, Dia can take up to half a minute/);
+    expect(message.body).toMatch(
+      /^Open any lecture in Dia, then retry\. After you log in, Dia can take up to half a minute/,
+    );
     expect(message.retry).toBe(true);
   });
 
@@ -79,6 +97,14 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "protectedStream" }).retry).toBe(false);
     expect(failureMessage({ kind: "toolMissing", tool: "ffmpeg" }).body).toContain("(ffmpeg)");
     expect(failureMessage({ kind: "diskFull" }).retry).toBe(true);
+  });
+
+  it("mark as errors only what the user cannot fix inside the app", () => {
+    expect(failureMessage({ kind: "protectedStream" }).error).toBe(true);
+    expect(failureMessage({ kind: "unsupportedSite" }).error).toBe(true);
+    expect(failureMessage({ kind: "toolMissing", tool: "ffmpeg" }).error).toBe(true);
+    expect(failureMessage({ kind: "modelMissing" }).error).toBe(false);
+    expect(failureMessage({ kind: "diskFull" }).error).toBe(false);
   });
 
   it("show other details as given, without filling braces in them", () => {

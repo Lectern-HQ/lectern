@@ -58,6 +58,8 @@
 .banner { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--surface); }
 .banner-warn { background: var(--warn-soft); border-color: var(--warn); }
 .banner-warn > .ic { color: var(--warn); }
+.banner-err { background: var(--err-soft); border-color: var(--err); }
+.banner-err > .ic { color: var(--err); }
 .banner > .ic { margin-top: 2px; width: 20px; height: 20px; }
 .banner-title { font-weight: 600; }
 .banner-body { color: var(--text2); margin-top: 2px; text-wrap: pretty; }

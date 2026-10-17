@@ -38,10 +38,10 @@ export function App() {
   }
   if (setup.phase !== "ready") {
     return (
-      <AppShell>
-        <SetupScreen setup={setup} onDownload={models.download} onPause={models.pause} />
+      <div className="frame">
+        <SetupScreen setup={setup} firstRun={firstRunDone} onDownload={models.download} onPause={models.pause} />
         {quitDialog}
-      </AppShell>
+      </div>
     );
   }
   // Leaving a finished job checks the models again, in case they went missing.

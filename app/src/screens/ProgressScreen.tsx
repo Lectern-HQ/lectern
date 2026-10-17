@@ -37,7 +37,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onO
   const failure = cancelled ? undefined : job.failure;
 
   return (
-    <>
+    <div className="progress screen-col">
       <header>
         <h1 className="t-title">{heading(job, transcript)}</h1>
         <div className="t-small text2 code screen-sub">{job.source.replace(/^https:\/\//, "")}</div>
@@ -71,7 +71,7 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onO
           onKeep={() => setConfirming(false)}
         />
       )}
-    </>
+    </div>
   );
 }
 

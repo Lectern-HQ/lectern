@@ -58,13 +58,15 @@
     "kind": "unsupportedSite",
     "title": "This site is not supported",
     "body": "{app} cannot download recordings from this site. Check that the link opens a lecture recording.",
-    "retry": false
+    "retry": false,
+    "error": true
   },
   {
     "kind": "protectedStream",
     "title": "This recording is protected",
     "body": "The site protects this recording against downloading, so {app} cannot transcribe it.",
-    "retry": false
+    "retry": false,
+    "error": true
   },
   {
     "kind": "diskFull",
@@ -76,7 +78,8 @@
     "kind": "toolMissing",
     "title": "{app} is incomplete",
     "body": "Part of the app is missing ({tool}). Install {app} again.",
-    "retry": false
+    "retry": false,
+    "error": true
   },
   {
     "kind": "modelMissing",

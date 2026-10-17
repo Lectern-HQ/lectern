@@ -1,6 +1,10 @@
 /* Layout of the screens: spacing and arrangement only. Colors and shapes are in
    components.css, values in tokens.css. */
 
+/* A sidebar screen keeps the canvas's column width in a wider window, centered. */
+.screen-col { width: 100%; max-width: 760px; margin: 0 auto; }
+.progress { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
+
 .transcribe { padding: 40px 24px 0; display: flex; flex-direction: column; gap: 24px; }
 .link-group { display: flex; flex-direction: column; gap: 10px; }
 .login-line { flex: 1; }
@@ -17,10 +21,17 @@
 .foot-times { padding-left: 24px; }
 .dialog-body { margin: 0; }
 .foot-actions { display: flex; gap: 8px; }
-.setup-sizes { display: flex; gap: 24px; }
 .setup-progress { display: flex; flex-direction: column; gap: 8px; }
+.frame { height: 100%; position: relative; }
+.setup-col { gap: 16px; }
+.setup-sub { margin: 6px 0 0; }
+.setup-card { display: flex; flex-direction: column; gap: 16px; }
+.setup-sizes { display: flex; gap: 24px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.setup-sizes dd { margin: 0; }
 
 .page-title { font-family: var(--display); font-size: 26px; letter-spacing: -0.025em; }
+.browser-col { width: 660px; }
+.foot-next { height: 40px; font-size: 14px; min-width: 130px; }
 .plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .bi-name { flex: 1; }
 .numbered { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -30,17 +41,23 @@
 .welcome-main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 48px 56px; }
 .welcome-text { display: flex; flex-direction: column; gap: 20px; max-width: 400px; }
 .welcome-text .t-display { font-size: 32px; }
-.welcome-mark { width: 44px; height: 44px; fill: var(--accent); }
 .welcome-promise { font-size: 16px; }
 .welcome-start { min-width: 180px; }
 .welcome .foot-line { gap: 20px; }
-.welcome .plane { width: 420px; flex: none; padding: 112px 40px 0; overflow: hidden; }
+.welcome .plane { width: 44%; flex: none; padding: 112px 40px 0; overflow: hidden; position: relative; }
+.welcome .plane .tr p { max-width: 34ch; }
+.welcome .plane::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(to bottom, transparent, var(--accent)); }
 
+.access-page { padding: 28px 44px; }
 .access { display: flex; gap: 40px; align-items: center; }
 .access-text { width: 420px; gap: 16px; }
-.access-drawing { flex: 1; margin: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.access-text .foot { margin-top: 6px; }
+.access-drawing { flex: 1; margin: 0; padding-left: 36px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .macdlg-message { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
 .macdlg-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+.macdlg-part { position: relative; }
+.macdlg-num { position: absolute; left: -48px; top: 0; }
+.foot-next-sm { min-width: 130px; }
 .access-note { text-align: center; max-width: 320px; margin: 0; }
 
 /* Settings: tabs, then ruled sections (from the design canvas, "6 Settings"). */
@@ -51,19 +68,22 @@
 .tab:not([aria-selected="true"]):hover { color: var(--text); }
 .card { border-top: 1px solid var(--line-strong); padding: 16px 0; }
 .settings-h { margin: 0; font-size: 14px; font-weight: 600; }
-.settings-general { display: flex; gap: 20px; align-items: flex-start; }
-.settings-browsers { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.settings-general { display: grid; grid-template-columns: minmax(0, 385fr) minmax(0, 300fr); gap: 20px; align-items: start; }
+.settings-browsers { min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .settings-browsers .t-cap { margin: -8px 0 0; }
-.settings-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: 18px; }
+.settings-side { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.settings-side .language-picker { width: 100%; }
 .settings-folder { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-privacy { display: flex; flex-direction: column; gap: 14px; }
 .privacy-row { display: flex; gap: 14px; }
 .privacy-row > .card { flex: 1; }
+.privacy-list { padding: 16px; }
 .privacy-list ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .settings-folder-row { display: flex; gap: 8px; }
 .settings-folder-row .settings-folder { flex: 1; min-width: 0; }
 .settings-problem { margin: 6px 0 0; color: var(--err); }
 .bi-note { display: block; font-weight: 400; }
+.settings-browsers .bl { grid-template-columns: 1fr; }
 .settings-browsers .bi { height: auto; min-height: 48px; padding: 6px 4px; }
 .settings-switch { position: relative; display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
 .settings-switch input { position: absolute; opacity: 0; width: 40px; height: 24px; margin: 0; cursor: pointer; }
