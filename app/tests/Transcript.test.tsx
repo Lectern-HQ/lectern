@@ -31,6 +31,7 @@ const TRANSCRIPT: Transcript = {
   date: "2026-10-13",
   duration: 6300,
   folder: "~/Documents/Lectern Transcripts",
+  historyError: null,
 };
 
 const writeText = vi.fn();

@@ -141,6 +141,22 @@ export interface Transcript {
   duration: number;
   /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
   folder: string;
+  /** Why a new transcript could not be added to History, or null. Its files are saved either way. */
+  historyError: string | null;
+}
+
+/** One transcript made before, as the History screen lists it (`Row` in `history.rs`). No path. */
+export interface HistoryRow {
+  /** Its id, to open or delete it. */
+  id: number;
+  /** The lecture's title. */
+  title: string;
+  /** The language code it was made in. */
+  language: string;
+  /** The day it was made, `YYYY-MM-DD`. */
+  date: string;
+  /** How long the recording runs, in seconds. */
+  duration: number;
 }
 
 /** Whether the speech models are installed (`Status` in `app/src-tauri/src/system/install.rs`). */
@@ -200,6 +216,21 @@ export type ExportFormat = string;
  */
 export function exportTranscript(format: ExportFormat): Promise<string | null> {
   return invoke<string | null>("export_transcript", { format });
+}
+
+/** The transcripts made before, newest first; one whose files are gone is left out. */
+export function historyRows(): Promise<HistoryRow[]> {
+  return invoke<HistoryRow[]>("history_rows");
+}
+
+/** The transcript with `id`, read back by Rust. It becomes the one Export and Show in Finder act on. */
+export function openHistory(id: number): Promise<Transcript> {
+  return invoke<Transcript>("open_history", { id });
+}
+
+/** Deletes the transcript with `id` (its four files; a kept recording stays). Resolves to the rows left. */
+export function deleteHistory(id: number): Promise<HistoryRow[]> {
+  return invoke<HistoryRow[]>("delete_history", { id });
 }
 
 /** Shows the last transcript selected in the Finder; Rust asks the system. Rejects with the reason. */

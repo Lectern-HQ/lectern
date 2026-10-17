@@ -8,17 +8,18 @@
 mod events;
 mod failure;
 mod time_left;
+mod transcript;
 mod view;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use lectern_cookie_reader::CookieFile;
-use serde::Serialize;
 
 pub use events::{Events, Sink};
 pub use failure::JobFailure;
 use time_left::TimeLeft;
+pub use transcript::{Saved, Transcript};
 pub use view::{JobView, StepId};
 
 use crate::places;
@@ -94,38 +95,6 @@ struct PreparedAudio {
     silences: Vec<Silence>,
 }
 
-/// What a job produces.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Transcript {
-    /// The lecture's title from the site, or [`save::FALLBACK_TITLE`] when it gives none.
-    pub title: String,
-    /// The language the transcript was made in, a code from `app/shared/languages.json`.
-    pub language: String,
-    /// The long silences found, for the "Break skipped" marker.
-    pub silences: Vec<Silence>,
-    /// The transcript, one segment per stretch of speech.
-    pub segments: Vec<Segment>,
-    /// The four files the transcript was saved as. Kept by Rust for export and the Finder;
-    /// the window gets only [`Transcript::file_name`].
-    #[serde(skip)]
-    pub files: SavedFiles,
-    /// The `.txt` file's name, for the window.
-    pub file_name: String,
-    /// The kept recording's file name, if the user keeps recordings.
-    pub media: Option<String>,
-    /// The transcript for reading: paragraphs with their start time, and the break.
-    pub passages: Vec<save::Passage>,
-    /// The `.txt` text, for Copy all.
-    pub text: String,
-    /// The day of the job, `YYYY-MM-DD`.
-    pub date: String,
-    /// How long the recording runs, in seconds, as far as the speech and silences show.
-    pub duration: f64,
-    /// The folder they were saved in, as the window shows it (`~/Documents/...`).
-    pub folder: String,
-}
-
 /// Runs every step of a job. Each cookie file the session gives is deleted as soon as its
 /// download has ended, whatever the result.
 pub fn run<L, F>(
@@ -156,28 +125,16 @@ where
     let files = save_files(request, &title, &segments, &audio.silences, events)?;
     let media = keep_recording(request, &downloaded.file, &files)?;
     events.done(StepId::Save);
-    Ok(Transcript {
+    Ok(Transcript::from_saved(Saved {
         title,
         language: request.language.into(),
-        passages: save::passages(&segments, &audio.silences),
-        text: save::to_txt(&segments, &audio.silences),
         date: request.date.into(),
-        duration: duration(&segments, &audio.silences),
-        silences: audio.silences,
-        segments,
-        file_name: places::file_name(&files.txt),
-        files,
-        media: media.as_deref().map(places::file_name),
         folder: request.output_shown.into(),
-    })
-}
-
-/// How long the recording runs, in seconds: the latest end among the speech and the
-/// silences (a silence running to the end counts from its start).
-fn duration(segments: &[Segment], silences: &[Silence]) -> f64 {
-    let speech = segments.iter().map(|s| s.end);
-    let quiet = silences.iter().map(|s| s.end.unwrap_or(s.start));
-    speech.chain(quiet).fold(0.0, f64::max)
+        media: media.as_deref().map(places::file_name),
+        files,
+        segments,
+        silences: audio.silences,
+    }))
 }
 
 /// How a job ended, as the window is told: if the user pressed Cancel, the job counts as
@@ -480,22 +437,6 @@ mod tests {
         let login = crate::testing::login_with(value);
         paths.push(login.cookies.path().to_owned());
         Ok(login)
-    }
-
-    #[test]
-    fn the_duration_is_the_latest_end_of_speech_or_silence() {
-        let speech = [Segment {
-            start: 1.0,
-            end: 9.0,
-            text: "x".into(),
-        }];
-        let open_end = Silence {
-            start: 12.0,
-            end: None,
-        };
-        assert_eq!(duration(&speech, &[]), 9.0);
-        assert_eq!(duration(&speech, &[open_end]), 12.0);
-        assert_eq!(duration(&[], &[]), 0.0);
     }
 
     #[test]

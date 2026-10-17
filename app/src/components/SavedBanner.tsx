@@ -8,6 +8,7 @@ export function SavedBanner({ transcript }: { transcript: Transcript }) {
     <Banner tone="info" icon="check" title={transcript.title}>
       Saved as {transcript.fileName} and as subtitles ({SUBTITLE_EXTENSIONS}) in {transcript.folder}.
       {transcript.media && ` The recording is kept as ${transcript.media}.`}
+      {transcript.historyError && ` It could not be added to History: ${transcript.historyError}.`}
     </Banner>
   );
 }

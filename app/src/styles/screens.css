@@ -124,3 +124,15 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .drop-problem { margin: -12px 0 0; color: var(--err); }
 .cookies-guide summary { cursor: pointer; width: fit-content; }
 .cookies-guide ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; max-width: 60ch; }
+
+/* History: the canvas's columns (title, date, language, length, actions) */
+.history { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; }
+.history-head { align-items: center; }
+.history-search { width: 260px; }
+.history-grid { display: grid; grid-template-columns: 1fr 92px 64px 78px 140px; gap: 12px; align-items: center; }
+.history-columns { padding: 0 4px 8px; }
+.history-rows { overflow-y: auto; min-height: 0; }
+.history-actions { display: flex; gap: 2px; justify-content: flex-end; }
+.history-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding-bottom: 40px; }
+.history-empty p { margin: 0; max-width: 340px; }
+.history-empty .btn { margin-top: 6px; }

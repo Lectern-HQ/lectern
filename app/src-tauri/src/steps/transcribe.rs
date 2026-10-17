@@ -17,7 +17,7 @@ use crate::system::models::Models;
 use crate::system::process::{self, Cancel, ToolError};
 
 /// One stretch of speech, in seconds from the start of the recording.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Segment {
     /// Where the speech starts, in seconds.
     pub start: f64,

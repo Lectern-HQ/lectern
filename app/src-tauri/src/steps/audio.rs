@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::system::lock::lock;
 use crate::system::process::{self, Cancel, ToolError};
@@ -35,7 +35,7 @@ pub struct Progress {
 
 /// A stretch of silence, in seconds from the start. `end` is `None` when the silence runs
 /// to the end of the recording.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Silence {
     /// Where the silence starts, in seconds.

@@ -132,6 +132,14 @@
 
 .btn, .nav, .tab, .lnk { transition: background-color 0.12s ease-out, border-color 0.12s ease-out, color 0.12s ease-out, transform 0.12s ease-out; }
 
+/* Ruled rows, as the History list draws them */
+.rows { border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
+.row { min-height: 56px; padding: 8px 4px; border-top: 1px solid var(--line); color: var(--text); }
+.row:first-child { border-top: 0; }
+.row-title { font: inherit; font-weight: 500; color: var(--text); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; padding: 0; cursor: pointer; }
+.row-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.empty-icon { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; background: var(--sunken); color: var(--text2); }
+
 @media (prefers-reduced-motion: reduce) {
   .bar > i { transition: none; }
   .spin { animation: none; }

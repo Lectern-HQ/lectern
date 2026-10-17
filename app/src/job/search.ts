@@ -29,6 +29,11 @@ export function splitMatches(text: string, query: string, first = 0): Piece[] {
   return pieces;
 }
 
+/** Whether `text` holds `query`, case-insensitive; an empty search matches everything. */
+export function matches(text: string, query: string): boolean {
+  return !query.trim() || countMatches(text, query) > 0;
+}
+
 /** How many times `query` appears in `text`, case-insensitive. */
 export function countMatches(text: string, query: string): number {
   return splitMatches(text, query).filter((p) => p.match !== undefined).length;

@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 use super::exclusive;
 use crate::drops::Drops;
 use crate::finished::Finished;
+use crate::history::History;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
@@ -63,6 +64,12 @@ pub async fn start_job<R: Runtime>(
     events.end(&result);
     let transcript = result?;
     app.state::<Finished>().set(transcript.files.clone());
+    // The files are saved either way; the window says if History could not take them.
+    let history_error = app.state::<History>().add(&transcript).err();
+    let transcript = Transcript {
+        history_error,
+        ..transcript
+    };
     if let Some(file) = dropped {
         super::drops::delete_dropped_if_asked(&app, &file);
     }

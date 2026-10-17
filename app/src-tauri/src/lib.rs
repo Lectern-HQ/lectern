@@ -12,6 +12,7 @@ mod browsers;
 mod commands;
 mod drops;
 mod finished;
+mod history;
 mod job;
 mod jobs;
 mod places;
@@ -56,6 +57,9 @@ pub fn run() {
             commands::settings::choose_keep_media,
             commands::transcript::export_transcript,
             commands::transcript::show_transcript,
+            commands::history::history_rows,
+            commands::history::open_history,
+            commands::history::delete_history,
             commands::drops::watch_drops,
             commands::drops::dropped_cookies,
             commands::drops::forget_dropped,
@@ -67,6 +71,7 @@ pub fn run() {
         ])
         .setup(|app| {
             places::clean_work_dir_at_start(app.handle())?;
+            app.manage(history::History::of(app.handle())?);
             let name = app.package_info().name.clone();
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(&name)?;

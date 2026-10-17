@@ -88,9 +88,11 @@ describe("transcribing a lecture", () => {
         date: "2026-10-14",
         duration: 0,
         folder: "~/Documents/Lectern Transcripts",
+        historyError: "History could not be saved: disk full",
       }),
     );
     expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();
+    expect(screen.getByText(/It could not be added to History: History could not be saved: disk full\./)).toBeTruthy();
     expect(screen.getByText(/The recording is kept as 2026-10-14 Politics\.mp4\./)).toBeTruthy();
     expect(screen.getByText(/Saved as 2026-10-14 Politics\.txt and as subtitles \(\.srt, \.vtt\)/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
@@ -199,5 +201,17 @@ describe("transcribing a lecture", () => {
     act(() => fake.sendQuitRequest());
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(invoke).toHaveBeenCalledWith("quit_app");
+  });
+});
+
+describe("the sidebar", () => {
+  it("leads to History, whose empty state leads back to Transcribe", async () => {
+    fake.handlers.set("history_rows", () => []);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "History" }));
+    expect(await screen.findByRole("heading", { name: "No transcripts yet" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "History" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe a lecture" }));
+    expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });
 });

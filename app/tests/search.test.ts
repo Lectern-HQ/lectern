@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countMatches, splitMatches } from "../src/job/search";
+import { countMatches, matches, splitMatches } from "../src/job/search";
 import { formatDay, formatDuration } from "../src/job/units";
 
 describe("search in the transcript", () => {
@@ -14,6 +14,9 @@ describe("search in the transcript", () => {
     expect(splitMatches("abc", " ")).toEqual([{ text: "abc" }]);
     expect(splitMatches("abc", "x")).toEqual([{ text: "abc" }]);
     expect(countMatches("aaa", "a")).toBe(3);
+    expect(matches("Droit des obligations", "DROIT")).toBe(true);
+    expect(matches("Droit", "physics")).toBe(false);
+    expect(matches("Droit", "  ")).toBe(true);
   });
 });
 

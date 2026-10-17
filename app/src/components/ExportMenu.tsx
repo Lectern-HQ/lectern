@@ -4,20 +4,35 @@ import type { ExportFormat } from "../api/tauri";
 import { EXPORTS } from "../job/exports";
 import { Icon } from "./Icons";
 
+/** Props of {@link ExportMenu}. */
+interface Props {
+  /** Called with the format the user picks. */
+  onExport: (format: ExportFormat) => void;
+  /** Draws the button as an icon only, with this as its accessible name (for a row). */
+  iconLabel?: string;
+}
+
 /** The Export button and its menu of formats. */
-export function ExportMenu({ onExport }: { onExport: (format: ExportFormat) => void }) {
+export function ExportMenu({ onExport, iconLabel }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <div className="menu-anchor">
       <button
-        className="btn"
+        className={iconLabel ? "ib" : "btn"}
         type="button"
+        aria-label={iconLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        Export
-        <Icon name="chevron" small />
+        {iconLabel ? (
+          <Icon name="download" small />
+        ) : (
+          <>
+            Export
+            <Icon name="chevron" small />
+          </>
+        )}
       </button>
       {open && (
         <div className="menu" role="menu" aria-label="Export as">
