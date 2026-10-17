@@ -764,14 +764,16 @@ mod tests {
                 Session {
                     login: |_: &str| login_saved_late(&mut cookie_paths, usize::MAX),
                     poll: Duration::from_millis(20),
-                    patience: Duration::from_millis(200),
+                    patience: Duration::from_millis(500),
                 },
                 &mut Sent::default().events(),
             )
             .unwrap_err();
             assert!(matches!(err, JobFailure::SessionExpired { .. }));
-            assert!(started.elapsed() >= Duration::from_millis(200));
-            assert!(cookie_paths.len() > 3, "read {} times", cookie_paths.len());
+            assert!(started.elapsed() >= Duration::from_millis(500));
+            // The first read, then at least two while waiting: a slow runner manages
+            // fewer reads than 500 / 20 suggests, so only the repeat itself is checked.
+            assert!(cookie_paths.len() >= 3, "read {} times", cookie_paths.len());
             assert_eq!(runs(&count), 1);
         }
 
