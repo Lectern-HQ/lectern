@@ -38,6 +38,9 @@ pub struct Transcript {
     pub duration: f64,
     /// The folder they were saved in, as the window shows it (`~/Documents/...`).
     pub folder: String,
+    /// Its id in History, which export and Show in Finder name it by; `None` if History
+    /// could not take it.
+    pub history_id: Option<u64>,
     /// Why a new transcript could not be added to History, if it could not. The files are
     /// saved either way.
     pub history_error: Option<String>,
@@ -79,6 +82,7 @@ impl Transcript {
             files: saved.files,
             segments: saved.segments,
             silences: saved.silences,
+            history_id: None,
             history_error: None,
         }
     }
@@ -133,6 +137,7 @@ mod tests {
         assert_eq!(transcript.duration, 4.0);
         assert_eq!(transcript.passages.len(), 1);
         assert!(transcript.text.contains("Hello."));
+        assert_eq!(transcript.history_id, None);
         assert_eq!(transcript.history_error, None);
     }
 }

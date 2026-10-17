@@ -25,8 +25,8 @@ export interface History {
   remove: (id: number) => void;
 }
 
-/** History from Rust. Copy and Export first open the transcript in Rust, so they act on
- *  exactly the files the transcript view would. */
+/** History from Rust. Rows are named by id: Copy reads the transcript from Rust, Export
+ *  has Rust export that transcript's own file. */
 export function useHistory(): History {
   const { value, save } = useSaved("history", historyRows);
   const [reading, setReading] = useState<Transcript>();
@@ -45,7 +45,10 @@ export function useHistory(): History {
     open: (id) => withOpened(id, setReading),
     close: () => setReading(undefined),
     copy: (id) => withOpened(id, (transcript) => actions.copy(transcript.text)),
-    exportAs: (id, format) => withOpened(id, () => actions.exportAs(format)),
+    exportAs: (id, format) => {
+      setProblem(undefined);
+      actions.exportAs(format, id);
+    },
     remove: (id) => {
       setProblem(undefined);
       void save(deleteHistory(id)).then((reason) => reason && failed(reason));

@@ -4,6 +4,7 @@ import type { HistoryRow } from "../api/tauri";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { HistoryList } from "../components/HistoryList";
 import { Icon } from "../components/Icons";
+import { SearchBox } from "../components/SearchBox";
 import type { History } from "../hooks/useHistory";
 import { matches } from "../job/search";
 import { TranscriptScreen } from "./TranscriptScreen";
@@ -29,17 +30,7 @@ export function HistoryScreen({ history, onTranscribe }: Props) {
       <div className="between history-head">
         <h1 className="t-title">History</h1>
         {rows && rows.length > 0 && (
-          <label className="field history-search">
-            <Icon name="search" small />
-            <input
-              className="bare"
-              type="search"
-              placeholder="Search transcripts"
-              aria-label="Search transcripts"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
+          <SearchBox label="Search transcripts" className="history-search" query={query} onQuery={setQuery} />
         )}
       </div>
       {status && (

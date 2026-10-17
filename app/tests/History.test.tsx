@@ -31,6 +31,7 @@ function opened(id: number): Transcript {
     date: row.date,
     duration: row.duration,
     folder: "~/Documents/Lectern Transcripts",
+    historyId: id,
     historyError: null,
   };
 }
@@ -92,7 +93,7 @@ describe("the History screen", () => {
     expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
   });
 
-  it("copies a row's text and exports it after Rust opened it", async () => {
+  it("copies a row's text, and exports that row's own file by its id", async () => {
     render(<Area />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy Macroeconomics II, Lecture 7" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("[0:00:00] Macroeconomics II, Lecture 7\n"));
@@ -101,8 +102,7 @@ describe("the History screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export Macroeconomics II, Lecture 7" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /\.srt/ }));
     expect(await screen.findByText("Exported to ~/Desktop/a.srt.")).toBeTruthy();
-    const calls = invoke.mock.calls.map(([command]) => command);
-    expect(calls.slice(-2)).toEqual(["open_history", "export_transcript"]);
+    expect(invoke).toHaveBeenLastCalledWith("export_transcript", { format: "srt", id: 2 });
   });
 
   it("deletes only after asking, and shows the rows Rust says are left", async () => {

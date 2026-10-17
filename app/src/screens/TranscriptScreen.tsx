@@ -45,8 +45,8 @@ export function TranscriptScreen({ transcript, onBack }: Props) {
           <Icon name="copy" small />
           Copy all
         </button>
-        <ExportMenu onExport={exportAs} />
-        <button className="btn" type="button" onClick={show}>
+        <ExportMenu onExport={(format) => exportAs(format, transcript.historyId)} />
+        <button className="btn" type="button" onClick={() => show(transcript.historyId)}>
           <Icon name="folder" small />
           Show in Finder
         </button>

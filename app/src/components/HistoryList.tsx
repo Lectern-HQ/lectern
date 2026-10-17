@@ -28,7 +28,7 @@ export function HistoryList({ rows, onOpen, onCopy, onExport, onDelete }: Props)
         <span>Duration</span>
         <span />
       </div>
-      <ul className="rows history-rows" aria-label="Past transcripts">
+      <ul className="rows" aria-label="Past transcripts">
         {rows.map((row) => (
           <li className="row history-grid" key={row.id}>
             <button className="row-title" type="button" onClick={() => onOpen(row.id)}>

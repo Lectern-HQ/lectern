@@ -50,7 +50,7 @@ impl Entry {
         let files = self.files();
         let (segments, silences) = save::read(&files)
             .map_err(|e| format!("this transcript's files could not be read: {e}"))?;
-        Ok(Transcript::from_saved(Saved {
+        let transcript = Transcript::from_saved(Saved {
             title: self.title.clone(),
             language: self.language.clone(),
             date: self.date.clone(),
@@ -59,7 +59,11 @@ impl Entry {
             files,
             segments,
             silences,
-        }))
+        });
+        Ok(Transcript {
+            history_id: Some(self.id),
+            ..transcript
+        })
     }
 }
 
@@ -113,8 +117,8 @@ impl History {
         places::data_dir(app).map(|dir| Self::at(dir.join(FILE_NAME)))
     }
 
-    /// Adds a new transcript, with a new id.
-    pub fn add(&self, transcript: &Transcript) -> Result<(), String> {
+    /// Adds a new transcript, with a new id, and returns that id.
+    pub fn add(&self, transcript: &Transcript) -> Result<u64, String> {
         let _busy = lock(&self.busy);
         let entries = self.load()?;
         let after_last = entries
@@ -122,8 +126,10 @@ impl History {
             .map(|e| e.id.saturating_add(1))
             .max()
             .unwrap_or(0);
-        let added = entry_for(now_millis().max(after_last), transcript)?;
-        self.store(&[entries, vec![added]].concat())
+        let id = now_millis().max(after_last);
+        let added = entry_for(id, transcript)?;
+        self.store(&[entries, vec![added]].concat())?;
+        Ok(id)
     }
 
     /// The transcripts whose files are still there, newest first. One the user moved or
@@ -242,8 +248,9 @@ pub(crate) mod tests {
         let history = History::at(dir.join("data/history.json"));
         assert_eq!(history.rows().unwrap(), []);
         history.add(&saved(&dir, "Algebra")).unwrap();
-        history.add(&saved(&dir, "Physics")).unwrap();
+        let added = history.add(&saved(&dir, "Physics")).unwrap();
         let rows = history.rows().unwrap();
+        assert_eq!(rows[0].id, added);
         let titles: Vec<&str> = rows.iter().map(|r| r.title.as_str()).collect();
         assert_eq!(titles, ["Physics", "Algebra"]);
         let json = serde_json::to_value(&rows[0]).unwrap();
@@ -264,7 +271,14 @@ pub(crate) mod tests {
             .unwrap()
             .transcript("~/Out".into())
             .unwrap();
-        assert_eq!(opened, saved(&dir, "Algebra"));
+        assert_eq!(opened.history_id, Some(id));
+        assert_eq!(
+            Transcript {
+                history_id: None,
+                ..opened
+            },
+            saved(&dir, "Algebra")
+        );
         assert!(history.entry(7).is_err());
         std::fs::remove_file(history.entry(id).unwrap().files().json).unwrap();
         assert_eq!(history.rows().unwrap(), []);

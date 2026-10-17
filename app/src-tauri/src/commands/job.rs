@@ -65,8 +65,12 @@ pub async fn start_job<R: Runtime>(
     let transcript = result?;
     app.state::<Finished>().set(transcript.files.clone());
     // The files are saved either way; the window says if History could not take them.
-    let history_error = app.state::<History>().add(&transcript).err();
+    let (history_id, history_error) = match app.state::<History>().add(&transcript) {
+        Ok(id) => (Some(id), None),
+        Err(reason) => (None, Some(reason)),
+    };
     let transcript = Transcript {
+        history_id,
         history_error,
         ..transcript
     };

@@ -31,6 +31,7 @@ const TRANSCRIPT: Transcript = {
   date: "2026-10-13",
   duration: 6300,
   folder: "~/Documents/Lectern Transcripts",
+  historyId: 7,
   historyError: null,
 };
 
@@ -116,7 +117,7 @@ describe("the transcript view", () => {
     ).toEqual([".txtPlain text", ".srtSubtitles", ".vttWeb subtitles"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: /\.srt/ }));
     expect(screen.queryByRole("menu")).toBeNull();
-    expect(invoke).toHaveBeenCalledWith("export_transcript", { format: "srt" });
+    expect(invoke).toHaveBeenCalledWith("export_transcript", { format: "srt", id: 7 });
     expect((await screen.findByRole("status")).textContent).toBe("Exported to ~/Desktop/a.srt.");
   });
 
@@ -138,7 +139,7 @@ describe("the transcript view", () => {
   it("asks Rust to show the transcript in the Finder, and says why if it cannot", async () => {
     fake.handlers.set("show_transcript", () => undefined);
     fireEvent.click(screen.getByRole("button", { name: "Show in Finder" }));
-    expect(invoke).toHaveBeenCalledWith("show_transcript");
+    expect(invoke).toHaveBeenCalledWith("show_transcript", { id: 7 });
     await act(async () => {});
     expect(screen.queryByRole("status")).toBeNull();
     fake.handlers.set("show_transcript", () => Promise.reject("no transcript has been made yet"));

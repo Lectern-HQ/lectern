@@ -88,6 +88,7 @@ describe("transcribing a lecture", () => {
         date: "2026-10-14",
         duration: 0,
         folder: "~/Documents/Lectern Transcripts",
+        historyId: null,
         historyError: "History could not be saved: disk full",
       }),
     );
