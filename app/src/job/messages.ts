@@ -34,8 +34,9 @@ export function breakSkipped(minutes: number): string {
   return phrase("breakSkipped", { minutes });
 }
 
-/** Turns words from the Rust side into a sentence for the user. */
-export function sentence(text: string): string {
+/** Turns words from the Rust side (a text, or the reason a call was refused) into a sentence for the user. */
+export function sentence(words: unknown): string {
+  const text = words == null ? "" : String(words);
   if (!text) return "Something went wrong.";
   const capitalised = text.charAt(0).toUpperCase() + text.slice(1);
   return /[.!?]$/.test(capitalised) ? capitalised : `${capitalised}.`;

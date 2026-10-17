@@ -1,0 +1,70 @@
+/**
+ * No stretch of code is written twice: the same 6 meaningful lines (blank lines, comments,
+ * imports and lines of only brackets left out) may not appear in two places in `src/` or in
+ * the Rust app's code outside its tests. This test fails otherwise; repeated code belongs in
+ * one shared function. Duplicated behaviour written differently is not caught here and is
+ * checked in review.
+ */
+
+import { describe, expect, it } from "vitest";
+
+/** The interface's and the Rust app's source files, as text, keyed by path. */
+const SOURCES = {
+  ...import.meta.glob<string>("../src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob<string>("../src-tauri/src/**/*.rs", { query: "?raw", import: "default", eager: true }),
+};
+
+/** How many meaningful lines in a row count as a repeat. */
+const WINDOW = 6;
+/** Lines that carry no logic of their own. */
+const SKIPPED = /^(\/\/|\/\*|\*|import\s|use\s|pub use\s|mod\s|pub mod\s|#\[|[\s(){}[\];,.>]*$)/;
+
+/** A meaningful line and where it is. */
+interface Line {
+  /** The line, trimmed. */
+  readonly text: string;
+  /** `file:line`. */
+  readonly at: string;
+}
+
+/** The meaningful lines of `text`; a Rust file's test module is left out. */
+export function meaningful(file: string, text: string): Line[] {
+  const all = text.split("\n");
+  const end = file.endsWith(".rs") ? all.findIndex((l) => l.trim() === "#[cfg(test)]") : -1;
+  return all
+    .slice(0, end < 0 ? all.length : end)
+    .map((line, index) => ({ text: line.trim(), at: `${file}:${index + 1}` }))
+    .filter((line) => !SKIPPED.test(line.text));
+}
+
+/** `first and second` for each stretch of `WINDOW` lines found in two places. */
+export function repeats(files: Record<string, string>): string[] {
+  const seen = new Map<string, string>();
+  const found: string[] = [];
+  let last = "";
+  for (const [file, text] of Object.entries(files)) {
+    const lines = meaningful(file, text);
+    for (let i = 0; i + WINDOW <= lines.length; i++) {
+      const key = lines.slice(i, i + WINDOW).map((l) => l.text).join("\n");
+      const first = seen.get(key);
+      if (first === undefined) seen.set(key, lines[i].at);
+      else if (first !== last) found.push(`${first} and ${lines[i].at}`);
+      if (first !== undefined) last = first;
+    }
+  }
+  return found;
+}
+
+describe("duplicated code", () => {
+  it("is not in src/ or the Rust app", () => {
+    expect(Object.keys(SOURCES).length).toBeGreaterThan(40);
+    expect(repeats(SOURCES)).toEqual([]);
+  });
+
+  it("is found across files, without counting comments or brackets", () => {
+    const body = ["const a = load();", "// a note", "if (a) {", "  save(a);", "}", "send(a);", "log(a);", "done(a);"];
+    const found = repeats({ "a.ts": body.join("\n"), "b.ts": ["other();", ...body].join("\n") });
+    expect(found).toEqual(["a.ts:1 and b.ts:2"]);
+    expect(repeats({ "c.ts": body.slice(0, 5).join("\n"), "d.ts": body.slice(0, 5).join("\n") })).toEqual([]);
+  });
+});

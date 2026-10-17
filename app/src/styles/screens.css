@@ -105,7 +105,7 @@
 .transcript-search { width: 280px; gap: 6px; }
 .search-count { white-space: nowrap; }
 .grow { flex: 1; }
-.transcript-status { margin: 0; }
+.status-line { margin: 0; }
 .transcript-body { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding-top: 6px; }
 .menu-anchor { position: relative; }
 .menu { position: absolute; top: 42px; right: 0; width: 230px; z-index: 4; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; gap: 2px; }

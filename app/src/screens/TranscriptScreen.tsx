@@ -4,6 +4,7 @@ import type { Transcript } from "../api/tauri";
 import { ExportMenu } from "../components/ExportMenu";
 import { Icon } from "../components/Icons";
 import { SearchField } from "../components/SearchField";
+import { StatusLine } from "../components/StatusLine";
 import { TranscriptHeader } from "../components/TranscriptHeader";
 import { TranscriptText } from "../components/TranscriptText";
 import { useTranscriptActions } from "../hooks/useTranscriptActions";
@@ -51,11 +52,7 @@ export function TranscriptScreen({ transcript, onBack }: Props) {
           Show in Finder
         </button>
       </div>
-      {status && (
-        <p className="t-cap transcript-status" role="status">
-          {status}
-        </p>
-      )}
+      <StatusLine text={status} />
       <div className="transcript-body" ref={textRef}>
         <TranscriptText passages={transcript.passages} query={query} current={current} />
       </div>
