@@ -1,31 +1,29 @@
 //! Downloading over HTTPS on a thread of its own, so the caller can stop waiting the
 //! moment the user presses Cancel, even while a read is blocked on a slow network.
 //!
-//! Only HTTPS is allowed (`Client::secure`); the certificates are checked against the
-//! roots built into the app. Error words never contain a link: the site may redirect to a
-//! signed address, and signed addresses are never shown or logged.
+//! Only HTTPS is allowed (`Client::secure`); certificates are checked against the
+//! system's trusted roots. The client is the one the updater uses (`reqwest` with
+//! `rustls`), so the app holds one HTTP stack. Error words never contain a link: the site
+//! may redirect to a signed address, and signed addresses are never shown or logged.
 
-use std::io::Read;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::Duration;
 
 /// Longest wait for the connection, including the TLS handshake.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-/// Longest wait for the reply's headers once the request is sent.
-const REPLY_TIMEOUT: Duration = Duration::from_secs(60);
+/// Longest wait for the next bytes of the reply, its headers included.
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// Upper bound for a whole download, so a connection that hangs forever cannot keep its
 /// thread alive forever. A download stopped by it resumes on the next try.
 const WHOLE_DOWNLOAD_LIMIT: Duration = Duration::from_secs(6 * 60 * 60);
 /// Redirects followed at most (the model host sends one, to its file store).
-const MAX_REDIRECTS: u32 = 5;
-/// Bytes read at a time.
-const CHUNK: usize = 256 * 1024;
+const MAX_REDIRECTS: usize = 5;
 /// Chunks waiting for the caller at most, so a slow disk slows the download instead of
 /// filling memory.
 const QUEUE: usize = 8;
 
 /// Makes requests with the app's settings.
-pub struct Client(ureq::Agent);
+pub struct Client(reqwest::Client);
 
 impl Client {
     /// The client the app uses: HTTPS only.
@@ -41,17 +39,20 @@ impl Client {
 
     /// A client with every setting above; `https_only` is false only in tests.
     fn with_https_only(https_only: bool) -> Self {
-        let config = ureq::Agent::config_builder()
+        // rustls needs its crypto provider chosen once; the updater chooses the same one.
+        // Already chosen is fine.
+        drop(rustls::crypto::ring::default_provider().install_default());
+        let client = reqwest::Client::builder()
             .https_only(https_only)
-            .http_status_as_error(false)
-            .max_redirects(MAX_REDIRECTS)
-            .timeout_connect(Some(CONNECT_TIMEOUT))
-            .timeout_recv_response(Some(REPLY_TIMEOUT))
-            .timeout_global(Some(WHOLE_DOWNLOAD_LIMIT))
+            .redirect(reqwest::redirect::Policy::limited(MAX_REDIRECTS))
+            .connect_timeout(CONNECT_TIMEOUT)
+            .read_timeout(READ_TIMEOUT)
+            .timeout(WHOLE_DOWNLOAD_LIMIT)
             // The crate's name, from Cargo.toml, so the name is not written here again.
             .user_agent(env!("CARGO_PKG_NAME"))
-            .build();
-        Self(ureq::Agent::new_with_config(config))
+            .build()
+            .expect("the HTTPS client is built from settings that are always valid");
+        Self(client)
     }
 
     /// Starts downloading `url` from byte `from` (0 for the whole file) on its own thread.
@@ -62,12 +63,9 @@ impl Client {
         let (sender, receiver) = sync_channel(QUEUE);
         let mut request = self.0.get(url);
         if from > 0 {
-            request = request.header("Range", format!("bytes={from}-"));
+            request = request.header(reqwest::header::RANGE, format!("bytes={from}-"));
         }
-        std::thread::spawn(move || match request.call() {
-            Ok(reply) => stream(reply, &sender),
-            Err(e) => drop(sender.send(Message::Failed(describe(&e)))),
-        });
+        std::thread::spawn(move || tauri::async_runtime::block_on(stream(request, &sender)));
         receiver
     }
 }
@@ -96,34 +94,30 @@ pub struct Head {
     pub content_length: Option<u64>,
 }
 
-/// Sends the reply's head, then its body in chunks, until the body ends or the caller
-/// stops listening.
-fn stream(reply: ureq::http::Response<ureq::Body>, sender: &SyncSender<Message>) {
-    let header = |name: &str| {
-        reply
-            .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
+/// Sends the request, then the reply's head, then its body in chunks, until the body ends
+/// or the caller stops listening.
+async fn stream(request: reqwest::RequestBuilder, sender: &SyncSender<Message>) {
+    let mut reply = match request.send().await {
+        Ok(reply) => reply,
+        Err(e) => return drop(sender.send(Message::Failed(describe(&e)))),
     };
     let head = Head {
         status: reply.status().as_u16(),
-        content_range: header("content-range"),
-        content_length: header("content-length").and_then(|v| v.parse().ok()),
+        content_range: reply
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned),
+        content_length: reply.content_length(),
     };
     if sender.send(Message::Head(head)).is_err() {
         return;
     }
-    let mut body = reply.into_body().into_reader();
     loop {
-        let mut chunk = vec![0; CHUNK];
-        let message = match body.read(&mut chunk) {
-            Ok(0) => Message::End,
-            Ok(n) => {
-                chunk.truncate(n);
-                Message::Data(chunk)
-            }
-            Err(e) => Message::Failed(describe_io(&e)),
+        let message = match reply.chunk().await {
+            Ok(Some(bytes)) => Message::Data(bytes.to_vec()),
+            Ok(None) => Message::End,
+            Err(e) => Message::Failed(describe(&e)),
         };
         let last = !matches!(message, Message::Data(_));
         if sender.send(message).is_err() || last {
@@ -132,27 +126,35 @@ fn stream(reply: ureq::http::Response<ureq::Body>, sender: &SyncSender<Message>)
     }
 }
 
-/// A request error in words for the user, without the link it was for.
-fn describe(error: &ureq::Error) -> String {
-    match error {
-        ureq::Error::Io(e) => describe_io(e),
-        ureq::Error::Timeout(_) => "the connection timed out".into(),
-        ureq::Error::HostNotFound => "the server could not be found".into(),
-        ureq::Error::RequireHttpsOnly(_) => "the server offered an insecure link".into(),
-        ureq::Error::TooManyRedirects | ureq::Error::RedirectFailed => {
-            "the server sent the download elsewhere too many times".into()
-        }
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => {
-            "the server's identity could not be checked".into()
-        }
-        _ => "the connection failed".into(),
-    }
+/// A request error in words for the user, without the link it was for: the error's own
+/// words name the link, so only its kind is used.
+fn describe(error: &reqwest::Error) -> String {
+    let words = if error.is_timeout() {
+        "the connection timed out"
+    } else if error.is_redirect() {
+        "the server sent the download elsewhere too many times"
+    } else if error.is_builder() && error.url().is_some_and(|u| u.scheme() == "http") {
+        "the server offered an insecure link"
+    } else if caused_by::<rustls::Error>(error) {
+        "the server's identity could not be checked"
+    } else if error.is_connect() {
+        "the connection failed: the server could not be reached"
+    } else {
+        "the connection failed"
+    };
+    words.into()
 }
 
-/// A network read error in words for the user. `io::Error`'s own words for a network
-/// failure never contain a link.
-fn describe_io(error: &std::io::Error) -> String {
-    format!("the connection failed: {error}")
+/// Whether `error`, or an error behind it, is an `E`.
+fn caused_by<E: std::error::Error + 'static>(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut cause = Some(error);
+    while let Some(e) = cause {
+        if e.is::<E>() {
+            return true;
+        }
+        cause = e.source();
+    }
+    false
 }
 
 #[cfg(test)]
@@ -227,23 +229,34 @@ mod tests {
         assert!(!why.contains("127.0.0.1"), "{why}");
     }
 
+    /// An error with another one behind it, as a request error has its TLS error.
+    #[derive(Debug)]
+    struct Outer(std::fmt::Error);
+
+    impl std::fmt::Display for Outer {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("outer")
+        }
+    }
+
+    impl std::error::Error for Outer {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
     #[test]
-    fn request_errors_are_described_without_links() {
-        assert_eq!(
-            describe(&ureq::Error::HostNotFound),
-            "the server could not be found"
-        );
-        assert_eq!(
-            describe(&ureq::Error::TooManyRedirects),
-            "the server sent the download elsewhere too many times"
-        );
-        assert_eq!(
-            describe(&ureq::Error::Timeout(ureq::Timeout::Connect)),
-            "the connection timed out"
-        );
-        assert_eq!(
-            describe(&ureq::Error::BadUri("https://x/?sig=1".into())),
-            "the connection failed"
-        );
+    fn a_cause_is_found_behind_an_error_and_a_bad_link_names_no_link() {
+        assert!(caused_by::<std::fmt::Error>(&Outer(std::fmt::Error)));
+        assert!(!caused_by::<rustls::Error>(&Outer(std::fmt::Error)));
+        let bad_link = Client::plain()
+            .get_from("https://x/?sig=1 not a link", 0)
+            .recv()
+            .unwrap();
+        let Message::Failed(why) = bad_link else {
+            panic!("{bad_link:?}")
+        };
+        assert!(why.starts_with("the connection failed"), "{why}");
+        assert!(!why.contains("sig") && !why.contains("x/"), "{why}");
     }
 }
