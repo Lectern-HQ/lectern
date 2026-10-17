@@ -23,6 +23,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-store = "2"
+tauri-plugin-updater = "2"
 ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
 zeroize = "1"
 

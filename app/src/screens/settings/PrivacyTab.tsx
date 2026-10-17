@@ -2,7 +2,7 @@ import type { BrowserChoice } from "../../api/tauri";
 import { APP_NAME } from "../../job/messages";
 
 /** What Lectern reads, what it never sends, and when it goes online, as the app does today. */
-export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
+export function PrivacyTab({ choice, updatesOn }: { choice: BrowserChoice | null; updatesOn?: boolean }) {
   const browser = chosenName(choice);
   return (
     <div className="settings-privacy">
@@ -29,7 +29,11 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
       </div>
       <PrivacyList
         title={`${APP_NAME} goes online only to`}
-        items={["Download your lecture from your university's site.", "Download the speech model, once."]}
+        items={[
+          "Download your lecture from your university's site.",
+          "Download the speech model, once.",
+          ...(updatesOn ? [`Check for a new version of ${APP_NAME}, with nothing that identifies you.`] : []),
+        ]}
       />
     </div>
   );

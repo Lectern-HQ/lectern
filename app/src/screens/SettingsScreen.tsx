@@ -34,7 +34,7 @@ export function SettingsScreen(props: SettingsProps) {
         ))}
       </div>
       <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
-        {tab === "general" ? <GeneralTab {...props} /> : <PrivacyTab choice={props.choice} />}
+        {tab === "general" ? <GeneralTab {...props} /> : <PrivacyTab choice={props.choice} updatesOn={props.updatesOn} />}
       </div>
     </section>
   );

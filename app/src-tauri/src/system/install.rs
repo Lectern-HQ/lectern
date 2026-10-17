@@ -202,19 +202,20 @@ fn remove_unknown_files(dir: &Path, models: &[Model]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Sends progress only when it moved by at least one step, and always at the end.
-struct Reporter<'a> {
+/// Sends a download's progress only when it moved by at least one step, and always at the
+/// end. The one way a download (the models, an update) reports to the window.
+pub struct Reporter<F: FnMut(Progress)> {
     /// Bytes in all.
     total: u64,
     /// The last step sent, if any.
     last: Option<u64>,
     /// Where progress goes.
-    send: &'a mut dyn FnMut(Progress),
+    send: F,
 }
 
-impl<'a> Reporter<'a> {
+impl<F: FnMut(Progress)> Reporter<F> {
     /// A reporter for a download of `total` bytes.
-    fn new(total: u64, send: &'a mut dyn FnMut(Progress)) -> Self {
+    pub fn new(total: u64, send: F) -> Self {
         Self {
             total,
             last: None,
@@ -223,7 +224,7 @@ impl<'a> Reporter<'a> {
     }
 
     /// Reports `done` bytes, if that is a new step.
-    fn report(&mut self, done: u64) {
+    pub fn report(&mut self, done: u64) {
         let step = done * STEPS / self.total.max(1);
         if self.last != Some(step) {
             self.last = Some(step);
