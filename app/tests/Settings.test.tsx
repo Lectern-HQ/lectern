@@ -189,6 +189,12 @@ describe("Settings", () => {
     expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("is reached from the main screen's Change, next to the chosen browser's login", async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+  });
+
   it("says on the Privacy tab that updates are checked, once they are set up", async () => {
     fake.handlers.set("check_update", () => ({ kind: "upToDate" }));
     await openSettings();
