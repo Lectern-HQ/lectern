@@ -52,8 +52,9 @@ export function TranscribeScreen(props: Props) {
   return (
     <form className="transcribe screen-col" onSubmit={submit}>
       <LinkField value={text} onChange={setText} problem={problemText(check)} />
+      <LoginArea link={unusable ? "" : link} status={check} drops={drops} browser={browser} onChange={onChangeBrowser} />
       <div className="hero-row">
-        <LoginArea link={unusable ? "" : link} status={check} drops={drops} browser={browser} onChange={onChangeBrowser} />
+        <div className="grow" />
         <LanguagePicker value={language} onChange={setLanguage} />
         <button className="btn btn-primary btn-lg" type="submit" disabled={!link || unusable}>
           Transcribe

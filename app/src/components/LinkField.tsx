@@ -12,11 +12,14 @@ interface Props {
   problem?: string;
 }
 
-/** The large ruled line where the lecture link is pasted. */
+/** The large ruled line where the lecture link is pasted, with where the link comes from above it. */
 export function LinkField({ value, onChange, problem }: Props) {
   const hintId = useId();
   return (
     <div className="link-group">
+      <p className="t-small text2 link-how">
+        Open the lecture in your browser, copy its address from the top bar, and paste it here.
+      </p>
       <label className="hero-field">
         <Icon name="link" />
         <input

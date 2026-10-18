@@ -66,7 +66,7 @@ export function MainArea(props: Props) {
         browser={browser}
         onChangeBrowser={() => onNavigate("settings")}
       >
-        <RecentList onRead={setPast} onSeeAll={() => onNavigate("history")} browser={browser} />
+        <RecentList onRead={setPast} onSeeAll={() => onNavigate("history")} />
       </TranscribeScreen>
     </>
   );

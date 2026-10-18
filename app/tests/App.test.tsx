@@ -218,11 +218,13 @@ describe("the sidebar", () => {
 });
 
 describe("the main screen's first visit", () => {
-  it("says there is no transcript yet and where the link comes from", async () => {
+  it("says where the link comes from and that transcripts will appear under Recent", async () => {
     fake.handlers.set("history_rows", () => []);
     render(<App />);
-    expect(await screen.findByText("No transcripts yet")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Recent" })).toBeTruthy();
+    expect(screen.getByText("No transcripts yet. Your finished transcripts will appear here.")).toBeTruthy();
     expect(screen.getByText(/Open the lecture in your browser, copy its address from the top bar/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "See all" })).toBeNull();
   });
 });
 
