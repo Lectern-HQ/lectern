@@ -43,9 +43,11 @@ interface AreaProps {
 }
 
 /** The main screen's login line: the chosen browser before a link is pasted, then the
- *  login the job will use, with Change unless a dropped cookies.txt is used. */
+ *  login the job will use, with Change unless a dropped cookies.txt is used. Nothing before
+ *  a link is pasted if no browser is chosen. */
 export function LoginArea({ link, status, drops, browser, onChange }: AreaProps) {
   const checked = status?.kind === "usable" ? status : status && null;
+  if (!link && !browser) return null;
   return (
     <div className="quiet-line login-line" aria-live="polite">
       {link ? <LinkLogin link={link} status={checked} drops={drops} /> : browser && <UsingLogin browser={browser} />}
