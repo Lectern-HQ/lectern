@@ -1,16 +1,14 @@
 //! The save step: writes the transcript as `.txt` (with timestamps), `.srt`, `.vtt` and
 //! `.json` into the output folder, and moves the recording there if the user keeps it. The
-//! text formats are in `formats`, the file names in `naming`; only this module touches the
-//! disk.
+//! text formats are in `formats`, the file names in `naming`, the `.json` in `stored`; only
+//! this module and `stored` touch the disk.
 
 mod formats;
 mod naming;
 mod reading;
+mod stored;
 
-use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-
-use serde::{Deserialize, Serialize};
 
 use crate::shared::is_export_format;
 use crate::steps::audio::Silence;
@@ -20,6 +18,9 @@ pub use formats::to_txt;
 use formats::{to_srt, to_vtt};
 pub use naming::{FALLBACK_TITLE, date_from_days, file_stem};
 pub use reading::{Passage, passages};
+#[cfg(test)]
+pub(crate) use stored::tests::{about_of, write_old_json};
+pub use stored::{ABOUT_VERSION, About, about, add_about, read};
 
 /// The files written for one transcript. Kept by Rust; the window gets only their names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +31,8 @@ pub struct SavedFiles {
     pub srt: PathBuf,
     /// Subtitles in WebVTT format.
     pub vtt: PathBuf,
-    /// The segments and silences as JSON, for the transcript view and other tools.
+    /// The segments and silences as JSON, for the transcript view and other tools, with what
+    /// Lectern knows about the transcript.
     pub json: PathBuf,
 }
 
@@ -44,6 +46,14 @@ impl SavedFiles {
             vtt: path("vtt"),
             json: path("json"),
         }
+    }
+
+    /// The four files of the transcript whose `.json` is `json`; `None` if `json` is not a
+    /// transcript's `.json` by its name.
+    pub fn of_json(json: &Path) -> Option<Self> {
+        let stem = json.file_stem()?.to_str()?;
+        let files = Self::at(json.parent()?, stem);
+        (files.json == json).then_some(files)
     }
 
     /// Every file, for checks that apply to all of them.
@@ -62,10 +72,11 @@ impl SavedFiles {
     }
 }
 
-/// Writes the four files into `out_dir` (created if needed).
+/// Writes the four files into `out_dir` (created if needed), the `.json` with `about`.
 pub fn write(
     out_dir: &Path,
     stem: &str,
+    about: &About,
     segments: &[Segment],
     silences: &[Silence],
 ) -> std::io::Result<SavedFiles> {
@@ -74,29 +85,8 @@ pub fn write(
     std::fs::write(&files.txt, to_txt(segments, silences))?;
     std::fs::write(&files.srt, to_srt(segments))?;
     std::fs::write(&files.vtt, to_vtt(segments))?;
-    let stored = Stored {
-        segments: Cow::Borrowed(segments),
-        silences: Cow::Borrowed(silences),
-    };
-    let json = serde_json::to_string_pretty(&stored).expect("segments always serialise");
-    std::fs::write(&files.json, json)?;
+    stored::write_json(&files, about, segments, silences)?;
     Ok(files)
-}
-
-/// What the `.json` file holds: the speech and the long silences.
-#[derive(Serialize, Deserialize)]
-struct Stored<'a> {
-    /// The speech, one segment per stretch.
-    segments: Cow<'a, [Segment]>,
-    /// The long silences.
-    silences: Cow<'a, [Silence]>,
-}
-
-/// The speech and silences of a transcript saved by [`write`], read back from its `.json`.
-pub fn read(files: &SavedFiles) -> std::io::Result<(Vec<Segment>, Vec<Silence>)> {
-    let text = std::fs::read_to_string(&files.json)?;
-    let stored: Stored = serde_json::from_str(&text).map_err(std::io::Error::other)?;
-    Ok((stored.segments.into_owned(), stored.silences.into_owned()))
 }
 
 /// Deletes the four files of a transcript. A file already gone is not an error; a kept
@@ -111,15 +101,19 @@ pub fn remove(files: &SavedFiles) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The name the recording `media` is kept under: `stem` with the recording's own extension.
+pub fn kept_name(media: &Path, stem: &str) -> String {
+    match media.extension() {
+        Some(ext) => format!("{stem}.{}", ext.to_string_lossy()),
+        None => stem.to_owned(),
+    }
+}
+
 /// Moves the downloaded recording `media` into `out_dir` as `stem` with its own extension,
 /// next to the transcript. Never replaces a file: an existing one is an error. Across disks,
 /// it is copied, then removed.
 pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<PathBuf> {
-    let name = match media.extension() {
-        Some(ext) => format!("{stem}.{}", ext.to_string_lossy()),
-        None => stem.to_owned(),
-    };
-    let kept = out_dir.join(name);
+    let kept = out_dir.join(kept_name(media, stem));
     if kept.exists() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
@@ -136,6 +130,18 @@ pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<P
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_transcripts_files_are_found_from_its_json_only() {
+        let json = Path::new("/out/2026-10-14 Macro.json");
+        assert_eq!(
+            SavedFiles::of_json(json),
+            Some(SavedFiles::at(Path::new("/out"), "2026-10-14 Macro"))
+        );
+        assert_eq!(SavedFiles::of_json(Path::new("/out/notes.txt")), None);
+        assert_eq!(SavedFiles::of_json(Path::new("/out/x.json.new")), None);
+        assert_eq!(SavedFiles::of_json(Path::new("/")), None);
+    }
 
     #[test]
     fn every_shared_export_format_has_its_file_and_nothing_else_is_exported() {
@@ -175,7 +181,7 @@ mod tests {
         let segments = [seg(1.0, 2.0, "Hello.")];
         let stem = file_stem(&dir, "2026-10-14", "Macro (1)");
         assert_eq!(stem, "2026-10-14 Macro (1)");
-        let files = write(&dir, &stem, &segments, &[]).unwrap();
+        let files = write(&dir, &stem, &about_of(1, "Macro"), &segments, &[]).unwrap();
         assert_eq!(
             std::fs::read_to_string(&files.txt).unwrap(),
             "[0:00:01] Hello.\n"
@@ -197,7 +203,14 @@ mod tests {
             start: 3.0,
             end: None,
         }];
-        let files = write(&dir, "s", &[seg(1.0, 2.0, "Hi.")], &silences).unwrap();
+        let files = write(
+            &dir,
+            "s",
+            &about_of(1, "Hi"),
+            &[seg(1.0, 2.0, "Hi.")],
+            &silences,
+        )
+        .unwrap();
         let recording = dir.join("s.mp4");
         std::fs::write(&recording, b"video").unwrap();
         let (segments, read_silences) = read(&files).unwrap();

@@ -19,13 +19,13 @@ use lectern_cookie_reader::CookieFile;
 pub use events::{Events, Sink};
 pub use failure::JobFailure;
 use time_left::TimeLeft;
-pub use transcript::{Saved, Transcript};
+pub use transcript::{Saved, Transcript, duration};
 pub use view::{JobView, StepId};
 
 use crate::places;
 use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
-use crate::steps::save::{self, SavedFiles};
+use crate::steps::save::{self, About, SavedFiles};
 use crate::steps::session::{LoginSource, SessionError, SiteLogin};
 use crate::steps::transcribe::{Audio, Segment, Whisper};
 use crate::system::process::Cancel;
@@ -122,19 +122,47 @@ where
     let title = downloaded
         .title
         .unwrap_or_else(|| save::FALLBACK_TITLE.into());
-    let files = save_files(request, &title, &segments, &audio.silences, events)?;
-    let media = keep_recording(request, &downloaded.file, &files)?;
-    events.done(StepId::Save);
-    Ok(Transcript::from_saved(Saved {
+    let stem = save::file_stem(request.output_dir, request.date, &title);
+    let about = About {
+        version: save::ABOUT_VERSION,
+        made: made_now(),
         title,
         language: request.language.into(),
         date: request.date.into(),
+        duration: duration(&segments, &audio.silences),
+        media: request
+            .keep_media
+            .then(|| save::kept_name(&downloaded.file, &stem)),
+    };
+    let speech = Speech {
+        segments: &segments,
+        silences: &audio.silences,
+    };
+    let files = save_files(request, &stem, &about, speech, events)?;
+    keep_recording(request, &downloaded.file, &stem)?;
+    events.done(StepId::Save);
+    Ok(Transcript::from_saved(Saved {
+        about,
         folder: request.output_shown.into(),
-        media: media.as_deref().map(places::file_name),
         files,
         segments,
         silences: audio.silences,
     }))
+}
+
+/// Now, in milliseconds since 1970: when a transcript is made, and so its id in History. One
+/// job runs at a time, so two transcripts never share it.
+fn made_now() -> u64 {
+    u64::try_from(places::since_1970().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// What was said, for the save step.
+#[derive(Clone, Copy)]
+struct Speech<'a> {
+    /// The speech, one segment per stretch.
+    segments: &'a [Segment],
+    /// The long silences.
+    silences: &'a [Silence],
 }
 
 /// How a job ended, as the window is told: if the user pressed Cancel, the job counts as
@@ -308,33 +336,34 @@ fn transcribe<F: Sink>(
     Ok(segments)
 }
 
-/// The save step's start: writes the four transcript files, never over an existing transcript.
+/// The save step's start: writes the four transcript files as `stem`, which is never an
+/// existing transcript's name, the `.json` with `about`.
 fn save_files<F: Sink>(
     request: &Request,
-    title: &str,
-    segments: &[Segment],
-    silences: &[Silence],
+    stem: &str,
+    about: &About,
+    speech: Speech,
     events: &mut Events<F>,
 ) -> Result<SavedFiles, JobFailure> {
     events.started(StepId::Save);
-    let stem = save::file_stem(request.output_dir, request.date, title);
-    save::write(request.output_dir, &stem, segments, silences)
-        .map_err(|e| JobFailure::of_saving(e, request.output_dir))
+    save::write(
+        request.output_dir,
+        stem,
+        about,
+        speech.segments,
+        speech.silences,
+    )
+    .map_err(|e| JobFailure::of_saving(e, request.output_dir))
 }
 
 /// The end of the save step: if the user keeps recordings, moves the downloaded `media`
-/// next to the transcript `files`, under the same name.
-fn keep_recording(
-    request: &Request,
-    media: &Path,
-    files: &SavedFiles,
-) -> Result<Option<PathBuf>, JobFailure> {
+/// next to the transcript, under its name `stem`.
+fn keep_recording(request: &Request, media: &Path, stem: &str) -> Result<(), JobFailure> {
     if !request.keep_media {
-        return Ok(None);
+        return Ok(());
     }
-    let stem = files.txt.file_stem().unwrap_or_default().to_string_lossy();
-    save::keep_media(media, request.output_dir, &stem)
-        .map(Some)
+    save::keep_media(media, request.output_dir, stem)
+        .map(drop)
         .map_err(|e| JobFailure::of_saving(e, request.output_dir))
 }
 

@@ -141,9 +141,9 @@ export interface Transcript {
   duration: number;
   /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
   folder: string;
-  /** Its id in History, which export and Show in Finder name it by; null if History could not take it. */
-  historyId: number | null;
-  /** Why a new transcript could not be added to History, or null. Its files are saved either way. */
+  /** Its id in History, when it was made, which export and Show in Finder name it by. */
+  historyId: number;
+  /** Why History may not find a new transcript after the output folder changes, or null. Its files are saved either way. */
   historyError: string | null;
 }
 
@@ -213,10 +213,10 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
 export type ExportFormat = string;
 
 /**
- * Exports transcript `id` (the last job's when null) as `format`: Rust asks where with the
+ * Exports transcript `id` as `format`: Rust asks where with the
  * system's save dialog. Resolves to where it went (`~/...`), or null if the user closed the dialog.
  */
-export function exportTranscript(format: ExportFormat, id: number | null): Promise<string | null> {
+export function exportTranscript(format: ExportFormat, id: number): Promise<string | null> {
   return invoke<string | null>("export_transcript", { format, id });
 }
 
@@ -235,8 +235,8 @@ export function deleteHistory(id: number): Promise<HistoryRow[]> {
   return invoke<HistoryRow[]>("delete_history", { id });
 }
 
-/** Shows transcript `id` (the last job's when null) selected in the Finder; Rust asks the system. Rejects with the reason. */
-export function showTranscript(id: number | null): Promise<void> {
+/** Shows transcript `id` selected in the Finder; Rust asks the system. Rejects with the reason. */
+export function showTranscript(id: number): Promise<void> {
   return invoke("show_transcript", { id });
 }
 

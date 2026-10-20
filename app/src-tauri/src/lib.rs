@@ -16,11 +16,11 @@
 mod browsers;
 mod commands;
 mod drops;
-mod finished;
 mod history;
 mod job;
 mod jobs;
 mod listener;
+mod once;
 mod places;
 mod quit;
 mod settings;
@@ -49,7 +49,6 @@ pub fn run() {
         // Rust checks for and installs updates; the window has no updater permission.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(jobs::Jobs::default())
-        .manage(finished::Finished::default())
         .manage(drops::Drops::default())
         .manage(quit::QuitWatch::default())
         .on_window_event(window::on_window_event)
@@ -91,10 +90,11 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// At start: empties the work folder, opens History and names the window after the app.
+/// At start: empties the work folder, moves an old History into the transcripts and names
+/// the window after the app.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     places::clean_work_dir_at_start(app.handle())?;
-    app.manage(history::History::of(app.handle())?);
+    history::move_old_history_at_start(app.handle());
     let name = app.package_info().name.clone();
     if let Some(window) = app.get_webview_window("main") {
         window.set_title(&name)?;
