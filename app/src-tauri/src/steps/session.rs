@@ -1,5 +1,5 @@
 //! The browser session for a lecture: finds the profile logged in to the lecture's site,
-//! the browser the user chose first, and writes its cookies to a temporary file that is
+//! only in the browser the user chose, and writes its cookies to a temporary file that is
 //! deleted when dropped. Link checking and the login scan come from `lectern-cookie-reader`,
 //! so those rules live there once.
 
@@ -178,19 +178,24 @@ struct Candidate {
     seen: bool,
 }
 
-/// The profiles to read, in order: logins in the browser the user chose, then the other
-/// logins, most recently used first, then the chosen browser's own profile if the scan
-/// cannot read it (Safari). A login the scan saw always comes first, so the login line
-/// never names a browser nobody checked while one with a login exists.
+/// Whether `browser` is the one the user chose, or any browser when none is chosen.
+fn is_chosen(browser: Browser, chosen: Option<Browser>) -> bool {
+    chosen.is_none_or(|c| c == browser)
+}
+
+/// The profiles to read, in order: only those of the browser the user chose, never another
+/// browser's, with its logins the scan saw, most recently used first, then its own profile
+/// if the scan cannot read it (Safari). With no browser chosen, every login the scan saw.
 fn candidates(scan: &Scan, chosen: Option<Browser>) -> Vec<Candidate> {
-    let seen = |profile: &Profile| Candidate {
-        profile: profile.clone(),
-        seen: true,
-    };
-    let is_chosen = |profile: &Profile| Some(profile.browser) == chosen;
-    let logins = || scan.logins.iter().map(|l| &l.profile);
-    let mut list: Vec<Candidate> = logins().filter(|p| is_chosen(p)).map(seen).collect();
-    list.extend(logins().filter(|p| !is_chosen(p)).map(seen));
+    let mut list: Vec<Candidate> = scan
+        .logins
+        .iter()
+        .filter(|l| is_chosen(l.profile.browser, chosen))
+        .map(|l| Candidate {
+            profile: l.profile.clone(),
+            seen: true,
+        })
+        .collect();
     let unscanned = chosen
         .filter(|b| matches!(b.engine(), Engine::Safari))
         .and_then(|b| b.default_profile().ok());
@@ -217,7 +222,7 @@ fn find_login(link: &str, chosen: Option<Browser>) -> Result<Login, SessionError
     let log_in_with = chosen
         .or_else(|| suggest(&scan, default_browser().as_ref()).map(|s| s.profile.browser))
         .map(|b| b.name().to_owned());
-    let (needs_access, unreadable) = not_checked(&scan);
+    let (needs_access, unreadable) = not_checked(&scan, chosen);
     Ok(Login {
         candidates: candidates(&scan, chosen),
         host,
@@ -227,13 +232,15 @@ fn find_login(link: &str, chosen: Option<Browser>) -> Result<Login, SessionError
     })
 }
 
-/// The browsers the scan could not check, by name: first those Full Disk Access would let
-/// Lectern check, then the others. Safari is left out: the scan never reads it, even with
-/// Full Disk Access, so naming it would only give advice that cannot help.
-fn not_checked(scan: &Scan) -> (Vec<String>, Vec<String>) {
+/// The browsers the scan could not check, by name, only the chosen one if any: first those
+/// Full Disk Access would let Lectern check, then the others. Safari is left out: the scan
+/// never reads it, even with Full Disk Access, so naming it would only give advice that
+/// cannot help.
+fn not_checked(scan: &Scan, chosen: Option<Browser>) -> (Vec<String>, Vec<String>) {
     let (needs_access, unreadable): (Vec<_>, Vec<_>) = scan
         .skipped
         .iter()
+        .filter(|s| is_chosen(s.browser, chosen))
         .filter(|s| !matches!(s.browser.engine(), Engine::Safari))
         .partition(|s| Refusal::of(&s.error) == Some(Refusal::NeedsAccess));
     let names = |skipped: Vec<&Skipped>| {
@@ -289,8 +296,8 @@ fn logged_in_ids(scan: &Scan) -> Vec<String> {
     })
 }
 
-/// The cookie file for `link`, from the first profile that holds a login for its site,
-/// those of `chosen` first.
+/// The cookie file for `link`, from the first profile of `chosen` that holds a login for its
+/// site (any browser's when none is chosen).
 pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<SiteLogin, SessionError> {
     let login = find_login(link, chosen)?;
     let found = first_login(&login.candidates, |p| read_cookies(p, &login.host))?;
@@ -308,14 +315,13 @@ pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<SiteLogin,
     })
 }
 
-/// Reads the candidates in order with `read` and returns the first with a login. A profile
-/// tried without being seen by the scan (Safari) is passed over when it has no cookie for
-/// the site or cannot be read; its error is returned only if no other profile has a login.
+/// Reads the candidates in order with `read` and returns the first with a login, or the
+/// first read error. A profile tried without being seen by the scan (Safari) is passed over
+/// when it has no cookie for the site.
 fn first_login<T>(
     candidates: &[Candidate],
     mut read: impl FnMut(&Profile) -> Result<Vec<T>, Error>,
 ) -> Result<Option<(&Profile, Vec<T>)>, SessionError> {
-    let mut unseen_error = None;
     for candidate in candidates {
         let profile = &candidate.profile;
         match read(profile) {
@@ -323,11 +329,10 @@ fn first_login<T>(
                 return Ok(Some((profile, cookies)));
             }
             Ok(_) => {}
-            Err(e) if candidate.seen => return Err(read_failed(e, profile)),
-            Err(e) => unseen_error = unseen_error.or(Some(read_failed(e, profile))),
+            Err(e) => return Err(read_failed(e, profile)),
         }
     }
-    unseen_error.map_or(Ok(None), Err)
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -415,27 +420,22 @@ mod tests {
     }
 
     #[test]
-    fn the_chosen_browsers_login_comes_first_then_the_others() {
-        let scan = logins_in(&["arc", "dia"]);
-        assert_eq!(ids(&candidates(&scan, None)), ["arc", "dia"]);
+    fn only_the_chosen_browsers_logins_are_read() {
+        let scan = logins_in(&["arc", "dia", "arc"]);
+        assert_eq!(ids(&candidates(&scan, None)), ["arc", "dia", "arc"]);
         assert_eq!(
-            ids(&candidates(&scan, Browser::by_id("dia"))),
-            ["dia", "arc"]
+            ids(&candidates(&scan, Browser::by_id("arc"))),
+            ["arc", "arc"]
         );
-        assert_eq!(
-            ids(&candidates(&scan, Browser::by_id("brave"))),
-            ["arc", "dia"]
-        );
+        assert_eq!(ids(&candidates(&scan, Browser::by_id("dia"))), ["dia"]);
+        assert!(candidates(&scan, Browser::by_id("brave")).is_empty());
     }
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn a_chosen_safari_is_tried_after_the_logins_the_scan_found() {
+    fn a_chosen_safari_is_read_even_when_another_browser_has_a_login() {
         let safari = Browser::by_id("safari");
-        assert_eq!(
-            ids(&candidates(&logins_in(&["dia"]), safari)),
-            ["dia", "safari?"]
-        );
+        assert_eq!(ids(&candidates(&logins_in(&["dia"]), safari)), ["safari?"]);
         assert_eq!(ids(&candidates(&logins_in(&[]), safari)), ["safari?"]);
     }
 
@@ -460,20 +460,7 @@ mod tests {
     }
 
     #[test]
-    fn safari_without_a_login_or_access_gives_way_to_another_login() {
-        let list = tried(&[("safari", false), ("dia", true)]);
-        let no_cookie = |id: &str| Ok(if id == "dia" { vec![1] } else { Vec::new() });
-        assert_eq!(picked(&list, no_cookie), Ok(Some("dia".into())));
-        let refused = |id: &str| match id {
-            "safari" => Err(Error::PermissionNeeded("/x".into())),
-            _ => Ok(vec![1]),
-        };
-        assert_eq!(picked(&list, refused), Ok(Some("dia".into())));
-        assert_eq!(picked(&list, |_| Ok(vec![1])), Ok(Some("safari".into())));
-    }
-
-    #[test]
-    fn safaris_refusal_is_reported_when_no_other_browser_has_a_login() {
+    fn safaris_refusal_is_reported_and_no_cookie_means_no_login() {
         let list = tried(&[("safari", false)]);
         let refused = |_: &str| Err(Error::PermissionNeeded("/x".into()));
         assert_eq!(
@@ -501,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn browsers_not_checked_are_split_by_whether_full_disk_access_helps() {
+    fn browsers_not_checked_are_the_chosen_one_split_by_whether_full_disk_access_helps() {
         let scan = Scan {
             logins: Vec::new(),
             checked: Vec::new(),
@@ -512,9 +499,13 @@ mod tests {
             ],
         };
         assert_eq!(
-            not_checked(&scan),
+            not_checked(&scan, None),
             (vec!["Google Chrome".into()], vec!["Brave".into()])
         );
+        let chosen = |id| not_checked(&scan, Browser::by_id(id));
+        assert_eq!(chosen("chrome"), (vec!["Google Chrome".into()], Vec::new()));
+        assert_eq!(chosen("brave"), (Vec::new(), vec!["Brave".into()]));
+        assert_eq!(chosen("dia"), (Vec::new(), Vec::new()));
     }
 
     #[test]

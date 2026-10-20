@@ -2,14 +2,14 @@
   {
     "kind": "notLoggedIn",
     "title": "You are not logged in",
-    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then try again.[ {app} could check {needsAccess} only with {fullDiskAccess}, so logging in with another browser is the better choice.][ {app} could not check {unreadable}.]",
+    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then try again.[ {app} could check {needsAccess} only with {fullDiskAccess}, so choosing another browser in Settings is the better choice.][ {app} could not check {unreadable}.]",
     "defaults": { "browser": "your browser" },
     "retry": true
   },
   {
     "kind": "needsAccess",
     "title": "{app} cannot read {browser}",
-    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser, then retry. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
+    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser and choose it in Settings, then retry. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
     "retry": true
   },
   {
@@ -21,7 +21,7 @@
   {
     "kind": "appBound",
     "title": "{browser} keeps its login to itself",
-    "body": "{browser} lets no other app read its login. Log in to the site in another browser, then retry.",
+    "body": "{browser} lets no other app read its login. Log in to the site in another browser and choose it in Settings, then retry.",
     "retry": true
   },
   {
