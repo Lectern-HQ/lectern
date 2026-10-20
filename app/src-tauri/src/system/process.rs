@@ -164,7 +164,7 @@ pub fn run(
         tool: tool_name(program),
         reason: e.to_string(),
     };
-    let mut child = Command::new(program)
+    let mut child = super::priority::lower(&mut Command::new(program))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -466,6 +466,21 @@ mod tests {
             )
             .unwrap();
             assert_eq!(lines, ["fine"]);
+        }
+
+        #[test]
+        fn a_tool_runs_at_the_lower_priority() {
+            let tool = FakeTool::new("nice", "ps -o nice= -p $$");
+            let mut lines = Vec::new();
+            run(
+                &tool.path(),
+                &[],
+                &Cancel::default(),
+                |l| lines.push(l.trim().to_owned()),
+                |_| {},
+            )
+            .unwrap();
+            assert_eq!(lines, [crate::system::priority::TOOL_NICE.to_string()]);
         }
     }
 }

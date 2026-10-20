@@ -7,6 +7,7 @@ pub mod fetch;
 pub mod http;
 pub mod install;
 pub mod models;
+pub mod priority;
 pub mod process;
 pub mod tools;
 pub mod work;

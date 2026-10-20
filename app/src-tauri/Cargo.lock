@@ -2154,6 +2154,7 @@ dependencies = [
  "lectern-cookie-reader",
  "parking_lot",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",
