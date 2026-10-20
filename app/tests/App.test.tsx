@@ -110,7 +110,7 @@ describe("transcribing a lecture", () => {
     await act(async () => failJob({ kind: "sessionExpired", browser: "Dia" }));
     expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
     expect(screen.getByText("Your login has expired")).toBeTruthy();
-    expect(screen.getByText(/^Open any lecture in Dia, then retry\./)).toBeTruthy();
+    expect(screen.getByText(/^Open any lecture in Dia, then try again\./)).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
 
     invoke.mockClear();

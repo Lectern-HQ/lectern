@@ -13,6 +13,9 @@ use crate::listener::Listener;
 use crate::places;
 use crate::steps::cookies_txt;
 
+/// What a refused drop asks for instead, after saying what was dropped.
+const DROP_ONE: &str = "Drop a cookies.txt file.";
+
 /// What the window is told about files dragged over it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(
@@ -85,15 +88,20 @@ impl Drops {
             kept: self.file().as_deref().map(places::file_name),
         };
         let [path] = paths else {
-            return refused("drop one cookies.txt file at a time".into());
+            return refused(format!(
+                "Drop one file at a time. {} files were dropped.",
+                paths.len()
+            ));
         };
-        if let Err(e) = cookies_txt::check(path) {
-            return refused(e.to_string());
+        let name = places::file_name(path);
+        if path.is_dir() {
+            return refused(format!("{name} is a folder. {DROP_ONE}"));
+        }
+        if cookies_txt::check(path).is_err() {
+            return refused(format!("{name} is not a cookies.txt. {DROP_ONE}"));
         }
         *self.file.lock() = Some(path.clone());
-        DropEvent::Taken {
-            file_name: places::file_name(path),
-        }
+        DropEvent::Taken { file_name: name }
     }
 }
 
@@ -165,7 +173,7 @@ mod tests {
         assert_eq!(drops.file(), None);
         assert_eq!(
             seen.lock()[1],
-            serde_json::json!({"kind": "refused", "reason": "drop one cookies.txt file at a time", "kept": "cookies.txt"})
+            serde_json::json!({"kind": "refused", "reason": "Drop one file at a time. 2 files were dropped.", "kept": "cookies.txt"})
         );
     }
 
@@ -176,15 +184,24 @@ mod tests {
         let path = dir.join("lecture.mp4");
         std::fs::write(&path, [0xff, 0x00]).unwrap();
         drops.on_drag_drop(&dropped(vec![path]));
-        let event = seen.lock()[0].clone();
-        assert_eq!(event["kind"], "refused");
-        assert!(
-            event["reason"]
-                .as_str()
-                .unwrap()
-                .contains("not a text file")
+        assert_eq!(
+            seen.lock()[0],
+            serde_json::json!({"kind": "refused", "reason": "lecture.mp4 is not a cookies.txt. Drop a cookies.txt file.", "kept": null})
         );
         assert_eq!(drops.file(), None);
         Drops::default().on_drag_drop(&DragDropEvent::Leave);
+    }
+
+    #[test]
+    fn a_folder_is_refused_by_its_name() {
+        let (drops, seen) = watched();
+        let dir = TempFolder::new("drops-folder");
+        let folder = dir.join("Lectures");
+        std::fs::create_dir(&folder).unwrap();
+        drops.on_drag_drop(&dropped(vec![folder]));
+        assert_eq!(
+            seen.lock()[0]["reason"],
+            "Lectures is a folder. Drop a cookies.txt file."
+        );
     }
 }

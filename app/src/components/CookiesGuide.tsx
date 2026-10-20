@@ -1,4 +1,4 @@
-import { APP_NAME } from "../job/messages";
+import { Icon } from "./Icons";
 
 /** How to log in with a cookies.txt, for a browser Lectern cannot read. */
 export function CookiesGuide() {
@@ -11,8 +11,14 @@ export function CookiesGuide() {
           Export the cookies of that tab as a <span className="code">cookies.txt</span> (Netscape format) with a browser
           extension made for it.
         </li>
-        <li>Drop the file on this window. {APP_NAME} reads only the lecture site's cookies from it.</li>
+        <li>
+          You can also drop a <span className="code">cookies.txt</span> anywhere in this window.
+        </li>
       </ol>
+      <div className="cookies-drop" role="img" aria-label="Drop zone for a cookies.txt file">
+        <Icon name="download" />
+        <span className="strong">Drop your cookies.txt here</span>
+      </div>
     </details>
   );
 }

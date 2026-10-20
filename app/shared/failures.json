@@ -9,19 +9,19 @@
   {
     "kind": "needsAccess",
     "title": "{app} cannot read {browser}",
-    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser and choose it in Settings, then retry. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
+    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser and choose it in Settings, then try again. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
     "retry": true
   },
   {
     "kind": "browserOpen",
     "title": "Quit {browser} first",
-    "body": "{browser} is open and keeps its login locked. Quit {browser}, then retry.",
+    "body": "{browser} is open and keeps its login locked. Quit {browser}, then try again.",
     "retry": true
   },
   {
     "kind": "appBound",
     "title": "{browser} keeps its login to itself",
-    "body": "{browser} lets no other app read its login. Log in to the site in another browser and choose it in Settings, then retry.",
+    "body": "{browser} lets no other app read its login. Log in to the site in another browser and choose it in Settings, then try again.",
     "retry": true
   },
   {
@@ -33,25 +33,25 @@
   {
     "kind": "sessionExpired",
     "title": "Your login has expired",
-    "body": "Open any lecture in {browser}, then retry. After you log in, {browser} can take up to half a minute to save the new login; {app} waits for it.",
+    "body": "Open any lecture in {browser}, then try again. After you log in, {browser} can take up to half a minute to save the new login; {app} waits for it.",
     "retry": true
   },
   {
     "kind": "cookiesFileExpired",
     "title": "The login in your cookies.txt has expired",
-    "body": "Open any lecture in your browser, export a new cookies.txt, drop it on {app}, then retry.",
+    "body": "Open any lecture in your browser, export a new cookies.txt, drop it on {app}, then try again.",
     "retry": true
   },
   {
     "kind": "notInCookiesFile",
     "title": "Your cookies.txt has no login for {host}",
-    "body": "Open a lecture on {host} in your browser, export the cookies.txt again from that tab, drop it on {app}, then retry.",
+    "body": "Open a lecture on {host} in your browser, export the cookies.txt again from that tab, drop it on {app}, then try again.",
     "retry": true
   },
   {
     "kind": "cookiesFileUnusable",
     "title": "This cookies.txt cannot be used",
-    "body": "{detail}. Export it again in Netscape format (cookies.txt), drop it on {app}, then retry.",
+    "body": "{detail}. Export it again in Netscape format (cookies.txt), drop it on {app}, then try again.",
     "retry": true
   },
   {
@@ -71,7 +71,7 @@
   {
     "kind": "diskFull",
     "title": "Your disk is full",
-    "body": "Free some space on your disk, then retry.",
+    "body": "Free some space on your disk, then try again.",
     "retry": true
   },
   {
@@ -90,7 +90,7 @@
   {
     "kind": "modelDownloadFailed",
     "title": "The speech model could not be downloaded",
-    "body": "Check your internet connection, then retry.[ What happened: {detail}.]",
+    "body": "Check your internet connection, then try again.[ What happened: {detail}.]",
     "retry": true
   },
   {

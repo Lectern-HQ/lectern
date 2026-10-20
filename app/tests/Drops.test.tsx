@@ -97,8 +97,8 @@ describe("dropping a cookies.txt", () => {
 
   it("says why Rust refused a drop", async () => {
     await withLink();
-    act(() => fake.sendDrop({ kind: "refused", reason: "drop one cookies.txt file at a time", kept: null }));
-    expect(screen.getByRole("alert").textContent).toBe("Drop one cookies.txt file at a time.");
+    act(() => fake.sendDrop({ kind: "refused", reason: "Drop one file at a time. 3 files were dropped.", kept: null }));
+    expect(screen.getByRole("alert").textContent).toBe("Drop one file at a time. 3 files were dropped.");
   });
 
   it("keeps showing the file Rust kept after a refused drop", async () => {
@@ -106,15 +106,17 @@ describe("dropping a cookies.txt", () => {
     await withLink();
     act(() => fake.sendDrop({ kind: "taken", fileName: "cookies.txt" }));
     await screen.findByText("Using cookies.txt for mediaserver.unige.ch");
-    act(() => fake.sendDrop({ kind: "refused", reason: "it is not a text file", kept: "cookies.txt" }));
+    act(() => fake.sendDrop({ kind: "refused", reason: "notes.pdf is not a cookies.txt. Drop a cookies.txt file.", kept: "cookies.txt" }));
     expect(screen.getByText("Using cookies.txt for mediaserver.unige.ch")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("It is not a text file.");
+    expect(screen.getByRole("alert").textContent).toBe("notes.pdf is not a cookies.txt. Drop a cookies.txt file.");
   });
 
   it("explains how to export a cookies.txt", async () => {
     await withLink();
     fireEvent.click(screen.getByText("Log in with a cookies.txt instead"));
-    expect(screen.getByText(/reads only the lecture site's cookies from it/)).toBeTruthy();
+    const steps = screen.getAllByRole("listitem").map((item) => item.textContent);
+    expect(steps.at(-1)).toBe("You can also drop a cookies.txt anywhere in this window.");
+    expect(screen.getByRole("img", { name: "Drop zone for a cookies.txt file" }).textContent).toBe("Drop your cookies.txt here");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("watch_drops", expect.anything()));
   });
 });

@@ -69,7 +69,7 @@ describe("failure messages", () => {
   it("name the browser, in the title too, when its login cannot be read", () => {
     expect(failureMessage({ kind: "browserOpen", browser: "Microsoft Edge" })).toEqual({
       title: "Quit Microsoft Edge first",
-      body: "Microsoft Edge is open and keeps its login locked. Quit Microsoft Edge, then retry.",
+      body: "Microsoft Edge is open and keeps its login locked. Quit Microsoft Edge, then try again.",
       retry: true,
       error: false,
     });
@@ -87,7 +87,7 @@ describe("failure messages", () => {
   it("say to open a lecture in the browser whose login expired", () => {
     const message = failureMessage({ kind: "sessionExpired", browser: "Dia" });
     expect(message.body).toMatch(
-      /^Open any lecture in Dia, then retry\. After you log in, Dia can take up to half a minute/,
+      /^Open any lecture in Dia, then try again\. After you log in, Dia can take up to half a minute/,
     );
     expect(message.retry).toBe(true);
   });
