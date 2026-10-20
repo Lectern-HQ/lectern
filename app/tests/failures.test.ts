@@ -48,7 +48,7 @@ describe("failure messages", () => {
       body:
         "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then try again. " +
         "Lectern could check Google Chrome, Firefox only with Full Disk Access, which lets an app read all " +
-        "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
+        "your files, Mail and Messages included, so choosing another browser in Settings is the better choice. " +
         "Lectern could not check Brave.",
       retry: true,
       error: false,
