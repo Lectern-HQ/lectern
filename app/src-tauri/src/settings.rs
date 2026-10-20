@@ -25,6 +25,8 @@ const KEEP_MEDIA: &str = "keepMedia";
 const LAST_SITE: &str = "lastSite";
 /// The key of the folder the user chose for transcripts, saved as its full path.
 const OUTPUT: &str = "outputFolder";
+/// The key of the folders Lectern saved transcripts in, as full paths, for History.
+const HISTORY_FOLDERS: &str = "historyFolders";
 /// The file written and removed to check that Lectern can write in a chosen folder.
 const WRITE_CHECK: &str = ".lectern-write-check";
 
@@ -99,10 +101,49 @@ pub fn output_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
 /// Saves `folder` as where transcripts go, if Lectern can write there.
 pub fn choose_output_folder<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> Result<(), String> {
     check_writable(folder)?;
-    let path = folder
+    save(app, OUTPUT, path_text(folder)?)
+}
+
+/// Every folder Lectern saved transcripts in, oldest first, for History to read. Only the
+/// paths are kept, nothing about the transcripts; a folder that is gone stays listed, so its
+/// transcripts come back when the disk does.
+pub fn history_folders<R: Runtime>(app: &AppHandle<R>) -> Vec<PathBuf> {
+    let saved = get(app, HISTORY_FOLDERS);
+    let listed = saved.as_ref().and_then(|v| v.as_array());
+    listed
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .collect()
+}
+
+/// Adds `folder` to [`history_folders`] if it is not there yet.
+pub fn remember_history_folder<R: Runtime>(
+    app: &AppHandle<R>,
+    folder: &Path,
+) -> Result<(), String> {
+    let known = history_folders(app);
+    if known.iter().any(|f| f == folder) {
+        return Ok(());
+    }
+    let all = known
+        .iter()
+        .map(PathBuf::as_path)
+        .chain(std::iter::once(folder))
+        .map(path_text)
+        .collect::<Result<Vec<&str>, String>>()?;
+    save(app, HISTORY_FOLDERS, all)
+}
+
+/// `folder` as the settings file keeps it: its full path as text. A relative path, or one
+/// that is not valid text, cannot be saved.
+fn path_text(folder: &Path) -> Result<&str, String> {
+    folder
         .to_str()
-        .ok_or_else(|| "the folder's name cannot be saved".to_owned())?;
-    save(app, OUTPUT, path)
+        .filter(|_| folder.is_absolute())
+        .ok_or_else(|| "the folder's name cannot be saved".to_owned())
 }
 
 /// Whether `folder` is an existing folder Lectern can write in: writes a small file there
@@ -253,6 +294,26 @@ pub mod tests {
         assert_eq!(output_folder(handle), None);
         handle.store(file()).unwrap().set(OUTPUT, 5);
         assert_eq!(output_folder(handle), None);
+    }
+
+    #[test]
+    fn each_folder_transcripts_were_saved_in_is_remembered_once_in_order() {
+        let app = app();
+        let handle = app.handle();
+        assert!(history_folders(handle).is_empty());
+        remember_history_folder(handle, Path::new("/one")).unwrap();
+        remember_history_folder(handle, Path::new("/two/gone")).unwrap();
+        remember_history_folder(handle, Path::new("/one")).unwrap();
+        assert_eq!(
+            history_folders(handle),
+            [Path::new("/one"), Path::new("/two/gone")]
+        );
+        assert!(remember_history_folder(handle, Path::new("relative")).is_err());
+        let store = handle.store(file()).unwrap();
+        store.set(HISTORY_FOLDERS, serde_json::json!(["/one", 4, "relative"]));
+        assert_eq!(history_folders(handle), [Path::new("/one")]);
+        store.set(HISTORY_FOLDERS, "not a list");
+        assert!(history_folders(handle).is_empty());
     }
 
     #[test]

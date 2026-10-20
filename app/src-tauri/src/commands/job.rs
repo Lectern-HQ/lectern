@@ -7,8 +7,6 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 use super::exclusive;
 use crate::drops::Drops;
-use crate::finished::Finished;
-use crate::history::History;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::places::{self, Places};
@@ -69,17 +67,13 @@ pub async fn start_job<R: Runtime>(
     Ok(transcript)
 }
 
-/// Keeps a finished transcript as the last job's and adds it to History. The files are
-/// saved either way; the returned transcript says if History could not take it.
+/// Remembers the folder a finished transcript was saved in, so History still finds it after
+/// the output folder changes. The files are saved either way; the returned transcript says
+/// if the folder could not be remembered.
 fn remember<R: Runtime>(app: &AppHandle<R>, transcript: Transcript) -> Transcript {
-    app.state::<Finished>().set(transcript.files.clone());
-    let (history_id, history_error) = match app.state::<History>().add(&transcript) {
-        Ok(id) => (Some(id), None),
-        Err(reason) => (None, Some(reason)),
-    };
+    let folder = transcript.files.json.parent().unwrap_or(Path::new(""));
     Transcript {
-        history_id,
-        history_error,
+        history_error: settings::remember_history_folder(app, folder).err(),
         ..transcript
     }
 }
@@ -198,27 +192,16 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_transcript_is_the_last_jobs_and_in_history_or_says_why_not() {
+    fn a_finished_transcripts_folder_is_remembered_for_history_or_says_why_not() {
         let dir = crate::testing::TempFolder::new("remember");
         let app = crate::settings::tests::app();
-        app.manage(Finished::default());
-        app.manage(History::at(dir.join("history.json")));
-        let made = crate::history::tests::saved(&dir, "Algebra");
+        let made = crate::history::tests::saved(&dir, 1, "Algebra");
         let kept = remember(app.handle(), made.clone());
-        assert!(kept.history_id.is_some() && kept.history_error.is_none());
-        assert_eq!(app.state::<Finished>().file("txt").unwrap(), made.files.txt);
-
-        let blocked = crate::settings::tests::app();
-        std::fs::write(dir.join("blocked"), b"a file").unwrap();
-        blocked.manage(Finished::default());
-        blocked.manage(History::at(dir.join("blocked/history.json")));
-        let refused = remember(blocked.handle(), made);
-        assert_eq!(refused.history_id, None);
-        assert!(
-            refused
-                .history_error
-                .unwrap()
-                .starts_with("History could not be read")
-        );
+        assert_eq!(kept.history_error, None);
+        assert_eq!(crate::settings::history_folders(app.handle()), [&*dir]);
+        let mut nowhere = made;
+        nowhere.files.json = std::path::PathBuf::from("relative.json");
+        let refused = remember(app.handle(), nowhere);
+        assert!(refused.history_error.is_some());
     }
 }

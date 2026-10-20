@@ -13,6 +13,7 @@ export function PrivacyTab({ choice, updatesOn }: { choice: BrowserChoice | null
           items={[
             "The link you paste.",
             "The name of the last lecture site you used (not the link), to show here which browsers have a login for it.",
+            "The folders your transcripts were saved in, to list them in History.",
             "A cookies.txt you drop: only the lecture site's cookies, when you transcribe.",
             "When you paste it: which browsers have a login for its site. Not the login itself.",
             `When you transcribe: the login for that site only, from ${browser}. It goes into a private file that is deleted right after the download.`,

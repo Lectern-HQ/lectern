@@ -9,10 +9,10 @@ export interface TranscriptActions {
   status?: string;
   /** Copies `text` (the `.txt` as Rust sent it). */
   copy: (text: string) => void;
-  /** Has Rust export transcript `id` (the last job's when null) as `format`. */
-  exportAs: (format: ExportFormat, id: number | null) => void;
-  /** Has Rust show transcript `id` (the last job's when null) in the Finder. */
-  show: (id: number | null) => void;
+  /** Has Rust export transcript `id` as `format`. */
+  exportAs: (format: ExportFormat, id: number) => void;
+  /** Has Rust show transcript `id` in the Finder. */
+  show: (id: number) => void;
 }
 
 /** Copy, export and Show in Finder; export and Finder are done by Rust. */

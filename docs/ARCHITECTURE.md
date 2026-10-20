@@ -55,7 +55,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
 | Window commands (thin) | `app/src-tauri/src/commands/` (one file per area) |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
-| The transcripts made before, for History: listed, opened and deleted by id | `history.rs`, `job/transcript.rs` |
+| The transcripts made before, for History: the transcript files themselves, listed, opened and deleted by id | `history/`, `steps/save/stored.rs`, `job/transcript.rs` |
 | Quitting: ask first while work runs, stop the job, then remove the cookie files | `quit.rs` |
 | The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
 | The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
@@ -94,12 +94,12 @@ Each folder has one kind of code, so a file does one thing:
 | `system/` | Running a program with Cancel, finding the bundled tools and the models, downloading the models, the work folder and keeping the computer awake. | nothing above it |
 | `job/` | Runs the steps in order, one short function per step, keeps the job's state (`view.rs`) and sends it after each change (`events.rs`). Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
-| `history.rs` | The transcripts made before, in `history.json` in the app's data folder: rows for the window without paths, one read back from its saved files as the same `Transcript` a job makes (`job/transcript.rs`), and deleting its four files (a kept recording stays). Written to a new file, then renamed. Export and Show in Finder name a transcript by its History id, so opening an old one never changes which files a newer view acts on. | `job`, `steps/save`, `places` |
+| `once.rs` | Keeping each item of a list once, in order. | nothing |
+| `history/` | The transcripts made before: every `.json` with Lectern's block at the top of a folder transcripts were saved in (the output folder, then the folders in `settings.rs`). Nothing else is kept. Rows for the window without paths, one read back from its saved files as the same `Transcript` a job makes (`job/transcript.rs`), and deleting its four files (a kept recording stays). A transcript's id is when it was made; export and Show in Finder name it by that id. `migrate.rs` moves the old `history.json` into the transcripts once, at start. | `job`, `steps/save`, `places`, `settings` |
 | `updates.rs` | Whether updates are set up (`plugins.updater` in `tauri.conf.json` names a feed and its public key); the window's commands check the feed and install a signed update, then restart. Never checks while not set up. | nothing (the updater plugin) |
 | `browsers.rs` | The installed browsers, what reading each needs (Keychain, Full Disk Access or nothing) and the best guess. | nothing (the cookie library) |
-| `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language, the output folder, saved only if Lectern can write there, whether to keep the downloaded recording, and the last lecture site's host name, never the link), in the store plugin's file. The folder dialog is opened by a Rust command through the dialog plugin; the window has no dialog permission. The window has no store permission. | nothing |
+| `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language, the output folder, saved only if Lectern can write there, whether to keep the downloaded recording, the last lecture site's host name, never the link, and the folders transcripts were saved in, for History), in the store plugin's file. The folder dialog is opened by a Rust command through the dialog plugin; the window has no dialog permission. The window has no store permission. | nothing |
 | `drops.rs` | Files dropped on the window, received from the window's own drop event (the window never handles a path): one `cookies.txt` is checked and its path kept until a job reads it; hover, take and refusal are sent to the window over a channel. | `steps/cookies_txt` |
-| `finished.rs` | The last finished job's transcript files, for export and Show in Finder (the opener crate's function, no plugin registered) when History could not take that transcript; otherwise the window names a transcript by its History id and never passes a path. | `steps/save` |
 | `quit.rs` | Whether a quit asks the window first (work runs), and on quit, stops the running job and waits for it, then removes the cookie reader's work folders. | `jobs.rs`, `system/` |
 | `window.rs` | Closing, reopening and quitting as macOS and Windows expect, and the Mac menu's Quit item. | `quit.rs`, `jobs.rs` |
 | `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
@@ -125,13 +125,15 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | What yt-dlp says it downloaded (title and file, one JSON line; a file only inside the work folder) | `DONE_MARK`, `parse_done` and `is_inside` in `steps/download.rs` | `download::run` |
 | Why a tool did not do its work (cancelled, cannot start, disk full, stopped) | `ToolError` in `system/process.rs` | every step that runs a tool; mapped to a kind once in `job/failure.rs` |
 | The transcript's file formats and the fallback title | `SavedFiles::at` and `FALLBACK_TITLE` in `steps/save` | writing the files, the free-name check, the job's title |
+| What a transcript's `.json` says about it (the block that makes the files the History, and marks a `.json` as Lectern's) | `About` in `steps/save/stored.rs` | the save step, History, the one-time move of the old `history.json` |
+| Keeping each item of a list once, in order | `each_once` in `once.rs` | the browsers with a login (`steps/session.rs`), History's folders and the old History's folders |
 | Where tools and models are looked for (own folder, development folders only in development builds) | `search_folders` in `system/mod.rs` | `tools.rs`, `models.rs` |
 | What the system says when the disk is full | `DISK_FULL` in `system/process.rs` | every step that runs a tool, and the save step |
 | Recognising what a tool or the system says (a phrase, ignoring case) | `mentions_any` in `system/process.rs` | the disk full check, `site_reason` |
 | The app's name | `productName` in `tauri.conf.json` | the window title (`lib.rs`), every text in the window (`APP_NAME` and `{app}` in `job/messages.ts`), the transcripts folder (`places.rs`) |
 | Phrases said in more than one place (the Full Disk Access warning, the skipped break) | `app/shared/words.json` | the window (`job/messages.ts`) and the `.txt` (`shared.rs`) |
 | The transcripts folder as shown (`~/...`) | `shown` in `places.rs`, from the system's home folder | the transcript's `folder`, shown by the window |
-| Locking shared state (never poisoned, so no recovery code) | `parking_lot::Mutex` and `Condvar` | `Cancel`, `Jobs`, History, the audio steps |
+| Locking shared state (never poisoned, so no recovery code) | `parking_lot::Mutex` and `Condvar` | `Cancel`, `Jobs`, the audio steps |
 | Parsing a list built into the app | `parse` in `system/built_in.rs` | `models.rs`, `shared.rs` |
 | How often a wait checks Cancel | `CANCEL_CHECK` in `system/process.rs` | `Cancel::wait`, the model download |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |

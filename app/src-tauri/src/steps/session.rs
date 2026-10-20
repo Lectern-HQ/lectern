@@ -280,13 +280,11 @@ pub fn browsers_logged_in(host: &str) -> Result<Vec<String>, SessionError> {
 
 /// The browser ids of the scan's logins, each once, in the scan's order.
 fn logged_in_ids(scan: &Scan) -> Vec<String> {
-    scan.logins.iter().fold(Vec::new(), |mut ids, login| {
-        let id = login.profile.browser.id().to_owned();
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-        ids
-    })
+    crate::once::each_once(
+        scan.logins
+            .iter()
+            .map(|l| l.profile.browser.id().to_owned()),
+    )
 }
 
 /// The cookie file for `link`, from the first profile that holds a login for its site,

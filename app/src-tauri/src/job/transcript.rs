@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::places;
 use crate::steps::audio::Silence;
-use crate::steps::save::{self, SavedFiles};
+use crate::steps::save::{self, About, SavedFiles};
 use crate::steps::transcribe::Segment;
 
 /// A transcript as the window draws it.
@@ -38,26 +38,19 @@ pub struct Transcript {
     pub duration: f64,
     /// The folder they were saved in, as the window shows it (`~/Documents/...`).
     pub folder: String,
-    /// Its id in History, which export and Show in Finder name it by; `None` if History
-    /// could not take it.
-    pub history_id: Option<u64>,
-    /// Why a new transcript could not be added to History, if it could not. The files are
-    /// saved either way.
+    /// Its id in History, when it was made, which export and Show in Finder name it by.
+    pub history_id: u64,
+    /// Why History may not find a new transcript after the output folder changes: its folder
+    /// could not be remembered. The files are saved either way.
     pub history_error: Option<String>,
 }
 
-/// What a transcript is made from: what the job knew, and the saved files.
+/// What a transcript is made from: what Lectern knows about it, and the saved files.
 pub struct Saved {
-    /// The lecture's title.
-    pub title: String,
-    /// The language code.
-    pub language: String,
-    /// The day of the job, `YYYY-MM-DD`.
-    pub date: String,
+    /// What the job knew, as saved in the `.json`.
+    pub about: About,
     /// The output folder as the window shows it.
     pub folder: String,
-    /// The kept recording's file name, if any.
-    pub media: Option<String>,
     /// The four saved files.
     pub files: SavedFiles,
     /// The speech.
@@ -72,17 +65,17 @@ impl Transcript {
         Self {
             passages: save::passages(&saved.segments, &saved.silences),
             text: save::to_txt(&saved.segments, &saved.silences),
-            duration: duration(&saved.segments, &saved.silences),
+            duration: saved.about.duration,
             file_name: places::file_name(&saved.files.txt),
-            title: saved.title,
-            language: saved.language,
-            date: saved.date,
+            history_id: saved.about.made,
+            title: saved.about.title,
+            language: saved.about.language,
+            date: saved.about.date,
             folder: saved.folder,
-            media: saved.media,
+            media: saved.about.media,
             files: saved.files,
             segments: saved.segments,
             silences: saved.silences,
-            history_id: None,
             history_error: None,
         }
     }
@@ -90,7 +83,7 @@ impl Transcript {
 
 /// How long the recording runs, in seconds: the latest end among the speech and the
 /// silences (a silence running to the end counts from its start).
-fn duration(segments: &[Segment], silences: &[Silence]) -> f64 {
+pub fn duration(segments: &[Segment], silences: &[Silence]) -> f64 {
     let speech = segments.iter().map(|s| s.end);
     let quiet = silences.iter().map(|s| s.end.unwrap_or(s.start));
     speech.chain(quiet).fold(0.0, f64::max)
@@ -120,11 +113,8 @@ mod tests {
     #[test]
     fn a_saved_transcript_is_drawn_from_its_files_names_and_speech() {
         let transcript = Transcript::from_saved(Saved {
-            title: "Algebra".into(),
-            language: "en".into(),
-            date: "2026-10-14".into(),
+            about: save::about_of(3, "Algebra"),
             folder: "~/Out".into(),
-            media: None,
             files: SavedFiles::at(Path::new("/out"), "2026-10-14 Algebra"),
             segments: vec![Segment {
                 start: 0.0,
@@ -134,10 +124,11 @@ mod tests {
             silences: vec![],
         });
         assert_eq!(transcript.file_name, "2026-10-14 Algebra.txt");
-        assert_eq!(transcript.duration, 4.0);
+        assert_eq!(transcript.duration, 90.0, "the length saved in the block");
+        assert_eq!(transcript.title, "Algebra");
         assert_eq!(transcript.passages.len(), 1);
         assert!(transcript.text.contains("Hello."));
-        assert_eq!(transcript.history_id, None);
+        assert_eq!(transcript.history_id, 3);
         assert_eq!(transcript.history_error, None);
     }
 }
