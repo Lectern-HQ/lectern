@@ -103,7 +103,7 @@ describe("the first run", () => {
     expect(alert.textContent).toContain("The speech model could not be downloaded");
     expect(alert.className).toContain("banner-warn");
     expect(alert.textContent).toContain(
-      "Check your internet connection, then retry. What happened: the connection timed out.",
+      "Check your internet connection, then try again. What happened: the connection timed out.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByRole("button", { name: "Pause" });

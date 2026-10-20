@@ -9,7 +9,7 @@ export interface Drops {
   hovering: boolean;
   /** The name of the cookies.txt Rust took, if any. */
   taken?: string;
-  /** Why the last drop was refused, if it was. */
+  /** Why the last drop was refused, if it was: a whole sentence from Rust, shown as it is. */
   refused?: string;
   /** Stops using the dropped cookies.txt. */
   forget: () => void;
