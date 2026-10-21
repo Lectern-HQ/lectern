@@ -14,12 +14,16 @@ import { countMatches } from "../job/search";
 interface Props {
   /** The finished transcript, as Rust sent it. */
   transcript: Transcript;
-  /** Called when the user goes back. */
+  /** Whether it was just made: the top says so and leads to another lecture. */
+  ready?: boolean;
+  /** The link back when it was opened from a list, for example "Back to History". */
+  backLabel?: string;
+  /** Called when the user goes back, or on to another lecture when it is ready. */
   onBack: () => void;
 }
 
 /** The transcript to read, search, copy and export. */
-export function TranscriptScreen({ transcript, onBack }: Props) {
+export function TranscriptScreen({ transcript, ready, backLabel = "Back", onBack }: Props) {
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState(0);
   const { status, copy, exportAs, show } = useTranscriptActions();
@@ -38,7 +42,7 @@ export function TranscriptScreen({ transcript, onBack }: Props) {
 
   return (
     <section className="transcript screen-col">
-      <TranscriptHeader transcript={transcript} onBack={onBack} />
+      <TranscriptHeader transcript={transcript} ready={ready} backLabel={backLabel} onBack={onBack} />
       <div className="transcript-tools">
         <SearchField query={query} onQuery={search} current={current} total={total} onStep={step} />
         <span className="grow" />

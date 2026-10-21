@@ -109,7 +109,7 @@ describe("transcribing a lecture", () => {
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
     expect(screen.getByLabelText("Search in transcript")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Your transcript is ready", { selector: "span" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Transcribe another lecture" }));
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });

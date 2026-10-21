@@ -24,6 +24,7 @@ const paths = {
     </>
   ),
   chevron: <path d="M6 9l6 6 6-6" />,
+  back: <path d="M15 6l-6 6 6 6" />,
   chevronUp: <path d="M6 15l6-6 6 6" />,
   search: (
     <>

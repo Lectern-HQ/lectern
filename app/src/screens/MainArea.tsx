@@ -45,7 +45,7 @@ export function MainArea(props: Props) {
   const [past, setPast] = useState<Transcript>();
   const rows = useLoaded(state ? undefined : "recent", historyRows);
   if (state?.transcript && readingJob === state.job.id) {
-    return <TranscriptScreen transcript={state.transcript} onBack={() => setReadingJob(undefined)} />;
+    return <TranscriptScreen transcript={state.transcript} ready onBack={onBackToStart} />;
   }
   if (state) {
     return (
