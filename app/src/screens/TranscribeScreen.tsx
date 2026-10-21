@@ -12,7 +12,7 @@ import { useCookiesGuide, type CookiesGuideState } from "../hooks/useCookiesGuid
 import { useLinkCheck } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { LoginArea } from "./LinkLogin";
-import { TeacherQuestion } from "./TeacherQuestion";
+import { NotAllowedBanner, TeacherQuestion } from "./TeacherQuestion";
 
 /** Props of {@link TranscribeScreen}. */
 interface Props {
@@ -45,6 +45,7 @@ export function TranscribeScreen(props: Props) {
   const [text, setText] = useState("");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string>();
   const link = text.trim();
   const check = useLinkCheck(link || undefined);
   const unusable = check?.kind === "unusable";
@@ -54,10 +55,17 @@ export function TranscribeScreen(props: Props) {
     event.preventDefault();
     if (link && !unusable) setAsking(true);
   }
+  // The teacher question's answer: start the job, or say downloads are off for this link.
+  const answer = (allowed: boolean) => {
+    setAsking(false);
+    setRefused(allowed ? undefined : link);
+    if (allowed) onTranscribe(link, language);
+  };
 
   return (
     <form className="transcribe screen-col" onSubmit={submit}>
       {props.banner}
+      {refused === link && link && <NotAllowedBanner onBack={() => setText("")} />}
       <LinkField value={text} onChange={setText} />
       <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />
       <LoginRow link={unusable ? "" : link} check={check} cookies={cookies} {...props} />
@@ -72,15 +80,7 @@ export function TranscribeScreen(props: Props) {
       {drops?.taken && deleteDropped === null && (
         <DeleteDroppedQuestion onAnswer={(remove) => onDeleteDropped?.(remove)} />
       )}
-      <TeacherQuestion
-        link={link}
-        asking={asking}
-        onAllowed={() => {
-          setAsking(false);
-          onTranscribe(link, language);
-        }}
-        onDone={() => setAsking(false)}
-      />
+      {asking && <TeacherQuestion onAllowed={() => answer(true)} onRefused={() => answer(false)} />}
       {props.children}
       <DropOverlay hovering={drops?.hovering} />
     </form>

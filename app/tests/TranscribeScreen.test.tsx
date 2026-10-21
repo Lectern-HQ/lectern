@@ -100,16 +100,15 @@ describe("the main screen", () => {
     expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "auto");
   });
 
-  it("asks whether the teacher allows downloads, and Cancel starts nothing", () => {
+  it("asks whether the teacher allows downloads, and a refusal starts nothing", () => {
     const onTranscribe = vi.fn();
     fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
     render(<TranscribeScreen onTranscribe={onTranscribe} />);
     type("https://a.ch/1");
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
     expect(screen.getByRole("alertdialog", { name: "Does your teacher allow downloads?" })).toBeTruthy();
-    const cancel = screen.getByRole("button", { name: "Cancel" });
-    expect(document.activeElement).toBe(cancel);
-    fireEvent.click(cancel);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "It is allowed" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(onTranscribe).not.toHaveBeenCalled();
   });

@@ -31,7 +31,7 @@ describe("the job state from Rust", () => {
     const transcribe = viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1 });
     expect(stepOf(transcribe, "transcribe")).toMatchObject({ progress: 0.62, detail: "62%" });
     const withTime = viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1, minutesLeft: 2 });
-    expect(stepOf(withTime, "transcribe")?.detail).toBe("62%, about 2 min left");
+    expect(stepOf(withTime, "transcribe")).toMatchObject({ detail: "62%", minutesLeft: 2 });
     expect(fromView(doneView()).state).toBe("done");
   });
 

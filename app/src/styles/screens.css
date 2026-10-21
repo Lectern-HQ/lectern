@@ -17,7 +17,7 @@
 .screen-foot { align-items: flex-end; margin-top: auto; }
 .foot-notes { display: flex; flex-direction: column; gap: 4px; }
 .foot-line { display: flex; gap: 8px; align-items: center; }
-.foot-times { padding-left: 24px; }
+.overall-line { margin-top: 6px; }
 .dialog-body { margin: 0; }
 .foot-actions { display: flex; gap: 8px; }
 .setup-progress { display: flex; flex-direction: column; gap: 8px; }

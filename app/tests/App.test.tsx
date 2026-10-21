@@ -70,11 +70,21 @@ describe("transcribing a lecture", () => {
     expect(screen.getByText(/stays awake/)).toBeTruthy();
   });
 
+  it("shows the whole job's progress, and how long is left once Rust can tell", async () => {
+    await startTranscribing();
+    send(viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1 }));
+    expect(screen.getByRole("progressbar", { name: "Overall progress" })).toBeTruthy();
+    expect(screen.queryByText(/min left/)).toBeNull();
+
+    send(viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1, minutesLeft: 2 }));
+    expect(screen.getByText("About 2 min left")).toBeTruthy();
+  });
+
   it("shows where the transcript was saved when the job is done", async () => {
     await startTranscribing();
     send(doneView());
     // Rust says the job is done a moment before the transcript arrives.
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
     await act(async () =>
       finishJob({
         title: "Politics of International Economic Relations (1)",
@@ -136,12 +146,12 @@ describe("transcribing a lecture", () => {
 
   it("asks before cancelling, and stops the job when confirmed", async () => {
     await startTranscribing();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(screen.getByRole("alertdialog", { name: "Stop this transcription?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep going" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop and discard" }));
     expect(invoke).toHaveBeenCalledWith("cancel_job");
     await act(async () => failJob({ kind: "cancelled" }));
@@ -164,7 +174,7 @@ describe("transcribing a lecture", () => {
     send(doneView());
     await act(async () => failJob("the work folder could not be emptied: busy"));
     expect(screen.getByText("The work folder could not be emptied: busy.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
   it("ignores states from a job the user already left", async () => {
