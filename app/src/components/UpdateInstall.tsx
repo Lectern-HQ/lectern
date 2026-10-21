@@ -1,19 +1,15 @@
-import type { Updates } from "../hooks/useUpdate";
-import { DownloadProgress } from "./DownloadProgress";
+import type { UpdateView } from "../job/updateView";
+import { ProgressBar } from "./ProgressBar";
 
-/** Installing a published version: the download's progress once it runs, otherwise `note`
- *  (or why the last install failed) and Install and restart. */
-export function UpdateInstall({ updates, note }: { updates: Updates; note: string }) {
-  const { progress, problem, install } = updates;
-  if (progress) return <DownloadProgress progress={progress} label="Update" />;
+/** Under an update's message: the download's bar while installing, else its button. */
+export function UpdateInstall({ view, onInstall }: { view: UpdateView; onInstall: () => void }) {
+  if (view.share !== undefined)
+    return <ProgressBar share={view.share} label="Update download" className="update-bar" />;
   return (
-    <>
-      {problem ?? note}
-      <div className="banner-actions">
-        <button className="btn btn-primary btn-sm" type="button" onClick={install}>
-          Install and restart
-        </button>
-      </div>
-    </>
+    <div className="banner-actions">
+      <button className="btn btn-primary btn-sm" type="button" onClick={onInstall}>
+        {view.action}
+      </button>
+    </div>
   );
 }

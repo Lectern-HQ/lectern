@@ -222,7 +222,8 @@ describe("the main screen's first visit", () => {
     fake.handlers.set("history_rows", () => []);
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Recent" })).toBeTruthy();
-    expect(screen.getByText("No transcripts yet. Your finished transcripts will appear here.")).toBeTruthy();
+    expect(screen.getByText("Your transcripts will appear here. They are saved on this computer only.")).toBeTruthy();
+    expect(screen.getByText("Example: https://mediaserver.unige.ch/play/311754")).toBeTruthy();
     expect(screen.getByText(/Open the lecture in your browser, copy its address from the top bar/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "See all" })).toBeNull();
   });
@@ -255,7 +256,7 @@ describe("the main screen's Recent list", () => {
     }));
     render(<App />);
     const recent = await screen.findByRole("region", { name: "Recent" });
-    expect(within(recent).getByText("2 Oct 2026, French, 2h 02min")).toBeTruthy();
+    expect(within(recent).getByText("French, 2 Oct 2026, 2h 02min")).toBeTruthy();
     expect(within(recent).queryByText("Oldest lecture")).toBeNull();
     fireEvent.click(within(recent).getByRole("button", { name: /Droit des obligations/ }));
     expect(await screen.findByRole("heading", { name: "Droit des obligations, cours 5" })).toBeTruthy();

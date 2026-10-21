@@ -1,10 +1,11 @@
 import { useState } from "react";
 
-import type { GeneralSettings, Transcript } from "../api/tauri";
+import { historyRows, type GeneralSettings, type Transcript } from "../api/tauri";
 import type { View } from "../components/AppShell";
 import { RecentList } from "../components/RecentList";
 import { UpdateBanner } from "../components/UpdateBanner";
 import type { Drops } from "../hooks/useDrops";
+import { useLoaded } from "../hooks/useLoaded";
 import type { useJob } from "../hooks/useJob";
 import type { Updates } from "../hooks/useUpdate";
 import { ProgressScreen } from "./ProgressScreen";
@@ -38,6 +39,7 @@ export function MainArea(props: Props) {
   const { state, start, cancel, retry } = jobs;
   const [readingJob, setReadingJob] = useState<string>();
   const [past, setPast] = useState<Transcript>();
+  const rows = useLoaded(state ? undefined : "recent", historyRows);
   if (state?.transcript && readingJob === state.job.id) {
     return <TranscriptScreen transcript={state.transcript} onBack={() => setReadingJob(undefined)} />;
   }
@@ -55,19 +57,18 @@ export function MainArea(props: Props) {
   }
   if (past) return <TranscriptScreen transcript={past} onBack={() => setPast(undefined)} />;
   return (
-    <>
-      {updates && <UpdateBanner updates={updates} />}
-      <TranscribeScreen
-        onTranscribe={start}
-        defaultLanguage={general?.language ?? undefined}
-        drops={drops}
-        deleteDropped={general?.deleteDropped}
-        onDeleteDropped={onDeleteDropped}
-        browser={browser}
-        onChangeBrowser={() => onNavigate("settings")}
-      >
-        <RecentList onRead={setPast} onSeeAll={() => onNavigate("history")} />
-      </TranscribeScreen>
-    </>
+    <TranscribeScreen
+      onTranscribe={start}
+      defaultLanguage={general?.language ?? undefined}
+      drops={drops}
+      deleteDropped={general?.deleteDropped}
+      onDeleteDropped={onDeleteDropped}
+      browser={browser}
+      onChangeBrowser={() => onNavigate("settings")}
+      firstVisit={rows?.length === 0}
+      banner={updates && <UpdateBanner updates={updates} />}
+    >
+      <RecentList rows={rows} onRead={setPast} onSeeAll={() => onNavigate("history")} />
+    </TranscribeScreen>
   );
 }

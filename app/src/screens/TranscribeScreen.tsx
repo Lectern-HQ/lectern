@@ -1,14 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
-import type { LinkCheck } from "../api/tauri";
-import { DropNotes } from "../components/DropNotes";
+import { CookiesGuide } from "../components/CookiesGuide";
 import { DeleteDroppedQuestion } from "../components/DeleteDroppedQuestion";
+import { DropOverlay } from "../components/DropOverlay";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { LinkField } from "../components/LinkField";
+import { LinkStatus } from "../components/LinkStatus";
+import { Switch } from "../components/Switch";
 import type { Drops } from "../hooks/useDrops";
+import { useCookiesGuide, type CookiesGuideState } from "../hooks/useCookiesGuide";
 import { useLinkCheck } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
-import { sentence } from "../job/messages";
 import { LoginArea } from "./LinkLogin";
 import { TeacherQuestion } from "./TeacherQuestion";
 
@@ -24,10 +26,14 @@ interface Props {
   deleteDropped?: boolean | null;
   /** Saves the answer to "delete the cookies.txt after use?". */
   onDeleteDropped?: (remove: boolean) => void;
-  /** The chosen browser's name, for the login line before a link is pasted. */
+  /** The chosen browser's name, for the login line. */
   browser?: string;
   /** Goes to Settings to change the browser. */
   onChangeBrowser?: () => void;
+  /** Whether nothing was transcribed yet, so an example link is shown. */
+  firstVisit?: boolean;
+  /** Shown above the link, such as the update banner. */
+  banner?: ReactNode;
   /** Shown under the controls, such as the Recent list. */
   children?: ReactNode;
 }
@@ -35,14 +41,14 @@ interface Props {
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
  *  download it asks whether the teacher allows it ({@link TeacherQuestion}). */
 export function TranscribeScreen(props: Props) {
-  const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped, children } = props;
-  const { browser, onChangeBrowser } = props;
+  const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped } = props;
   const [text, setText] = useState("");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [asking, setAsking] = useState(false);
   const link = text.trim();
   const check = useLinkCheck(link || undefined);
   const unusable = check?.kind === "unusable";
+  const cookies = useCookiesGuide(drops);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -51,8 +57,10 @@ export function TranscribeScreen(props: Props) {
 
   return (
     <form className="transcribe screen-col" onSubmit={submit}>
-      <LinkField value={text} onChange={setText} problem={problemText(check)} />
-      <LoginArea link={unusable ? "" : link} status={check} drops={drops} browser={browser} onChange={onChangeBrowser} />
+      {props.banner}
+      <LinkField value={text} onChange={setText} />
+      <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />
+      <LoginRow link={unusable ? "" : link} check={check} cookies={cookies} {...props} />
       <div className="hero-row">
         <div className="grow" />
         <LanguagePicker value={language} onChange={setLanguage} />
@@ -60,13 +68,10 @@ export function TranscribeScreen(props: Props) {
           Transcribe
         </button>
       </div>
-
-      <DropNotes drops={drops} />
-
+      {cookies.showGuide && <CookiesGuide />}
       {drops?.taken && deleteDropped === null && (
         <DeleteDroppedQuestion onAnswer={(remove) => onDeleteDropped?.(remove)} />
       )}
-
       <TeacherQuestion
         link={link}
         asking={asking}
@@ -76,13 +81,33 @@ export function TranscribeScreen(props: Props) {
         }}
         onDone={() => setAsking(false)}
       />
-      {children}
+      {props.children}
+      <DropOverlay hovering={drops?.hovering} />
     </form>
   );
 }
 
-/** What to show under the link line when the Rust side found the link unusable. */
-function problemText(check: LinkCheck | null | undefined): string | undefined {
-  if (check?.kind !== "unusable") return undefined;
-  return `${sentence(check.problem)} Copy the lecture's address from your browser's top bar.`;
+/** Props of {@link LoginRow}: the screen's, with the link, its check and the switch. */
+type RowProps = Props & {
+  link: string;
+  check: ReturnType<typeof useLinkCheck>;
+  cookies: CookiesGuideState;
+};
+
+/** The login line with the cookies.txt switch beside it. Change opens Settings for a browser
+ *  login, or the guide again for a dropped file. */
+function LoginRow({ link, check, cookies, drops, browser, onChangeBrowser }: RowProps) {
+  const taken = drops?.taken;
+  return (
+    <div className="login-row">
+      <LoginArea
+        link={link}
+        status={check}
+        taken={taken}
+        browser={browser}
+        onChange={taken ? cookies.changeFile : () => onChangeBrowser?.()}
+      />
+      <Switch on={cookies.on} onChange={cookies.flip} label="Log in with a cookies.txt instead" />
+    </div>
+  );
 }
