@@ -14,9 +14,10 @@ export interface CookiesGuideState {
   changeFile: () => void;
 }
 
-/** The cookies.txt switch, as it follows the user and the dropped file. */
-export function useCookiesGuide(drops: Drops | undefined): CookiesGuideState {
-  const [open, setOpen] = useState(false);
+/** The cookies.txt switch, as it follows the user and the dropped file; open at first when
+ *  `openAtFirst` is set. */
+export function useCookiesGuide(drops: Drops | undefined, openAtFirst = false): CookiesGuideState {
+  const [open, setOpen] = useState(openAtFirst);
   const taken = Boolean(drops?.taken);
   return {
     on: open || taken,

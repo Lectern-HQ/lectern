@@ -32,6 +32,10 @@ interface Props {
   onChangeBrowser?: () => void;
   /** Whether nothing was transcribed yet, so an example link is shown. */
   firstVisit?: boolean;
+  /** The link filled in at first, such as the one whose login failed. */
+  initialLink?: string;
+  /** Whether the cookies.txt guide is open at first. */
+  openGuide?: boolean;
   /** Shown above the link, such as the update banner. */
   banner?: ReactNode;
   /** Shown under the controls, such as the Recent list. */
@@ -42,14 +46,14 @@ interface Props {
  *  download it asks whether the teacher allows it ({@link TeacherQuestion}). */
 export function TranscribeScreen(props: Props) {
   const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped } = props;
-  const [text, setText] = useState("");
+  const [text, setText] = useState(props.initialLink ?? "");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<string>();
   const link = text.trim();
   const check = useLinkCheck(link || undefined);
   const unusable = check?.kind === "unusable";
-  const cookies = useCookiesGuide(drops);
+  const cookies = useCookiesGuide(drops, props.openGuide);
 
   function submit(event: FormEvent) {
     event.preventDefault();

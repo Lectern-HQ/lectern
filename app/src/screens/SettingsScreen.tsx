@@ -3,13 +3,10 @@ import { useState } from "react";
 import { BrowserTab } from "./settings/BrowserTab";
 import { GeneralTab } from "./settings/GeneralTab";
 import { PrivacyTab } from "./settings/PrivacyTab";
-import type { SettingsProps } from "./settings/props";
-
-/** The Settings tabs. Word lists come with #18, Licence with #179. */
-type Tab = "general" | "browser" | "privacy";
+import type { SettingsProps, SettingsTab } from "./settings/props";
 
 /** The tabs, in order. */
-const TABS: readonly { id: Tab; label: string }[] = [
+const TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "browser", label: "Browser" },
   { id: "privacy", label: "Privacy" },
@@ -17,7 +14,7 @@ const TABS: readonly { id: Tab; label: string }[] = [
 
 /** Settings, in tabs. It shows what Rust sends and sends every change to Rust. */
 export function SettingsScreen(props: SettingsProps) {
-  const [tab, setTab] = useState<Tab>("general");
+  const [tab, setTab] = useState<SettingsTab>(props.initialTab ?? "general");
   return (
     <section className="settings">
       <h1 className="t-title">Settings</h1>

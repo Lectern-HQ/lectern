@@ -2,6 +2,9 @@ import type { BrowserChoice, GeneralSettings } from "../../api/tauri";
 import type { Updates } from "../../hooks/useUpdate";
 import type { LanguageCode } from "../../job/languages";
 
+/** The Settings tabs. Word lists come with #18, Licence with #179. */
+export type SettingsTab = "general" | "browser" | "privacy";
+
 /** What the Settings screen and its General tab are given: Rust's settings, and the calls that change them. */
 export interface SettingsProps {
   /** The installed browsers and the chosen one, as Rust has them; null outside the app. */
@@ -22,4 +25,6 @@ export interface SettingsProps {
   updates: Updates;
   /** The speech model's size in bytes, once Rust has said. */
   modelBytes?: number;
+  /** The tab shown first: General, unless the user came to change the browser. */
+  initialTab?: SettingsTab;
 }

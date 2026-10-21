@@ -118,7 +118,8 @@ describe("transcribing a lecture", () => {
     await startTranscribing();
     send(viewAt("download", "failed"));
     await act(async () => failJob({ kind: "sessionExpired", browser: "Dia" }));
-    expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Transcribing your lecture" })).toBeTruthy();
+    expect(screen.getByText("Login expired")).toBeTruthy();
     expect(screen.getByText("Your login has expired")).toBeTruthy();
     expect(screen.getByText(/^Open any lecture in Dia, then try again\./)).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
@@ -127,6 +128,22 @@ describe("transcribing a lecture", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
     await screen.findByRole("heading", { name: "Transcribing your lecture" });
+  });
+
+  it("goes to the Browser tab, or back with the link and the cookies.txt guide, from a failed login", async () => {
+    await startTranscribing();
+    send(viewAt("login", "failed"));
+    await act(async () => failJob({ kind: "appBound", browser: "Google Chrome" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log in with a cookies.txt instead" }));
+    expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
+    expect((screen.getByRole("switch", { name: /cookies\.txt/ }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    await screen.findByRole("heading", { name: "Transcribing your lecture" });
+    await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
+    expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("offers no Retry when trying again cannot help", async () => {
@@ -164,7 +181,8 @@ describe("transcribing a lecture", () => {
     await startTranscribing();
     await act(async () => failJob({ kind: "diskFull" }));
     send(viewAt("save", "failed"));
-    expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
+    expect(screen.getByText("Your disk is full")).toBeTruthy();
+    expect(screen.getByText("Not enough disk space")).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back to start" })).toBeTruthy();
   });

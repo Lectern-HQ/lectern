@@ -26,18 +26,22 @@ interface Props {
   onBackToStart: () => void;
   /** The app's updates, shown above the main screen when one is published. */
   updates?: Updates;
-  /** Goes to another screen: History for See all, Settings to change the browser. */
+  /** Goes to another screen: History for See all. */
   onNavigate: (view: View) => void;
+  /** Goes to Settings' Browser tab, to choose another browser. */
+  onChangeBrowser: () => void;
   /** The chosen browser's name. */
   browser?: string;
 }
 
 /** The Transcribe area: the main screen, the running job, or a transcript. A job's
- *  transcript stays open only for the job it belongs to. */
+ *  transcript stays open only for the job it belongs to. After a failed login, "Log in
+ *  with a cookies.txt instead" comes back to the main screen with the link and the guide. */
 export function MainArea(props: Props) {
-  const { jobs, general, drops, onDeleteDropped, onBackToStart, onNavigate, browser, updates } = props;
+  const { jobs, general, drops, onDeleteDropped, onBackToStart, onNavigate, onChangeBrowser, browser, updates } = props;
   const { state, start, cancel, retry } = jobs;
   const [readingJob, setReadingJob] = useState<string>();
+  const [guideFor, setGuideFor] = useState<string>();
   const [past, setPast] = useState<Transcript>();
   const rows = useLoaded(state ? undefined : "recent", historyRows);
   if (state?.transcript && readingJob === state.job.id) {
@@ -51,6 +55,11 @@ export function MainArea(props: Props) {
         onCancel={cancel}
         onDone={onBackToStart}
         onRetry={retry}
+        onFailureAction={(action) => {
+          if (action === "chooseBrowser") return onChangeBrowser();
+          setGuideFor(state.job.source);
+          onBackToStart();
+        }}
         onOpen={() => setReadingJob(state.job.id)}
       />
     );
@@ -58,13 +67,18 @@ export function MainArea(props: Props) {
   if (past) return <TranscriptScreen transcript={past} onBack={() => setPast(undefined)} />;
   return (
     <TranscribeScreen
-      onTranscribe={start}
+      onTranscribe={(link, language) => {
+        setGuideFor(undefined);
+        start(link, language);
+      }}
+      initialLink={guideFor}
+      openGuide={guideFor !== undefined}
       defaultLanguage={general?.language ?? undefined}
       drops={drops}
       deleteDropped={general?.deleteDropped}
       onDeleteDropped={onDeleteDropped}
       browser={browser}
-      onChangeBrowser={() => onNavigate("settings")}
+      onChangeBrowser={onChangeBrowser}
       firstVisit={rows?.length === 0}
       banner={updates && <UpdateBanner updates={updates} />}
     >
