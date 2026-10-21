@@ -73,6 +73,7 @@
 .settings-cards { gap: 14px; }
 .settings-card { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .settings-card p { margin: 0; }
+.settings-card .settings-h { white-space: nowrap; }
 .settings-card .banner-actions { margin-top: 8px; }
 .settings-result { margin: 8px 0 0; }
 .settings-folder { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
