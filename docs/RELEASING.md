@@ -51,7 +51,7 @@ Lectern checks a feed for a newer version each time it opens, and installs one w
 
 A copy built without the key never updates itself: its users install the next version by hand.
 
-**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it asks for the key's password once, and the build also makes the signed `Lectern.app.tar.gz`. The script then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, and checks the app inside the archive. After step 7 (open it like a tester would), publish the update:
+**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it reads the key's password from the login Keychain item `lectern-updater-key` (or asks for it once), and the build also makes the signed `Lectern.app.tar.gz`. The script then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, and checks the app inside the archive. After step 7 (open it like a tester would), publish the update:
 
 ```sh
 zsh scripts/publish-update.sh <version>

@@ -6,8 +6,8 @@
 # The signing identity is the one Developer ID Application certificate in the keychain, or
 # LECTERN_SIGN_IDENTITY. With --no-build, only the DMG already built is notarized and checked.
 # When the update key exists (~/.tauri/lectern-updater.key, or LECTERN_UPDATE_KEY), the build
-# also makes the signed update archive and latest.json in bundle/updates; the key's password
-# is asked once and never stored. scripts/publish-update.sh then publishes them.
+# also makes the signed update archive and latest.json in bundle/updates. The key's password
+# is read from the login Keychain item lectern-updater-key, or asked once if it is not there. scripts/publish-update.sh then publishes them.
 set -e
 root=${0:A:h:h}
 profile=${LECTERN_NOTARY_PROFILE:-lectern-notary}
@@ -37,7 +37,8 @@ build() {
 # update archive with, and sets `signing`. Does nothing without the key.
 use_update_key() {
   [[ -f $update_key ]] || { print "No update key at $update_key: no update archive."; return }
-  read -s "TAURI_SIGNING_PRIVATE_KEY_PASSWORD?Update key password: "; print
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(security find-generic-password -s lectern-updater-key -w 2>/dev/null) ||
+    { read -s "TAURI_SIGNING_PRIVATE_KEY_PASSWORD?Update key password: "; print }
   export TAURI_SIGNING_PRIVATE_KEY=$(<$update_key) TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   signing=1
 }
