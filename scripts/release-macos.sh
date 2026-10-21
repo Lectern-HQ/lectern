@@ -5,10 +5,16 @@
 #   xcrun notarytool store-credentials lectern-notary --apple-id <Apple ID> --team-id <TEAMID>
 # The signing identity is the one Developer ID Application certificate in the keychain, or
 # LECTERN_SIGN_IDENTITY. With --no-build, only the DMG already built is notarized and checked.
+# When the update key exists (~/.tauri/lectern-updater.key, or LECTERN_UPDATE_KEY), the build
+# also makes the signed update archive and latest.json in bundle/updates; the key's password
+# is asked once and never stored. The archive goes to a release of the website's repository
+# (LECTERN_SITE_REPO), latest.json to the website (https://lecternstudy.com/updates/).
 set -e
 root=${0:A:h:h}
 profile=${LECTERN_NOTARY_PROFILE:-lectern-notary}
 bundle=$root/app/src-tauri/target/release/bundle
+update_key=${LECTERN_UPDATE_KEY:-$HOME/.tauri/lectern-updater.key}
+site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
 
 fail() { print -u2 "release: $1"; exit 1; }
 
@@ -26,6 +32,31 @@ build() {
   cd $root/app
   env -u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER \
     -u APPLE_API_KEY_PATH LECTERN_SIGN_IDENTITY=$1 npm run dmg
+}
+
+# Puts the update key and its password in the environment, for the build to sign the
+# update archive with. Does nothing without the key.
+use_update_key() {
+  [[ -f $update_key ]] || { print "No update key at $update_key: no update archive."; return }
+  read -s "TAURI_SIGNING_PRIVATE_KEY_PASSWORD?Update key password: "; print
+  export TAURI_SIGNING_PRIVATE_KEY=$(<$update_key) TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+}
+
+# Copies the update archive to bundle/updates as version $1, writes latest.json for the
+# feed, and checks the app in the archive as the Mac that installs the update will. $2 is the
+# signing identity, $3 the DMG, published in the same release.
+make_feed() {
+  local archive=$bundle/macos/Lectern.app.tar.gz out=$bundle/updates
+  [[ -f $archive.sig ]] || fail "the update archive in $bundle/macos has no signature"
+  local name=Lectern_$1_aarch64.app.tar.gz
+  local url=https://github.com/$site_repo/releases/download/v$1/$name
+  mkdir -p $out && cp $archive $out/$name
+  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md >$out/latest.json
+  local unpacked=$(mktemp -d)
+  tar -xzf $out/$name -C $unpacked
+  check_app $unpacked/Lectern.app $2
+  print "To publish: gh release create v$1 -R $site_repo $out/$name $3"
+  print "then put $out/latest.json in the website as updates/latest.json."
 }
 
 # Signs the DMG, has Apple notarize it (the app inside too) and staples the ticket to it.
@@ -60,9 +91,10 @@ check_app() {
 }
 
 who=$(identity)
-[[ $1 == --no-build ]] || build $who
+[[ $1 == --no-build ]] || { use_update_key; build $who }
 dmgs=($bundle/dmg/Lectern_*_aarch64.dmg(N))
 (( ${#dmgs} == 1 )) || fail "expected one DMG in $bundle/dmg, found ${#dmgs}"
 notarize $dmgs[1] $who
 check $dmgs[1] $who
+[[ -f $bundle/macos/Lectern.app.tar.gz ]] && make_feed ${${dmgs[1]:t}[9,-15]} $who $dmgs[1]
 print "Ready to publish: $dmgs[1]"

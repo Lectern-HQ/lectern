@@ -43,26 +43,16 @@ Lectern checks a feed for a newer version each time it opens, and installs one w
    npx tauri signer generate -w ~/.tauri/lectern-updater.key
    ```
 
-2. Put the public key (the contents of `~/.tauri/lectern-updater.key.pub`) and the feed's address in `app/src-tauri/tauri.conf.json`, under `plugins.updater`:
+2. Put the public key (the contents of `~/.tauri/lectern-updater.key.pub`) in `app/src-tauri/tauri.conf.json`, under `plugins.updater.pubkey`. The feed's address is already there: `https://lecternstudy.com/updates/latest.json`. While either is empty, the app never checks for updates.
 
-   ```json
-   "updater": {
-     "pubkey": "<contents of lectern-updater.key.pub>",
-     "endpoints": ["https://<website>/updates/latest.json"]
-   }
-   ```
+3. The website is served by GitHub Pages from `Lectern-HQ/Lectern_web`, which must be public (Pages on a free organisation plan). Its releases hold the update archives and the DMG; `latest.json` is a file of the website, at `updates/latest.json`.
 
-   While either is empty, the app never checks for updates.
+**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it asks for the key's password once, and the build also makes the signed `Lectern.app.tar.gz`. The script then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, checks the app inside the archive, and prints the two publishing steps:
 
-**For each version**, build with the key so the build also makes `Lectern.app.tar.gz` and its `.sig`:
+1. `gh release create v<version> -R Lectern-HQ/Lectern_web <archive> <dmg>`.
+2. Put `latest.json` in the website as `updates/latest.json`. Publish it only after the release, since it links to the archive there.
 
-```sh
-TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/lectern-updater.key)" \
-TAURI_SIGNING_PRIVATE_KEY_PASSWORD=<key password> \
-zsh scripts/release-macos.sh
-```
-
-Then publish the archive and `latest.json` at the feed's address. `latest.json` names the version, the notes and, for each platform, the archive's link and the text of its `.sig`:
+`latest.json` looks like this:
 
 ```json
 {
@@ -71,7 +61,7 @@ Then publish the archive and `latest.json` at the feed's address. `latest.json` 
   "pub_date": "2026-11-01T12:00:00Z",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://<website>/updates/Lectern_0.2.0_aarch64.app.tar.gz",
+      "url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.2.0/Lectern_0.2.0_aarch64.app.tar.gz",
       "signature": "<contents of Lectern.app.tar.gz.sig>"
     }
   }
@@ -83,4 +73,4 @@ The update request carries nothing that identifies the user: only the plugin's n
 ## Not automated yet
 
 - Building and notarizing in CI: dropped for now (#51); `scripts/release-macos.sh` does it on the release manager's Mac.
-- The update feed's address: it waits for the website. Until then `plugins.updater` is empty and the app never checks.
+- Publishing a version: the release and `latest.json` are uploaded by hand, after a last look at the build.

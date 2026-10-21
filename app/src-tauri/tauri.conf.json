@@ -47,7 +47,7 @@
   "plugins": {
     "updater": {
       "pubkey": "",
-      "endpoints": []
+      "endpoints": ["https://lecternstudy.com/updates/latest.json"]
     }
   }
 }
