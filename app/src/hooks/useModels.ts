@@ -74,7 +74,8 @@ export function useModels() {
   /** Stops the download; what was downloaded is kept, so `download` resumes it. */
   const pause = useCallback(() => void cancelJob(), []);
 
-  return { setup: setupOf(installed ?? last.current, run), check, download, pause };
+  const status = installed ?? last.current;
+  return { setup: setupOf(status, run), status, check, download, pause };
 }
 
 /** What the setup screen shows for Rust's `status` and the download the window asked for. */

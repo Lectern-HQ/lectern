@@ -167,6 +167,8 @@ export interface ModelStatus {
   installed: boolean;
   /** Bytes still to download; an interrupted download counts what it already has. */
   downloadBytes: number;
+  /** Bytes of all the models, installed or not. */
+  totalBytes: number;
   /** Free space on the disk that holds the models, or null when the system does not say. */
   freeBytes: number | null;
 }
