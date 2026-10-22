@@ -2,7 +2,7 @@
 name = "lectern"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 publish = false
 
 [lib]
@@ -13,6 +13,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
+# The local date in a transcript's name (the time zone's offset); only the clock.
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 fs4 = { version = "1.1.0", default-features = false }
 lectern-cookie-reader = { git = "https://github.com/Lectern-HQ/lectern-cookie-reader", tag = "v0.5.0" }
 parking_lot = "0.12"

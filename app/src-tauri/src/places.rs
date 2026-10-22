@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::settings;
-use crate::steps::save;
 use crate::system::{models, work};
 
 /// The end of the folder's name in the user's Documents folder where transcripts are
@@ -71,9 +70,9 @@ pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
     work::empty(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
 
-/// Today's date (UTC) as `YYYY-MM-DD`.
+/// Today's date in the user's time zone as `YYYY-MM-DD`.
 pub fn today() -> String {
-    save::date_from_days((since_1970().as_secs() / 86_400) as i64)
+    chrono::Local::now().format("%Y-%m-%d").to_string()
 }
 
 /// The time now, since 1970-01-01 UTC; zero if the clock is set before that.
@@ -128,8 +127,18 @@ mod tests {
         let folder = format!("{} Transcripts", app.package_info().name);
         assert!(places.output.ends_with(folder));
         assert!(places.models[0].ends_with("models"));
-        assert_eq!(today().len(), 10);
-        assert!(today().starts_with("20"));
+    }
+
+    /// The date in a transcript's name is the user's own day, not the UTC one: just after
+    /// midnight in France it is already the next day.
+    #[cfg(unix)]
+    #[test]
+    fn today_is_the_local_day() {
+        let said = std::process::Command::new("/bin/date")
+            .arg("+%F")
+            .output()
+            .unwrap();
+        assert_eq!(today(), String::from_utf8(said.stdout).unwrap().trim());
     }
 
     #[test]

@@ -27,7 +27,7 @@ use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, About, SavedFiles};
 use crate::steps::session::{LoginSource, SessionError, SiteLogin};
-use crate::steps::transcribe::{Audio, Segment, Whisper};
+use crate::steps::transcribe::{self, Audio, Segment, Whisper};
 use crate::system::process::Cancel;
 
 /// How often the session is read again while waiting for a new login, after the site said
@@ -95,8 +95,9 @@ struct PreparedAudio {
     silences: Vec<Silence>,
 }
 
-/// Runs every step of a job. Each cookie file the session gives is deleted as soon as its
-/// download has ended, whatever the result.
+/// Runs every step of a job. The language is checked first, so a wrong one never costs a
+/// download. Each cookie file the session gives is deleted as soon as its download has
+/// ended, whatever the result.
 pub fn run<L, F>(
     request: &Request,
     tools: &Tools,
@@ -113,6 +114,7 @@ where
         tools,
         cancel,
     };
+    transcribe::check_language(request.language)?;
     let login = log_in(&job, &mut session, events)?;
     let downloaded = download(&job, &mut session, login, events)?;
     let wav = prepare_audio(&job, &downloaded.file, events)?;
@@ -371,6 +373,7 @@ fn keep_recording(request: &Request, media: &Path, stem: &str) -> Result<(), Job
 mod tests {
     use super::view::JobState;
     use super::*;
+    use crate::steps::transcribe::TranscribeError;
     use crate::system::models::Models;
     use parking_lot::Mutex;
     use std::sync::Arc;
@@ -506,6 +509,30 @@ mod tests {
         .unwrap_err();
         assert_eq!(err, JobFailure::from(not_logged_in()));
         assert_eq!(sent.trail(), ["login:running"]);
+    }
+
+    #[test]
+    fn a_language_not_offered_stops_the_job_before_the_login() {
+        let sent = Sent::default();
+        let asked = Request {
+            language: "xx; rm -rf",
+            ..request(Path::new("/unused"), Path::new("/unused"))
+        };
+        let err = run(
+            &asked,
+            &unused_tools(),
+            &Cancel::default(),
+            session(|_: &str| -> Result<SiteLogin, SessionError> {
+                panic!("the login is not read")
+            }),
+            &mut sent.events(),
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            JobFailure::from(TranscribeError::UnknownLanguage("xx; rm -rf".into()))
+        );
+        assert!(sent.trail().is_empty());
     }
 
     #[cfg(unix)]

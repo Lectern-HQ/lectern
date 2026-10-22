@@ -174,10 +174,10 @@ pub fn fix_starts_in_silence(segments: Vec<Segment>, silences: &[Silence]) -> Ve
             let containing = silences
                 .iter()
                 .find(|s| segment.start >= s.start && s.end.is_some_and(|end| segment.start < end));
-            if let Some(end) = containing.and_then(|s| s.end) {
-                if end < segment.end {
-                    segment.start = end;
-                }
+            if let Some(end) = containing.and_then(|s| s.end)
+                && end < segment.end
+            {
+                segment.start = end;
             }
             segment
         })
@@ -202,8 +202,18 @@ pub struct Audio<'a> {
     pub silences: &'a [Silence],
 }
 
+/// Refuses a language the app does not offer. The job checks it before anything runs.
+pub fn check_language(language: &str) -> Result<(), TranscribeError> {
+    if is_offered_language(language) {
+        Ok(())
+    } else {
+        Err(TranscribeError::UnknownLanguage(language.into()))
+    }
+}
+
 impl Whisper {
-    /// Transcribes `audio` and returns its segments, corrected with its silences.
+    /// Transcribes `audio` in `language` (one [`check_language`] accepts) and returns its
+    /// segments, corrected with its silences.
     pub fn transcribe(
         &self,
         audio: Audio,
@@ -212,9 +222,6 @@ impl Whisper {
         mut on_progress: impl FnMut(f64) + Send + 'static,
     ) -> Result<Vec<Segment>, TranscribeError> {
         let Audio { wav, silences } = audio;
-        if !is_offered_language(language) {
-            return Err(TranscribeError::UnknownLanguage(language.into()));
-        }
         let out_base = wav.with_file_name("transcript");
         let length = wav_seconds(wav).filter(|s| *s > 0.0);
         let furthest = Arc::new(Mutex::new(Furthest {
@@ -397,22 +404,11 @@ mod tests {
 
     #[test]
     fn only_the_offered_languages_are_accepted() {
-        let whisper = Whisper {
-            program: "/unused".into(),
-            models: models(),
-        };
-        let err = whisper
-            .transcribe(
-                Audio {
-                    wav: Path::new("/w/audio.wav"),
-                    silences: &[],
-                },
-                "xx; rm -rf",
-                &Cancel::default(),
-                |_| {},
-            )
-            .unwrap_err();
-        assert_eq!(err, TranscribeError::UnknownLanguage("xx; rm -rf".into()));
+        assert_eq!(check_language("fr"), Ok(()));
+        assert_eq!(
+            check_language("xx; rm -rf"),
+            Err(TranscribeError::UnknownLanguage("xx; rm -rf".into()))
+        );
     }
 
     #[test]

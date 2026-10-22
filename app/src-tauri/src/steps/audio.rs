@@ -141,10 +141,10 @@ pub fn parse_silences(stderr: &str) -> Vec<Silence> {
     for line in stderr.lines() {
         if let Some(start) = value(line, "silence_start: ") {
             silences.push(Silence { start, end: None });
-        } else if let Some(end) = value(line, "silence_end: ") {
-            if let Some(open) = silences.last_mut().filter(|s| s.end.is_none()) {
-                open.end = Some(end);
-            }
+        } else if let Some(end) = value(line, "silence_end: ")
+            && let Some(open) = silences.last_mut().filter(|s| s.end.is_none())
+        {
+            open.end = Some(end);
         }
     }
     silences
