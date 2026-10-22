@@ -2150,6 +2150,7 @@ dependencies = [
 name = "lectern"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "fs4",
  "lectern-cookie-reader",
  "parking_lot",

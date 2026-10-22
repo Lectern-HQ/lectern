@@ -103,8 +103,12 @@ impl From<ToolError> for DownloadError {
 /// so it never picks up another copy on the PATH. That ffmpeg can only read audio and write
 /// WAV, so yt-dlp must never need it for a file: one file only (audio alone if the site
 /// offers it, else the full recording), its own downloaders, and no repairs afterwards.
+/// The user's own yt-dlp config files and plugins are never read: they could add options
+/// such as `--exec`, which would run a command with the app's permissions.
 pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path, ffmpeg: &Path) -> Vec<String> {
     vec![
+        "--ignore-config".into(),
+        "--no-plugin-dirs".into(),
         "--cookies".into(),
         cookie_file.display().to_string(),
         "--ffmpeg-location".into(),
@@ -359,6 +363,7 @@ mod tests {
         assert_eq!(at("--downloader"), "native");
         assert_eq!(at("--fixup"), "never");
         assert!(at("--progress-template").starts_with("download:lectern-progress "));
+        assert_eq!(args[..2], ["--ignore-config", "--no-plugin-dirs"]);
         assert_eq!(
             args[args.len() - 2..],
             ["--", "https://mediaserver.unige.ch/play/1"]

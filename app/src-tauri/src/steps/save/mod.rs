@@ -16,7 +16,7 @@ use crate::steps::transcribe::Segment;
 
 pub use formats::to_txt;
 use formats::{to_srt, to_vtt};
-pub use naming::{FALLBACK_TITLE, date_from_days, file_stem};
+pub use naming::{FALLBACK_TITLE, file_stem};
 pub use reading::{Passage, passages};
 #[cfg(test)]
 pub(crate) use stored::tests::{about_of, write_old_json};
