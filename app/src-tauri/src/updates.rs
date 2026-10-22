@@ -49,8 +49,8 @@ mod tests {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert!(
-            !is_set_up(config["plugins"].get("updater")),
-            "the app ships with none yet"
+            is_set_up(config["plugins"].get("updater")),
+            "the app ships with the feed and the key"
         );
         assert!(!is_set_up(None));
         assert!(!is_set_up(Some(&json!({"pubkey": "k", "endpoints": []}))));

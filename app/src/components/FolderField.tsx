@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { sentence } from "../job/messages";
+import { APP_NAME } from "../job/messages";
+import { Icon } from "./Icons";
 
 /** Props of {@link FolderField}. */
 interface Props {
@@ -10,12 +11,12 @@ interface Props {
   onChange: () => Promise<string | undefined>;
 }
 
-/** The output folder, with Change, and why Rust refused a folder if it did. */
+/** The output folder, with Change, and a warning when Rust refused the folder picked. */
 export function FolderField({ folder, onChange }: Props) {
-  const [problem, setProblem] = useState<string>();
+  const [refused, setRefused] = useState(false);
   const change = () => {
-    setProblem(undefined);
-    void onChange().then(setProblem);
+    setRefused(false);
+    void onChange().then((problem) => setRefused(problem !== undefined));
   };
   return (
     <div>
@@ -26,9 +27,10 @@ export function FolderField({ folder, onChange }: Props) {
           Change
         </button>
       </div>
-      {problem && (
-        <p className="t-cap settings-problem" role="alert">
-          {sentence(problem)}
+      {refused && (
+        <p className="quiet-line settings-problem" role="alert">
+          <Icon name="warning" small />
+          {APP_NAME} cannot use that folder. Choose a folder you can write to.
         </p>
       )}
     </div>

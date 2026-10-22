@@ -89,7 +89,7 @@ describe("the History screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Open Droit des obligations, cours 5" }));
     expect(await screen.findByRole("heading", { name: "Droit des obligations, cours 5" })).toBeTruthy();
     expect(invoke).toHaveBeenCalledWith("open_history", { id: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to History" }));
     expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
   });
 

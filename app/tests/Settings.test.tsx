@@ -25,7 +25,7 @@ beforeEach(() => {
   };
   general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false, deleteDropped: null };
   fake.handlers.clear();
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
+  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
   fake.handlers.set("browsers", () => choice);
@@ -44,11 +44,12 @@ afterEach(() => {
   invoke.mockClear();
 });
 
-/** Opens the app on Settings. */
-async function openSettings() {
+/** Opens the app on Settings, on `tab` if given. */
+async function openSettings(tab?: string) {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+  if (tab) fireEvent.click(screen.getByRole("tab", { name: tab }));
 }
 
 function radio(name: string) {
@@ -57,34 +58,35 @@ function radio(name: string) {
 
 describe("Settings", () => {
   it("changes the browser through Rust and still shows it after going back and forth", async () => {
-    await openSettings();
+    await openSettings("Browser");
     expect(radio("Safari").checked).toBe(true);
     fireEvent.click(radio("Arc"));
     expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "arc" });
     await waitFor(() => expect(radio("Arc").checked).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Browser" }));
     expect(radio("Arc").checked).toBe(true);
   });
 
   it("says which browsers have a login for the last site", async () => {
     fake.handlers.set("site_logins", () => ({ site: "mediaserver.unige.ch", loggedIn: ["arc"] }));
-    await openSettings();
-    expect(await screen.findByText(/Last site: mediaserver\.unige\.ch\./)).toBeTruthy();
+    await openSettings("Browser");
+    expect(await screen.findByText("Last site: mediaserver.unige.ch")).toBeTruthy();
     expect(radio("Arc").closest("label")?.textContent).toContain("Login found for mediaserver.unige.ch");
     expect(radio("Safari").closest("label")?.textContent).toContain("No login for mediaserver.unige.ch");
   });
 
   it("shows no login lines before the first job", async () => {
     fake.handlers.set("site_logins", () => ({ site: null, loggedIn: [] }));
-    await openSettings();
+    await openSettings("Browser");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("site_logins"));
     expect(screen.queryByText(/Login found|No login|Last site/)).toBeNull();
   });
 
   it("shows what Rust saved, not what was clicked", async () => {
     fake.handlers.set("choose_browser", () => choice);
-    await openSettings();
+    await openSettings("Browser");
     fireEvent.click(radio("Arc"));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "arc" }));
     expect(radio("Safari").checked).toBe(true);
@@ -92,7 +94,7 @@ describe("Settings", () => {
 
   it("keeps the old browser when the save fails", async () => {
     fake.handlers.set("choose_browser", () => Promise.reject(new Error("disk")));
-    await openSettings();
+    await openSettings("Browser");
     fireEvent.click(radio("Arc"));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "arc" }));
     expect(radio("Safari").checked).toBe(true);
@@ -130,11 +132,13 @@ describe("Settings", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says why Rust refused a folder, and keeps the old one", async () => {
+  it("says Lectern cannot use a folder Rust refused, and keeps the old one", async () => {
     fake.handlers.set("choose_output_folder", () => Promise.reject("cannot write in this folder: Permission denied"));
     await openSettings();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Cannot write in this folder: Permission denied.");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Lectern cannot use that folder. Choose a folder you can write to.",
+    );
     expect(screen.getByText("~/Documents/Lectern Transcripts")).toBeTruthy();
   });
 
@@ -177,14 +181,12 @@ describe("Settings", () => {
     expect((screen.getByLabelText("Default transcript language") as HTMLSelectElement).value).toBe("en");
   });
 
-  it("explains on the Privacy tab what is read, never sent, and when it goes online", async () => {
-    await openSettings();
-    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+  it("explains on the Privacy tab what is read and never sent", async () => {
+    await openSettings("Privacy");
     const panel = screen.getByRole("tabpanel", { name: "Privacy" });
     expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
-    expect(within(panel).getByText("Download the speech model, once.")).toBeTruthy();
+    expect(within(panel).getByText("The recording, the audio or the transcript.")).toBeTruthy();
     expect(within(panel).queryByText(/licence/i)).toBeNull();
-    expect(within(panel).queryByText(/new version/)).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
   });
@@ -195,18 +197,43 @@ describe("Settings", () => {
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
   });
 
-  it("says on the Privacy tab that updates are checked, once they are set up", async () => {
-    fake.handlers.set("check_update", () => ({ kind: "upToDate" }));
+  it("has no Updates card while updates are not set up", async () => {
+    fake.handlers.set("check_update", () => ({ kind: "notSetUp" }));
     await openSettings();
-    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
-    expect(screen.getByText("Check for a new version of Lectern, with nothing that identifies you.")).toBeTruthy();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("check_update"));
+    expect(screen.queryByRole("region", { name: "Updates" })).toBeNull();
+  });
+
+  it("checks for updates again when asked, and says what it found", async () => {
+    let answer: () => unknown = () => ({ kind: "upToDate" });
+    fake.handlers.set("check_update", () => answer());
+    await openSettings();
+    const card = await screen.findByRole("region", { name: "Updates" });
+    expect(await within(card).findByText("Lectern is up to date.")).toBeTruthy();
+    answer = () => Promise.reject(new Error("offline"));
+    fireEvent.click(within(card).getByRole("button", { name: "Check for updates" }));
+    expect(await within(card).findByText("The check did not work. Try again later.")).toBeTruthy();
+    answer = () => ({ kind: "available", version: "0.2.0" });
+    fireEvent.click(within(card).getByRole("button", { name: "Check for updates" }));
+    expect(await within(card).findByText(/Lectern 0\.2\.0 is available\./)).toBeTruthy();
+    fake.handlers.set("install_update", () => new Promise(() => undefined));
+    fireEvent.click(within(card).getByRole("button", { name: "Install and restart" }));
+    expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());
+    expect(within(card).getByRole("progressbar", { name: "Update download" })).toBeTruthy();
+  });
+
+  it("shows the installed speech model with its size", async () => {
+    await openSettings();
+    const card = screen.getByRole("region", { name: "Speech model" });
+    expect(card.textContent).toContain("Installed");
+    expect(card.textContent).toContain("English, French, German, Italian. 1.6 GB, saved on this Mac only.");
   });
 
   it("says 'your browser' when Rust gives no browser list", async () => {
     fake.handlers.delete("browsers");
-    await openSettings();
+    await openSettings("Browser");
     expect(screen.getByText(/found no browser it can read/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
-    expect(screen.getByText(/from your browser\./)).toBeTruthy();
+    expect(screen.getByText(/from your browser, into a private file/)).toBeTruthy();
   });
 });

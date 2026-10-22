@@ -1,30 +1,27 @@
 import type { LoginStatus } from "../api/tauri";
-import { failureMessage } from "../job/failures";
 import { Icon } from "./Icons";
 
 /** Props of {@link LoginLine}. */
 interface Props {
   /** `undefined` while checking, `null` when the check failed or the link is unusable. */
   status: LoginStatus | null | undefined;
+  /** The chosen browser's name, shown while the check runs. */
+  browser?: string;
 }
 
-/** "Using your Dia login", or what to do when no browser is logged in. */
-export function LoginLine({ status }: Props) {
-  if (status === undefined) return <span>Checking which browser is logged in…</span>;
-  if (status === null) return null;
+/** "Using your Dia login", or that no browser has a login for the site. */
+export function LoginLine({ status, browser }: Props) {
+  if (status === undefined) {
+    return browser ? <UsingLogin browser={browser} /> : <span>Checking which browser is logged in…</span>;
+  }
+  if (status === null) return browser ? <UsingLogin browser={browser} /> : null;
   if (status.browser) return <UsingLogin browser={status.browser} />;
-  // The same words as the failure a job stops with when no browser is logged in.
-  const { body } = failureMessage({
-    kind: "notLoggedIn",
-    host: status.host,
-    browser: null,
-    unreadable: status.unreadable,
-    needsAccess: status.needsAccess,
-  });
   return (
     <>
-      <Icon name="warning" small />
-      <span>{body}</span>
+      <span className="tone-warn">
+        <Icon name="warning" small />
+      </span>
+      <span>No login for {status.host}</span>
     </>
   );
 }

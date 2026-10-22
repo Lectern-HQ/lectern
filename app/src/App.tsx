@@ -1,7 +1,9 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
+import type { SettingsTab } from "./screens/settings/props";
+
 import type { BrowserChoice } from "./api/tauri";
-import { AppShell, type View } from "./components/AppShell";
+import { AppShell } from "./components/AppShell";
 import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
 import { useDrops } from "./hooks/useDrops";
@@ -10,7 +12,8 @@ import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
-import { useUpdate } from "./hooks/useUpdate";
+import { useUpdate, type Updates } from "./hooks/useUpdate";
+import { useView } from "./hooks/useView";
 import { chosenBrowser } from "./job/browsers";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
@@ -28,7 +31,7 @@ export function App() {
   const settings = useGeneralSettings();
   const drops = useDrops();
   const updates = useUpdate();
-  const [view, setView] = useState<View>("transcribe");
+  const { view, settingsTab, navigate, openBrowserSettings } = useView();
   const [firstRunDone, setFirstRunDone] = useState(false);
   const { setup } = models;
   const { asking, quit, keep, work } = useQuitWhileWorking(jobs.state, setup);
@@ -47,9 +50,10 @@ export function App() {
     void models.check();
   };
   return (
-    <AppShell view={view} onNavigate={setView}>
-      {view === "settings" && settingsScreen(choice, choose, settings, updates.status?.kind)}
-      {view === "history" && <HistoryArea onTranscribe={() => setView("transcribe")} />}
+    <AppShell view={view} onNavigate={navigate}>
+      {view === "settings" &&
+        settingsScreen({ choice, choose, settings, updates, modelBytes: models.status?.totalBytes, tab: settingsTab })}
+      {view === "history" && <HistoryArea onTranscribe={() => navigate("transcribe")} />}
       {view === "transcribe" && (
         <MainArea
           jobs={jobs}
@@ -58,7 +62,8 @@ export function App() {
           onDeleteDropped={settings.chooseDeleteDropped}
           onBackToStart={backToStart}
           updates={updates}
-          onNavigate={setView}
+          onNavigate={navigate}
+          onChangeBrowser={openBrowserSettings}
           browser={chosenBrowser(choice)}
         />
       )}
@@ -95,13 +100,24 @@ function HistoryArea({ onTranscribe }: { onTranscribe: () => void }) {
   return <HistoryScreen history={useHistory()} onTranscribe={onTranscribe} />;
 }
 
+/** What {@link settingsScreen} shows: Rust's settings and the app's state they sit next to. */
+interface SettingsState {
+  /** The installed browsers and the chosen one. */
+  choice: BrowserChoice | null;
+  /** Saves the chosen browser. */
+  choose: (id: string) => Promise<void>;
+  /** The general settings and their calls. */
+  settings: General;
+  /** The app's updates. */
+  updates: Updates;
+  /** The speech model's size, once Rust has said. */
+  modelBytes?: number;
+  /** The tab shown first. */
+  tab: SettingsTab;
+}
+
 /** The Settings screen with Rust's settings and the calls that change them. */
-function settingsScreen(
-  choice: BrowserChoice | null,
-  choose: (id: string) => Promise<void>,
-  settings: General,
-  updates: string | undefined,
-) {
+function settingsScreen({ choice, choose, settings, updates, modelBytes, tab }: SettingsState) {
   return (
     <SettingsScreen
       choice={choice}
@@ -111,7 +127,9 @@ function settingsScreen(
       onChooseFolder={settings.chooseOutputFolder}
       onKeepMedia={(keep) => void settings.chooseKeepMedia(keep)}
       onDeleteDropped={(remove) => void settings.chooseDeleteDropped(remove)}
-      updatesOn={updates !== undefined && updates !== "notSetUp"}
+      updates={updates}
+      modelBytes={modelBytes}
+      initialTab={tab}
     />
   );
 }

@@ -30,11 +30,11 @@ describe("the main screen", () => {
     render(<TranscribeScreen onTranscribe={() => {}} />);
     const button = screen.getByRole("button", { name: "Transcribe" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(screen.getByText("You can also drop a cookies.txt anywhere in this window.")).toBeTruthy();
+    expect(screen.queryByText(/^Example:/)).toBeNull();
     type("http://mediaserver.unige.ch/play/1");
     await act(() => vi.advanceTimersByTimeAsync(500));
     expect(screen.getByRole("alert").textContent).toBe(
-      "Only https links are accepted. Copy the lecture's address from your browser's top bar.",
+      "Only https links are accepted. Paste the address from the top bar of your browser.",
     );
     expect(button.disabled).toBe(true);
     expect(screen.queryByText(/logged in/)).toBeNull();
@@ -67,7 +67,7 @@ describe("the main screen", () => {
     render(<TranscribeScreen onTranscribe={() => {}} />);
     type("https://a.ch/1");
     await act(() => vi.advanceTimersByTimeAsync(500));
-    expect(screen.getByText(/No browser is logged in to a\.ch/)).toBeTruthy();
+    expect(screen.getByText("No login for a.ch")).toBeTruthy();
 
     fake.handlers.set("check_link", () => {
       throw new Error("failed");
@@ -100,16 +100,15 @@ describe("the main screen", () => {
     expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "auto");
   });
 
-  it("asks whether the teacher allows downloads, and Cancel starts nothing", () => {
+  it("asks whether the teacher allows downloads, and a refusal starts nothing", () => {
     const onTranscribe = vi.fn();
     fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
     render(<TranscribeScreen onTranscribe={onTranscribe} />);
     type("https://a.ch/1");
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
     expect(screen.getByRole("alertdialog", { name: "Does your teacher allow downloads?" })).toBeTruthy();
-    const cancel = screen.getByRole("button", { name: "Cancel" });
-    expect(document.activeElement).toBe(cancel);
-    fireEvent.click(cancel);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "It is allowed" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(onTranscribe).not.toHaveBeenCalled();
   });

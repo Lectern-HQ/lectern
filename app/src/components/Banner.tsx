@@ -18,7 +18,7 @@ interface Props {
 /** A message in the page, with an icon and a word so it never relies on color alone. */
 export function Banner({ tone, icon, title, children }: Props) {
   return (
-    <div className={tone === "info" ? "banner" : `banner banner-${tone}`} role={tone === "info" ? "status" : "alert"}>
+    <div className={`banner banner-${tone}`} role={tone === "info" ? "status" : "alert"}>
       <Icon name={icon} />
       <div>
         <div className="banner-title">{title}</div>

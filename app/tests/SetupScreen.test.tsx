@@ -10,12 +10,12 @@ vi.mock("@tauri-apps/api/core", async () => {
 });
 
 /** What `model_status` answers next. */
-let status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
+let status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
 let finish: (value?: unknown) => void;
 let fail: (reason: unknown) => void;
 
 beforeEach(() => {
-  status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
+  status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
   fake.handlers.clear();
   fake.handlers.set("model_status", () => status);
   fake.handlers.set(
@@ -68,7 +68,7 @@ describe("the first run", () => {
     expect(screen.getByRole("progressbar", { name: "Speech model" }).getAttribute("aria-valuenow")).toBe("50");
     expect(screen.getByText("813 MB of 1.6 GB")).toBeTruthy();
     // The download resolves to Rust's new status, which the window shows as it is.
-    await act(async () => finish({ installed: true, downloadBytes: 0, freeBytes: null }));
+    await act(async () => finish({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
     await screen.findByLabelText("Lecture link");
   });
 
@@ -111,7 +111,7 @@ describe("the first run", () => {
   });
 
   it("shows the download again when a job finds the model missing", async () => {
-    status = { installed: true, downloadBytes: 0, freeBytes: null as unknown as number };
+    status = { installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null as unknown as number };
     fake.handlers.set("check_link", () => ({
       kind: "usable",
       host: "a.ch",
@@ -128,7 +128,7 @@ describe("the first run", () => {
     expect(missing.textContent).toContain("Go back to the start to download it.");
     // Not retried, but fixable in the app (download the model), so a warning.
     expect(missing.className).toContain("banner-warn");
-    status = { installed: false, downloadBytes: 1_625_000_000, freeBytes: null as unknown as number };
+    status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: null as unknown as number };
     fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
     await screen.findByRole("heading", { name: "Download the speech model" });
   });

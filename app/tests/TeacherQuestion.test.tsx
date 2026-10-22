@@ -50,20 +50,26 @@ describe("the teacher's permission", () => {
     expect(onTranscribe).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.getByText("Downloads are turned off for this lecture")).toBeTruthy();
+    expect(screen.getByText("Lectern did not download it.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: "https://video.uni.example/play/8" } });
     expect(screen.queryByText("Downloads are turned off for this lecture")).toBeNull();
   });
 
-  it("clears the refusal once a later answer allows the lecture, and Cancel does nothing", () => {
+  it("clears the refusal once a later answer allows the lecture", () => {
     ask();
     fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));
-    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(onTranscribe).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
     fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     expect(screen.queryByText("Downloads are turned off for this lecture")).toBeNull();
     expect(onTranscribe).toHaveBeenCalledWith(LINK, "en");
+  });
+
+  it("goes back to an empty link with Back to start", () => {
+    ask();
+    fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
+    expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText("Downloads are turned off for this lecture")).toBeNull();
   });
 });

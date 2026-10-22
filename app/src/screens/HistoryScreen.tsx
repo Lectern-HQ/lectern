@@ -24,7 +24,7 @@ export function HistoryScreen({ history, onTranscribe }: Props) {
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<HistoryRow>();
   const { rows, reading, status } = history;
-  if (reading) return <TranscriptScreen transcript={reading} onBack={history.close} />;
+  if (reading) return <TranscriptScreen transcript={reading} backLabel="Back to History" onBack={history.close} />;
   const shown = rows?.filter((row) => matches(row.title, query)) ?? [];
   return (
     <section className="history screen-col">

@@ -6,7 +6,7 @@
 
 import { breakSkipped, PHRASES } from "./messages";
 import { STEPS, type Job, type JobState, type Step, type StepId, type StepState } from "./model";
-import { progressDetail, timeLeft } from "./units";
+import { progressDetail } from "./units";
 
 /** A long silence, in seconds from the start of the recording. */
 export interface Silence {
@@ -54,8 +54,7 @@ function stepOf({ id, state, measure }: StepView): Step {
       const share = measure.total ? Math.min(1, Math.max(0, measure.done / measure.total)) : 0;
       const unit = STEPS.find((s) => s.id === id)?.unit;
       const detail = progressDetail(unit, measure.done, measure.total);
-      const left = measure.minutesLeft === undefined ? undefined : timeLeft(measure.minutesLeft);
-      return { id, state, progress: share, detail: left && detail ? `${detail}, ${left}` : detail };
+      return { id, state, progress: share, detail, minutesLeft: measure.minutesLeft };
     }
     case "break":
       return { id, state, progress: 1, detail: breakDetail(measure.minutes) };

@@ -1,9 +1,10 @@
 import type { BrowserChoice } from "../../api/tauri";
 import { chosenBrowser } from "../../job/browsers";
 import { APP_NAME } from "../../job/messages";
+import { SavedHere } from "./SavedHere";
 
-/** What Lectern reads, what it never sends, and when it goes online, as the app does today. */
-export function PrivacyTab({ choice, updatesOn }: { choice: BrowserChoice | null; updatesOn?: boolean }) {
+/** What Lectern reads and what it never sends, as the app does today. */
+export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
   const browser = chosenBrowser(choice) ?? "your browser";
   return (
     <div className="settings-privacy">
@@ -12,31 +13,23 @@ export function PrivacyTab({ choice, updatesOn }: { choice: BrowserChoice | null
           title={`What ${APP_NAME} reads`}
           items={[
             "The link you paste.",
-            "The name of the last lecture site you used (not the link), to show here which browsers have a login for it.",
+            "When you paste it, which browsers have a login for its site, not the login itself.",
+            `When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`,
+            "A dropped cookies.txt, only the lecture site's cookies.",
+            "The name of the last lecture site.",
             "The folders your transcripts were saved in, to list them in History.",
-            "A cookies.txt you drop: only the lecture site's cookies, when you transcribe.",
-            "When you paste it: which browsers have a login for its site. Not the login itself.",
-            `When you transcribe: the login for that site only, from ${browser}. It goes into a private file that is deleted right after the download.`,
           ]}
         />
         <PrivacyList
           title={`What ${APP_NAME} never sends`}
           items={[
-            `Your passwords. ${APP_NAME} never sees them.`,
+            "Your passwords.",
             "Your logins, to anyone but the lecture's own site.",
             "The recording, the audio or the transcript.",
-            "What you study, or when.",
           ]}
         />
       </div>
-      <PrivacyList
-        title={`${APP_NAME} goes online only to`}
-        items={[
-          "Download your lecture from your university's site.",
-          "Download the speech model, once.",
-          ...(updatesOn ? [`Check for a new version of ${APP_NAME}, with nothing that identifies you.`] : []),
-        ]}
-      />
+      <SavedHere />
     </div>
   );
 }

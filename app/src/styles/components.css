@@ -60,6 +60,8 @@
 .banner-warn > .ic { color: var(--warn); }
 .banner-err { background: var(--err-soft); border-color: var(--err); }
 .banner-err > .ic { color: var(--err); }
+.banner-info { background: var(--accent-soft); border-color: var(--accent); }
+.banner-info > .ic { color: var(--accent); }
 .banner > .ic { margin-top: 2px; width: 20px; height: 20px; }
 .banner-title { font-weight: 600; }
 .banner-body { color: var(--text2); margin-top: 2px; text-wrap: pretty; }
