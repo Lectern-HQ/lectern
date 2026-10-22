@@ -110,6 +110,7 @@ describe("the History screen", () => {
     try {
       fireEvent.click(await screen.findByRole("button", { name: "Copy Macroeconomics II, Lecture 7" }));
       expect(await screen.findByText("Copied the whole transcript.")).toBeTruthy();
+      await act(async () => {});
       act(() => vi.advanceTimersByTime(4000));
       expect(screen.queryByRole("status")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Open Droit des obligations, cours 5" }));
