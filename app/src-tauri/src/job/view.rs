@@ -90,10 +90,12 @@ pub enum Measure {
         /// The break's length in minutes.
         minutes: Option<u32>,
     },
-    /// The download waits for `browser` to save a new login.
+    /// The download waits for `browser` to save a new login, for up to `seconds`.
     WaitingForLogin {
         /// The browser's name, for example `Arc`.
         browser: String,
+        /// How long it waits at most, in whole seconds.
+        seconds: u64,
     },
 }
 

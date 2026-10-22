@@ -2,6 +2,7 @@
 //! changes. The shape matches the interface's types (`app/src/job/view.ts`).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use parking_lot::Mutex;
 
@@ -68,10 +69,16 @@ impl<F: Sink> Events<F> {
         self.change(|view| view.measure(StepId::Silence, Measure::Break { minutes }));
     }
 
-    /// Reports that the download waits for `browser` to save a new login.
-    pub fn waiting_for_login(&mut self, browser: &str) {
+    /// Reports that the download waits for `browser` to save a new login, for up to `patience`.
+    pub fn waiting_for_login(&mut self, browser: &str, patience: Duration) {
         let browser = browser.to_owned();
-        self.change(|view| view.measure(StepId::Download, Measure::WaitingForLogin { browser }));
+        let seconds = patience.as_secs();
+        self.change(|view| {
+            view.measure(
+                StepId::Download,
+                Measure::WaitingForLogin { browser, seconds },
+            )
+        });
     }
 
     /// Reports how the job ended: a failure stops the running step.
@@ -111,7 +118,7 @@ mod tests {
         events.started(StepId::Login);
         events.done(StepId::Login);
         events.started(StepId::Download);
-        events.waiting_for_login("Arc");
+        events.waiting_for_login("Arc", Duration::from_secs(35));
         events.progress(StepId::Download, 5.0, None);
         let last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         assert_eq!(
@@ -131,7 +138,7 @@ mod tests {
         let waiting = serde_json::to_value(&sent.lock()[3]).unwrap();
         assert_eq!(
             waiting["steps"][1]["measure"],
-            serde_json::json!({"kind": "waitingForLogin", "browser": "Arc"})
+            serde_json::json!({"kind": "waitingForLogin", "browser": "Arc", "seconds": 35})
         );
     }
 

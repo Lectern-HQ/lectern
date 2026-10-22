@@ -36,11 +36,11 @@ describe("the job state from Rust", () => {
   });
 
   it("says which browser the download waits for", () => {
-    const waiting = viewAt("download", "running", { kind: "waitingForLogin", browser: "Arc" });
+    const waiting = viewAt("download", "running", { kind: "waitingForLogin", browser: "Arc", seconds: 35 });
     expect(stepOf(waiting, "download")).toEqual({
       id: "download",
       state: "running",
-      detail: "Waiting for Arc to save your new login",
+      detail: "Waiting for Arc to save your new login (up to about 35 s)",
     });
   });
 

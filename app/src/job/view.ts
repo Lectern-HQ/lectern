@@ -20,7 +20,7 @@ export interface Silence {
 export type Measure =
   | { kind: "progress"; done: number; total: number | null; minutesLeft?: number }
   | { kind: "break"; minutes: number | null }
-  | { kind: "waitingForLogin"; browser: string };
+  | { kind: "waitingForLogin"; browser: string; seconds: number };
 
 /** One step as Rust sends it. */
 export interface StepView {
@@ -59,7 +59,11 @@ function stepOf({ id, state, measure }: StepView): Step {
     case "break":
       return { id, state, progress: 1, detail: breakDetail(measure.minutes) };
     case "waitingForLogin":
-      return { id, state, detail: `Waiting for ${measure.browser} to save your new login` };
+      return {
+        id,
+        state,
+        detail: `Waiting for ${measure.browser} to save your new login (up to about ${measure.seconds} s)`,
+      };
   }
 }
 

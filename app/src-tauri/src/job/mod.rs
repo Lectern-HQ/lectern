@@ -218,7 +218,7 @@ where
     let refused = login.fingerprint();
     let downloaded = match (fetch(job, login.cookies, events), &source) {
         (Err(DownloadError::SessionExpired), LoginSource::Browser(browser)) => {
-            events.waiting_for_login(browser);
+            events.waiting_for_login(browser, session.patience);
             let again = new_login(job, session, refused)?
                 .ok_or_else(|| JobFailure::of_download(DownloadError::SessionExpired, &source))?;
             fetch(job, again.cookies, events)
