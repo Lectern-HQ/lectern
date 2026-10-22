@@ -43,7 +43,8 @@ interface Props {
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
- *  download it asks whether the teacher allows it ({@link TeacherQuestion}). */
+ *  download it asks whether the teacher allows it ({@link TeacherQuestion}); a link the
+ *  user said may not be downloaded stays refused until it changes. */
 export function TranscribeScreen(props: Props) {
   const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped } = props;
   const [text, setText] = useState(props.initialLink ?? "");
@@ -55,9 +56,11 @@ export function TranscribeScreen(props: Props) {
   const unusable = check?.kind === "unusable";
   const cookies = useCookiesGuide(drops, props.openGuide);
 
+  const blocked = !link || unusable || refused === link;
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (link && !unusable) setAsking(true);
+    if (!blocked) setAsking(true);
   }
   // The teacher question's answer: start the job, or say downloads are off for this link.
   const answer = (allowed: boolean) => {
@@ -71,12 +74,14 @@ export function TranscribeScreen(props: Props) {
       {props.banner}
       {refused === link && link && <NotAllowedBanner onBack={() => setText("")} />}
       <LinkField value={text} onChange={setText} />
-      <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />
+      {refused !== link && (
+        <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />
+      )}
       <LoginRow link={unusable ? "" : link} check={check} cookies={cookies} {...props} />
       <div className="hero-row">
         <div className="grow" />
         <LanguagePicker value={language} onChange={setLanguage} />
-        <button className="btn btn-primary btn-lg" type="submit" disabled={!link || unusable}>
+        <button className="btn btn-primary btn-lg" type="submit" disabled={blocked}>
           Transcribe
         </button>
       </div>
