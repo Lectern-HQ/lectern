@@ -37,11 +37,10 @@ function opened(id: number): Transcript {
 }
 
 const writeText = vi.fn(async () => undefined);
-const onTranscribe = vi.fn();
 
 /** The screen with History from the fake Rust side, as the app shows it. */
 function Area() {
-  return <HistoryScreen history={useHistory()} onTranscribe={onTranscribe} />;
+  return <HistoryScreen history={useHistory()} />;
 }
 
 beforeEach(() => {
@@ -57,7 +56,6 @@ afterEach(() => {
   cleanup();
   invoke.mockClear();
   writeText.mockClear();
-  onTranscribe.mockClear();
 });
 
 /** The row of `title`. */
@@ -69,9 +67,9 @@ describe("the History screen", () => {
     await screen.findByRole("button", { name: "Macroeconomics II, Lecture 7" });
     const first = within(row("Macroeconomics II, Lecture 7"));
     expect(first.getByText("13 Oct 2026")).toBeTruthy();
-    expect(first.getByText("EN")).toBeTruthy();
+    expect(first.getByText("English")).toBeTruthy();
     expect(first.getByText("1h 45min")).toBeTruthy();
-    expect(within(row("Droit des obligations, cours 5")).getByText("FR")).toBeTruthy();
+    expect(within(row("Droit des obligations, cours 5")).getByText("French")).toBeTruthy();
   });
 
   it("finds a transcript by its title and says when none matches", async () => {
@@ -82,6 +80,7 @@ describe("the History screen", () => {
     expect(screen.getByRole("button", { name: "Droit des obligations, cours 5" })).toBeTruthy();
     fireEvent.change(search, { target: { value: "physics" } });
     expect(screen.getByText("No transcript matches.")).toBeTruthy();
+    expect(screen.queryByText("Title")).toBeNull();
   });
 
   it("opens a transcript from Rust and goes back to the list", async () => {
@@ -105,11 +104,29 @@ describe("the History screen", () => {
     expect(invoke).toHaveBeenLastCalledWith("export_transcript", { format: "srt", id: 2 });
   });
 
+  it("does not show an old copy's toast again after a transcript was open", async () => {
+    render(<Area />);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(await screen.findByRole("button", { name: "Copy Macroeconomics II, Lecture 7" }));
+      expect(await screen.findByText("Copied the whole transcript.")).toBeTruthy();
+      await act(async () => {});
+      act(() => vi.advanceTimersByTime(4000));
+      expect(screen.queryByRole("status")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Open Droit des obligations, cours 5" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Back to History" }));
+      expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("deletes only after asking, and shows the rows Rust says are left", async () => {
     render(<Area />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete Macroeconomics II, Lecture 7" }));
     expect(screen.getByRole("alertdialog", { name: "Delete this transcript?" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(invoke).not.toHaveBeenCalledWith("delete_history", expect.anything());
 
     fireEvent.click(screen.getByRole("button", { name: "Delete Macroeconomics II, Lecture 7" }));
@@ -130,19 +147,30 @@ describe("the History screen", () => {
     expect(screen.getByRole("button", { name: "Macroeconomics II, Lecture 7" })).toBeTruthy();
   });
 
-  it("shows the empty state, which leads to Transcribe", async () => {
+  it("shows the empty state", async () => {
     fake.handlers.set("history_rows", () => []);
     render(<Area />);
-    expect(await screen.findByRole("heading", { name: "No transcripts yet" })).toBeTruthy();
+    expect(await screen.findByText("No transcripts yet")).toBeTruthy();
+    expect(screen.getByText("Your finished transcripts will appear here.")).toBeTruthy();
     expect(screen.queryByLabelText("Search transcripts")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Transcribe a lecture" }));
-    expect(onTranscribe).toHaveBeenCalled();
   });
 
-  it("says when History could not be read", async () => {
+  it("shows where the rows will be while History loads", async () => {
+    let send: (rows: HistoryRow[]) => void = () => undefined;
+    fake.handlers.set("history_rows", () => new Promise<HistoryRow[]>((resolve) => (send = resolve)));
+    render(<Area />);
+    expect(await screen.findByText("Loading your transcripts…")).toBeTruthy();
+    await act(async () => send(ROWS));
+    expect(await screen.findByRole("button", { name: "Macroeconomics II, Lecture 7" })).toBeTruthy();
+    expect(screen.queryByText("Loading your transcripts…")).toBeNull();
+  });
+
+  it("says when History could not be read, and reads it again on Retry", async () => {
     fake.handlers.set("history_rows", () => Promise.reject("History could not be read: bad"));
     render(<Area />);
-    expect(await screen.findByText("History could not be read.")).toBeTruthy();
-    await act(async () => undefined);
+    expect(await screen.findByText("History could not be read")).toBeTruthy();
+    fake.handlers.set("history_rows", () => ROWS);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Macroeconomics II, Lecture 7" })).toBeTruthy();
   });
 });

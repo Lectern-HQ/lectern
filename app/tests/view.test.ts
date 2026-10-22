@@ -36,11 +36,11 @@ describe("the job state from Rust", () => {
   });
 
   it("says which browser the download waits for", () => {
-    const waiting = viewAt("download", "running", { kind: "waitingForLogin", browser: "Arc" });
+    const waiting = viewAt("download", "running", { kind: "waitingForLogin", browser: "Arc", seconds: 35 });
     expect(stepOf(waiting, "download")).toEqual({
       id: "download",
       state: "running",
-      detail: "Waiting for Arc to save your new login",
+      detail: "Waiting for Arc to save your new login (up to about 35 s)",
     });
   });
 
@@ -64,6 +64,7 @@ describe("detail texts", () => {
     expect(formatBytes(2048)).toBe("2 kB");
     expect(formatBytes(466e6)).toBe("466 MB");
     expect(formatBytes(1.1e9)).toBe("1.1 GB");
+    expect(formatBytes(182.4e9)).toBe("182 GB");
   });
 
   it("follow each step's unit from the shared list", () => {

@@ -147,6 +147,10 @@ mod tests {
             JobFailure::UnsupportedSite,
             JobFailure::ProtectedStream,
             JobFailure::DiskFull,
+            JobFailure::NotEnoughSpace {
+                needed_bytes: 0,
+                free_bytes: 0,
+            },
             JobFailure::ToolMissing {
                 tool: String::new(),
             },
@@ -189,6 +193,7 @@ mod tests {
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream
                 | JobFailure::DiskFull
+                | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::ToolMissing { .. }
                 | JobFailure::ModelMissing
                 | JobFailure::ModelDownloadFailed { .. }

@@ -90,6 +90,13 @@
     "retry": true
   },
   {
+    "kind": "notEnoughSpace",
+    "title": "Not enough free disk space",
+    "body": "{app} needs {neededBytes} free and found {freeBytes}. Free some space, then retry.",
+    "step": "Not enough disk space",
+    "retry": true
+  },
+  {
     "kind": "toolMissing",
     "title": "{app} is incomplete",
     "body": "Part of the app is missing ({tool}). Install {app} again.",
@@ -107,7 +114,7 @@
   {
     "kind": "modelDownloadFailed",
     "title": "The speech model could not be downloaded",
-    "body": "Check your internet connection, then try again.[ What happened: {detail}.]",
+    "body": "Check your internet connection, then retry.[ What happened: {detail}.]",
     "step": "Download failed",
     "retry": true
   },

@@ -1,4 +1,5 @@
 import type { ExportFormat, HistoryRow } from "../api/tauri";
+import { languageName } from "../job/languages";
 import { formatDay, formatDuration } from "../job/units";
 import { ExportMenu } from "./ExportMenu";
 import { Icon } from "./Icons";
@@ -17,14 +18,14 @@ interface Props {
   onDelete: (row: HistoryRow) => void;
 }
 
-/** The past transcripts in the canvas's columns: title, date, language, length, actions. */
+/** The past transcripts in the design's columns: title, language, date, length, actions. */
 export function HistoryList({ rows, onOpen, onCopy, onExport, onDelete }: Props) {
   return (
     <div>
-      <div className="history-grid history-columns t-cap strong" aria-hidden="true">
+      <div className="history-grid history-columns t-cap" aria-hidden="true">
         <span>Title</span>
-        <span>Date</span>
         <span>Language</span>
+        <span>Date</span>
         <span>Duration</span>
         <span />
       </div>
@@ -34,11 +35,9 @@ export function HistoryList({ rows, onOpen, onCopy, onExport, onDelete }: Props)
             <button className="row-title" type="button" onClick={() => onOpen(row.id)}>
               {row.title}
             </button>
+            <span className="t-small text2">{languageName(row.language)}</span>
             <span className="t-small text2">{formatDay(row.date)}</span>
-            <span>
-              <span className="chip">{row.language.toUpperCase()}</span>
-            </span>
-            <span className="t-small text2 mono">{formatDuration(row.duration)}</span>
+            <span className="t-small text2">{formatDuration(row.duration)}</span>
             <span className="history-actions">
               <button className="ib" type="button" aria-label={`Open ${row.title}`} onClick={() => onOpen(row.id)}>
                 <Icon name="open" small />

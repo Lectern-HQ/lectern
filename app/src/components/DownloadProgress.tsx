@@ -1,14 +1,25 @@
-import type { ModelProgress } from "../api/tauri";
-import { formatBytes } from "../job/units";
 import { ProgressBar } from "./ProgressBar";
 
-/** A download's bar, named `label` for screen readers, and "813 MB of 1.6 GB". */
-export function DownloadProgress({ progress, label }: { progress: ModelProgress; label: string }) {
+/** Props of {@link DownloadProgress}. */
+interface Props {
+  /** How much is done, from 0 to 1. */
+  share: number;
+  /** The bar's name for screen readers. */
+  label: string;
+  /** Where the download is, under the bar on the left: "630 MB of 1.6 GB". */
+  status: string;
+  /** The time left or the percentage, on the right, if there is one. */
+  aside?: string;
+}
+
+/** A download's bar with where it is under it, and the time left or the percentage. */
+export function DownloadProgress({ share, label, status, aside }: Props) {
   return (
     <div className="setup-progress">
-      <ProgressBar share={progress.total ? progress.done / progress.total : 0} label={label} />
-      <div className="t-small strong mono">
-        {formatBytes(progress.done)} of {formatBytes(progress.total)}
+      <ProgressBar share={share} label={label} />
+      <div className="between">
+        <span className="t-small strong">{status}</span>
+        {aside && <span className="t-small text2">{aside}</span>}
       </div>
     </div>
   );

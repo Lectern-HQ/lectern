@@ -234,13 +234,13 @@ describe("transcribing a lecture", () => {
 });
 
 describe("the sidebar", () => {
-  it("leads to History, whose empty state leads back to Transcribe", async () => {
+  it("leads to History and back to Transcribe", async () => {
     fake.handlers.set("history_rows", () => []);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "History" }));
-    expect(await screen.findByRole("heading", { name: "No transcripts yet" })).toBeTruthy();
+    expect(await screen.findByText("No transcripts yet")).toBeTruthy();
     expect(screen.getByRole("button", { name: "History" }).getAttribute("aria-current")).toBe("page");
-    fireEvent.click(screen.getByRole("button", { name: "Transcribe a lecture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });
 });

@@ -15,8 +15,9 @@ export type ModelSetup =
       phase: "ready";
     }
   | {
-      /** `needed` before and between downloads, `downloading` while one runs. */
-      phase: "needed" | "downloading";
+      /** `needed` before and between downloads, `downloading` while one runs, `done` once
+       *  this download installed the models, until the user continues. */
+      phase: "needed" | "downloading" | "done";
       /** What is left to download and the free space. */
       status: ModelStatus;
       /** The download's progress, once one started. */
@@ -51,6 +52,7 @@ export function useModels() {
   if (loaded !== undefined) last.current = loaded;
   const [installed, setInstalled] = useState<ModelStatus>();
   const [run, setRun] = useState<Download>({ running: false });
+  const [continued, setContinued] = useState(false);
 
   /** Asks the Rust side again whether the models are installed. */
   const check = useCallback(() => {
@@ -74,13 +76,18 @@ export function useModels() {
   /** Stops the download; what was downloaded is kept, so `download` resumes it. */
   const pause = useCallback(() => void cancelJob(), []);
 
+  /** Leaves the finished download for the main screen. */
+  const finish = useCallback(() => setContinued(true), []);
+
   const status = installed ?? last.current;
-  return { setup: setupOf(status, run), status, check, download, pause };
+  return { setup: setupOf(status, run, continued), status, check, download, pause, finish };
 }
 
-/** What the setup screen shows for Rust's `status` and the download the window asked for. */
-function setupOf(status: ModelStatus | null | undefined, run: Download): ModelSetup {
+/** What the setup screen shows for Rust's `status` and the download the window asked for:
+ *  a download that installed the models stays on screen until the user `continued`. */
+function setupOf(status: ModelStatus | null | undefined, run: Download, continued: boolean): ModelSetup {
   if (status === undefined) return { phase: "checking" };
+  if (status?.installed && run.progress && !continued) return { phase: "done", status, progress: run.progress };
   if (status === null || status.installed) return { phase: "ready" };
   return { phase: run.running ? "downloading" : "needed", status, progress: run.progress, failure: run.failure };
 }

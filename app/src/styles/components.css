@@ -18,7 +18,7 @@
 
 /* App frame: sidebar and main area */
 .app { height: 100%; display: flex; min-height: 0; position: relative; }
-.side { width: 188px; flex: none; background: var(--sunken); border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.side { width: var(--side-w); flex: none; background: var(--sunken); border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; }
 .nav { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text2); text-decoration: none; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .nav[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; }
 .nav[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 5px; background: var(--accent); clip-path: polygon(0 0, 100% 24%, 100% 100%, 0 100%); }
@@ -45,6 +45,7 @@
 .field:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 .bare { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--text); outline: none; appearance: none; -webkit-appearance: none; padding: 0; }
 .bare::placeholder { color: var(--text3); opacity: 1; }
+.bare::-webkit-search-cancel-button { display: none; }
 
 /* The link line: a ruled line, like paper */
 .hero-field { display: flex; align-items: center; gap: 14px; padding: 0 0 14px; border-bottom: 2px solid var(--line-strong); color: var(--text2); }
@@ -52,6 +53,7 @@
 .hero-field .bare { font-family: var(--display); letter-spacing: -0.02em; font-size: 26px; line-height: 1.25; }
 .hero-field .ic { width: 22px; height: 22px; }
 .hero-row { display: flex; align-items: center; gap: 12px; }
+.skel { display: block; height: 12px; border-radius: 3px; background: var(--sunken); }
 .quiet-line { display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 13px; }
 
 /* Banners */
@@ -63,9 +65,11 @@
 .banner-info { background: var(--accent-soft); border-color: var(--accent); }
 .banner-info > .ic { color: var(--accent); }
 .banner > .ic { margin-top: 2px; width: 20px; height: 20px; }
+.banner-text { flex: 1; min-width: 0; }
 .banner-title { font-weight: 600; }
 .banner-body { color: var(--text2); margin-top: 2px; text-wrap: pretty; }
 .banner-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.update-bar { margin-top: 8px; }
 
 /* Steps: a rail, like a tape counter */
 .steps { display: flex; flex-direction: column; }
@@ -127,10 +131,13 @@
 .macdlg-icon { width: 34px; height: 34px; flex: none; border-radius: 8px; background: var(--os-soft); display: grid; place-items: center; }
 .pick { outline: 2.5px solid var(--accent); outline-offset: 3px; font-weight: 600; }
 
-/* Dialog */
-.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 5; }
+/* Dialog: the scrim dims the whole window, wherever the dialog sits in the page. */
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 5; }
 .dialog { width: 440px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 24px; display: flex; flex-direction: column; gap: 14px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+/* Toast: centered on the main area, beside the sidebar. */
+.toast { position: fixed; bottom: 20px; left: calc((100vw + var(--side-w)) / 2); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: var(--accent); color: var(--accent-ink); padding: 10px 16px; border-radius: 6px; font-size: 13px; font-weight: 500; box-shadow: var(--shadow); z-index: 4; white-space: nowrap; }
 
 .btn, .nav, .tab, .lnk { transition: background-color 0.12s ease-out, border-color 0.12s ease-out, color 0.12s ease-out, transform 0.12s ease-out; }
 

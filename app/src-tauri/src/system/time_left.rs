@@ -1,5 +1,5 @@
-//! How long the transcription has left, from how fast it went so far. In whole minutes, so
-//! the line never counts down by the second.
+//! How long a long step (the transcription, the model download) has left, from how fast it
+//! went so far. In whole minutes, so the line never counts down by the second.
 
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ const MIN_SHARE: f64 = 0.05;
 /// No guess before this much time has passed, for the same reason.
 const MIN_ELAPSED: Duration = Duration::from_secs(10);
 
-/// When the transcription started, to guess the time left.
+/// When the step started, to guess the time left.
 pub struct TimeLeft {
     /// When the step began.
     started: Instant,

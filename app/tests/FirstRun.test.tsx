@@ -39,7 +39,9 @@ async function toTheBrowserList() {
   render(<App />);
   expect(await screen.findByText("Everything stays on your computer.")).toBeTruthy();
   expect(screen.getByText("Step 1 of 4")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+  expect(screen.getByRole("img", { name: "Lectern" })).toBeTruthy();
+  expect(screen.getByText("Download the speech model, once.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getByRole("heading", { name: "Which browser do you watch your lectures in?" })).toBeTruthy();
 }
 
@@ -71,7 +73,7 @@ describe("the first run", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
     expect(radio("Safari").checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("button", { name: "Get started" })).toBeTruthy();
+    expect(screen.getByText("Everything stays on your computer.")).toBeTruthy();
   });
 
   it("explains both for a browser that needs Full Disk Access and the Keychain", async () => {
@@ -94,12 +96,20 @@ describe("the first run", () => {
 
   it("ends with the speech model as step 4, without the sidebar", async () => {
     fake.handlers.set("model_status", () => ({ installed: false, downloadBytes: 1_625_000_000, freeBytes: null }));
+    // As Rust does: the saved choice comes back, so the list shows it again after Back.
+    fake.handlers.set("choose_browser", (args) => ({ ...FIRST_RUN, chosen: args.id as string }));
     await toTheBrowserList();
     fireEvent.click(radio("Firefox"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Download the speech model" })).toBeTruthy();
     expect(screen.getByText("Step 4 of 4")).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Which browser do you watch your lectures in?" })).toBeTruthy();
+    expect(radio("Firefox").checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Download the speech model" })).toBeTruthy();
   });
 
   it("goes on even if the choice cannot be saved", async () => {
@@ -114,6 +124,8 @@ describe("the first run", () => {
     fake.handlers.set("browsers", () => ({ chosen: null, browsers: [], guess: null }));
     await toTheBrowserList();
     expect(screen.getByText(/found no browser it can read/)).toBeTruthy();
+    expect(screen.getByText(/Install a browser such as Safari/)).toBeTruthy();
+    expect(screen.queryByText("You can change this later in Settings.")).toBeNull();
     expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -121,6 +133,6 @@ describe("the first run", () => {
     fake.handlers.set("browsers", () => ({ ...FIRST_RUN, chosen: "dia" }));
     render(<App />);
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
-    expect(screen.queryByText("Get started")).toBeNull();
+    expect(screen.queryByText("Everything stays on your computer.")).toBeNull();
   });
 });

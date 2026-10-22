@@ -7,7 +7,6 @@
 
 mod events;
 mod failure;
-mod time_left;
 mod transcript;
 mod view;
 
@@ -16,9 +15,9 @@ use std::time::{Duration, Instant};
 
 use lectern_cookie_reader::CookieFile;
 
+use crate::system::time_left::TimeLeft;
 pub use events::{Events, Sink};
 pub use failure::JobFailure;
-use time_left::TimeLeft;
 pub use transcript::{Saved, Transcript, duration};
 pub use view::{JobView, StepId};
 
@@ -219,7 +218,7 @@ where
     let refused = login.fingerprint();
     let downloaded = match (fetch(job, login.cookies, events), &source) {
         (Err(DownloadError::SessionExpired), LoginSource::Browser(browser)) => {
-            events.waiting_for_login(browser);
+            events.waiting_for_login(browser, session.patience);
             let again = new_login(job, session, refused)?
                 .ok_or_else(|| JobFailure::of_download(DownloadError::SessionExpired, &source))?;
             fetch(job, again.cookies, events)

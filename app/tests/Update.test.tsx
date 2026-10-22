@@ -40,7 +40,7 @@ describe("the update banner", () => {
     expect(await screen.findByText("Lectern 0.2.0 is available")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Install and restart" }));
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());
-    act(() => fake.sendProgress({ done: 12e6, total: 40e6 }));
+    act(() => fake.sendProgress({ done: 12e6, total: 40e6, minutesLeft: null }));
     expect(screen.getByText("Downloading Lectern 0.2.0")).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "Update download" }).getAttribute("aria-valuenow")).toBe("30");
     await act(async () => failInstall({ kind: "other", detail: "the update could not be installed: signature" }));

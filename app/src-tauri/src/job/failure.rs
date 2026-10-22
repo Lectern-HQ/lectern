@@ -78,6 +78,13 @@ pub enum JobFailure {
     ProtectedStream,
     /// The disk is full.
     DiskFull,
+    /// The disk does not have room for the speech model, checked before its download.
+    NotEnoughSpace {
+        /// Bytes the download needs, with a margin.
+        needed_bytes: u64,
+        /// Bytes free.
+        free_bytes: u64,
+    },
     /// A bundled tool is missing from the app.
     ToolMissing {
         /// The program's file name, for example `ffmpeg`.
@@ -200,7 +207,10 @@ impl From<ToolNotFound> for JobFailure {
 impl From<InstallError> for JobFailure {
     fn from(error: InstallError) -> Self {
         match error {
-            InstallError::NotEnoughSpace { .. } => JobFailure::DiskFull,
+            InstallError::NotEnoughSpace { needed, free } => JobFailure::NotEnoughSpace {
+                needed_bytes: needed,
+                free_bytes: free,
+            },
             InstallError::Fetch(FetchError::Cancelled) => JobFailure::Cancelled,
             InstallError::Fetch(FetchError::File(e)) | InstallError::Folder(e)
                 if is_disk_full(&e) =>
@@ -385,9 +395,20 @@ mod tests {
     fn model_download_errors_map_to_their_kinds() {
         let full = || std::io::Error::from(std::io::ErrorKind::StorageFull);
         let of = |e: InstallError| JobFailure::from(e);
+        let short = of(InstallError::NotEnoughSpace {
+            needed: 2_000,
+            free: 1_000,
+        });
         assert_eq!(
-            of(InstallError::NotEnoughSpace { needed: 2, free: 1 }),
-            JobFailure::DiskFull
+            short,
+            JobFailure::NotEnoughSpace {
+                needed_bytes: 2_000,
+                free_bytes: 1_000
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(short).unwrap(),
+            serde_json::json!({"kind": "notEnoughSpace", "neededBytes": 2_000, "freeBytes": 1_000})
         );
         assert_eq!(
             of(InstallError::Fetch(FetchError::Cancelled)),

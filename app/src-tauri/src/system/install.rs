@@ -11,6 +11,7 @@ use crate::system::fetch::{self, Expected, FetchError};
 use crate::system::http::Client;
 use crate::system::models::Model;
 use crate::system::process::Cancel;
+use crate::system::time_left::TimeLeft;
 
 /// Space kept free on top of the download, so the disk is never filled to the last byte.
 const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
@@ -36,11 +37,14 @@ pub struct Status {
 
 /// How far the install is, sent to the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Progress {
     /// Bytes of the missing models present so far.
     pub done: u64,
     /// Bytes of the missing models in all.
     pub total: u64,
+    /// About how many minutes the download has left, once it can tell.
+    pub minutes_left: Option<u32>,
 }
 
 /// Why the models could not be installed.
@@ -217,6 +221,10 @@ pub struct Reporter<F: FnMut(Progress)> {
     total: u64,
     /// The last step sent, if any.
     last: Option<u64>,
+    /// The bytes present at the first report: an earlier download's, which took no time now.
+    first: Option<u64>,
+    /// When this download started, for the time left.
+    clock: TimeLeft,
     /// Where progress goes.
     send: F,
 }
@@ -227,6 +235,8 @@ impl<F: FnMut(Progress)> Reporter<F> {
         Self {
             total,
             last: None,
+            first: None,
+            clock: TimeLeft::start(),
             send,
         }
     }
@@ -236,12 +246,24 @@ impl<F: FnMut(Progress)> Reporter<F> {
         let step = done * STEPS / self.total.max(1);
         if self.last != Some(step) {
             self.last = Some(step);
+            let first = *self.first.get_or_insert(done);
+            let share = share_since(first, done, self.total);
             (self.send)(Progress {
                 done,
                 total: self.total,
+                minutes_left: self.clock.minutes_at(share),
             });
         }
     }
+}
+
+/// The share of what was left at the start (`first` of `total` bytes) that is done now.
+fn share_since(first: u64, done: u64, total: u64) -> f64 {
+    let left = total.saturating_sub(first);
+    if left == 0 {
+        return 1.0;
+    }
+    done.saturating_sub(first) as f64 / left as f64
 }
 
 #[cfg(test)]
@@ -450,6 +472,24 @@ mod tests {
         );
         let installed = install(&Client::plain(), &[], &[], &Cancel::default(), &mut |_| {});
         assert!(matches!(installed, Err(InstallError::Folder(_))));
+    }
+
+    #[test]
+    fn progress_says_the_minutes_left_once_it_can_tell() {
+        let mut sent = Vec::new();
+        let mut reporter = Reporter::new(10, |p: Progress| sent.push(p));
+        reporter.report(4);
+        assert_eq!(
+            serde_json::to_value(sent[0]).unwrap(),
+            serde_json::json!({"done": 4, "total": 10, "minutesLeft": null})
+        );
+    }
+
+    #[test]
+    fn the_time_left_counts_only_what_this_download_fetched() {
+        assert_eq!(share_since(400, 700, 1_000), 0.5);
+        assert_eq!(share_since(0, 250, 1_000), 0.25);
+        assert_eq!(share_since(1_000, 1_000, 1_000), 1.0);
     }
 
     #[test]

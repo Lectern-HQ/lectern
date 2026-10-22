@@ -179,6 +179,8 @@ export interface ModelProgress {
   done: number;
   /** Bytes in all. */
   total: number;
+  /** About how many minutes the download has left, once Rust can tell. */
+  minutesLeft: number | null;
 }
 
 /** Whether `link` can be used, and which browser is logged in to its site. Reads no cookie values. */

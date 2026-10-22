@@ -9,6 +9,7 @@ pub mod install;
 pub mod models;
 pub mod priority;
 pub mod process;
+pub mod time_left;
 pub mod tools;
 pub mod work;
 

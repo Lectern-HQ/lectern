@@ -7,6 +7,7 @@ import type { ProgressUnit } from "./model";
 
 /** A size in kB, MB or GB. */
 export function formatBytes(bytes: number): string {
+  if (bytes >= 1e10) return `${Math.round(bytes / 1e9)} GB`;
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
   return `${Math.round(bytes / 1e3)} kB`;

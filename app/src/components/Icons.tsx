@@ -60,6 +60,7 @@ const paths = {
   ),
   open: <path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" />,
   download: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />,
+  pause: <path d="M9 5v14M15 5v14" />,
   trash: <path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" />,
   error: (
     <>

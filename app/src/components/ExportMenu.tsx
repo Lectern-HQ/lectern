@@ -36,6 +36,7 @@ export function ExportMenu({ onExport, iconLabel }: Props) {
       </button>
       {open && (
         <div className="menu" role="menu" aria-label="Export as">
+          <div className="t-cap menu-label">Export as</div>
           {EXPORTS.map(({ format, name }) => (
             <button
               className="menu-item"
@@ -47,8 +48,8 @@ export function ExportMenu({ onExport, iconLabel }: Props) {
                 onExport(format);
               }}
             >
-              <span className="code strong">.{format}</span>
-              <span className="text2">{name}</span>
+              <span className="strong">{name}</span>
+              <span className="code text2">.{format}</span>
             </button>
           ))}
         </div>

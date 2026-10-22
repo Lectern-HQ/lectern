@@ -20,7 +20,7 @@ export function Banner({ tone, icon, title, children }: Props) {
   return (
     <div className={`banner banner-${tone}`} role={tone === "info" ? "status" : "alert"}>
       <Icon name={icon} />
-      <div>
+      <div className="banner-text">
         <div className="banner-title">{title}</div>
         <div className="banner-body">{children}</div>
       </div>

@@ -29,7 +29,7 @@ export function useUpdate(): Updates {
   const [problem, setProblem] = useState<string>();
   const install = () => {
     setProblem(undefined);
-    setProgress({ done: 0, total: 0 });
+    setProgress({ done: 0, total: 0, minutesLeft: null });
     installUpdate(setProgress).catch((reason: unknown) => {
       setProgress(undefined);
       setProblem(failureMessage(toFailure(reason)).body);

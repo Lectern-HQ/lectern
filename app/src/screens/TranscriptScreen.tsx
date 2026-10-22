@@ -4,7 +4,7 @@ import type { Transcript } from "../api/tauri";
 import { ExportMenu } from "../components/ExportMenu";
 import { Icon } from "../components/Icons";
 import { SearchField } from "../components/SearchField";
-import { StatusLine } from "../components/StatusLine";
+import { Toast } from "../components/Toast";
 import { TranscriptHeader } from "../components/TranscriptHeader";
 import { TranscriptText } from "../components/TranscriptText";
 import { useTranscriptActions } from "../hooks/useTranscriptActions";
@@ -26,7 +26,7 @@ interface Props {
 export function TranscriptScreen({ transcript, ready, backLabel = "Back", onBack }: Props) {
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState(0);
-  const { status, copy, exportAs, show } = useTranscriptActions();
+  const { notice, copy, exportAs, show } = useTranscriptActions();
   const textRef = useRef<HTMLDivElement>(null);
   const total = transcript.passages.reduce((n, p) => n + (p.kind === "paragraph" ? countMatches(p.text, query) : 0), 0);
 
@@ -56,10 +56,10 @@ export function TranscriptScreen({ transcript, ready, backLabel = "Back", onBack
           Show in Finder
         </button>
       </div>
-      <StatusLine text={status} />
       <div className="transcript-body" ref={textRef}>
         <TranscriptText passages={transcript.passages} query={query} current={current} />
       </div>
+      <Toast notice={notice} />
     </section>
   );
 }
