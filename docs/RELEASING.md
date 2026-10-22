@@ -29,7 +29,7 @@ How a version of Lectern goes from `dev` to a DMG people can open. macOS only fo
 
    Without a Developer ID certificate, `npm run dmg` in `app/` still builds a DMG signed ad hoc, which cannot be notarized: testers then need System Settings > Privacy & Security > Open Anyway.
 7. **Open it like a tester would.** Put the quarantine flag on a copy of the DMG (as a download from the browser does), open it, drag Lectern to Applications, and open it: it must open with no warning. Transcribe one real lecture with the installed app.
-8. **Publish** the DMG where testers or buyers download it, with the changelog's section for this version.
+8. **Publish** with `zsh scripts/publish-update.sh X.Y.Z` (see Updates below): the DMG and the update go to a release of the website's repository, and the app's update feed names the new version.
 
 ## Updates
 
@@ -43,26 +43,23 @@ Lectern checks a feed for a newer version each time it opens, and installs one w
    npx tauri signer generate -w ~/.tauri/lectern-updater.key
    ```
 
-2. Put the public key (the contents of `~/.tauri/lectern-updater.key.pub`) and the feed's address in `app/src-tauri/tauri.conf.json`, under `plugins.updater`:
+   Keep a copy of the key file and its password in the password manager. A lost key means the installed copies can never be updated again: their users must download the app anew.
 
-   ```json
-   "updater": {
-     "pubkey": "<contents of lectern-updater.key.pub>",
-     "endpoints": ["https://<website>/updates/latest.json"]
-   }
-   ```
+2. Put the public key (the contents of `~/.tauri/lectern-updater.key.pub`) in `app/src-tauri/tauri.conf.json`, under `plugins.updater.pubkey`. The feed's address is already there: `https://lecternstudy.com/updates/latest.json`. While either is empty, the app never checks for updates.
 
-   While either is empty, the app never checks for updates.
+3. The website is served by GitHub Pages from `Lectern-HQ/Lectern_web`, which must be public (Pages on a free organisation plan). Its releases hold the update archives and the DMG; `latest.json` is a file of the website, at `public/updates/latest.json`. Everything there can be downloaded by anyone.
 
-**For each version**, build with the key so the build also makes `Lectern.app.tar.gz` and its `.sig`:
+A copy built without the key never updates itself: its users install the next version by hand.
+
+**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it reads the key's password from the login Keychain item `lectern-updater-key` (or asks for it once), and the build also makes the signed `Lectern.app.tar.gz`. The script then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, and checks the app inside the archive. After step 7 (open it like a tester would), publish the update:
 
 ```sh
-TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/lectern-updater.key)" \
-TAURI_SIGNING_PRIVATE_KEY_PASSWORD=<key password> \
-zsh scripts/release-macos.sh
+zsh scripts/publish-update.sh <version>
 ```
 
-Then publish the archive and `latest.json` at the feed's address. `latest.json` names the version, the notes and, for each platform, the archive's link and the text of its `.sig`:
+It makes the release `v<version>` of `Lectern-HQ/Lectern_web` with the archive and the DMG, checks that the archive is at the link `latest.json` gives, then commits `latest.json` to the website (the folder next to this repository, or `LECTERN_SITE_DIR`, clean and on `main`) and pushes it, which deploys the site. It waits until the feed names the version. The release comes first, since `latest.json` links to the archive in it. Run again after a failure, it keeps a release already made.
+
+`latest.json` looks like this:
 
 ```json
 {
@@ -71,7 +68,7 @@ Then publish the archive and `latest.json` at the feed's address. `latest.json` 
   "pub_date": "2026-11-01T12:00:00Z",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://<website>/updates/Lectern_0.2.0_aarch64.app.tar.gz",
+      "url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.2.0/Lectern_0.2.0_aarch64.app.tar.gz",
       "signature": "<contents of Lectern.app.tar.gz.sig>"
     }
   }
@@ -83,4 +80,4 @@ The update request carries nothing that identifies the user: only the plugin's n
 ## Not automated yet
 
 - Building and notarizing in CI: dropped for now (#51); `scripts/release-macos.sh` does it on the release manager's Mac.
-- The update feed's address: it waits for the website. Until then `plugins.updater` is empty and the app never checks.
+- Publishing a version: `scripts/publish-update.sh` is run by hand, after a last look at the build.
