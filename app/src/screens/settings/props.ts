@@ -1,4 +1,5 @@
 import type { BrowserChoice, GeneralSettings } from "../../api/tauri";
+import type { Updates } from "../../hooks/useUpdate";
 import type { LanguageCode } from "../../job/languages";
 
 /** What the Settings screen and its General tab are given: Rust's settings, and the calls that change them. */
@@ -17,6 +18,8 @@ export interface SettingsProps {
   onKeepMedia: (keep: boolean) => void;
   /** Asks Rust to save whether a dropped cookies.txt is deleted after use. */
   onDeleteDropped: (remove: boolean) => void;
-  /** Whether the app checks for updates, for the Privacy tab. */
-  updatesOn?: boolean;
+  /** The app's updates, checked again from the General tab. */
+  updates: Updates;
+  /** The speech model's size in bytes, once Rust has said. */
+  modelBytes?: number;
 }

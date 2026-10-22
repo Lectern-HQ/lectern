@@ -4,16 +4,17 @@ import { LanguagePicker } from "../../components/LanguagePicker";
 import { Switch } from "../../components/Switch";
 import { DEFAULT_LANGUAGE } from "../../job/languages";
 import { APP_NAME } from "../../job/messages";
-import { BrowserSection } from "./BrowserSection";
 import type { SettingsProps } from "./props";
+import { SavedHere } from "./SavedHere";
+import { SpeechModelCard } from "./SpeechModelCard";
+import { UpdatesCard } from "./UpdatesCard";
 
-/** The browser used for logins, the default language, where transcripts go, and what is
- *  kept after a job. */
+/** The default language, where transcripts go and what is kept after a job; beside them,
+ *  updates and the speech model. */
 export function GeneralTab(props: SettingsProps) {
   const { general } = props;
   return (
     <div className="settings-general">
-      <BrowserSection choice={props.choice} onChoose={props.onChooseBrowser} />
       <div className="settings-side">
         <div>
           <span className="label">Default transcript language</span>
@@ -40,7 +41,11 @@ export function GeneralTab(props: SettingsProps) {
             note={deleteDroppedNote(general)}
           />
         )}
-        <p className="t-cap">Settings are saved on this computer only.</p>
+      </div>
+      <div className="settings-side settings-cards">
+        <UpdatesCard updates={props.updates} />
+        <SpeechModelCard bytes={props.modelBytes} />
+        <SavedHere />
       </div>
     </div>
   );

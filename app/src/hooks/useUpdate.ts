@@ -14,11 +14,17 @@ export interface Updates {
   problem?: string;
   /** Has Rust install the newer version; the app restarts when it is done. */
   install: () => void;
+  /** Asks Rust again whether a newer version is published. */
+  check: () => void;
 }
 
-/** Checks for a newer version once, when the app opens, and installs it when asked. */
+/** The first check, when the app opens; `check` counts up from it. */
+const FIRST_CHECK = 0;
+
+/** Checks for a newer version when the app opens and when asked, and installs it when asked. */
 export function useUpdate(): Updates {
-  const status = useLoaded("update", checkUpdate);
+  const [round, setRound] = useState(FIRST_CHECK);
+  const status = useLoaded(round, checkUpdate);
   const [progress, setProgress] = useState<ModelProgress>();
   const [problem, setProblem] = useState<string>();
   const install = () => {
@@ -29,5 +35,6 @@ export function useUpdate(): Updates {
       setProblem(failureMessage(toFailure(reason)).body);
     });
   };
-  return { status, progress, problem, install };
+  const check = () => setRound((r) => r + 1);
+  return { status, progress, problem, install, check };
 }

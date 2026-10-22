@@ -23,7 +23,7 @@ const FIRST_RUN: BrowserChoice = {
 
 beforeEach(() => {
   fake.handlers.clear();
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
+  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
   fake.handlers.set("browsers", () => FIRST_RUN);
   fake.handlers.set("choose_browser", () => undefined);
   fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));

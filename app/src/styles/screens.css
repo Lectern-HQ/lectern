@@ -60,7 +60,7 @@
 .access-note { text-align: center; max-width: 320px; margin: 0; }
 
 /* Settings: tabs, then ruled sections (from the design canvas, "6 Settings"). */
-.settings { display: flex; flex-direction: column; gap: 18px; }
+.settings { display: flex; flex-direction: column; gap: 16px; }
 .tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
 .tab { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--text2); font: inherit; font-weight: 500; cursor: pointer; }
 .tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
@@ -68,22 +68,31 @@
 .card { border-top: 1px solid var(--line-strong); padding: 16px 0; }
 .settings-h { margin: 0; font-size: 14px; font-weight: 600; }
 .settings-general { display: grid; grid-template-columns: minmax(0, 385fr) minmax(0, 300fr); gap: 20px; align-items: start; }
-.settings-browsers { min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.settings-browsers .t-cap { margin: -8px 0 0; }
 .settings-side { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 .settings-side .language-picker { width: 100%; }
+.settings-cards { gap: 14px; }
+.settings-card { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.settings-card p { margin: 0; }
+.settings-card .settings-h { white-space: nowrap; }
+.settings-card .banner-actions { margin-top: 8px; }
+.settings-result { margin: 8px 0 0; }
 .settings-folder { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-folder-row { display: flex; gap: 8px; }
+.settings-folder-row .settings-folder { flex: 1; min-width: 0; }
+.settings-problem { margin: 8px 0 0; align-items: flex-start; }
+.settings-problem .ic { flex: none; margin-top: 2px; color: var(--warn); }
+.settings-browsers { max-width: 440px; display: flex; flex-direction: column; gap: 12px; }
+.settings-browsers p { margin: 0; }
+.settings-browsers .label { margin: 0 0 12px; }
+.settings-browsers .bl { grid-template-columns: 1fr; row-gap: 6px; border-top: 0; }
+.settings-browsers .bi { height: 48px; font-weight: 500; }
+.bi-note { display: block; font-weight: 400; }
 .settings-privacy { display: flex; flex-direction: column; gap: 14px; }
-.privacy-row { display: flex; gap: 14px; }
+.settings-privacy > p { margin: 0; }
+.privacy-row { display: flex; gap: 14px; align-items: flex-start; }
 .privacy-row > .card { flex: 1; }
 .privacy-list { padding: 16px; }
 .privacy-list ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
-.settings-folder-row { display: flex; gap: 8px; }
-.settings-folder-row .settings-folder { flex: 1; min-width: 0; }
-.settings-problem { margin: 6px 0 0; color: var(--err); }
-.bi-note { display: block; font-weight: 400; }
-.settings-browsers .bl { grid-template-columns: 1fr; }
-.settings-browsers .bi { height: auto; min-height: 48px; padding: 6px 4px; }
 .settings-switch { position: relative; display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
 .settings-switch input { position: absolute; opacity: 0; width: 40px; height: 24px; margin: 0; cursor: pointer; }
 .settings-switch input:focus-visible + .sw { outline: 2px solid var(--focus); outline-offset: 2px; }

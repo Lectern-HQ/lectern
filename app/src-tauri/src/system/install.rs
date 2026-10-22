@@ -28,6 +28,8 @@ pub struct Status {
     pub installed: bool,
     /// Bytes still to download (an earlier, interrupted download counts as done).
     pub download_bytes: u64,
+    /// Bytes of all the models, installed or not, for Settings.
+    pub total_bytes: u64,
     /// Free space on the disk that holds the models, if the system says.
     pub free_bytes: Option<u64>,
 }
@@ -87,6 +89,7 @@ pub fn status(folders: &[PathBuf], models: &[Model]) -> Result<Status, InstallEr
     Ok(Status {
         installed: missing.is_empty(),
         download_bytes: left_to_download(dir, &missing),
+        total_bytes: models.iter().map(|m| m.bytes).sum(),
         free_bytes: free_space(dir),
     })
 }
@@ -306,6 +309,7 @@ mod tests {
         let after = status(std::slice::from_ref(&folder), &models).unwrap();
         assert!(after.installed);
         assert_eq!(after.download_bytes, 0);
+        assert_eq!((before.total_bytes, after.total_bytes), (301_000, 301_000));
     }
 
     #[test]

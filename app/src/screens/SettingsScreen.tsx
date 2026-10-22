@@ -1,15 +1,17 @@
 import { useState } from "react";
 
+import { BrowserTab } from "./settings/BrowserTab";
 import { GeneralTab } from "./settings/GeneralTab";
 import { PrivacyTab } from "./settings/PrivacyTab";
 import type { SettingsProps } from "./settings/props";
 
-/** The Settings tabs. Word lists come with #18, Licence with #54. */
-type Tab = "general" | "privacy";
+/** The Settings tabs. Word lists come with #18, Licence with #179. */
+type Tab = "general" | "browser" | "privacy";
 
 /** The tabs, in order. */
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: "general", label: "General" },
+  { id: "browser", label: "Browser" },
   { id: "privacy", label: "Privacy" },
 ];
 
@@ -34,7 +36,9 @@ export function SettingsScreen(props: SettingsProps) {
         ))}
       </div>
       <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
-        {tab === "general" ? <GeneralTab {...props} /> : <PrivacyTab choice={props.choice} updatesOn={props.updatesOn} />}
+        {tab === "general" && <GeneralTab {...props} />}
+        {tab === "browser" && <BrowserTab choice={props.choice} onChoose={props.onChooseBrowser} />}
+        {tab === "privacy" && <PrivacyTab choice={props.choice} />}
       </div>
     </section>
   );

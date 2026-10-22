@@ -18,7 +18,7 @@ beforeEach(() => {
   general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false, deleteDropped: null };
   dropped = { fileName: "cookies.txt", host: "mediaserver.unige.ch", count: 2 };
   fake.handlers.clear();
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, freeBytes: null }));
+  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("watch_drops", () => new Promise(() => undefined));
   fake.handlers.set("general_settings", () => general);

@@ -3,7 +3,7 @@ import { FailureBanner } from "../components/FailureBanner";
 import { DownloadProgress } from "../components/DownloadProgress";
 import { StepCount } from "../components/StepCount";
 import { formatBytes } from "../job/units";
-import { LANGUAGES } from "../job/languages";
+import { modelLanguages } from "../job/languages";
 import type { ModelSetup } from "../hooks/useModels";
 import { APP_NAME } from "../job/messages";
 
@@ -46,12 +46,11 @@ export function SetupScreen({ setup, firstRun = false, onDownload, onPause }: Pr
 /** The ruled section with the model, its download bar, and the sizes. */
 function ModelCard({ setup }: { setup: Setup }) {
   const { status, progress } = setup;
-  const languages = LANGUAGES.filter((l) => l.code !== "auto").map((l) => l.label);
   return (
     <section className="card setup-card" aria-label="Speech model">
       <div>
         <div className="strong">Speech model</div>
-        <div className="t-cap">{languages.join(", ")}</div>
+        <div className="t-cap">{modelLanguages().join(", ")}</div>
       </div>
       {progress && <DownloadProgress progress={progress} label="Speech model" />}
       <dl className="setup-sizes">
