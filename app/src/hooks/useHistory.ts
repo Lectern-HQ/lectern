@@ -23,6 +23,8 @@ export interface History {
   exportAs: (id: number, format: ExportFormat) => void;
   /** Has Rust delete a transcript's files; the list shows what Rust says is left. */
   remove: (id: number) => void;
+  /** Reads the list from Rust again, after it could not be read. */
+  reload: () => void;
 }
 
 /** History from Rust. Rows are named by id: Copy reads the transcript from Rust, Export
@@ -32,6 +34,11 @@ export function useHistory(): History {
   const [reading, setReading] = useState<Transcript>();
   const past = usePastTranscript();
   const actions = useTranscriptActions();
+  /** Shows the list Rust sends back, or why it could not. */
+  const show = (rows: Promise<HistoryRow[]>) => {
+    past.clear();
+    void save(rows).then((reason) => reason && past.report(reason));
+  };
   return {
     rows: value,
     reading,
@@ -43,9 +50,7 @@ export function useHistory(): History {
       past.clear();
       actions.exportAs(format, id);
     },
-    remove: (id) => {
-      past.clear();
-      void save(deleteHistory(id)).then((reason) => reason && past.report(reason));
-    },
+    remove: (id) => show(deleteHistory(id)),
+    reload: () => show(historyRows()),
   };
 }

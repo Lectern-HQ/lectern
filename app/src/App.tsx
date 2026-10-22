@@ -53,7 +53,7 @@ export function App() {
     <AppShell view={view} onNavigate={navigate}>
       {view === "settings" &&
         settingsScreen({ choice, choose, settings, updates, modelBytes: models.status?.totalBytes, tab: settingsTab })}
-      {view === "history" && <HistoryArea onTranscribe={() => navigate("transcribe")} />}
+      {view === "history" && <HistoryArea />}
       {view === "transcribe" && (
         <MainArea
           jobs={jobs}
@@ -96,8 +96,8 @@ function SetupFrame(props: SetupFrameProps) {
 }
 
 /** The History screen, loaded from Rust each time it is shown. */
-function HistoryArea({ onTranscribe }: { onTranscribe: () => void }) {
-  return <HistoryScreen history={useHistory()} onTranscribe={onTranscribe} />;
+function HistoryArea() {
+  return <HistoryScreen history={useHistory()} />;
 }
 
 /** What {@link settingsScreen} shows: Rust's settings and the app's state they sit next to. */

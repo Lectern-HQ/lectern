@@ -52,6 +52,7 @@
 .hero-field .bare { font-family: var(--display); letter-spacing: -0.02em; font-size: 26px; line-height: 1.25; }
 .hero-field .ic { width: 22px; height: 22px; }
 .hero-row { display: flex; align-items: center; gap: 12px; }
+.skel { display: block; height: 12px; border-radius: 3px; background: var(--sunken); }
 .quiet-line { display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 13px; }
 
 /* Banners */
