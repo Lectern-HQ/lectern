@@ -104,6 +104,23 @@ describe("the History screen", () => {
     expect(invoke).toHaveBeenLastCalledWith("export_transcript", { format: "srt", id: 2 });
   });
 
+  it("does not show an old copy's toast again after a transcript was open", async () => {
+    render(<Area />);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.click(await screen.findByRole("button", { name: "Copy Macroeconomics II, Lecture 7" }));
+      expect(await screen.findByText("Copied the whole transcript.")).toBeTruthy();
+      act(() => vi.advanceTimersByTime(4000));
+      expect(screen.queryByRole("status")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Open Droit des obligations, cours 5" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Back to History" }));
+      expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("deletes only after asking, and shows the rows Rust says are left", async () => {
     render(<Area />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete Macroeconomics II, Lecture 7" }));
