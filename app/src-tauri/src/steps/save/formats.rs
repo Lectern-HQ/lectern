@@ -1,6 +1,7 @@
 //! The transcript's text formats: `.txt` with timestamps and the break, `.srt` and `.vtt`.
 //! Plain functions, tested with generated segments.
 
+use crate::shared::break_skipped;
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
 
@@ -22,55 +23,68 @@ pub fn subtitle_time(seconds: f64, decimal_mark: char) -> String {
     )
 }
 
-/// One line per segment with its start time, and one line for each long break.
-pub fn to_txt(segments: &[Segment], silences: &[Silence]) -> String {
+/// One piece of a transcript, in order: what was said, or a skipped break.
+pub enum Line<'a> {
+    /// A stretch of speech.
+    Speech(&'a Segment),
+    /// A long break, placed before the first speech after it starts.
+    Break(&'a Silence),
+}
+
+/// The segments with each long break before the first segment after it starts: the one
+/// place that decides where a break goes, for the `.txt` and the reading view.
+pub fn lines<'a>(segments: &'a [Segment], silences: &'a [Silence]) -> Vec<Line<'a>> {
     let mut breaks: Vec<&Silence> = silences.iter().filter(|s| s.is_break()).collect();
     breaks.sort_by(|a, b| a.start.total_cmp(&b.start));
     let mut breaks = breaks.into_iter().peekable();
-    let mut out = String::new();
+    let mut out = Vec::new();
     for segment in segments {
         while let Some(b) = breaks.next_if(|b| b.start <= segment.start) {
-            out.push_str(&format!(
-                "[{}] Break skipped, {} min\n",
-                clock(b.start),
-                b.minutes()
-            ));
+            out.push(Line::Break(b));
         }
-        out.push_str(&format!("[{}] {}\n", clock(segment.start), segment.text));
+        out.push(Line::Speech(segment));
     }
     out
+}
+
+/// One line per segment with its start time, and one line for each long break.
+pub fn to_txt(segments: &[Segment], silences: &[Silence]) -> String {
+    lines(segments, silences)
+        .into_iter()
+        .map(|line| match line {
+            Line::Speech(s) => format!("[{}] {}\n", clock(s.start), s.text),
+            Line::Break(b) => format!("[{}] {}\n", clock(b.start), break_skipped(b.minutes())),
+        })
+        .collect()
 }
 
 /// Numbered `.srt` subtitles, times as `HH:MM:SS,mmm`.
 pub fn to_srt(segments: &[Segment]) -> String {
-    segments
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            format!(
-                "{}\n{} --> {}\n{}\n",
-                i + 1,
-                subtitle_time(s.start, ','),
-                subtitle_time(s.end, ','),
-                s.text
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let numbered = segments.iter().enumerate().map(|(i, s)| {
+        let number = i + 1;
+        format!("{number}\n{}", cue(s, ','))
+    });
+    numbered.collect::<Vec<_>>().join("\n")
 }
 
 /// `.vtt` subtitles (WebVTT), times as `HH:MM:SS.mmm`.
 pub fn to_vtt(segments: &[Segment]) -> String {
-    let mut out = String::from("WEBVTT\n");
-    for s in segments {
-        out.push_str(&format!(
-            "\n{} --> {}\n{}\n",
-            subtitle_time(s.start, '.'),
-            subtitle_time(s.end, '.'),
-            s.text
-        ));
-    }
-    out
+    let cues: String = segments
+        .iter()
+        .map(|s| format!("\n{}", cue(s, '.')))
+        .collect();
+    format!("WEBVTT\n{cues}")
+}
+
+/// One subtitle: its times, with `decimal_mark` before the milliseconds, and its text.
+/// The one place both subtitle formats write a segment.
+fn cue(segment: &Segment, decimal_mark: char) -> String {
+    format!(
+        "{} --> {}\n{}\n",
+        subtitle_time(segment.start, decimal_mark),
+        subtitle_time(segment.end, decimal_mark),
+        segment.text
+    )
 }
 
 #[cfg(test)]

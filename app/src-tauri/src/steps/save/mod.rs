@@ -1,23 +1,29 @@
 //! The save step: writes the transcript as `.txt` (with timestamps), `.srt`, `.vtt` and
-//! `.json` into the output folder. The text formats are in `formats`, the file names in
-//! `naming`; only this module touches the disk.
+//! `.json` into the output folder, and moves the recording there if the user keeps it. The
+//! text formats are in `formats`, the file names in `naming`, the `.json` in `stored`; only
+//! this module and `stored` touch the disk.
 
 mod formats;
 mod naming;
+mod reading;
+mod stored;
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
-
+use crate::shared::is_export_format;
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
 
-use formats::{to_srt, to_txt, to_vtt};
-pub use naming::{date_from_days, file_stem};
+pub use formats::to_txt;
+use formats::{to_srt, to_vtt};
+pub use naming::{FALLBACK_TITLE, file_stem};
+pub use reading::{Passage, passages};
+#[cfg(test)]
+pub(crate) use stored::tests::{about_of, write_old_json};
+pub use stored::{ABOUT_VERSION, About, about, add_about, read};
 
-/// The files written for one transcript.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// The files written for one transcript. Kept by Rust; the window gets only their names.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedFiles {
     /// The text with a timestamp on each line.
     pub txt: PathBuf,
@@ -25,40 +31,147 @@ pub struct SavedFiles {
     pub srt: PathBuf,
     /// Subtitles in WebVTT format.
     pub vtt: PathBuf,
-    /// The segments and silences as JSON, for the transcript view and other tools.
+    /// The segments and silences as JSON, for the transcript view and other tools, with what
+    /// Lectern knows about the transcript.
     pub json: PathBuf,
 }
 
-/// Writes the four files into `out_dir` (created if needed).
+impl SavedFiles {
+    /// The four files named `stem` in `dir`. The one place that lists the formats' extensions.
+    pub fn at(dir: &Path, stem: &str) -> Self {
+        let path = |ext: &str| dir.join(format!("{stem}.{ext}"));
+        Self {
+            txt: path("txt"),
+            srt: path("srt"),
+            vtt: path("vtt"),
+            json: path("json"),
+        }
+    }
+
+    /// The four files of the transcript whose `.json` is `json`; `None` if `json` is not a
+    /// transcript's `.json` by its name.
+    pub fn of_json(json: &Path) -> Option<Self> {
+        let stem = json.file_stem()?.to_str()?;
+        let files = Self::at(json.parent()?, stem);
+        (files.json == json).then_some(files)
+    }
+
+    /// Every file, for checks that apply to all of them.
+    pub fn all(&self) -> [&Path; 4] {
+        [&self.txt, &self.srt, &self.vtt, &self.json]
+    }
+
+    /// The file of `format`, if it is one of `app/shared/exports.json`.
+    pub fn exported(&self, format: &str) -> Option<&Path> {
+        if !is_export_format(format) {
+            return None;
+        }
+        self.all()
+            .into_iter()
+            .find(|path| path.extension().is_some_and(|ext| ext == format))
+    }
+}
+
+/// Writes the four files into `out_dir` (created if needed), the `.json` with `about`.
 pub fn write(
     out_dir: &Path,
     stem: &str,
+    about: &About,
     segments: &[Segment],
     silences: &[Silence],
 ) -> std::io::Result<SavedFiles> {
     std::fs::create_dir_all(out_dir)?;
-    let path = |ext: &str| out_dir.join(format!("{stem}.{ext}"));
-    let files = SavedFiles {
-        txt: path("txt"),
-        srt: path("srt"),
-        vtt: path("vtt"),
-        json: path("json"),
-    };
+    let files = SavedFiles::at(out_dir, stem);
     std::fs::write(&files.txt, to_txt(segments, silences))?;
     std::fs::write(&files.srt, to_srt(segments))?;
     std::fs::write(&files.vtt, to_vtt(segments))?;
-    let json = serde_json::to_string_pretty(&serde_json::json!({
-        "segments": segments,
-        "silences": silences,
-    }))
-    .expect("segments always serialise");
-    std::fs::write(&files.json, json)?;
+    stored::write_json(&files, about, segments, silences)?;
     Ok(files)
+}
+
+/// Deletes the four files of a transcript. A file already gone is not an error; a kept
+/// recording is left alone.
+pub fn remove(files: &SavedFiles) -> std::io::Result<()> {
+    for path in files.all() {
+        match std::fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// The name the recording `media` is kept under: `stem` with the recording's own extension.
+pub fn kept_name(media: &Path, stem: &str) -> String {
+    match media.extension() {
+        Some(ext) => format!("{stem}.{}", ext.to_string_lossy()),
+        None => stem.to_owned(),
+    }
+}
+
+/// Moves the downloaded recording `media` into `out_dir` as `stem` with its own extension,
+/// next to the transcript. Never replaces a file: an existing one is an error. Across disks,
+/// it is copied, then removed.
+pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<PathBuf> {
+    let kept = out_dir.join(kept_name(media, stem));
+    if kept.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{} already exists", kept.display()),
+        ));
+    }
+    if std::fs::rename(media, &kept).is_err() {
+        std::fs::copy(media, &kept)?;
+        std::fs::remove_file(media)?;
+    }
+    Ok(kept)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_transcripts_files_are_found_from_its_json_only() {
+        let json = Path::new("/out/2026-10-14 Macro.json");
+        assert_eq!(
+            SavedFiles::of_json(json),
+            Some(SavedFiles::at(Path::new("/out"), "2026-10-14 Macro"))
+        );
+        assert_eq!(SavedFiles::of_json(Path::new("/out/notes.txt")), None);
+        assert_eq!(SavedFiles::of_json(Path::new("/out/x.json.new")), None);
+        assert_eq!(SavedFiles::of_json(Path::new("/")), None);
+    }
+
+    #[test]
+    fn every_shared_export_format_has_its_file_and_nothing_else_is_exported() {
+        let files = SavedFiles::at(Path::new("/out"), "s");
+        for format in crate::shared::export_formats() {
+            let path = files.exported(format).unwrap();
+            assert_eq!(path, Path::new("/out").join(format!("s.{format}")));
+        }
+        assert_eq!(files.exported("json"), None);
+        assert_eq!(files.exported("../x"), None);
+    }
+
+    #[test]
+    fn the_kept_recording_takes_the_transcripts_name_and_never_replaces_a_file() {
+        let dir = crate::testing::TempFolder::new("keep-media");
+        let media = dir.join("media.mp4");
+        std::fs::write(&media, b"video").unwrap();
+        let kept = keep_media(&media, &dir, "2026-10-14 Macro").unwrap();
+        assert_eq!(kept, dir.join("2026-10-14 Macro.mp4"));
+        assert_eq!(std::fs::read(&kept).unwrap(), b"video");
+        assert!(!media.exists());
+        std::fs::write(&media, b"other").unwrap();
+        let err = keep_media(&media, &dir, "2026-10-14 Macro").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&kept).unwrap(), b"video", "not replaced");
+        let bare = dir.join("media");
+        std::fs::write(&bare, b"x").unwrap();
+        assert_eq!(keep_media(&bare, &dir, "s").unwrap(), dir.join("s"));
+        assert!(keep_media(&dir.join("gone.mp4"), &dir, "t").is_err());
+    }
     use crate::testing::TempFolder;
     use formats::tests::seg;
 
@@ -68,7 +181,7 @@ mod tests {
         let segments = [seg(1.0, 2.0, "Hello.")];
         let stem = file_stem(&dir, "2026-10-14", "Macro (1)");
         assert_eq!(stem, "2026-10-14 Macro (1)");
-        let files = write(&dir, &stem, &segments, &[]).unwrap();
+        let files = write(&dir, &stem, &about_of(1, "Macro"), &segments, &[]).unwrap();
         assert_eq!(
             std::fs::read_to_string(&files.txt).unwrap(),
             "[0:00:01] Hello.\n"
@@ -81,5 +194,42 @@ mod tests {
             file_stem(&dir, "2026-10-14", "Macro (1)"),
             "2026-10-14 Macro (1) (2)"
         );
+    }
+
+    #[test]
+    fn a_saved_transcript_reads_back_and_is_removed_without_its_recording() {
+        let dir = TempFolder::new("save-read");
+        let silences = [Silence {
+            start: 3.0,
+            end: None,
+        }];
+        let files = write(
+            &dir,
+            "s",
+            &about_of(1, "Hi"),
+            &[seg(1.0, 2.0, "Hi.")],
+            &silences,
+        )
+        .unwrap();
+        let recording = dir.join("s.mp4");
+        std::fs::write(&recording, b"video").unwrap();
+        let (segments, read_silences) = read(&files).unwrap();
+        assert_eq!(segments, [seg(1.0, 2.0, "Hi.")]);
+        assert_eq!(read_silences, silences);
+        std::fs::remove_file(&files.srt).unwrap();
+        remove(&files).unwrap();
+        assert!(files.all().iter().all(|p| !p.exists()));
+        assert!(recording.exists());
+        assert!(read(&files).is_err());
+        std::fs::write(&files.json, "not json").unwrap();
+        assert!(read(&files).is_err());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_deleted_is_an_error() {
+        let dir = TempFolder::new("save-remove");
+        let files = SavedFiles::at(&dir, "s");
+        std::fs::create_dir(&files.txt).unwrap();
+        assert!(remove(&files).is_err());
     }
 }

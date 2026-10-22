@@ -1,0 +1,361 @@
+//! What Lectern remembers between runs, in the store plugin's file in the app's data
+//! folder. Only the Rust side reads and writes it: the window asks through commands and
+//! has no permission for the store.
+
+use std::path::{Path, PathBuf};
+
+use lectern_cookie_reader::Browser;
+use tauri::{AppHandle, Runtime};
+use tauri_plugin_store::StoreExt;
+
+use crate::shared::is_offered_language;
+
+/// The settings file, in the app's data folder.
+#[cfg(not(test))]
+const FILE: &str = "settings.json";
+/// The key of the browser the user chose, saved as its catalog id.
+const BROWSER: &str = "browser";
+/// The key of the transcript language selected when the app opens, saved as its code.
+const LANGUAGE: &str = "language";
+/// The key of whether a dropped `cookies.txt` is deleted after use; absent until asked.
+const DELETE_DROPPED: &str = "deleteDroppedCookies";
+/// The key of whether the downloaded recording is kept next to the transcript.
+const KEEP_MEDIA: &str = "keepMedia";
+/// The key of the last lecture site, saved as its host name only, never the link.
+const LAST_SITE: &str = "lastSite";
+/// The key of the folder the user chose for transcripts, saved as its full path.
+const OUTPUT: &str = "outputFolder";
+/// The key of the folders Lectern saved transcripts in, as full paths, for History.
+const HISTORY_FOLDERS: &str = "historyFolders";
+/// The file written and removed to check that Lectern can write in a chosen folder.
+const WRITE_CHECK: &str = ".lectern-write-check";
+
+/// The browser the user chose, if any and if this version still knows it.
+pub fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
+    Browser::by_id(text(app, BROWSER)?.as_str())
+}
+
+/// Saves `id` as the browser the user chose.
+pub fn choose_browser<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Browser, String> {
+    let browser = Browser::by_id(id).ok_or_else(|| format!("unknown browser: {id}"))?;
+    save(app, BROWSER, browser.id())?;
+    Ok(browser)
+}
+
+/// The transcript language the user chose as the default, if any and if this version
+/// still offers it.
+pub fn default_language<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    text(app, LANGUAGE).filter(|c| is_offered_language(c))
+}
+
+/// Saves `code` as the default transcript language, if the app offers it.
+pub fn choose_language<R: Runtime>(app: &AppHandle<R>, code: &str) -> Result<(), String> {
+    if !is_offered_language(code) {
+        return Err(format!("unknown language: {code}"));
+    }
+    save(app, LANGUAGE, code)
+}
+
+/// Whether a dropped `cookies.txt` is deleted for good after a successful download; `None`
+/// until the user has answered.
+pub fn delete_dropped<R: Runtime>(app: &AppHandle<R>) -> Option<bool> {
+    get(app, DELETE_DROPPED)?.as_bool()
+}
+
+/// Saves whether a dropped `cookies.txt` is deleted after use.
+pub fn choose_delete_dropped<R: Runtime>(app: &AppHandle<R>, delete: bool) -> Result<(), String> {
+    save(app, DELETE_DROPPED, delete)
+}
+
+/// Whether the user keeps the downloaded recordings; off unless they turned it on.
+pub fn keep_media<R: Runtime>(app: &AppHandle<R>) -> bool {
+    get(app, KEEP_MEDIA)
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+}
+
+/// Saves whether the user keeps the downloaded recordings.
+pub fn choose_keep_media<R: Runtime>(app: &AppHandle<R>, keep: bool) -> Result<(), String> {
+    save(app, KEEP_MEDIA, keep)
+}
+
+/// The host name of the last lecture site Lectern downloaded from, if any.
+pub fn last_site<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    text(app, LAST_SITE)
+}
+
+/// Remembers the site of `link`, by its host name only, so Settings can show which browsers
+/// have a login for it. A link without a usable host is not remembered.
+pub fn remember_site<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<(), String> {
+    let host = lectern_cookie_reader::host_of_link(link).map_err(|e| e.to_string())?;
+    save(app, LAST_SITE, host)
+}
+
+/// The folder the user chose for transcripts, if any and if it still exists (a removed
+/// disk or a deleted folder counts as no choice).
+pub fn output_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    let folder = PathBuf::from(text(app, OUTPUT)?);
+    (folder.is_absolute() && folder.is_dir()).then_some(folder)
+}
+
+/// Saves `folder` as where transcripts go, if Lectern can write there.
+pub fn choose_output_folder<R: Runtime>(app: &AppHandle<R>, folder: &Path) -> Result<(), String> {
+    check_writable(folder)?;
+    save(app, OUTPUT, path_text(folder)?)
+}
+
+/// Every folder Lectern saved transcripts in, oldest first, for History to read. Only the
+/// paths are kept, nothing about the transcripts; a folder that is gone stays listed, so its
+/// transcripts come back when the disk does.
+pub fn history_folders<R: Runtime>(app: &AppHandle<R>) -> Vec<PathBuf> {
+    let saved = get(app, HISTORY_FOLDERS);
+    let listed = saved.as_ref().and_then(|v| v.as_array());
+    listed
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .collect()
+}
+
+/// Adds `folder` to [`history_folders`] if it is not there yet.
+pub fn remember_history_folder<R: Runtime>(
+    app: &AppHandle<R>,
+    folder: &Path,
+) -> Result<(), String> {
+    let known = history_folders(app);
+    if known.iter().any(|f| f == folder) {
+        return Ok(());
+    }
+    let all = known
+        .iter()
+        .map(PathBuf::as_path)
+        .chain(std::iter::once(folder))
+        .map(path_text)
+        .collect::<Result<Vec<&str>, String>>()?;
+    save(app, HISTORY_FOLDERS, all)
+}
+
+/// `folder` as the settings file keeps it: its full path as text. A relative path, or one
+/// that is not valid text, cannot be saved.
+fn path_text(folder: &Path) -> Result<&str, String> {
+    folder
+        .to_str()
+        .filter(|_| folder.is_absolute())
+        .ok_or_else(|| "the folder's name cannot be saved".to_owned())
+}
+
+/// Whether `folder` is an existing folder Lectern can write in: writes a small file there
+/// and removes it.
+fn check_writable(folder: &Path) -> Result<(), String> {
+    if !folder.is_absolute() || !folder.is_dir() {
+        return Err("the folder does not exist".into());
+    }
+    let probe = folder.join(WRITE_CHECK);
+    std::fs::write(&probe, b"")
+        .and_then(|()| std::fs::remove_file(&probe))
+        .map_err(|e| format!("cannot write in this folder: {e}"))
+}
+
+/// The settings file. In tests, each test thread has a file of its own in the temporary
+/// folder, so tests running side by side never see each other's settings.
+fn file() -> PathBuf {
+    #[cfg(test)]
+    let file = tests::own_file();
+    #[cfg(not(test))]
+    let file = PathBuf::from(FILE);
+    file
+}
+
+/// The value saved under `key`, if any: the one way a setting is read.
+fn get<R: Runtime>(app: &AppHandle<R>, key: &str) -> Option<serde_json::Value> {
+    app.store(file()).ok()?.get(key)
+}
+
+/// The text saved under `key`, if any and if it is text.
+fn text<R: Runtime>(app: &AppHandle<R>, key: &str) -> Option<String> {
+    get(app, key)?.as_str().map(str::to_owned)
+}
+
+/// Writes `value` under `key` and saves the file: the one way a setting is saved.
+fn save<R: Runtime>(
+    app: &AppHandle<R>,
+    key: &str,
+    value: impl Into<serde_json::Value>,
+) -> Result<(), String> {
+    let store = app
+        .store(file())
+        .map_err(|e| format!("the settings could not be opened: {e}"))?;
+    store.set(key, value);
+    store
+        .save()
+        .map_err(|e| format!("the settings could not be saved: {e}"))
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    /// This test thread's settings file, emptied by [`app`].
+    pub fn own_file() -> PathBuf {
+        let thread = format!("{:?}", std::thread::current().id());
+        let name: String = thread.chars().filter(char::is_ascii_digit).collect();
+        std::env::temp_dir().join(format!("lectern-test-settings-{name}.json"))
+    }
+
+    /// An app with the store plugin, as the real app has, starting with no settings. Its
+    /// own identifier keeps any other file it writes away from the real app's folder.
+    pub fn app() -> tauri::App<tauri::test::MockRuntime> {
+        let _ = std::fs::remove_file(own_file());
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().identifier = "com.lecternstudy.lectern.tests".into();
+        tauri::test::mock_builder()
+            .plugin(tauri_plugin_store::Builder::new().build())
+            .build(context)
+            .unwrap()
+    }
+
+    #[test]
+    fn the_chosen_browser_is_remembered_by_its_id() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(choose_browser(handle, "dia").unwrap().id(), "dia");
+        assert_eq!(chosen_browser(handle).unwrap().id(), "dia");
+        assert_eq!(
+            choose_browser(handle, "netscape").unwrap_err(),
+            "unknown browser: netscape"
+        );
+        assert_eq!(chosen_browser(handle).unwrap().id(), "dia");
+    }
+
+    #[test]
+    fn the_default_language_is_saved_only_if_offered() {
+        let app = app();
+        let handle = app.handle();
+        choose_language(handle, "fr").unwrap();
+        assert_eq!(default_language(handle).as_deref(), Some("fr"));
+        assert_eq!(
+            choose_language(handle, "xx").unwrap_err(),
+            "unknown language: xx"
+        );
+        assert_eq!(default_language(handle).as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn a_language_this_version_does_not_offer_counts_as_no_choice() {
+        let app = app();
+        let handle = app.handle();
+        handle.store(file()).unwrap().set(LANGUAGE, "xx");
+        assert_eq!(default_language(handle), None);
+        handle.store(file()).unwrap().set(LANGUAGE, 3);
+        assert_eq!(default_language(handle), None);
+    }
+
+    #[test]
+    fn an_output_folder_is_saved_only_if_lectern_can_write_there() {
+        let app = app();
+        let handle = app.handle();
+        let folder = crate::testing::TempFolder::new("settings-output");
+        choose_output_folder(handle, &folder).unwrap();
+        assert_eq!(output_folder(handle).as_deref(), Some(&*folder));
+        assert!(
+            !folder.join(WRITE_CHECK).exists(),
+            "the check leaves nothing behind"
+        );
+        assert_eq!(
+            choose_output_folder(handle, &folder.join("missing")).unwrap_err(),
+            "the folder does not exist"
+        );
+        assert!(choose_output_folder(handle, Path::new("relative")).is_err());
+        assert_eq!(output_folder(handle).as_deref(), Some(&*folder));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_lectern_cannot_write_in_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let app = app();
+        let folder = crate::testing::TempFolder::new("settings-readonly");
+        std::fs::set_permissions(&*folder, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let err = choose_output_folder(app.handle(), &folder).unwrap_err();
+        std::fs::set_permissions(&*folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(err.starts_with("cannot write in this folder"), "{err}");
+    }
+
+    #[test]
+    fn a_saved_folder_that_is_gone_counts_as_no_choice() {
+        let app = app();
+        let handle = app.handle();
+        handle
+            .store(file())
+            .unwrap()
+            .set(OUTPUT, "/no/such/folder/for/lectern");
+        assert_eq!(output_folder(handle), None);
+        handle.store(file()).unwrap().set(OUTPUT, 5);
+        assert_eq!(output_folder(handle), None);
+    }
+
+    #[test]
+    fn each_folder_transcripts_were_saved_in_is_remembered_once_in_order() {
+        let app = app();
+        let handle = app.handle();
+        assert!(history_folders(handle).is_empty());
+        remember_history_folder(handle, Path::new("/one")).unwrap();
+        remember_history_folder(handle, Path::new("/two/gone")).unwrap();
+        remember_history_folder(handle, Path::new("/one")).unwrap();
+        assert_eq!(
+            history_folders(handle),
+            [Path::new("/one"), Path::new("/two/gone")]
+        );
+        assert!(remember_history_folder(handle, Path::new("relative")).is_err());
+        let store = handle.store(file()).unwrap();
+        store.set(HISTORY_FOLDERS, serde_json::json!(["/one", 4, "relative"]));
+        assert_eq!(history_folders(handle), [Path::new("/one")]);
+        store.set(HISTORY_FOLDERS, "not a list");
+        assert!(history_folders(handle).is_empty());
+    }
+
+    #[test]
+    fn deleting_a_dropped_file_is_unanswered_until_the_user_says() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(delete_dropped(handle), None);
+        choose_delete_dropped(handle, true).unwrap();
+        assert_eq!(delete_dropped(handle), Some(true));
+        choose_delete_dropped(handle, false).unwrap();
+        assert_eq!(delete_dropped(handle), Some(false));
+    }
+
+    #[test]
+    fn recordings_are_not_kept_unless_the_user_says_so() {
+        let app = app();
+        let handle = app.handle();
+        assert!(!keep_media(handle));
+        choose_keep_media(handle, true).unwrap();
+        assert!(keep_media(handle));
+        handle.store(file()).unwrap().set(KEEP_MEDIA, "yes");
+        assert!(!keep_media(handle));
+    }
+
+    #[test]
+    fn only_the_last_sites_host_is_remembered() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(last_site(handle), None);
+        remember_site(handle, "https://mediaserver.unige.ch/play/311754?token=x").unwrap();
+        assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
+        assert!(remember_site(handle, "ftp://x").is_err());
+        assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
+    }
+
+    #[test]
+    fn an_id_this_version_does_not_know_counts_as_no_choice() {
+        let app = app();
+        let handle = app.handle();
+        handle.store(file()).unwrap().set(BROWSER, "netscape");
+        assert_eq!(chosen_browser(handle), None);
+        handle.store(file()).unwrap().set(BROWSER, 7);
+        assert_eq!(chosen_browser(handle), None);
+    }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The Lectern mark (the slope) on the macOS icon grid: an 824 px rounded square
+       centred on a 1024 px canvas, so the icon matches other apps in the Dock. Every
+       size in this folder is generated from this file with `npx tauri icon icons/icon.svg`. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#1D2326"/>
+  <path transform="translate(248 215) scale(11)" d="M4 12L44 28V42H4Z" fill="#E9EEEF"/>
+</svg>

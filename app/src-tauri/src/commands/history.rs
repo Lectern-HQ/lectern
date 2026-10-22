@@ -1,0 +1,57 @@
+//! The History screen: the transcripts made before, listed, opened and deleted by id only.
+//! The window never gets or passes a path.
+
+use tauri::{AppHandle, Runtime};
+
+use crate::history::{self, Row};
+use crate::job::Transcript;
+use crate::places;
+
+/// The transcripts made before, newest first.
+#[tauri::command]
+pub fn history_rows<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Row>, String> {
+    Ok(history::rows(&history::folders(&app)?))
+}
+
+/// The transcript with `id`, read back from its files. Export and Show in Finder name it
+/// by the same id.
+#[tauri::command]
+pub fn open_history<R: Runtime>(app: AppHandle<R>, id: u64) -> Result<Transcript, String> {
+    let entry = history::entry(&history::folders(&app)?, id)?;
+    entry.transcript(places::shown_path(&app, entry.folder()))
+}
+
+/// Deletes the transcript with `id` (its four files; a kept recording stays) and returns
+/// the transcripts left.
+#[tauri::command]
+pub fn delete_history<R: Runtime>(app: AppHandle<R>, id: u64) -> Result<Vec<Row>, String> {
+    history::delete(&history::folders(&app)?, id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::tests::saved;
+    use crate::settings;
+    use crate::testing::TempFolder;
+
+    #[test]
+    fn a_transcript_opens_by_id_and_deleting_it_lists_the_rest() {
+        let dir = TempFolder::new("history-commands");
+        let earlier = dir.join("earlier");
+        let app = settings::tests::app();
+        let handle = app.handle().clone();
+        settings::choose_output_folder(&handle, &dir).unwrap();
+        settings::remember_history_folder(&handle, &earlier).unwrap();
+        saved(&earlier, 1, "Algebra");
+        saved(&dir, 2, "Physics");
+        let rows = history_rows(handle.clone()).unwrap();
+        assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [2, 1]);
+        let opened = open_history(handle.clone(), 1).unwrap();
+        assert_eq!(opened.title, "Algebra");
+        assert_eq!(opened.folder, earlier.display().to_string());
+        assert_eq!(opened.history_id, 1);
+        assert_eq!(delete_history(handle.clone(), 2).unwrap(), rows[1..]);
+        assert!(open_history(handle, 2).is_err());
+    }
+}

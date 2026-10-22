@@ -19,5 +19,15 @@ export interface Language {
 /** The offered languages, in the order of the picker. */
 export const LANGUAGES: readonly Language[] = shared.languages;
 
+/** The name shown for a language code, or the code itself if it is not offered. */
+export function languageName(code: LanguageCode): string {
+  return LANGUAGES.find((l) => l.code === code)?.label ?? code;
+}
+
+/** The names of the languages the speech model is offered for, without automatic detection. */
+export function modelLanguages(): string[] {
+  return LANGUAGES.filter((l) => l.code !== "auto").map((l) => l.label);
+}
+
 /** The language selected when the app opens. */
 export const DEFAULT_LANGUAGE: LanguageCode = shared.default;

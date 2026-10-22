@@ -1,0 +1,148 @@
+//! A `cookies.txt` the user dropped on the window. It is checked when dropped and read only
+//! when a job needs it, for the lecture's site only: the other sites' cookies are never
+//! kept. The file's text is wiped from memory once read; the site's cookies go into the
+//! job's private cookie file, like a browser's.
+
+use std::path::Path;
+
+use lectern_cookie_reader::{Cookie, CookieFile, cookies_from_netscape, host_of_link};
+use zeroize::Zeroizing;
+
+use super::session::{LoginSource, SessionError, SiteLogin};
+
+/// The largest `cookies.txt` read. Exports are a few kilobytes; anything far bigger is not
+/// one.
+const MAX_BYTES: u64 = 2 * 1024 * 1024;
+/// A host no real cookie is for, to check a whole file's format without keeping a cookie.
+const NO_SITE: &str = "lectern.invalid";
+
+/// Checks that the file at `path` is a `cookies.txt` Lectern can read, and keeps nothing.
+pub fn check(path: &Path) -> Result<(), SessionError> {
+    let text = read(path)?;
+    cookies_from_netscape(&text, NO_SITE).map_err(|e| SessionError::CookiesFile(e.to_string()))?;
+    Ok(())
+}
+
+/// How many cookies the file at `path` has for the site of `link`, and that site.
+pub fn count_for(path: &Path, link: &str) -> Result<(String, usize), SessionError> {
+    let (host, cookies) = cookies_for(path, link)?;
+    Ok((host, cookies.len()))
+}
+
+/// The login for the site of `link` from the file at `path`, written to a private cookie
+/// file. An error if the file has no cookie for that site.
+pub fn login_from(path: &Path, link: &str) -> Result<SiteLogin, SessionError> {
+    let (host, cookies) = cookies_for(path, link)?;
+    if cookies.is_empty() {
+        return Err(SessionError::NotInCookiesFile { host });
+    }
+    let cookies = CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?;
+    Ok(SiteLogin {
+        cookies,
+        source: LoginSource::CookiesFile,
+    })
+}
+
+/// The site of `link` and the file's cookies for it.
+fn cookies_for(path: &Path, link: &str) -> Result<(String, Vec<Cookie>), SessionError> {
+    let host = host_of_link(link).map_err(|e| SessionError::InvalidLink(e.to_string()))?;
+    let text = read(path)?;
+    let cookies = cookies_from_netscape(&text, &host)
+        .map_err(|e| SessionError::CookiesFile(e.to_string()))?;
+    Ok((host, cookies))
+}
+
+/// The file's text, wiped from memory when dropped. Refuses a file over [`MAX_BYTES`] or
+/// that is not text, without reading it.
+fn read(path: &Path) -> Result<Zeroizing<String>, SessionError> {
+    let unusable = |reason: String| SessionError::CookiesFile(reason);
+    let size = std::fs::metadata(path)
+        .map_err(|e| unusable(format!("it could not be read: {e}")))?
+        .len();
+    if size > MAX_BYTES {
+        return Err(unusable("it is too big to be a cookies.txt".into()));
+    }
+    let bytes = Zeroizing::new(
+        std::fs::read(path).map_err(|e| unusable(format!("it could not be read: {e}")))?,
+    );
+    let text = std::str::from_utf8(&bytes).map_err(|_| unusable("it is not a text file".into()))?;
+    Ok(Zeroizing::new(text.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::TempFolder;
+
+    /// A `cookies.txt` with a login for `mediaserver.unige.ch` and a cookie of another site.
+    const EXPORT: &str = "# Netscape HTTP Cookie File\n\
+        mediaserver.unige.ch\tFALSE\t/\tTRUE\t0\tmediaserver_session\tabc\n\
+        bank.example\tFALSE\t/\tTRUE\t0\tsecret\tdo-not-keep\n";
+    /// A lecture link on that site.
+    const LINK: &str = "https://mediaserver.unige.ch/play/1";
+
+    /// `text` written as `name` in a fresh folder.
+    fn file(name: &str, text: &[u8]) -> (TempFolder, std::path::PathBuf) {
+        let dir = TempFolder::new(name);
+        let path = dir.join("cookies.txt");
+        std::fs::write(&path, text).unwrap();
+        (dir, path)
+    }
+
+    #[test]
+    fn a_login_keeps_only_the_sites_cookies() {
+        let (_dir, path) = file("txt-login", EXPORT.as_bytes());
+        check(&path).unwrap();
+        assert_eq!(
+            count_for(&path, LINK).unwrap(),
+            ("mediaserver.unige.ch".into(), 1)
+        );
+        let login = login_from(&path, LINK).unwrap();
+        assert_eq!(login.source, LoginSource::CookiesFile);
+        let written = std::fs::read_to_string(login.cookies.path()).unwrap();
+        assert!(written.contains("mediaserver_session"));
+        assert!(
+            !written.contains("do-not-keep"),
+            "other sites are never kept"
+        );
+    }
+
+    #[test]
+    fn a_file_without_the_site_names_the_site() {
+        let (_dir, path) = file("txt-other", EXPORT.as_bytes());
+        let other = "https://moodle.unige.ch/x";
+        assert_eq!(count_for(&path, other).unwrap().1, 0);
+        assert!(matches!(
+            login_from(&path, other),
+            Err(SessionError::NotInCookiesFile { host }) if host == "moodle.unige.ch"
+        ));
+        assert!(matches!(
+            login_from(&path, "ftp://x"),
+            Err(SessionError::InvalidLink(_))
+        ));
+    }
+
+    #[test]
+    fn files_that_are_not_a_cookies_txt_are_refused_without_their_content() {
+        let (_dir, json) = file("txt-json", b"{\"token\": \"secret-value\"}");
+        let err = check(&json).unwrap_err().to_string();
+        assert!(err.contains("line 1"), "{err}");
+        assert!(!err.contains("secret"), "{err}");
+        let (_dir2, binary) = file("txt-binary", &[0xff, 0xfe, 0x00]);
+        assert!(
+            check(&binary)
+                .unwrap_err()
+                .to_string()
+                .contains("not a text file")
+        );
+        let (_dir3, big) = file("txt-big", &vec![b'#'; (MAX_BYTES + 1) as usize]);
+        assert!(check(&big).unwrap_err().to_string().contains("too big"));
+        let gone = std::path::Path::new("/no/such/cookies.txt");
+        assert!(
+            check(gone)
+                .unwrap_err()
+                .to_string()
+                .contains("could not be read")
+        );
+    }
+}

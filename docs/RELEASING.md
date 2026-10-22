@@ -1,0 +1,83 @@
+# Releasing the app
+
+How a version of Lectern goes from `dev` to a DMG people can open. macOS only for now; Windows comes with Sprint 6.
+
+## What is needed once
+
+- An Apple Developer account (Lectern's team), with a **Developer ID Application** certificate in the keychain of the Mac that builds. Its name is the signing identity, for example `Developer ID Application: <Name> (<TEAMID>)`.
+- For notarization, a Keychain profile named `lectern-notary`, made once with an app-specific password of the Apple ID (kept in a password manager, never in the repository or the shell history):
+
+  ```sh
+  xcrun notarytool store-credentials lectern-notary --apple-id <Apple ID> --team-id <TEAMID>
+  ```
+- `gnupg`, `cmake` and Xcode's command line tools, for building the bundled tools (`app/sidecars/build.mjs`).
+
+## Steps
+
+1. **Version.** Choose the number (semantic versioning). Set it in `app/package.json`, `app/src-tauri/tauri.conf.json` and `app/src-tauri/Cargo.toml`, then run `cargo check` in `app/src-tauri` so `Cargo.lock` follows.
+2. **Changelog.** In `CHANGELOG.md`, rename `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, start a new empty `[Unreleased]`, and fix the compare links at the bottom.
+3. **Pull request into `dev`** with the version and the changelog, title `chore(app): set the version to X.Y.Z`. Merge after the checks pass.
+4. **Release pull request** from `dev` into `main`, title `release: vX.Y.Z`, listing what changed. Merge it with **Create a merge commit** (not squash).
+5. **Tag** the merge commit on `main`: `git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
+6. **Build, sign, notarize and check** from `main`, in one step:
+
+   ```sh
+   zsh scripts/release-macos.sh
+   ```
+
+   It builds the pinned tools (`app/sidecars/tools.json`) and the app, signed with the hardened runtime and `app/src-tauri/Entitlements.plist` by the one Developer ID Application certificate in the keychain (or `LECTERN_SIGN_IDENTITY`). Then it signs the DMG, has Apple notarize it (the app inside too) with the `lectern-notary` Keychain profile, staples the ticket, and checks the DMG, the app and each bundled tool as a tester's Mac would. No password is typed. If Apple refuses, it prints the command that shows Apple's log. `--no-build` notarizes and checks the DMG already built.
+
+   Without a Developer ID certificate, `npm run dmg` in `app/` still builds a DMG signed ad hoc, which cannot be notarized: testers then need System Settings > Privacy & Security > Open Anyway.
+7. **Open it like a tester would.** Put the quarantine flag on a copy of the DMG (as a download from the browser does), open it, drag Lectern to Applications, and open it: it must open with no warning. Transcribe one real lecture with the installed app.
+8. **Publish** with `zsh scripts/publish-update.sh X.Y.Z` (see Updates below): the DMG and the update go to a release of the website's repository, and the app's update feed names the new version.
+
+## Updates
+
+Lectern checks a feed for a newer version each time it opens, and installs one when the user presses Install and restart. The update must be signed with Lectern's update key, which only the release manager has.
+
+**Once:**
+
+1. Make the key, kept out of the repository and backed up in a password manager:
+
+   ```sh
+   npx tauri signer generate -w ~/.tauri/lectern-updater.key
+   ```
+
+   Keep a copy of the key file and its password in the password manager. A lost key means the installed copies can never be updated again: their users must download the app anew.
+
+2. Put the public key (the contents of `~/.tauri/lectern-updater.key.pub`) in `app/src-tauri/tauri.conf.json`, under `plugins.updater.pubkey`. The feed's address is already there: `https://lecternstudy.com/updates/latest.json`. While either is empty, the app never checks for updates.
+
+3. The website is served by GitHub Pages from `Lectern-HQ/Lectern_web`, which must be public (Pages on a free organisation plan). Its releases hold the update archives and the DMG; `latest.json` is a file of the website, at `public/updates/latest.json`. Everything there can be downloaded by anyone.
+
+A copy built without the key never updates itself: its users install the next version by hand.
+
+**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it reads the key's password from the login Keychain item `lectern-updater-key` (or asks for it once), and the build also makes the signed `Lectern.app.tar.gz`. The script then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, and checks the app inside the archive. After step 7 (open it like a tester would), publish the update:
+
+```sh
+zsh scripts/publish-update.sh <version>
+```
+
+It makes the release `v<version>` of `Lectern-HQ/Lectern_web` with the archive and the DMG, checks that the archive is at the link `latest.json` gives, then commits `latest.json` to the website (the folder next to this repository, or `LECTERN_SITE_DIR`, clean and on `main`) and pushes it, which deploys the site. It waits until the feed names the version. The release comes first, since `latest.json` links to the archive in it. Run again after a failure, it keeps a release already made.
+
+`latest.json` looks like this:
+
+```json
+{
+  "version": "0.2.0",
+  "notes": "<this version's section of CHANGELOG.md>",
+  "pub_date": "2026-11-01T12:00:00Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.2.0/Lectern_0.2.0_aarch64.app.tar.gz",
+      "signature": "<contents of Lectern.app.tar.gz.sig>"
+    }
+  }
+}
+```
+
+The update request carries nothing that identifies the user: only the plugin's name and version as its user agent.
+
+## Not automated yet
+
+- Building and notarizing in CI: dropped for now (#51); `scripts/release-macos.sh` does it on the release manager's Mac.
+- Publishing a version: `scripts/publish-update.sh` is run by hand, after a last look at the build.

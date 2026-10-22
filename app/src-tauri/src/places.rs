@@ -1,21 +1,25 @@
 //! The folders a job uses, and the date in the file names.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, Runtime};
 
-use crate::steps::save;
+use crate::settings;
 use crate::system::{models, work};
 
-/// The folder in the user's Documents folder where transcripts are saved.
-const OUTPUT_FOLDER: &str = "Lectern Transcripts";
+/// The end of the folder's name in the user's Documents folder where transcripts are
+/// saved, after the app's name: `Lectern Transcripts`.
+const OUTPUT_SUFFIX: &str = " Transcripts";
 
 /// Where a job works, saves, and finds the speech models.
 pub struct Places {
     /// The private work folder, emptied after each job and at start.
     pub work: PathBuf,
-    /// `Lectern Transcripts` in the user's Documents folder.
+    /// Where transcripts are saved: the folder chosen in Settings, else `Lectern
+    /// Transcripts` in the user's Documents folder.
     pub output: PathBuf,
+    /// `output` as the window shows it, the home folder written `~`.
+    pub output_shown: String,
     /// Folders that may hold the speech models, in the order they are searched.
     pub models: Vec<PathBuf>,
 }
@@ -23,17 +27,41 @@ pub struct Places {
 impl Places {
     /// The folders for this app, created where needed (the work folder is made private).
     pub fn of<R: Runtime>(app: &AppHandle<R>) -> Result<Self, String> {
-        let data = app
-            .path()
-            .app_data_dir()
-            .map_err(|e| format!("no data folder for the app: {e}"))?;
+        let data = data_dir(app)?;
         let dev_models = std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from);
+        let output = output_dir(app)?;
         Ok(Self {
             work: work_dir(app)?,
-            output: output_dir(app)?,
+            output_shown: output_shown(app)?,
+            output,
             models: models::search_folders(&data, dev_models),
         })
     }
+}
+
+/// The app's local data folder (models, History). On Windows %LOCALAPPDATA%, which is not
+/// copied between computers, as 1.6 GB of models should not be.
+pub fn data_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map_err(|e| format!("no data folder for the app: {e}"))
+}
+
+/// Where transcripts are saved, as the window shows it (`~/Documents/...`). Creates nothing.
+pub fn output_shown<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
+    Ok(shown_path(app, &output_dir(app)?))
+}
+
+/// The last part of `path`, for the window, which is never sent the path itself.
+pub fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// `path` as the window shows it, the home folder written `~`.
+pub fn shown_path<R: Runtime>(app: &AppHandle<R>, path: &Path) -> String {
+    shown(path, app.path().home_dir().ok().as_deref())
 }
 
 /// Empties the work folder when the app starts, in case a crash left files behind.
@@ -42,12 +70,16 @@ pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
     work::empty(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
 
-/// Today's date (UTC) as `YYYY-MM-DD`.
+/// Today's date in the user's time zone as `YYYY-MM-DD`.
 pub fn today() -> String {
-    let days = std::time::SystemTime::now()
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// The time now, since 1970-01-01 UTC; zero if the clock is set before that.
+pub fn since_1970() -> std::time::Duration {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() / 86_400);
-    save::date_from_days(days as i64)
+        .unwrap_or_default()
 }
 
 /// The app's private work folder, created readable only by the user.
@@ -61,11 +93,26 @@ fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// `Lectern Transcripts` in the user's Documents folder.
-fn output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+/// `dir` for the window: inside `home`, it starts with `~`, as the Finder's Go to Folder
+/// accepts it. The system says where the home folder is; no pattern guesses it.
+fn shown(dir: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|h| dir.strip_prefix(h).ok()) {
+        Some(inside) => Path::new("~").join(inside).display().to_string(),
+        None => dir.display().to_string(),
+    }
+}
+
+/// Where transcripts are saved: the folder chosen in Settings, else the default.
+pub fn output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    settings::output_folder(app).map_or_else(|| default_output_dir(app), Ok)
+}
+
+/// The default folder for transcripts: `Lectern Transcripts` in Documents.
+fn default_output_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    let folder = format!("{}{OUTPUT_SUFFIX}", app.package_info().name);
     app.path()
         .document_dir()
-        .map(|dir| dir.join(OUTPUT_FOLDER))
+        .map(|dir| dir.join(folder))
         .map_err(|e| format!("no Documents folder: {e}"))
 }
 
@@ -75,17 +122,47 @@ mod tests {
 
     #[test]
     fn transcripts_go_to_lectern_transcripts_in_documents() {
-        let app = tauri::test::mock_app();
+        let app = crate::settings::tests::app();
         let places = Places::of(app.handle()).unwrap();
-        assert!(places.output.ends_with("Lectern Transcripts"));
+        let folder = format!("{} Transcripts", app.package_info().name);
+        assert!(places.output.ends_with(folder));
         assert!(places.models[0].ends_with("models"));
-        assert_eq!(today().len(), 10);
-        assert!(today().starts_with("20"));
+    }
+
+    /// The date in a transcript's name is the user's own day, not the UTC one: just after
+    /// midnight in France it is already the next day.
+    #[cfg(unix)]
+    #[test]
+    fn today_is_the_local_day() {
+        let said = std::process::Command::new("/bin/date")
+            .arg("+%F")
+            .output()
+            .unwrap();
+        assert_eq!(today(), String::from_utf8(said.stdout).unwrap().trim());
+    }
+
+    #[test]
+    fn transcripts_go_to_the_folder_chosen_in_settings() {
+        let app = crate::settings::tests::app();
+        let folder = crate::testing::TempFolder::new("places-output");
+        crate::settings::choose_output_folder(app.handle(), &folder).unwrap();
+        let places = Places::of(app.handle()).unwrap();
+        assert_eq!(places.output, *folder);
+        assert_eq!(output_shown(app.handle()).unwrap(), places.output_shown);
+    }
+
+    #[test]
+    fn a_folder_in_the_home_folder_is_shown_from_tilde() {
+        let home = Path::new("/Users/someone");
+        let docs = Path::new("/Users/someone/Documents/Lectern Transcripts");
+        assert_eq!(shown(docs, Some(home)), "~/Documents/Lectern Transcripts");
+        assert_eq!(shown(Path::new("/Volumes/x"), Some(home)), "/Volumes/x");
+        assert_eq!(shown(docs, None), docs.display().to_string());
     }
 
     #[test]
     fn the_work_folder_is_in_the_apps_cache_folder() {
-        let app = tauri::test::mock_app();
+        let app = crate::settings::tests::app();
         let dir = work_dir(app.handle()).unwrap();
         assert!(dir.ends_with("work"));
         assert!(dir.is_dir());
@@ -93,7 +170,7 @@ mod tests {
 
     #[test]
     fn the_work_folder_is_emptied_at_start() {
-        let app = tauri::test::mock_app();
+        let app = crate::settings::tests::app();
         let dir = work_dir(app.handle()).unwrap();
         std::fs::write(dir.join("left-over.mp4"), "x").unwrap();
         clean_work_dir_at_start(app.handle()).unwrap();

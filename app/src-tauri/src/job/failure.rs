@@ -1,0 +1,433 @@
+//! Why a job stopped, sent to the window tagged by `kind`. Every step's error is mapped to
+//! one kind here, in one place. The kinds, what the window says for each and whether it
+//! offers Retry are listed in `app/shared/failures.json`.
+
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::steps::download::DownloadError;
+use crate::steps::session::{LoginSource, Refusal, SessionError};
+use crate::steps::transcribe::TranscribeError;
+use crate::system::fetch::FetchError;
+use crate::system::install::InstallError;
+use crate::system::models::ModelsMissing;
+use crate::system::process::{self, ToolError};
+use crate::system::tools::ToolNotFound;
+
+/// Why a job stopped, tagged by `kind` in JSON.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum JobFailure {
+    /// No browser profile is logged in to the lecture's site.
+    NotLoggedIn {
+        /// The lecture's site.
+        host: String,
+        /// The browser to log in with, if one could be suggested.
+        browser: Option<String>,
+        /// Browsers that could not be checked, by name.
+        unreadable: Vec<String>,
+        /// Browsers Lectern can check only with Full Disk Access, by name.
+        needs_access: Vec<String>,
+    },
+    /// The system lets Lectern read the browser's login only with Full Disk Access.
+    NeedsAccess {
+        /// The browser logged in to the site.
+        browser: String,
+    },
+    /// The running browser keeps its login locked; quitting it releases it.
+    BrowserOpen {
+        /// The browser logged in to the site.
+        browser: String,
+    },
+    /// The browser keeps its login readable only by itself (app-bound encryption).
+    AppBound {
+        /// The browser logged in to the site.
+        browser: String,
+    },
+    /// The user said no to the Keychain dialog.
+    KeychainDenied {
+        /// The browser whose key was asked for.
+        browser: String,
+    },
+    /// The site sent the download to the university login, even after reading the session
+    /// again.
+    SessionExpired {
+        /// The browser whose login has expired.
+        browser: String,
+    },
+    /// The site refused the login from the dropped `cookies.txt`: it has expired.
+    CookiesFileExpired,
+    /// The dropped `cookies.txt` has no cookie for the lecture's site.
+    NotInCookiesFile {
+        /// The lecture's site.
+        host: String,
+    },
+    /// The dropped `cookies.txt` cannot be used (too big, unreadable, not Netscape).
+    CookiesFileUnusable {
+        /// Why, never its content.
+        detail: String,
+    },
+    /// yt-dlp cannot read the lecture's site.
+    UnsupportedSite,
+    /// The recording is protected against downloading.
+    ProtectedStream,
+    /// The disk is full.
+    DiskFull,
+    /// The disk does not have room for the speech model, checked before its download.
+    NotEnoughSpace {
+        /// Bytes the download needs, with a margin.
+        needed_bytes: u64,
+        /// Bytes free.
+        free_bytes: u64,
+    },
+    /// A bundled tool is missing from the app.
+    ToolMissing {
+        /// The program's file name, for example `ffmpeg`.
+        tool: String,
+    },
+    /// The speech model is not installed yet (the first run downloads it).
+    ModelMissing,
+    /// The speech model could not be downloaded; what was downloaded is kept for Retry.
+    ModelDownloadFailed {
+        /// What happened, in words without any link.
+        detail: String,
+    },
+    /// The user pressed Cancel.
+    Cancelled,
+    /// Anything else, in words from the step that failed. Never holds cookie values or
+    /// signed links: the steps shorten links before they get here.
+    Other {
+        /// What happened.
+        detail: String,
+    },
+}
+
+impl JobFailure {
+    /// A failure with no kind of its own, described by `detail`.
+    pub fn other(detail: impl std::fmt::Display) -> Self {
+        JobFailure::Other {
+            detail: detail.to_string(),
+        }
+    }
+
+    /// The download step's failure; `source` is where the login was read from.
+    pub fn of_download(error: DownloadError, source: &LoginSource) -> Self {
+        match (error, source) {
+            (DownloadError::SessionExpired, LoginSource::Browser(browser)) => {
+                JobFailure::SessionExpired {
+                    browser: browser.clone(),
+                }
+            }
+            (DownloadError::SessionExpired, LoginSource::CookiesFile) => {
+                JobFailure::CookiesFileExpired
+            }
+            (DownloadError::UnsupportedSite, _) => JobFailure::UnsupportedSite,
+            (DownloadError::ProtectedStream, _) => JobFailure::ProtectedStream,
+            (DownloadError::Tool(e), _) => e.into(),
+            (other, _) => JobFailure::other(format!("the download failed: {other}")),
+        }
+    }
+
+    /// The save step's failure: writing the transcript into `folder` failed.
+    pub fn of_saving(error: std::io::Error, folder: &Path) -> Self {
+        if is_disk_full(&error) {
+            return JobFailure::DiskFull;
+        }
+        JobFailure::other(format!(
+            "the transcript could not be saved in {}: {error}",
+            folder.display()
+        ))
+    }
+}
+
+/// Whether a file error means the disk is full.
+fn is_disk_full(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::StorageFull || process::says_disk_full(&error.to_string())
+}
+
+impl From<SessionError> for JobFailure {
+    fn from(error: SessionError) -> Self {
+        match error {
+            SessionError::NotLoggedIn {
+                host,
+                browser,
+                unreadable,
+                needs_access,
+            } => JobFailure::NotLoggedIn {
+                host,
+                browser,
+                unreadable,
+                needs_access,
+            },
+            SessionError::Refused { browser, refusal } => match refusal {
+                Refusal::NeedsAccess => JobFailure::NeedsAccess { browser },
+                Refusal::BrowserOpen => JobFailure::BrowserOpen { browser },
+                Refusal::AppBound => JobFailure::AppBound { browser },
+                Refusal::KeychainDenied => JobFailure::KeychainDenied { browser },
+            },
+            SessionError::CookiesFile(detail) => JobFailure::CookiesFileUnusable { detail },
+            SessionError::NotInCookiesFile { host } => JobFailure::NotInCookiesFile { host },
+            other => JobFailure::other(other),
+        }
+    }
+}
+
+impl From<ToolError> for JobFailure {
+    fn from(error: ToolError) -> Self {
+        match error {
+            ToolError::Cancelled => JobFailure::Cancelled,
+            ToolError::DiskFull => JobFailure::DiskFull,
+            other => JobFailure::other(other),
+        }
+    }
+}
+
+impl From<TranscribeError> for JobFailure {
+    fn from(error: TranscribeError) -> Self {
+        match error {
+            TranscribeError::Tool(e) => e.into(),
+            other => JobFailure::other(other),
+        }
+    }
+}
+
+impl From<ToolNotFound> for JobFailure {
+    fn from(error: ToolNotFound) -> Self {
+        JobFailure::ToolMissing {
+            tool: error.tool.file_name(),
+        }
+    }
+}
+
+impl From<InstallError> for JobFailure {
+    fn from(error: InstallError) -> Self {
+        match error {
+            InstallError::NotEnoughSpace { needed, free } => JobFailure::NotEnoughSpace {
+                needed_bytes: needed,
+                free_bytes: free,
+            },
+            InstallError::Fetch(FetchError::Cancelled) => JobFailure::Cancelled,
+            InstallError::Fetch(FetchError::File(e)) | InstallError::Folder(e)
+                if is_disk_full(&e) =>
+            {
+                JobFailure::DiskFull
+            }
+            other => JobFailure::ModelDownloadFailed {
+                detail: other.to_string(),
+            },
+        }
+    }
+}
+
+impl From<ModelsMissing> for JobFailure {
+    fn from(_: ModelsMissing) -> Self {
+        JobFailure::ModelMissing
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::system::tools::Tool;
+    use serde_json::json;
+
+    #[test]
+    fn failures_are_sent_tagged_by_kind() {
+        let not_logged_in = JobFailure::from(SessionError::NotLoggedIn {
+            host: "a.ch".into(),
+            browser: Some("Arc".into()),
+            unreadable: vec!["Brave".into()],
+            needs_access: vec!["Firefox".into()],
+        });
+        assert_eq!(
+            serde_json::to_value(not_logged_in).unwrap(),
+            json!({"kind": "notLoggedIn", "host": "a.ch", "browser": "Arc", "unreadable": ["Brave"], "needsAccess": ["Firefox"]})
+        );
+        let refused = |refusal| {
+            let failure = JobFailure::from(SessionError::Refused {
+                browser: "Arc".into(),
+                refusal,
+            });
+            serde_json::to_value(failure).unwrap()
+        };
+        assert_eq!(
+            refused(Refusal::NeedsAccess),
+            json!({"kind": "needsAccess", "browser": "Arc"})
+        );
+        assert_eq!(refused(Refusal::BrowserOpen)["kind"], "browserOpen");
+        assert_eq!(refused(Refusal::AppBound)["kind"], "appBound");
+        assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
+        assert_eq!(
+            serde_json::to_value(JobFailure::from(SessionError::NotInCookiesFile {
+                host: "a.ch".into()
+            }))
+            .unwrap(),
+            json!({"kind": "notInCookiesFile", "host": "a.ch"})
+        );
+        assert_eq!(
+            serde_json::to_value(JobFailure::from(SessionError::CookiesFile(
+                "too big".into()
+            )))
+            .unwrap(),
+            json!({"kind": "cookiesFileUnusable", "detail": "too big"})
+        );
+        assert_eq!(
+            serde_json::to_value(JobFailure::other("x")).unwrap(),
+            json!({"kind": "other", "detail": "x"})
+        );
+        assert_eq!(
+            serde_json::to_value(JobFailure::DiskFull).unwrap(),
+            json!({"kind": "diskFull"})
+        );
+    }
+
+    #[test]
+    fn download_errors_map_to_their_kinds_with_the_browser() {
+        let arc = LoginSource::Browser("Arc".into());
+        let of = |e| JobFailure::of_download(e, &arc);
+        assert_eq!(
+            JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::CookiesFile),
+            JobFailure::CookiesFileExpired
+        );
+        assert_eq!(
+            of(DownloadError::SessionExpired),
+            JobFailure::SessionExpired {
+                browser: "Arc".into()
+            }
+        );
+        assert_eq!(
+            of(DownloadError::UnsupportedSite),
+            JobFailure::UnsupportedSite
+        );
+        assert_eq!(
+            of(DownloadError::ProtectedStream),
+            JobFailure::ProtectedStream
+        );
+        assert_eq!(
+            of(DownloadError::Tool(ToolError::DiskFull)),
+            JobFailure::DiskFull
+        );
+        assert_eq!(
+            of(DownloadError::Tool(ToolError::Cancelled)),
+            JobFailure::Cancelled
+        );
+        assert_eq!(
+            of(DownloadError::Tool(ToolError::Stopped {
+                tool: "yt-dlp".into(),
+                reason: "ERROR: 404".into()
+            })),
+            JobFailure::other("yt-dlp stopped: ERROR: 404")
+        );
+        assert_eq!(
+            of(DownloadError::NoFile),
+            JobFailure::other("the download failed: yt-dlp did not say where it saved the file")
+        );
+    }
+
+    #[test]
+    fn step_errors_map_to_their_kinds() {
+        assert_eq!(
+            JobFailure::from(SessionError::Cookies("denied".into())),
+            JobFailure::other("your browser login could not be read: denied")
+        );
+        assert_eq!(JobFailure::from(ToolError::DiskFull), JobFailure::DiskFull);
+        assert_eq!(
+            JobFailure::from(ToolError::Cancelled),
+            JobFailure::Cancelled
+        );
+        assert_eq!(
+            JobFailure::from(ToolError::Stopped {
+                tool: "ffmpeg".into(),
+                reason: "Invalid data".into()
+            }),
+            JobFailure::other("ffmpeg stopped: Invalid data")
+        );
+        assert_eq!(
+            JobFailure::from(TranscribeError::Tool(ToolError::DiskFull)),
+            JobFailure::DiskFull
+        );
+        assert_eq!(
+            JobFailure::from(TranscribeError::Output("x".into())),
+            JobFailure::other("the transcription could not be read: x")
+        );
+        assert_eq!(
+            JobFailure::from(ModelsMissing {
+                searched: Vec::new()
+            }),
+            JobFailure::ModelMissing
+        );
+        let missing = JobFailure::from(ToolNotFound {
+            tool: Tool::FFMPEG,
+            searched: Vec::new(),
+        });
+        assert_eq!(
+            missing,
+            JobFailure::ToolMissing {
+                tool: Tool::FFMPEG.file_name()
+            }
+        );
+    }
+
+    #[test]
+    fn a_full_disk_while_saving_is_its_own_kind() {
+        let folder = Path::new("/out");
+        let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        assert_eq!(JobFailure::of_saving(full, folder), JobFailure::DiskFull);
+        let os_full = std::io::Error::from_raw_os_error(28);
+        assert_eq!(
+            JobFailure::of_saving(os_full, folder),
+            JobFailure::DiskFull,
+            "ENOSPC on macOS and Linux"
+        );
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let JobFailure::Other { detail } = JobFailure::of_saving(denied, folder) else {
+            panic!("a refused write is not a full disk");
+        };
+        assert!(detail.starts_with("the transcript could not be saved in /out"));
+    }
+
+    #[test]
+    fn model_download_errors_map_to_their_kinds() {
+        let full = || std::io::Error::from(std::io::ErrorKind::StorageFull);
+        let of = |e: InstallError| JobFailure::from(e);
+        let short = of(InstallError::NotEnoughSpace {
+            needed: 2_000,
+            free: 1_000,
+        });
+        assert_eq!(
+            short,
+            JobFailure::NotEnoughSpace {
+                needed_bytes: 2_000,
+                free_bytes: 1_000
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(short).unwrap(),
+            serde_json::json!({"kind": "notEnoughSpace", "neededBytes": 2_000, "freeBytes": 1_000})
+        );
+        assert_eq!(
+            of(InstallError::Fetch(FetchError::Cancelled)),
+            JobFailure::Cancelled
+        );
+        assert_eq!(
+            of(InstallError::Fetch(FetchError::File(full()))),
+            JobFailure::DiskFull
+        );
+        assert_eq!(of(InstallError::Folder(full())), JobFailure::DiskFull);
+        assert_eq!(
+            of(InstallError::Fetch(FetchError::Status(503))),
+            JobFailure::ModelDownloadFailed {
+                detail: "the server answered with error 503".into()
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(of(InstallError::Fetch(FetchError::Stalled))).unwrap(),
+            json!({"kind": "modelDownloadFailed", "detail": "the download stopped receiving data"})
+        );
+    }
+}

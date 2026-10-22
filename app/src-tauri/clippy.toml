@@ -1,0 +1,4 @@
+# Limits from the project's rules: a function has at most 50 lines and 5 arguments.
+# `too_many_lines` is switched on in lib.rs; clippy counts code lines, not blank or comment lines.
+too-many-lines-threshold = 50
+too-many-arguments-threshold = 5

@@ -3,19 +3,10 @@
  * programs or reads files (docs/decisions/0002-tools-run-from-rust.md).
  */
 
-import { getName, getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-import type { JobEvent, Silence } from "../job/events";
+import type { JobView, Silence } from "../job/view";
 import type { LanguageCode } from "../job/languages";
-
-/** The app's name and version, as the Rust side reports them. */
-export interface AppInfo {
-  /** From `productName` in tauri.conf.json, the only place the name is written. */
-  name: string;
-  /** The app's version, for example `0.1.0`. */
-  version: string;
-}
 
 /** Which browser is logged in to a lecture's site. */
 export interface LoginStatus {
@@ -23,8 +14,10 @@ export interface LoginStatus {
   host: string;
   /** The browser logged in to the site, or null when none is. */
   browser: string | null;
-  /** Browsers that could not be checked. */
+  /** Browsers that could not be checked, apart from those below. */
   unreadable: string[];
+  /** Browsers Lectern can check only with Full Disk Access. */
+  needsAccess: string[];
 }
 
 /**
@@ -39,6 +32,91 @@ export type LinkCheck =
       problem: string;
     };
 
+/** One installed browser the user can choose. */
+export interface BrowserOption {
+  /** The stable id the choice is saved under, for example `dia`. */
+  id: string;
+  /** The name shown, for example `Google Chrome`. */
+  name: string;
+  /** Whether macOS asks for the browser's key in the Keychain at the first read. */
+  keychain: boolean;
+  /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
+  fullDiskAccess: boolean;
+}
+
+/** The browser the user chose, and the installed browsers to choose from. */
+export interface BrowserChoice {
+  /** The chosen browser's id, or null on the first run. */
+  chosen: string | null;
+  /** The installed browsers, in the catalog's order. */
+  browsers: BrowserOption[];
+  /** The id to show selected: the default browser if installed, else the first. */
+  guess: string | null;
+}
+
+/** The settings the Settings screen's General tab shows. */
+export interface GeneralSettings {
+  /** The default transcript language, or null if the user never chose one. */
+  language: LanguageCode | null;
+  /** Where transcripts are saved, as the user knows it (`~/Documents/...`). */
+  outputFolder: string;
+  /** Whether the downloaded recording is kept next to the transcript. */
+  keepMedia: boolean;
+  /** Whether a dropped cookies.txt is deleted after use; null until the user answered. */
+  deleteDropped: boolean | null;
+}
+
+/** What Rust says about files dragged onto the window (`DropEvent` in Rust). */
+export type DropEvent =
+  | { kind: "hover" | "leave" }
+  | {
+      kind: "taken";
+      /** The dropped cookies.txt's name. */
+      fileName: string;
+    }
+  | {
+      kind: "refused";
+      /** Why it cannot be used, never its content. */
+      reason: string;
+      /** The cookies.txt still in use from an earlier drop, if any. */
+      kept: string | null;
+    };
+
+/** The dropped cookies.txt for a link (`DroppedCookies` in Rust). */
+export interface DroppedCookies {
+  /** The file's name. */
+  fileName: string;
+  /** The lecture's site. */
+  host: string;
+  /** How many of its cookies are for that site. */
+  count: number;
+}
+
+/** The last lecture site and which browsers have a login for it (`SiteLogins` in Rust). */
+export interface SiteLogins {
+  /** The last lecture site's host name, or null before the first job. */
+  site: string | null;
+  /** The ids of the browsers with a login for it. */
+  loggedIn: string[];
+}
+
+/** One piece of the transcript for reading (`Passage` in Rust). */
+export type Passage =
+  | {
+      kind: "paragraph";
+      /** Where it starts, in seconds. */
+      start: number;
+      /** `start` as the `.txt` writes it, for example `0:38:41`. */
+      clock: string;
+      /** What was said. */
+      text: string;
+    }
+  | {
+      kind: "break";
+      /** "Break skipped, 17 min". */
+      label: string;
+    };
+
 /** A finished job: what was transcribed and where it was saved. */
 export interface Transcript {
   /** The lecture's title from the site. */
@@ -49,14 +127,60 @@ export interface Transcript {
   silences: Silence[];
   /** Each stretch of speech, with its start and end in seconds. */
   segments: { start: number; end: number; text: string }[];
-  /** Where each of the four files was saved. */
-  files: { txt: string; srt: string; vtt: string; json: string };
+  /** The saved `.txt` file's name; Rust keeps the paths. */
+  fileName: string;
+  /** The kept recording's file name, or null when recordings are not kept. */
+  media: string | null;
+  /** The transcript for reading: paragraphs and the break. */
+  passages: Passage[];
+  /** The `.txt` text, for Copy all. */
+  text: string;
+  /** The day of the job, `YYYY-MM-DD`. */
+  date: string;
+  /** How long the recording runs, in seconds. */
+  duration: number;
+  /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
+  folder: string;
+  /** Its id in History, when it was made, which export and Show in Finder name it by. */
+  historyId: number;
+  /** Why History may not find a new transcript after the output folder changes, or null. Its files are saved either way. */
+  historyError: string | null;
 }
 
-/** The app's name and version from the Rust side. Rejects outside the app. */
-export async function appInfo(): Promise<AppInfo> {
-  const [name, version] = await Promise.all([getName(), getVersion()]);
-  return { name, version };
+/** One transcript made before, as the History screen lists it (`Row` in `history.rs`). No path. */
+export interface HistoryRow {
+  /** Its id, to open or delete it. */
+  id: number;
+  /** The lecture's title. */
+  title: string;
+  /** The language code it was made in. */
+  language: string;
+  /** The day it was made, `YYYY-MM-DD`. */
+  date: string;
+  /** How long the recording runs, in seconds. */
+  duration: number;
+}
+
+/** Whether the speech models are installed (`Status` in `app/src-tauri/src/system/install.rs`). */
+export interface ModelStatus {
+  /** Whether every model is in place. */
+  installed: boolean;
+  /** Bytes still to download; an interrupted download counts what it already has. */
+  downloadBytes: number;
+  /** Bytes of all the models, installed or not. */
+  totalBytes: number;
+  /** Free space on the disk that holds the models, or null when the system does not say. */
+  freeBytes: number | null;
+}
+
+/** How far a download is (the speech models or an update), in bytes. */
+export interface ModelProgress {
+  /** Bytes present so far. */
+  done: number;
+  /** Bytes in all. */
+  total: number;
+  /** About how many minutes the download has left, once Rust can tell. */
+  minutesLeft: number | null;
 }
 
 /** Whether `link` can be used, and which browser is logged in to its site. Reads no cookie values. */
@@ -64,18 +188,164 @@ export function checkLink(link: string): Promise<LinkCheck> {
   return invoke<LinkCheck>("check_link", { link });
 }
 
-/** Runs a job; `onEvent` receives each step event. Rejects with a message for the user. */
-export function startJob(
-  link: string,
-  language: LanguageCode,
-  onEvent: (event: JobEvent) => void,
-): Promise<Transcript> {
-  const channel = new Channel<JobEvent>();
-  channel.onmessage = onEvent;
-  return invoke<Transcript>("start_job", { link, language, onEvent: channel });
+/** The browser the user chose and the installed browsers, with the best guess. No dialog. */
+export function browsers(): Promise<BrowserChoice> {
+  return invoke<BrowserChoice>("browsers");
+}
+
+/** Saves the browser the user chose, by its id, and returns the choice as Rust now has it. */
+export function chooseBrowser(id: string): Promise<BrowserChoice> {
+  return invoke<BrowserChoice>("choose_browser", { id });
+}
+
+/** The default transcript language and the output folder. No dialog. */
+export function generalSettings(): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("general_settings");
+}
+
+/** Saves `code` as the default transcript language, and returns the settings as Rust now has them. */
+export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("choose_language", { code });
+}
+
+/** Saves whether the downloaded recording is kept, and returns the settings as Rust now has them. */
+export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("choose_keep_media", { keep });
+}
+
+/** A format a transcript can be exported in, from `app/shared/exports.json`. */
+export type ExportFormat = string;
+
+/**
+ * Exports transcript `id` as `format`: Rust asks where with the
+ * system's save dialog. Resolves to where it went (`~/...`), or null if the user closed the dialog.
+ */
+export function exportTranscript(format: ExportFormat, id: number): Promise<string | null> {
+  return invoke<string | null>("export_transcript", { format, id });
+}
+
+/** The transcripts made before, newest first; one whose files are gone is left out. */
+export function historyRows(): Promise<HistoryRow[]> {
+  return invoke<HistoryRow[]>("history_rows");
+}
+
+/** The transcript with `id`, read back by Rust. */
+export function openHistory(id: number): Promise<Transcript> {
+  return invoke<Transcript>("open_history", { id });
+}
+
+/** Deletes the transcript with `id` (its four files; a kept recording stays). Resolves to the rows left. */
+export function deleteHistory(id: number): Promise<HistoryRow[]> {
+  return invoke<HistoryRow[]>("delete_history", { id });
+}
+
+/** Shows transcript `id` selected in the Finder; Rust asks the system. Rejects with the reason. */
+export function showTranscript(id: number): Promise<void> {
+  return invoke("show_transcript", { id });
+}
+
+/** Calls `onDrop` for each file drag over the window, as Rust sees it. Called once, at start. */
+export function watchDrops(onDrop: (event: DropEvent) => void): Promise<void> {
+  return invokeStreaming<void, DropEvent>("watch_drops", {}, "onDrop", onDrop);
+}
+
+/** The dropped cookies.txt for `link`, or null when none was dropped. Keeps no cookie. */
+export function droppedCookies(link: string): Promise<DroppedCookies | null> {
+  return invoke<DroppedCookies | null>("dropped_cookies", { link });
+}
+
+/** Stops using the dropped cookies.txt; the file is left alone. */
+export function forgetDropped(): Promise<void> {
+  return invoke("forget_dropped");
+}
+
+/** Saves whether a dropped cookies.txt is deleted after use, and returns the settings as Rust now has them. */
+export function chooseDeleteDropped(remove: boolean): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("choose_delete_dropped", { delete: remove });
+}
+
+/** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */
+export function siteLogins(): Promise<SiteLogins> {
+  return invoke<SiteLogins>("site_logins");
+}
+
+/**
+ * Has Rust ask the user for a folder for transcripts with the system's dialog, and save it
+ * if Lectern can write there. Returns the settings as Rust now has them; rejects with the
+ * reason a folder was refused.
+ */
+export function chooseOutputFolder(): Promise<GeneralSettings> {
+  return invoke<GeneralSettings>("choose_output_folder");
+}
+
+/** Runs a job; `onState` receives the job's whole state each time Rust changes it. Rejects with a failure. */
+export function startJob(link: string, language: LanguageCode, onState: (view: JobView) => void): Promise<Transcript> {
+  return invokeStreaming<Transcript, JobView>("start_job", { link, language }, "onEvent", onState);
+}
+
+/**
+ * Calls `onRequest` each time the user wants to quit while work runs (Cmd+Q, or closing
+ * the window on Windows), so the window can ask first. Called once, at start.
+ */
+export function watchQuit(onRequest: () => void): Promise<void> {
+  return invokeStreaming<void, null>("watch_quit", {}, "onRequest", onRequest);
+}
+
+/** Quits the app; the quit stops the running work and removes its files. */
+export function quitApp(): Promise<void> {
+  return invoke("quit_app");
 }
 
 /** Stops the running job, if any. The job's promise then rejects. */
 export function cancelJob(): Promise<void> {
   return invoke("cancel_job");
+}
+
+/** Whether the speech models are installed, and the download's size if not. */
+export function modelStatus(): Promise<ModelStatus> {
+  return invoke<ModelStatus>("model_status");
+}
+
+/**
+ * Downloads the missing speech models; `onProgress` receives the progress. Resolves to
+ * Rust's new status; rejects with a failure. `cancelJob` stops it and keeps what was
+ * downloaded, so the next call resumes.
+ */
+export function installModels(onProgress: (progress: ModelProgress) => void): Promise<ModelStatus> {
+  return invokeStreaming<ModelStatus, ModelProgress>("install_models", {}, "onProgress", onProgress);
+}
+
+/**
+ * Calls `command` with `args` plus a channel passed as `name`, whose messages go to
+ * `onMessage` while the command runs.
+ */
+function invokeStreaming<T, M>(
+  command: string,
+  args: Record<string, unknown>,
+  name: string,
+  onMessage: (message: M) => void,
+): Promise<T> {
+  const channel = new Channel<M>();
+  channel.onmessage = onMessage;
+  return invoke<T>(command, { ...args, [name]: channel });
+}
+
+/** What Rust says about updates of the app (`UpdateStatus` in `updates.rs`). */
+export type UpdateStatus =
+  | { kind: "notSetUp" | "upToDate" }
+  | {
+      kind: "available";
+      /** The newer version, for example `0.2.0`. */
+      version: string;
+    };
+
+/** Whether a newer version is published. Asks nothing online while updates are not set up. */
+export function checkUpdate(): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("check_update");
+}
+
+/** Has Rust download, check and install the newer version; `onProgress` receives the bytes so
+ *  far. The app restarts when it is done; rejects with a failure. */
+export function installUpdate(onProgress: (progress: ModelProgress) => void): Promise<void> {
+  return invokeStreaming<void, ModelProgress>("install_update", {}, "onProgress", onProgress);
 }

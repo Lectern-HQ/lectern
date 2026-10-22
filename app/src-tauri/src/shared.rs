@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+use crate::system::built_in;
+
 /// A transcript language the app offers.
 #[derive(Debug, Deserialize)]
 pub struct Language {
@@ -21,9 +23,61 @@ struct LanguageList {
 
 /// The offered languages, parsed once from the file built into the app.
 static LANGUAGES: LazyLock<LanguageList> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../shared/languages.json"))
-        .unwrap_or_else(|e| panic!("app/shared/languages.json is not valid: {e}"))
+    built_in::parse(
+        include_str!("../../shared/languages.json"),
+        "app/shared/languages.json",
+    )
 });
+
+/// One format a transcript can be exported in, from `app/shared/exports.json`.
+#[derive(Debug, Deserialize)]
+struct ExportFormat {
+    /// The file extension, for example `srt`.
+    format: String,
+}
+
+/// The formats a transcript can be exported in, parsed once from the file built into the
+/// app.
+static EXPORTS: LazyLock<Vec<ExportFormat>> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/exports.json"),
+        "app/shared/exports.json",
+    )
+});
+
+/// Whether a transcript can be exported as `format` (an extension such as `srt`).
+pub fn is_export_format(format: &str) -> bool {
+    EXPORTS.iter().any(|e| e.format == format)
+}
+
+/// Every format a transcript can be exported in, in the menu's order (for tests).
+#[cfg(test)]
+pub fn export_formats() -> impl Iterator<Item = &'static str> {
+    EXPORTS.iter().map(|e| e.format.as_str())
+}
+
+/// `app/shared/words.json`: phrases said in more than one place, only those Rust writes.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Words {
+    /// The line for a skipped break, with `{minutes}` for its length.
+    break_skipped: String,
+}
+
+/// The shared phrases, parsed once from the file built into the app.
+static WORDS: LazyLock<Words> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/words.json"),
+        "app/shared/words.json",
+    )
+});
+
+/// The line for a break of `minutes` that was skipped, as the window also says it.
+pub fn break_skipped(minutes: u32) -> String {
+    WORDS
+        .break_skipped
+        .replace("{minutes}", &minutes.to_string())
+}
 
 /// Every language the app offers, in the picker's order.
 pub fn languages() -> &'static [Language] {
@@ -37,8 +91,13 @@ pub fn is_offered_language(code: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_break_line_comes_from_the_shared_words() {
+        assert_eq!(super::break_skipped(17), "Break skipped, 17 min");
+    }
+
     use super::*;
-    use crate::job::StepId;
+    use crate::job::{JobFailure, StepId};
 
     /// One entry of `app/shared/steps.json`; only the id matters here.
     #[derive(Deserialize)]
@@ -47,15 +106,102 @@ mod tests {
         id: String,
     }
 
-    /// Every `StepId`, in the order a job runs them.
-    const STEP_IDS: &[StepId] = &[
-        StepId::Login,
-        StepId::Download,
-        StepId::Audio,
-        StepId::Silence,
-        StepId::Transcribe,
-        StepId::Save,
-    ];
+    /// One entry of `app/shared/failures.json`; only the kind matters here.
+    #[derive(Deserialize)]
+    struct Failure {
+        /// The kind, as `JobFailure` is tagged in JSON.
+        kind: String,
+    }
+
+    /// One `JobFailure` of each kind, in the order of the shared list.
+    fn every_failure() -> Vec<JobFailure> {
+        vec![
+            JobFailure::NotLoggedIn {
+                host: String::new(),
+                browser: None,
+                unreadable: Vec::new(),
+                needs_access: Vec::new(),
+            },
+            JobFailure::NeedsAccess {
+                browser: String::new(),
+            },
+            JobFailure::BrowserOpen {
+                browser: String::new(),
+            },
+            JobFailure::AppBound {
+                browser: String::new(),
+            },
+            JobFailure::KeychainDenied {
+                browser: String::new(),
+            },
+            JobFailure::SessionExpired {
+                browser: String::new(),
+            },
+            JobFailure::CookiesFileExpired,
+            JobFailure::NotInCookiesFile {
+                host: String::new(),
+            },
+            JobFailure::CookiesFileUnusable {
+                detail: String::new(),
+            },
+            JobFailure::UnsupportedSite,
+            JobFailure::ProtectedStream,
+            JobFailure::DiskFull,
+            JobFailure::NotEnoughSpace {
+                needed_bytes: 0,
+                free_bytes: 0,
+            },
+            JobFailure::ToolMissing {
+                tool: String::new(),
+            },
+            JobFailure::ModelMissing,
+            JobFailure::ModelDownloadFailed {
+                detail: String::new(),
+            },
+            JobFailure::Cancelled,
+            JobFailure::other(""),
+        ]
+    }
+
+    #[test]
+    fn the_failure_kinds_match_the_shared_list() {
+        let shared: Vec<Failure> =
+            serde_json::from_str(include_str!("../../shared/failures.json")).unwrap();
+        let shared: Vec<String> = shared.into_iter().map(|f| f.kind).collect();
+        let ours: Vec<String> = every_failure()
+            .iter()
+            .map(|f| {
+                serde_json::to_value(f).unwrap()["kind"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(ours, shared);
+        for failure in every_failure() {
+            // A new variant must be added above, or this match stops compiling.
+            match failure {
+                JobFailure::NotLoggedIn { .. }
+                | JobFailure::NeedsAccess { .. }
+                | JobFailure::BrowserOpen { .. }
+                | JobFailure::AppBound { .. }
+                | JobFailure::KeychainDenied { .. }
+                | JobFailure::SessionExpired { .. }
+                | JobFailure::CookiesFileExpired
+                | JobFailure::NotInCookiesFile { .. }
+                | JobFailure::CookiesFileUnusable { .. }
+                | JobFailure::UnsupportedSite
+                | JobFailure::ProtectedStream
+                | JobFailure::DiskFull
+                | JobFailure::NotEnoughSpace { .. }
+                | JobFailure::ToolMissing { .. }
+                | JobFailure::ModelMissing
+                | JobFailure::ModelDownloadFailed { .. }
+                | JobFailure::Cancelled
+                | JobFailure::Other { .. } => {}
+            }
+        }
+    }
 
     #[test]
     fn the_offered_languages_come_from_the_shared_list() {
@@ -70,7 +216,7 @@ mod tests {
         let shared: Vec<Step> =
             serde_json::from_str(include_str!("../../shared/steps.json")).unwrap();
         let shared: Vec<String> = shared.into_iter().map(|s| s.id).collect();
-        let ours: Vec<String> = STEP_IDS
+        let ours: Vec<String> = StepId::ALL
             .iter()
             .map(|s| {
                 serde_json::to_value(s)

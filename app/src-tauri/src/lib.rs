@@ -6,39 +6,114 @@
 //!
 //! The app's name is written in one place only, `productName` in `tauri.conf.json`.
 //! The window title and the name shown in the window are read from it at start.
-#![cfg_attr(not(test), deny(clippy::missing_docs_in_private_items))]
+//!
+//! No function has more than 50 lines or 5 arguments (`clippy.toml`); tests are exempt.
+#![cfg_attr(
+    not(test),
+    deny(clippy::missing_docs_in_private_items, clippy::too_many_lines)
+)]
 
+mod browsers;
 mod commands;
+mod drops;
+mod history;
 mod job;
 mod jobs;
+mod listener;
+mod once;
 mod places;
+mod quit;
+mod settings;
 mod shared;
 mod steps;
 mod system;
 #[cfg(test)]
 mod testing;
+mod updates;
+mod window;
 
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 /// Starts the app and opens its window.
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        // First, so a second launch shows this window and ends before it empties the work
+        // folder of the running one.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            window::show(app)
+        }))
+        .plugin(tauri_plugin_store::Builder::new().build())
+        // Only Rust opens dialogs (the folder for transcripts); the window has no dialog
+        // permission, which the test below checks.
+        .plugin(tauri_plugin_dialog::init())
+        // Rust checks for and installs updates; the window has no updater permission.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(jobs::Jobs::default())
+        .manage(drops::Drops::default())
+        .manage(quit::QuitWatch::default())
+        .on_window_event(window::on_window_event)
         .invoke_handler(tauri::generate_handler![
-            commands::start_job,
-            commands::cancel_job,
-            commands::check_link
+            commands::job::start_job,
+            commands::job::cancel_job,
+            commands::browsers::check_link,
+            commands::browsers::browsers,
+            commands::browsers::choose_browser,
+            commands::settings::general_settings,
+            commands::settings::choose_language,
+            commands::settings::choose_output_folder,
+            commands::browsers::site_logins,
+            commands::settings::choose_keep_media,
+            commands::transcript::export_transcript,
+            commands::transcript::show_transcript,
+            commands::history::history_rows,
+            commands::history::open_history,
+            commands::history::delete_history,
+            commands::drops::watch_drops,
+            commands::drops::dropped_cookies,
+            commands::drops::forget_dropped,
+            commands::settings::choose_delete_dropped,
+            commands::models::model_status,
+            commands::models::install_models,
+            commands::quit::watch_quit,
+            commands::quit::quit_app,
+            commands::updates::check_update,
+            commands::updates::install_update
         ])
-        .setup(|app| {
-            places::clean_work_dir_at_start(app.handle())?;
-            let name = app.package_info().name.clone();
-            if let Some(window) = app.get_webview_window("main") {
-                window.set_title(&name)?;
-            }
-            Ok(())
-        })
-        .run(tauri::generate_context!())
-        .expect("the app window could not be opened");
+        .setup(setup);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(window::menu::build)
+        .on_menu_event(window::menu::on_event);
+    builder
+        .build(tauri::generate_context!())
+        .expect("the app window could not be opened")
+        .run(on_run_event);
+}
+
+/// At start: empties the work folder, moves an old History into the transcripts and names
+/// the window after the app.
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    places::clean_work_dir_at_start(app.handle())?;
+    history::move_old_history_at_start(app.handle());
+    let name = app.package_info().name.clone();
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_title(&name)?;
+    }
+    Ok(())
+}
+
+/// On quit, stops the job and removes the cookie reader's folders; on macOS, the Dock
+/// icon brings the window back.
+fn on_run_event(app: &tauri::AppHandle, event: RunEvent) {
+    match event {
+        RunEvent::Exit => quit::clean_up(
+            &app.state::<jobs::Jobs>(),
+            lectern_cookie_reader::remove_work_folders,
+        ),
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => window::show(app),
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -59,8 +134,8 @@ mod tests {
         assert!(config["app"]["windows"][0].get("title").is_none());
     }
 
-    /// The window may only read the app's name and version. It must never be able to run
-    /// programs or reach files: tools are started by the Rust side only.
+    /// The window has no permission of its own: it only calls the app's commands. It must
+    /// never be able to run programs or reach files: tools are started by the Rust side only.
     #[test]
     fn the_window_has_only_the_permissions_listed_here() {
         let capability: serde_json::Value =
@@ -71,10 +146,7 @@ mod tests {
             .iter()
             .map(|p| p.as_str().expect("permissions are plain names"))
             .collect();
-        assert_eq!(
-            permissions,
-            ["core:app:allow-name", "core:app:allow-version"]
-        );
+        assert!(permissions.is_empty(), "{permissions:?}");
         assert_eq!(capability["windows"], serde_json::json!(["main"]));
         assert!(capability.get("remote").is_none(), "no remote pages");
     }

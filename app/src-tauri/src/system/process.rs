@@ -4,10 +4,24 @@
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use std::time::{Duration, Instant};
 
 /// Keep only the end of a tool's error output: the reason is in the last lines.
 const STDERR_KEEP: usize = 4096;
+
+/// How often a wait checks whether the user pressed Cancel: the one interval for every
+/// wait that can be cancelled.
+const CANCEL_CHECK: Duration = Duration::from_millis(100);
+
+/// What the operating system says when the disk is full, in lower case: macOS and Linux,
+/// then Windows.
+const DISK_FULL: &[&str] = &[
+    "no space left on device",
+    "there is not enough space on the disk",
+];
 
 /// Stops the running tool from another thread. One `Cancel` covers a whole job: once
 /// cancelled, no later step starts.
@@ -26,7 +40,7 @@ struct CancelState {
 impl Cancel {
     /// Stops the running tool, if any, and every later step.
     pub fn cancel(&self) {
-        let mut state = self.lock();
+        let mut state = self.0.lock();
         state.cancelled = true;
         if let Some(child) = state.child.as_mut() {
             // The tool may have ended on its own just now; nothing left to stop then.
@@ -36,23 +50,77 @@ impl Cancel {
 
     /// Whether the user pressed Cancel.
     pub fn is_cancelled(&self) -> bool {
-        self.lock().cancelled
+        self.0.lock().cancelled
     }
 
-    /// The shared state, usable even if another thread panicked while holding it.
-    fn lock(&self) -> std::sync::MutexGuard<'_, CancelState> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    /// The output of `work`, or `None` as soon as the user presses Cancel: the async
+    /// counterpart of [`Cancel::wait`], for a download that awaits the network.
+    pub async fn or<T>(&self, work: impl std::future::Future<Output = T>) -> Option<T> {
+        tokio::select! {
+            output = work => Some(output),
+            () = self.pressed() => None,
+        }
+    }
+
+    /// Ends once the user has pressed Cancel.
+    async fn pressed(&self) {
+        while !self.is_cancelled() {
+            tokio::time::sleep(CANCEL_CHECK).await;
+        }
+    }
+
+    /// Waits `time` unless the user presses Cancel first. Returns `false` if cancelled.
+    pub fn wait(&self, time: Duration) -> bool {
+        let end = Instant::now() + time;
+        while !self.is_cancelled() {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return true;
+            }
+            std::thread::sleep(left.min(CANCEL_CHECK));
+        }
+        false
     }
 }
 
-/// Why a tool did not run to the end.
+/// Why a tool did not do its work. The one error for every step that runs a tool; a step
+/// with reasons of its own (the download) wraps it.
 #[derive(Debug, PartialEq, Eq)]
-pub enum RunError {
+pub enum ToolError {
     /// The user pressed Cancel.
     Cancelled,
-    /// The program could not be started; the reason from the operating system.
-    CannotStart(String),
+    /// The program could not be started.
+    CannotStart {
+        /// The program's name, for example `ffmpeg`.
+        tool: String,
+        /// The reason from the operating system.
+        reason: String,
+    },
+    /// The disk is full.
+    DiskFull,
+    /// The tool stopped with an error.
+    Stopped {
+        /// The program's name, for example `ffmpeg`.
+        tool: String,
+        /// The last line of its error output, links shortened.
+        reason: String,
+    },
 }
+
+impl std::fmt::Display for ToolError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ToolError::Cancelled => write!(f, "cancelled"),
+            ToolError::CannotStart { tool, reason } => {
+                write!(f, "{tool} could not start: {reason}")
+            }
+            ToolError::DiskFull => write!(f, "the disk is full"),
+            ToolError::Stopped { tool, reason } => write!(f, "{tool} stopped: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for ToolError {}
 
 /// How a tool ended.
 #[derive(Debug)]
@@ -63,68 +131,95 @@ pub struct Finished {
     pub stderr_tail: String,
 }
 
+/// Runs `program` with `args` and fails if it ends with an error, read with [`failure`].
+/// For a step that reads the tool's error output itself, see [`run`].
+pub fn run_to_success(
+    program: &Path,
+    args: &[String],
+    cancel: &Cancel,
+    on_stdout: impl FnMut(&str),
+    on_stderr: impl FnMut(&str) + Send + 'static,
+) -> Result<Finished, ToolError> {
+    let finished = run(program, args, cancel, on_stdout, on_stderr)?;
+    if !finished.status.success() {
+        return Err(failure(program, &finished.stderr_tail));
+    }
+    Ok(finished)
+}
+
 /// Runs `program` with `args`. Each line it writes to its output goes to `on_stdout`, each
-/// line of its error output to `on_stderr` (which runs on another thread).
+/// line of its error output to `on_stderr` (which runs on another thread). Fails only when
+/// it cannot start or the user cancels; how it ended is in [`Finished`].
 pub fn run(
     program: &Path,
     args: &[String],
     cancel: &Cancel,
     mut on_stdout: impl FnMut(&str),
     mut on_stderr: impl FnMut(&str) + Send + 'static,
-) -> Result<Finished, RunError> {
+) -> Result<Finished, ToolError> {
     if cancel.is_cancelled() {
-        return Err(RunError::Cancelled);
+        return Err(ToolError::Cancelled);
     }
-    let mut child = Command::new(program)
+    let cannot_start = |e: std::io::Error| ToolError::CannotStart {
+        tool: tool_name(program),
+        reason: e.to_string(),
+    };
+    let mut child = super::priority::lower(&mut Command::new(program))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| RunError::CannotStart(format!("{}: {e}", program.display())))?;
+        .map_err(cannot_start)?;
     let stdout = child.stdout.take().expect("stdout is piped");
     let stderr = child.stderr.take().expect("stderr is piped");
-    let stderr_reader = std::thread::spawn(move || {
-        let mut tail = String::new();
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            on_stderr(&line);
-            tail.push_str(&line);
-            tail.push('\n');
-            if tail.len() > 2 * STDERR_KEEP {
-                tail = keep_end(&tail, STDERR_KEEP);
-            }
-        }
-        keep_end(&tail, STDERR_KEEP)
-    });
-    {
-        let mut state = cancel.lock();
-        if state.cancelled {
-            // Cancelled between the check above and the start: stop it right away.
-            let _ = child.kill();
-        }
-        state.child = Some(child);
-    }
+    let stderr_reader = std::thread::spawn(move || read_stderr(stderr, &mut on_stderr));
+    hand_to_cancel(cancel, child);
 
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
         on_stdout(&line);
     }
 
     let mut child = cancel
+        .0
         .lock()
         .child
         .take()
         .expect("the child was stored above");
-    let status = child
-        .wait()
-        .map_err(|e| RunError::CannotStart(e.to_string()))?;
+    let status = child.wait().map_err(cannot_start)?;
     let stderr_tail = stderr_reader.join().unwrap_or_default();
     if cancel.is_cancelled() {
-        return Err(RunError::Cancelled);
+        return Err(ToolError::Cancelled);
     }
     Ok(Finished {
         status,
         stderr_tail,
     })
+}
+
+/// Reads a tool's error output line by line, passing each to `on_line`, and returns its
+/// last [`STDERR_KEEP`] bytes for the failure message.
+fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> String {
+    let mut tail = String::new();
+    for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+        on_line(&line);
+        tail.push_str(&line);
+        tail.push('\n');
+        if tail.len() > 2 * STDERR_KEEP {
+            tail = keep_end(&tail, STDERR_KEEP);
+        }
+    }
+    keep_end(&tail, STDERR_KEEP)
+}
+
+/// Gives the started `child` to `cancel`, so Cancel can stop it. If the user cancelled
+/// between the check before the start and now, it is stopped right away.
+fn hand_to_cancel(cancel: &Cancel, mut child: std::process::Child) {
+    let mut state = cancel.0.lock();
+    if state.cancelled {
+        let _ = child.kill();
+    }
+    state.child = Some(child);
 }
 
 /// The last `max` bytes of `text`, cut at a character boundary.
@@ -168,6 +263,40 @@ pub fn last_line(stderr: &str) -> String {
     shorten_links(line)
 }
 
+/// Why `program` failed, from the end of its error output. The whole tail is searched for
+/// a full disk, because tools such as ffmpeg end with a general line ("Conversion failed!")
+/// under the real reason.
+pub fn failure(program: &Path, stderr: &str) -> ToolError {
+    if says_disk_full(stderr) {
+        ToolError::DiskFull
+    } else {
+        ToolError::Stopped {
+            tool: tool_name(program),
+            reason: last_line(stderr),
+        }
+    }
+}
+
+/// The program's name for messages: its file name without folder or `.exe`.
+fn tool_name(program: &Path) -> String {
+    program.file_stem().map_or_else(
+        || program.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
+}
+
+/// Whether `text` (a tool's error output or an error message) says the disk is full.
+pub fn says_disk_full(text: &str) -> bool {
+    mentions_any(text, DISK_FULL)
+}
+
+/// Whether `text` contains one of `phrases`, ignoring case. `phrases` are lower case. The
+/// one way the app recognises what a tool or the system says.
+pub fn mentions_any(text: &str, phrases: &[&str]) -> bool {
+    let lower = text.to_lowercase();
+    phrases.iter().any(|phrase| lower.contains(phrase))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,6 +319,66 @@ mod tests {
     }
 
     #[test]
+    fn a_full_disk_is_found_above_the_last_line() {
+        let ffmpeg =
+            "[out#0/wav] Error writing trailer: No space left on device\nConversion failed!\n";
+        let program = Path::new("/app/ffmpeg");
+        assert_eq!(failure(program, ffmpeg), ToolError::DiskFull);
+        assert!(says_disk_full("There is not enough space on the disk."));
+        let stopped = failure(Path::new("/app/yt-dlp"), "ERROR: 403 https://a/b?sig=1\n");
+        assert_eq!(
+            stopped,
+            ToolError::Stopped {
+                tool: "yt-dlp".into(),
+                reason: "ERROR: 403 https://a/b?…".into()
+            }
+        );
+        assert_eq!(
+            stopped.to_string(),
+            "yt-dlp stopped: ERROR: 403 https://a/b?…"
+        );
+    }
+
+    #[test]
+    fn errors_name_the_tool() {
+        let words: Vec<String> = [
+            ToolError::Cancelled,
+            ToolError::CannotStart {
+                tool: "ffmpeg".into(),
+                reason: "not found".into(),
+            },
+            ToolError::DiskFull,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            words,
+            [
+                "cancelled",
+                "ffmpeg could not start: not found",
+                "the disk is full"
+            ]
+        );
+        assert_eq!(
+            tool_name(Path::new("C:/app/whisper-cli.exe")),
+            "whisper-cli"
+        );
+        assert_eq!(tool_name(Path::new("/")), "/");
+    }
+
+    #[test]
+    fn a_wait_ends_on_time_or_at_cancel() {
+        let cancel = Cancel::default();
+        assert!(cancel.wait(Duration::ZERO));
+        assert!(cancel.wait(Duration::from_millis(1)));
+        let stopper = cancel.clone();
+        let waiter = std::thread::spawn(move || cancel.wait(Duration::from_secs(30)));
+        stopper.cancel();
+        assert!(!waiter.join().unwrap());
+    }
+
+    #[test]
     fn only_the_end_of_long_output_is_kept() {
         assert_eq!(keep_end("abcdef", 3), "def");
         assert_eq!(keep_end("ab", 5), "ab");
@@ -201,7 +390,7 @@ mod tests {
         let cancel = Cancel::default();
         cancel.cancel();
         let result = run(Path::new("/unused"), &[], &cancel, |_| {}, |_| {});
-        assert_eq!(result.unwrap_err(), RunError::Cancelled);
+        assert_eq!(result.unwrap_err(), ToolError::Cancelled);
     }
 
     #[test]
@@ -213,14 +402,16 @@ mod tests {
             |_| {},
             |_| {},
         );
-        assert!(matches!(result.unwrap_err(), RunError::CannotStart(_)));
+        assert!(matches!(
+            result.unwrap_err(),
+            ToolError::CannotStart { tool, .. } if tool == "tool"
+        ));
     }
 
     #[cfg(unix)]
     mod with_a_fake_tool {
         use super::super::*;
         use crate::testing::FakeTool;
-        use std::time::{Duration, Instant};
 
         #[test]
         fn output_lines_go_to_the_callbacks_and_the_error_tail_is_kept() {
@@ -233,11 +424,11 @@ mod tests {
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.to_owned()),
-                move |l| seen.lock().unwrap().push(l.to_owned()),
+                move |l| seen.lock().push(l.to_owned()),
             )
             .unwrap();
             assert_eq!(lines, ["one", "two"]);
-            assert_eq!(*err_lines.lock().unwrap(), ["oops"]);
+            assert_eq!(*err_lines.lock(), ["oops"]);
             assert_eq!(finished.stderr_tail, "oops\n");
             assert_eq!(finished.status.code(), Some(3));
         }
@@ -249,8 +440,47 @@ mod tests {
             let stopper = cancel.clone();
             let started = Instant::now();
             let result = run(&tool.path(), &[], &cancel, |_| stopper.cancel(), |_| {});
-            assert_eq!(result.unwrap_err(), RunError::Cancelled);
+            assert_eq!(result.unwrap_err(), ToolError::Cancelled);
             assert!(started.elapsed() < Duration::from_secs(10));
+        }
+
+        #[test]
+        fn a_tool_that_ends_with_an_error_fails_with_its_reason() {
+            let tool = FakeTool::new("fails", "echo bad input >&2\nexit 1");
+            let result = run_to_success(&tool.path(), &[], &Cancel::default(), |_| {}, |_| {});
+            assert_eq!(
+                result.unwrap_err(),
+                ToolError::Stopped {
+                    tool: "tool".into(),
+                    reason: "bad input".into()
+                }
+            );
+            let ok = FakeTool::new("succeeds", "echo fine");
+            let mut lines = Vec::new();
+            run_to_success(
+                &ok.path(),
+                &[],
+                &Cancel::default(),
+                |l| lines.push(l.to_owned()),
+                |_| {},
+            )
+            .unwrap();
+            assert_eq!(lines, ["fine"]);
+        }
+
+        #[test]
+        fn a_tool_runs_at_the_lower_priority() {
+            let tool = FakeTool::new("nice", "ps -o nice= -p $$");
+            let mut lines = Vec::new();
+            run(
+                &tool.path(),
+                &[],
+                &Cancel::default(),
+                |l| lines.push(l.trim().to_owned()),
+                |_| {},
+            )
+            .unwrap();
+            assert_eq!(lines, [crate::system::priority::TOOL_NICE.to_string()]);
         }
     }
 }

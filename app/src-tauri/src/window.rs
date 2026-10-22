@@ -1,0 +1,111 @@
+//! The window and the app behave as each system expects. On macOS, closing the window hides
+//! it and the app stays in the Dock, so a transcription goes on; clicking the Dock icon
+//! brings the window back, and Quit (Cmd+Q) is the menu's own item, which asks first while
+//! work runs. On Windows, closing the window quits, after asking while work runs. Opening
+//! the app a second time shows the running window.
+
+use crate::drops::Drops;
+use tauri::{AppHandle, Manager, Runtime, Window, WindowEvent};
+
+use crate::jobs::Jobs;
+use crate::quit::{QuitWatch, ask_first};
+
+/// The window's label in tauri.conf.json.
+const MAIN: &str = "main";
+
+/// Brings the main window to the front: after a Dock click, a second launch, or a quit
+/// that waits for the user's answer.
+pub fn show<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        // The window may already be as asked; nothing to do then.
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// The user asked to quit (the menu's Quit, or closing the window on Windows): quits at
+/// once, or shows the window to ask first while work runs. True when the quit waits.
+pub fn request_quit<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let waits = ask_first(&app.state::<Jobs>(), &app.state::<QuitWatch>());
+    if waits {
+        show(app);
+    }
+    waits
+}
+
+/// Handles the window's close button (and Cmd+W, Alt+F4), and files dragged onto it.
+pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if let WindowEvent::DragDrop(drag) = event {
+        window.state::<Drops>().on_drag_drop(drag);
+        return;
+    }
+    let WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    if cfg!(target_os = "macos") {
+        api.prevent_close();
+        // A hidden window stays hidden until the Dock icon is clicked; nothing else to do.
+        let _ = window.hide();
+    } else if request_quit(window.app_handle()) {
+        api.prevent_close();
+    }
+}
+
+/// The macOS menu: the system's default, with its Quit item replaced by one that asks
+/// first while work runs (the default one quits at once and cannot be stopped).
+#[cfg(target_os = "macos")]
+pub mod menu {
+    use tauri::menu::{Menu, MenuEvent, MenuItem, MenuItemKind};
+    use tauri::{AppHandle, Runtime};
+
+    /// The id of the Quit item.
+    const QUIT: &str = "quit";
+
+    /// The default menu with Lectern's own Quit item, under the same name and shortcut.
+    pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+        let menu = Menu::default(app)?;
+        if let Some(MenuItemKind::Submenu(app_menu)) = menu.items()?.into_iter().next() {
+            // The default app menu ends with the system's Quit item.
+            if let Some(quit) = app_menu.items()?.pop() {
+                app_menu.remove(&quit)?;
+            }
+            let label = format!("Quit {}", app.package_info().name);
+            let quit = MenuItem::with_id(app, QUIT, label, true, Some("CmdOrCtrl+Q"))?;
+            app_menu.append(&quit)?;
+        }
+        Ok(menu)
+    }
+
+    /// Handles a click on one of the menu's own items.
+    pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+        if event.id() == QUIT && !super::request_quit(app) {
+            app.exit(0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::ipc::Channel;
+
+    /// An app with the state the window module reads.
+    fn app() -> tauri::App<tauri::test::MockRuntime> {
+        let app = crate::settings::tests::app();
+        app.manage(Jobs::default());
+        app.manage(QuitWatch::default());
+        app
+    }
+
+    #[test]
+    fn a_quit_waits_only_while_work_runs_and_the_window_can_ask() {
+        let app = app();
+        let handle = app.handle();
+        assert!(!request_quit(handle), "idle: quits at once");
+        let _job = app.state::<Jobs>().begin().unwrap();
+        app.state::<QuitWatch>().watch(Channel::new(|_| Ok(())));
+        assert!(request_quit(handle));
+        show(handle);
+    }
+}

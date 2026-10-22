@@ -5,16 +5,24 @@
 //! lecture 311754 exactly: -45 dB for at least 30 seconds.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use serde::Serialize;
+use parking_lot::Mutex;
 
-use crate::system::process::{self, Cancel, RunError};
+use serde::{Deserialize, Serialize};
+
+use crate::system::process::{self, Cancel, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
 const SILENCE_NOISE_DB: i32 = -45;
 /// A silence must last at least this many seconds to be found.
 const SILENCE_MIN_SECONDS: u32 = 30;
+/// The WAV whisper.cpp reads: this many samples a second, one channel.
+const SAMPLE_RATE: u32 = 16_000;
+/// Bytes per sample in that WAV (16-bit PCM).
+const BYTES_PER_SAMPLE: u64 = 2;
+/// The size of the WAV header ffmpeg writes before the samples.
+const WAV_HEADER_BYTES: u64 = 44;
 
 /// How far the conversion is, in seconds of audio.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -28,7 +36,7 @@ pub struct Progress {
 
 /// A stretch of silence, in seconds from the start. `end` is `None` when the silence runs
 /// to the end of the recording.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Silence {
     /// Where the silence starts, in seconds.
@@ -68,38 +76,6 @@ fn whole_minutes(seconds: f64) -> u32 {
     (seconds / 60.0).round() as u32
 }
 
-/// Why an audio step failed.
-#[derive(Debug, PartialEq, Eq)]
-pub enum AudioError {
-    /// The user pressed Cancel.
-    Cancelled,
-    /// ffmpeg could not be started; the reason from the operating system.
-    CannotStart(String),
-    /// ffmpeg stopped with an error; its last line.
-    Failed(String),
-}
-
-impl std::fmt::Display for AudioError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            AudioError::Cancelled => write!(f, "the audio step was cancelled"),
-            AudioError::CannotStart(reason) => write!(f, "ffmpeg could not start: {reason}"),
-            AudioError::Failed(reason) => write!(f, "the audio could not be prepared: {reason}"),
-        }
-    }
-}
-
-impl std::error::Error for AudioError {}
-
-impl From<RunError> for AudioError {
-    fn from(error: RunError) -> Self {
-        match error {
-            RunError::Cancelled => AudioError::Cancelled,
-            RunError::CannotStart(reason) => AudioError::CannotStart(reason),
-        }
-    }
-}
-
 /// Arguments to convert `media` into `wav`, with progress written to the output.
 pub fn wav_arguments(media: &Path, wav: &Path) -> Vec<String> {
     let mut args: Vec<String> = ["-hide_banner", "-nostdin", "-y", "-i"]
@@ -112,7 +88,7 @@ pub fn wav_arguments(media: &Path, wav: &Path) -> Vec<String> {
             "-ac",
             "1",
             "-ar",
-            "16000",
+            &SAMPLE_RATE.to_string(),
             "-c:a",
             "pcm_s16le",
             "-progress",
@@ -165,13 +141,24 @@ pub fn parse_silences(stderr: &str) -> Vec<Silence> {
     for line in stderr.lines() {
         if let Some(start) = value(line, "silence_start: ") {
             silences.push(Silence { start, end: None });
-        } else if let Some(end) = value(line, "silence_end: ") {
-            if let Some(open) = silences.last_mut().filter(|s| s.end.is_none()) {
-                open.end = Some(end);
-            }
+        } else if let Some(end) = value(line, "silence_end: ")
+            && let Some(open) = silences.last_mut().filter(|s| s.end.is_none())
+        {
+            open.end = Some(end);
         }
     }
     silences
+}
+
+/// How long the WAV this step made lasts, in seconds, from its size: it is always 16 kHz
+/// mono 16-bit, so no need to read it. `None` if the file cannot be read.
+pub fn wav_seconds(wav: &Path) -> Option<f64> {
+    let samples = std::fs::metadata(wav)
+        .ok()?
+        .len()
+        .saturating_sub(WAV_HEADER_BYTES)
+        / BYTES_PER_SAMPLE;
+    Some(samples as f64 / f64::from(SAMPLE_RATE))
 }
 
 /// Converts `media` into a WAV next to it and returns the WAV's path.
@@ -180,17 +167,17 @@ pub fn make_wav(
     media: &Path,
     cancel: &Cancel,
     mut on_progress: impl FnMut(Progress),
-) -> Result<PathBuf, AudioError> {
+) -> Result<PathBuf, ToolError> {
     let wav = media.with_file_name("audio.wav");
     let total = Arc::new(Mutex::new(None));
     let found = total.clone();
-    let finished = process::run(
+    process::run_to_success(
         ffmpeg,
         &wav_arguments(media, &wav),
         cancel,
         |line| {
             if let Some(done_seconds) = parse_progress_seconds(line) {
-                let total_seconds = *total.lock().unwrap_or_else(|e| e.into_inner());
+                let total_seconds = *total.lock();
                 on_progress(Progress {
                     done_seconds,
                     total_seconds,
@@ -199,18 +186,10 @@ pub fn make_wav(
         },
         move |line| {
             if let Some(seconds) = parse_duration(line) {
-                found
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .get_or_insert(seconds);
+                found.lock().get_or_insert(seconds);
             }
         },
     )?;
-    if !finished.status.success() {
-        return Err(AudioError::Failed(process::last_line(
-            &finished.stderr_tail,
-        )));
-    }
     Ok(wav)
 }
 
@@ -219,33 +198,37 @@ pub fn find_silences(
     ffmpeg: &Path,
     wav: &Path,
     cancel: &Cancel,
-) -> Result<Vec<Silence>, AudioError> {
+) -> Result<Vec<Silence>, ToolError> {
     let lines = Arc::new(Mutex::new(String::new()));
     let collected = lines.clone();
-    let finished = process::run(
+    process::run_to_success(
         ffmpeg,
         &silence_arguments(wav),
         cancel,
         |_| {},
         move |line| {
             if line.contains("silence_") {
-                let mut text = collected.lock().unwrap_or_else(|e| e.into_inner());
+                let mut text = collected.lock();
                 text.push_str(line);
                 text.push('\n');
             }
         },
     )?;
-    if !finished.status.success() {
-        return Err(AudioError::Failed(process::last_line(
-            &finished.stderr_tail,
-        )));
-    }
-    let text = lines.lock().unwrap_or_else(|e| e.into_inner());
+    let text = lines.lock();
     Ok(parse_silences(&text))
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wavs_length_comes_from_its_size() {
+        let dir = crate::testing::TempFolder::new("wav-seconds");
+        let wav = dir.join("a.wav");
+        std::fs::write(&wav, vec![0u8; 44 + 32_000 * 3]).unwrap();
+        assert_eq!(wav_seconds(&wav), Some(3.0));
+        assert_eq!(wav_seconds(&dir.join("none.wav")), None);
+    }
+
     use super::*;
 
     #[test]
@@ -326,22 +309,18 @@ mod tests {
         assert!(silence.contains(&"silencedetect=noise=-45dB:d=30".to_string()));
     }
 
-    #[test]
-    fn errors_say_which_step_failed() {
-        assert!(AudioError::Cancelled.to_string().contains("cancelled"));
-        assert!(
-            AudioError::CannotStart("x".into())
-                .to_string()
-                .contains("ffmpeg")
-        );
-        assert!(AudioError::Failed("x".into()).to_string().contains("audio"));
-        assert_eq!(AudioError::from(RunError::Cancelled), AudioError::Cancelled);
-    }
-
     #[cfg(unix)]
     mod with_a_fake_ffmpeg {
         use super::super::*;
         use crate::testing::{FakeTool, TempFolder};
+
+        /// How the fake ffmpeg (a program named `tool`) stops with `reason`.
+        fn stopped(reason: &str) -> ToolError {
+            ToolError::Stopped {
+                tool: "tool".into(),
+                reason: reason.into(),
+            }
+        }
 
         #[test]
         fn progress_uses_the_duration_from_the_error_output() {
@@ -377,10 +356,26 @@ mod tests {
                 |_| {},
             )
             .unwrap_err();
-            assert_eq!(err, AudioError::Failed("Invalid data found".into()));
+            assert_eq!(err, stopped("Invalid data found"));
             let err =
                 find_silences(&fake.path(), Path::new("/w/a.wav"), &Cancel::default()).unwrap_err();
-            assert_eq!(err, AudioError::Failed("Invalid data found".into()));
+            assert_eq!(err, stopped("Invalid data found"));
+        }
+
+        #[test]
+        fn a_full_disk_is_recognised_above_ffmpegs_last_line() {
+            let fake = FakeTool::new(
+                "ffmpeg-full",
+                "echo 'Error writing trailer: No space left on device' >&2\necho 'Conversion failed!' >&2\nexit 1",
+            );
+            let err = make_wav(
+                &fake.path(),
+                Path::new("/w/m.mp4"),
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err, ToolError::DiskFull);
         }
 
         #[test]

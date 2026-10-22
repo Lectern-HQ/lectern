@@ -1,0 +1,133 @@
+[
+  {
+    "kind": "notLoggedIn",
+    "title": "You are not logged in",
+    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then try again.[ {app} could check {needsAccess} only with {fullDiskAccess}, so logging in with another browser is the better choice.][ {app} could not check {unreadable}.]",
+    "step": "Not logged in to the site",
+    "defaults": { "browser": "your browser" },
+    "retry": true,
+    "action": "chooseBrowser"
+  },
+  {
+    "kind": "needsAccess",
+    "title": "{app} cannot read {browser}",
+    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser, then try again. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
+    "step": "Cannot read the login",
+    "retry": true,
+    "action": "chooseBrowser"
+  },
+  {
+    "kind": "browserOpen",
+    "title": "Quit {browser} first",
+    "body": "{browser} is open and keeps its login locked. Quit {browser}, then try again.",
+    "step": "Browser is open",
+    "retry": true
+  },
+  {
+    "kind": "appBound",
+    "title": "{browser} keeps its login to itself",
+    "body": "{browser} lets no other app read its login. Log in to the site in another browser, then try again.",
+    "step": "Browser keeps its login private",
+    "retry": true,
+    "action": "cookiesFile"
+  },
+  {
+    "kind": "keychainDenied",
+    "title": "{app} could not read your login",
+    "body": "To read your login in {browser}, {app} asks your Mac for the key {browser} keeps in the Keychain. Try again and choose Allow in the dialog.",
+    "step": "Keychain permission refused",
+    "retry": true
+  },
+  {
+    "kind": "sessionExpired",
+    "title": "Your login has expired",
+    "body": "Open any lecture in {browser}, then try again. After you log in, {browser} can take up to half a minute to save the new login; {app} waits for it.",
+    "step": "Login expired",
+    "retry": true
+  },
+  {
+    "kind": "cookiesFileExpired",
+    "title": "The login in your cookies.txt has expired",
+    "body": "Open any lecture in your browser, export a new cookies.txt, drop it on {app}, then try again.",
+    "step": "cookies.txt expired",
+    "retry": true
+  },
+  {
+    "kind": "notInCookiesFile",
+    "title": "Your cookies.txt has no login for {host}",
+    "body": "Open a lecture on {host} in your browser, export the cookies.txt again from that tab, drop it on {app}, then try again.",
+    "step": "cookies.txt has no login for this site",
+    "retry": true
+  },
+  {
+    "kind": "cookiesFileUnusable",
+    "title": "This cookies.txt cannot be used",
+    "body": "{detail}. Export it again in Netscape format (cookies.txt), drop it on {app}, then try again.",
+    "step": "cookies.txt not usable",
+    "retry": true
+  },
+  {
+    "kind": "unsupportedSite",
+    "title": "This site is not supported",
+    "body": "{app} cannot download recordings from this site. Check that the link opens a lecture recording.",
+    "step": "Site not supported",
+    "retry": false,
+    "error": true
+  },
+  {
+    "kind": "protectedStream",
+    "title": "This recording is protected",
+    "body": "The site protects this recording against downloading, so {app} cannot transcribe it.",
+    "step": "Recording protected",
+    "retry": false,
+    "error": true
+  },
+  {
+    "kind": "diskFull",
+    "title": "Your disk is full",
+    "body": "Free some space on your disk, then try again.",
+    "step": "Not enough disk space",
+    "retry": true
+  },
+  {
+    "kind": "notEnoughSpace",
+    "title": "Not enough free disk space",
+    "body": "{app} needs {neededBytes} free and found {freeBytes}. Free some space, then retry.",
+    "step": "Not enough disk space",
+    "retry": true
+  },
+  {
+    "kind": "toolMissing",
+    "title": "{app} is incomplete",
+    "body": "Part of the app is missing ({tool}). Install {app} again.",
+    "step": "A part of the app is missing",
+    "retry": false,
+    "error": true
+  },
+  {
+    "kind": "modelMissing",
+    "title": "The speech model is missing",
+    "body": "The speech model is not installed yet. Go back to the start to download it.",
+    "step": "Speech model not installed",
+    "retry": false
+  },
+  {
+    "kind": "modelDownloadFailed",
+    "title": "The speech model could not be downloaded",
+    "body": "Check your internet connection, then retry.[ What happened: {detail}.]",
+    "step": "Download failed",
+    "retry": true
+  },
+  {
+    "kind": "cancelled",
+    "title": "Transcription cancelled",
+    "body": "You stopped the transcription.",
+    "retry": false
+  },
+  {
+    "kind": "other",
+    "title": "The transcription stopped",
+    "body": "{detail}",
+    "retry": true
+  }
+]

@@ -1,0 +1,65 @@
+{
+  "target": "aarch64-apple-darwin",
+  "macosMin": "13.0",
+  "tools": [
+    {
+      "program": "yt-dlp",
+      "kind": "release",
+      "version": "2026.08.19",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_macos",
+      "sha256": "0f192b7ec147ab6288885d6351d9ab67367640029b4377576ef46dd79cf7b202",
+      "sums": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/SHA2-256SUMS",
+      "signature": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/SHA2-256SUMS.sig",
+      "key": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/public.key",
+      "keyFingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
+      "license": { "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.08.19/LICENSE", "name": "LICENSE" }
+    },
+    {
+      "program": "ffmpeg",
+      "kind": "configure",
+      "version": "n9.0.2",
+      "repository": "https://git.ffmpeg.org/ffmpeg.git",
+      "commit": "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
+      "output": "ffmpeg",
+      "options": [
+        "--disable-autodetect",
+        "--disable-everything",
+        "--disable-programs",
+        "--enable-ffmpeg",
+        "--disable-doc",
+        "--disable-network",
+        "--disable-debug",
+        "--enable-static",
+        "--disable-shared",
+        "--enable-protocol=file,pipe",
+        "--enable-demuxer=mov,matroska,mp3,aac,wav,ogg,flac,mpegts",
+        "--enable-decoder=aac,aac_latm,mp3,mp3float,opus,vorbis,flac,alac,pcm_s16le,pcm_s24le,pcm_f32le",
+        "--enable-parser=aac,aac_latm,mpegaudio,opus,vorbis,flac",
+        "--enable-filter=aresample,aformat,anull,silencedetect,abuffer,abuffersink",
+        "--enable-encoder=pcm_s16le",
+        "--enable-muxer=wav,null"
+      ],
+      "license": { "file": "COPYING.LGPLv2.1", "name": "COPYING.LGPLv2.1" }
+    },
+    {
+      "program": "whisper-cli",
+      "kind": "cmake",
+      "version": "d1be6fd",
+      "repository": "https://github.com/ggml-org/whisper.cpp.git",
+      "commit": "d1be6fde11ac6e0407606b4e42fe72d34add8037",
+      "target": "whisper-cli",
+      "output": "build/bin/whisper-cli",
+      "options": [
+        "-DBUILD_SHARED_LIBS=OFF",
+        "-DGGML_METAL=ON",
+        "-DGGML_METAL_EMBED_LIBRARY=ON",
+        "-DGGML_NATIVE=OFF",
+        "-DWHISPER_BUILD_TESTS=OFF",
+        "-DWHISPER_SDL2=OFF",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_OSX_ARCHITECTURES=arm64"
+      ],
+      "license": { "file": "LICENSE", "name": "LICENSE" }
+    }
+  ]
+}

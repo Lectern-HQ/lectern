@@ -46,11 +46,7 @@ impl std::fmt::Display for ToolNotFound {
             f,
             "{} was not found; looked in {}",
             self.tool.file_name(),
-            self.searched
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
+            super::folder_list(&self.searched)
         )
     }
 }
@@ -72,11 +68,8 @@ pub fn locate_in(tool: Tool, folders: &[PathBuf]) -> Result<PathBuf, ToolNotFoun
 /// The folders searched for tools: next to the app's program, then, in development
 /// builds only, the folders on `PATH`.
 pub fn search_folders(app_dir: &Path, path_var: Option<&std::ffi::OsStr>) -> Vec<PathBuf> {
-    let mut folders = vec![app_dir.to_owned()];
-    if cfg!(debug_assertions) {
-        folders.extend(path_var.map(std::env::split_paths).into_iter().flatten());
-    }
-    folders
+    let path = path_var.map(std::env::split_paths).into_iter().flatten();
+    super::search_folders(app_dir.to_owned(), path)
 }
 
 /// Finds `tool` for this running app.
@@ -91,6 +84,24 @@ pub fn locate(tool: Tool) -> Result<PathBuf, ToolNotFound> {
 
 #[cfg(test)]
 mod tests {
+
+    /// The release build bundles the tools listed in app/sidecars/tools.json; the app
+    /// looks for the `Tool` constants. Both must name the same programs.
+    #[test]
+    fn the_bundled_tools_are_the_ones_the_app_runs() {
+        let pins: serde_json::Value =
+            serde_json::from_str(include_str!("../../../sidecars/tools.json")).unwrap();
+        let mut bundled: Vec<&str> = pins["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["program"].as_str().unwrap())
+            .collect();
+        bundled.sort_unstable();
+        let mut used = [Tool::YT_DLP, Tool::FFMPEG, Tool::WHISPER].map(|t| t.program);
+        used.sort_unstable();
+        assert_eq!(bundled, used);
+    }
     use super::*;
     use crate::testing::TempFolder;
     use std::fs;

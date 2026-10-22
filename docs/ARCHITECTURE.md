@@ -19,7 +19,7 @@ flowchart LR
     updates["Update and licence server<br/>(planned)"]
 
     ui -- "start job, cancel<br/>(named commands only)" --> rust
-    rust -- "step events" --> ui
+    rust -- "job state" --> ui
     rust --> reader
     reader -- "reads only the site's cookies" --> browser
     rust -- "runs" --> tools
@@ -27,12 +27,14 @@ flowchart LR
     tools --> work
     rust -- "saves" --> out
     rust -. "licence key only" .-> updates
+    models["Model host<br/>(huggingface.co)"]
+    rust -. "first run: speech models,<br/>pinned and checked" .-> models
 ```
 
 ## What stays on the computer, and what is sent
 
 - **Stays on the computer:** cookies, the browser's key, recordings, audio, transcripts, word lists, history, settings. Cookies exist on disk only as a `cookies.txt` readable only by the user, for the length of one download.
-- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), update checks, and the licence check, which sends only the licence key ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). There is no Lectern server that receives lectures, cookies or transcripts.
+- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), the speech models on first run (HTTPS, pinned links, checked SHA-256; nothing is sent but the request), update checks, and the licence check, which sends only the licence key ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). There is no Lectern server that receives lectures, cookies or transcripts.
 
 ## One job, step by step
 
@@ -43,7 +45,7 @@ flowchart LR
 5. **Transcribe:** whisper.cpp with large-v3-turbo and its voice detection. Segments that start inside a silence are moved to its end.
 6. **Save:** the transcript is written to the output folder; the work folder is emptied.
 
-The interface never runs programs or reads files ([decision 2](decisions/0002-tools-run-from-rust.md)). It sends `start_job(link, language)` and `cancel_job()`, and draws the step events it receives with its job model.
+The interface never runs programs or reads files ([decision 2](decisions/0002-tools-run-from-rust.md)). It sends `start_job(link, language)` and `cancel_job()`, and draws the job state Rust sends each time it changes: where each step is, what it measured, and how the job ended. The rules for that state (step order, one step at a time, what a cancel or a failure marks) are in Rust only.
 
 ## Where each part lives
 
@@ -51,26 +53,37 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | --- | --- |
 | Interface (React + TypeScript), tests in `app/tests` | `app/src`, see below |
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
-| Window commands (thin) | `app/src-tauri/src/commands.rs` |
+| Window commands (thin) | `app/src-tauri/src/commands/` (one file per area) |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |
-| The job: steps in order and the events sent to the window | `job/mod.rs`, `job/events.rs` |
-| One module per step | `steps/session.rs`, `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `naming.rs`, `mod.rs` writes) |
-| What the steps need from the computer | `system/process.rs` (running a tool, Cancel), `tools.rs`, `models.rs`, `work.rs` |
+| The transcripts made before, for History: the transcript files themselves, listed, opened and deleted by id | `history/`, `steps/save/stored.rs`, `job/transcript.rs` |
+| Quitting: ask first while work runs, stop the job, then remove the cookie files | `quit.rs` |
+| The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
+| The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
+| The job: steps in order, its state as the window draws it, sending that state, and why a job stopped | `job/mod.rs`, `job/view.rs`, `job/events.rs`, `job/failure.rs` |
+| One module per step | `steps/session.rs`, `cookies_txt.rs` (a dropped `cookies.txt`, read for the lecture's site only), `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `reading.rs` for the reading view's paragraphs, `naming.rs`, `mod.rs` writes) |
+| What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `priority.rs` (every tool starts at a lower priority), `tools.rs`, `models.rs`, `work.rs`; `system/mod.rs` (where to look for tools and models) |
+| Downloading the speech models on first run | `system/install.rs` (free space, which models, moving them into place), `fetch.rs` (one resumable, checked download), `http.rs` (HTTPS on its own thread) |
 | Window permissions | `app/src-tauri/capabilities/default.json` |
 | Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
 | Engine comparison tools | `spikes/whisper-engine` |
 
 ## Interface layout (`app/src`)
 
+Rust is in control; the interface only shows what Rust sends and passes on what the user
+asks. It decides nothing that is kept: a save goes to Rust, which returns the value as it
+now stands, and the screen shows that (`hooks/useSaved.ts`). Rust sends how every job
+ended (also one that could not start), the model status after a download, which dropped
+file is in use, and file names only, never paths.
+
 Each folder has one kind of code, so a file does one thing:
 
 | Folder | What goes there | May use |
 | --- | --- | --- |
-| `job/` | Plain TypeScript: the job model, events, languages, messages, paths. No React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
+| `job/` | Plain TypeScript: the shapes of the job and of the state Rust sends (`view.ts`, which also words each measure), languages, messages, paths. No job rules, no React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
-| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useAppInfo`). | `api/`, `job/` |
-| `components/` | Small pieces drawn from the design canvas (step list, banner, dialog, link field, language picker, icons, the app frame). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
-| `screens/` | One file per screen, built from components and hooks. | all of the above |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useModels`, `useBrowsers`, `useGeneralSettings`; `useLoaded` is the one way to load a value and ignore late answers, `useSaved` the one way to change a setting). | `api/`, `job/` |
+| `components/` | Small pieces drawn from the design canvas (step list, progress bar, awake note, banner, failure banner, dialog, link field, language picker, browser list, switch, folder field, dropped cookies.txt line, drop notes, cookies.txt guide, delete question, export menu, search field, transcript header and text, saved banner, progress footer, download progress, step count, numbered steps, icons, the app frame and its sidebar). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
+| `screens/` | One file per screen, built from components and hooks, and the parts of a screen that load from Rust (`MainArea`, `LinkLogin`, `TeacherQuestion`; Settings' tabs in `screens/settings/`). No function over 50 lines. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
 
 ## Rust layout (`app/src-tauri/src`)
@@ -78,14 +91,22 @@ Each folder has one kind of code, so a file does one thing:
 | Folder or file | What goes there | May use |
 | --- | --- | --- |
 | `steps/` | One module per step of a job. Building a tool's arguments and reading its output are plain functions, tested without running anything. | `system/` |
-| `system/` | Running a program with Cancel, finding the bundled tools and the models, the work folder and keeping the computer awake. | nothing above it |
-| `job/` | Runs the steps in order, one short function per step, and sends the events. Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
+| `system/` | Running a program with Cancel, finding the bundled tools and the models, downloading the models, the work folder and keeping the computer awake. | nothing above it |
+| `job/` | Runs the steps in order, one short function per step, keeps the job's state (`view.rs`) and sends it after each change (`events.rs`). Gets the session and the tools from its caller, so it runs in tests with stand-in tools. | `steps/`, `system/` |
 | `jobs.rs`, `places.rs` | One job at a time; the folders and date a job uses. | `system/`, `steps/save` |
-| `shared.rs` | The lists read from `app/shared` (languages; steps in a test). | nothing |
-| `commands.rs` | The window's commands, kept thin. | everything above |
+| `once.rs` | Keeping each item of a list once, in order. | nothing |
+| `history/` | The transcripts made before: every `.json` with Lectern's block at the top of a folder transcripts were saved in (the output folder, then the folders in `settings.rs`). Nothing else is kept. Rows for the window without paths, one read back from its saved files as the same `Transcript` a job makes (`job/transcript.rs`), and deleting its four files (a kept recording stays). A transcript's id is when it was made; export and Show in Finder name it by that id. `migrate.rs` moves the old `history.json` into the transcripts once, at start. | `job`, `steps/save`, `places`, `settings` |
+| `updates.rs` | Whether updates are set up (`plugins.updater` in `tauri.conf.json` names a feed and its public key); the window's commands check the feed and install a signed update, then restart. Never checks while not set up. | nothing (the updater plugin) |
+| `browsers.rs` | The installed browsers, what reading each needs (Keychain, Full Disk Access or nothing) and the best guess. | nothing (the cookie library) |
+| `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language, the output folder, saved only if Lectern can write there, whether to keep the downloaded recording, the last lecture site's host name, never the link, and the folders transcripts were saved in, for History), in the store plugin's file. The folder dialog is opened by a Rust command through the dialog plugin; the window has no dialog permission. The window has no store permission. | nothing |
+| `drops.rs` | Files dropped on the window, received from the window's own drop event (the window never handles a path): one `cookies.txt` is checked and its path kept until a job reads it; hover, take and refusal are sent to the window over a channel. | `steps/cookies_txt` |
+| `quit.rs` | Whether a quit asks the window first (work runs), and on quit, stops the running job and waits for it, then removes the cookie reader's work folders. | `jobs.rs`, `system/` |
+| `window.rs` | Closing, reopening and quitting as macOS and Windows expect, and the Mac menu's Quit item. | `quit.rs`, `jobs.rs` |
+| `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
+| `commands/` | The window's commands, kept thin, one file per area (job, models, browsers, settings, transcript, history, drops, quit, updates); `mod.rs` has the two helpers they share (one job at a time, work on a worker thread). | everything above |
 | `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
 
-Rules: one responsibility per file, no function with more than 5 arguments, no suppressed lint.
+Rules: one responsibility per file, no function longer than 50 lines or with more than 5 arguments (checked by `app/src-tauri/clippy.toml` for Rust and `app/tests/limits.test.ts` for the interface), no code written twice (`app/tests/duplicates.test.ts` checks both sides; the same behaviour written differently is checked in review with `scripts/functions.py`), no suppressed lint. `scripts/check.sh` runs every check.
 
 ## One place for each list and rule
 
@@ -94,11 +115,29 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | What | The one place | Read by |
 | --- | --- | --- |
 | Transcript languages | `app/shared/languages.json` | the picker (`job/languages.ts`) and the job's check (`shared.rs`) |
-| Steps, labels, progress weights | `app/shared/steps.json` | the job model (`job/model.ts`); `StepId` is tested against it |
+| Steps, labels, progress weights, what each step's progress counts | `app/shared/steps.json` | the job model (`job/model.ts`) and the detail lines (`job/units.ts`); `StepId` is tested against it |
 | Whether a link can be used, and its site | `host_of_link` in the cookie reader | `steps/session.rs`, the `check_link` command (the window has no link rules) |
 | Which silence is the break | `Silence::is_break` in `steps/audio.rs` | the saved `.txt` and the `silences` event's `breakMinutes` |
-| Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands.rs` |
+| Bundled tools | the constants on `Tool` in `system/tools.rs` | `commands/job.rs` |
+| The bundled tools' versions, sources, checksums and build options | `app/sidecars/tools.json` | `app/sidecars/build.mjs` (builds or downloads them into `src-tauri/binaries/`, checks signatures, checksums, linked libraries and the macOS version, writes the release config); a test checks it lists the `Tool` constants |
+| Why a job stopped: each kind, what the window says, whether it offers Retry | `app/shared/failures.json` | the failure banner (`job/failures.ts`); `JobFailure` is tested against it (`shared.rs`), and every step error is mapped to a kind in `job/failure.rs` |
+| Which tool output means an expired session, an unsupported site or a protected recording. An expired session is recognised the same way for any university: yt-dlp was sent to a page on another site (any single sign-on), to a sign-in page on the lecture's site (`LOGIN_WORDS`), or got HTTP 401 | the constants in `steps/download.rs` | `site_reason`, `sent_to_login` |
+| What yt-dlp says it downloaded (title and file, one JSON line; a file only inside the work folder) | `DONE_MARK`, `parse_done` and `is_inside` in `steps/download.rs` | `download::run` |
+| Why a tool did not do its work (cancelled, cannot start, disk full, stopped) | `ToolError` in `system/process.rs` | every step that runs a tool; mapped to a kind once in `job/failure.rs` |
+| The transcript's file formats and the fallback title | `SavedFiles::at` and `FALLBACK_TITLE` in `steps/save` | writing the files, the free-name check, the job's title |
+| What a transcript's `.json` says about it (the block that makes the files the History, and marks a `.json` as Lectern's) | `About` in `steps/save/stored.rs` | the save step, History, the one-time move of the old `history.json` |
+| Keeping each item of a list once, in order | `each_once` in `once.rs` | the browsers with a login (`steps/session.rs`), History's folders and the old History's folders |
+| Where tools and models are looked for (own folder, development folders only in development builds) | `search_folders` in `system/mod.rs` | `tools.rs`, `models.rs` |
+| What the system says when the disk is full | `DISK_FULL` in `system/process.rs` | every step that runs a tool, and the save step |
+| Recognising what a tool or the system says (a phrase, ignoring case) | `mentions_any` in `system/process.rs` | the disk full check, `site_reason` |
+| The app's name | `productName` in `tauri.conf.json` | the window title (`lib.rs`), every text in the window (`APP_NAME` and `{app}` in `job/messages.ts`), the transcripts folder (`places.rs`) |
+| Phrases said in more than one place (the Full Disk Access warning, the skipped break) | `app/shared/words.json` | the window (`job/messages.ts`) and the `.txt` (`shared.rs`) |
+| The transcripts folder as shown (`~/...`) | `shown` in `places.rs`, from the system's home folder | the transcript's `folder`, shown by the window |
+| Locking shared state (never poisoned, so no recovery code) | `parking_lot::Mutex` and `Condvar` | `Cancel`, `Jobs`, the audio steps |
+| Parsing a list built into the app | `parse` in `system/built_in.rs` | `models.rs`, `shared.rs` |
+| How often a wait checks Cancel | `CANCEL_CHECK` in `system/process.rs` | `Cancel::wait`, the model download |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
+| Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.
 
@@ -110,3 +149,7 @@ Every item has a doc comment, private ones too: functions, types, struct and int
 - TypeScript: `tests/docs.test.ts` fails on a declaration or interface field without a `/** */` comment right above it.
 
 A comment says what the item is for or why it exists, in plain words, not what the code obviously does.
+
+## Building the DMG
+
+`npm run dmg` in `app/`: builds the tools pinned in `app/sidecars/tools.json` (yt-dlp from its signed release, a minimal LGPL ffmpeg and a static whisper.cpp from pinned commits; needs Xcode's command line tools, cmake and gpg), then the app and its DMG with `src-tauri/binaries/release.conf.json`. The tools are bundled only by that config, so `cargo build` and CI never need them. The DMG is signed ad hoc and not notarized until the Apple Developer account exists (#13).

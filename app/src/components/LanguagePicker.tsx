@@ -7,15 +7,17 @@ interface Props {
   value: LanguageCode;
   /** Called with the new language when the user picks one. */
   onChange: (value: LanguageCode) => void;
+  /** The picker's name for screen readers. */
+  label?: string;
 }
 
-/** The picker for the transcript's language, English by default. */
-export function LanguagePicker({ value, onChange }: Props) {
+/** The picker for a transcript language. */
+export function LanguagePicker({ value, onChange, label = "Transcript language" }: Props) {
   return (
     <label className="field field-lg language-picker">
       <select
         className="bare"
-        aria-label="Transcript language"
+        aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value as LanguageCode)}
       >

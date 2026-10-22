@@ -1,0 +1,37 @@
+import { useCallback, useState } from "react";
+
+import { useLoaded } from "./useLoaded";
+
+/** Something Rust keeps, as last loaded or saved, and a way to show a save's result. */
+export interface Saved<T> {
+  /** What Rust sent last; `undefined` while loading, `null` when loading failed. */
+  value: T | null | undefined;
+  /**
+   * Shows what `saving` (a call to Rust that returns the value as Rust now has it) sends
+   * back. Resolves to nothing when saved, or to Rust's reason when it refused; then the
+   * value stays as it was.
+   */
+  save: (saving: Promise<T>) => Promise<string | undefined>;
+}
+
+/**
+ * Loads `load()` under `key` and shows each save's result. The window never works out a
+ * saved value itself; it shows what Rust sends. `load` must be a stable function, such as
+ * one from `api/`.
+ */
+export function useSaved<T>(key: string, load: () => Promise<T>): Saved<T> {
+  const loaded = useLoaded(key, load);
+  const [saved, setSaved] = useState<T>();
+  const save = useCallback(
+    (saving: Promise<T>) =>
+      saving.then(
+        (value) => {
+          setSaved(value);
+          return undefined;
+        },
+        (reason: unknown) => String(reason),
+      ),
+    [],
+  );
+  return { value: saved ?? loaded, save };
+}

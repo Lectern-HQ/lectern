@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+
+import shared from "../shared/failures.json";
+import { failureMessage, toFailure, withFailureReason, type JobFailure } from "../src/job/failures";
+import type { Step } from "../src/job/model";
+
+describe("failures from the Rust side", () => {
+  it("are kept when they have a known kind", () => {
+    const failure = { kind: "diskFull" };
+    expect(toFailure(failure)).toBe(failure);
+  });
+
+  it("become `other` when they are a plain message, an error or unknown", () => {
+    expect(toFailure("a job is already running")).toEqual({ kind: "other", detail: "a job is already running" });
+    expect(toFailure(new Error("boom"))).toEqual({ kind: "other", detail: "boom" });
+    expect(toFailure({ kind: "noSuchKind" })).toEqual({ kind: "other", detail: "" });
+    expect(toFailure(null)).toEqual({ kind: "other", detail: "" });
+  });
+});
+
+describe("failure messages", () => {
+  it("exist for every kind in the shared list, as full sentences", () => {
+    for (const { kind } of shared) {
+      const message = failureMessage({
+        kind,
+        detail: "x",
+        tool: "ffmpeg",
+        browser: "Dia",
+        host: "a.ch",
+        unreadable: [],
+        needsAccess: [],
+      } as JobFailure);
+      expect(message.title, kind).not.toBe("");
+      expect(message.body, kind).toMatch(/^[A-Z].*[.!?]$/);
+      expect(message.body, kind).not.toMatch(/[{}[\]]/);
+    }
+  });
+
+  it("name the site and the browser to log in with, and the browsers not checked", () => {
+    const message = failureMessage({
+      kind: "notLoggedIn",
+      host: "mediaserver.unige.ch",
+      browser: "Arc",
+      unreadable: ["Brave"],
+      needsAccess: ["Google Chrome", "Firefox"],
+    });
+    expect(message).toEqual({
+      title: "You are not logged in",
+      body:
+        "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then try again. " +
+        "Lectern could check Google Chrome, Firefox only with Full Disk Access, which lets an app read all " +
+        "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
+        "Lectern could not check Brave.",
+      retry: true,
+      error: false,
+      step: "Not logged in to the site",
+      action: "chooseBrowser",
+    });
+  });
+
+  it("use default words for an empty field and leave out a part whose field is empty", () => {
+    const { body } = failureMessage({
+      kind: "notLoggedIn",
+      host: "a.ch",
+      browser: null,
+      unreadable: [],
+      needsAccess: [],
+    });
+    expect(body).toBe("No browser is logged in to a.ch. Log in to a.ch in your browser, then try again.");
+  });
+
+  it("name the browser, in the title too, when its login cannot be read", () => {
+    expect(failureMessage({ kind: "browserOpen", browser: "Microsoft Edge" })).toEqual({
+      title: "Quit Microsoft Edge first",
+      body: "Microsoft Edge is open and keeps its login locked. Quit Microsoft Edge, then try again.",
+      retry: true,
+      error: false,
+      step: "Browser is open",
+      action: undefined,
+    });
+    const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
+    expect(access.title).toBe("Lectern cannot read Google Chrome");
+    expect(access.body).toMatch(/^Your Mac protects the login in Google Chrome\. The simplest way is to log in/);
+    expect(access.body).toContain("all your files, Mail and Messages included");
+    expect(access.retry).toBe(true);
+    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
+      "Google Chrome keeps its login to itself",
+    );
+    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).action).toBe("cookiesFile");
+    expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("Try again and choose Allow");
+  });
+
+  it("put where the failed step stopped and why in its line, as the design writes it", () => {
+    const steps: Step[] = [
+      { id: "login", state: "done", detail: "Dia, a.ch" },
+      { id: "download", state: "failed", progress: 0.08, detail: "120 MB of 1.5 GB" },
+    ];
+    expect(withFailureReason(steps, undefined)).toBe(steps);
+    const full = withFailureReason(steps, { kind: "diskFull" });
+    expect(full.map((s) => s.detail)).toEqual(["Dia, a.ch", "Stopped at 8%, not enough disk space"]);
+    expect(withFailureReason(steps, { kind: "other", detail: "boom" })[1].detail).toBe("Stopped at 8%");
+    const login: Step[] = [{ id: "login", state: "failed", detail: "Dia, a.ch" }];
+    const expired = withFailureReason(login, { kind: "sessionExpired", browser: "Dia" });
+    expect(expired[0].detail).toBe("Login expired");
+    expect(withFailureReason(login, { kind: "other", detail: "" })[0].detail).toBe("Dia, a.ch");
+  });
+
+  it("say to open a lecture in the browser whose login expired", () => {
+    const message = failureMessage({ kind: "sessionExpired", browser: "Dia" });
+    expect(message.body).toMatch(
+      /^Open any lecture in Dia, then try again\. After you log in, Dia can take up to half a minute/,
+    );
+    expect(message.retry).toBe(true);
+  });
+
+  it("offer Retry only where trying again can help", () => {
+    expect(failureMessage({ kind: "unsupportedSite" }).retry).toBe(false);
+    expect(failureMessage({ kind: "protectedStream" }).retry).toBe(false);
+    expect(failureMessage({ kind: "toolMissing", tool: "ffmpeg" }).body).toContain("(ffmpeg)");
+    expect(failureMessage({ kind: "diskFull" }).retry).toBe(true);
+  });
+
+  it("mark as errors only what the user cannot fix inside the app", () => {
+    expect(failureMessage({ kind: "protectedStream" }).error).toBe(true);
+    expect(failureMessage({ kind: "unsupportedSite" }).error).toBe(true);
+    expect(failureMessage({ kind: "toolMissing", tool: "ffmpeg" }).error).toBe(true);
+    expect(failureMessage({ kind: "modelMissing" }).error).toBe(false);
+    expect(failureMessage({ kind: "diskFull" }).error).toBe(false);
+  });
+
+  it("show other details as given, without filling braces in them", () => {
+    expect(failureMessage({ kind: "other", detail: "unreadable output: expected {host}" }).body).toBe(
+      "Unreadable output: expected {host}.",
+    );
+    expect(failureMessage({ kind: "other", detail: "" }).body).toBe("Something went wrong.");
+  });
+});
