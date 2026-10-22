@@ -7,6 +7,7 @@
 import shared from "../../shared/failures.json";
 import { fieldsOf, fill, PHRASES, sentence } from "./messages";
 import type { Step } from "./model";
+import { formatBytes } from "./units";
 
 /** Why a job stopped, tagged by `kind`, as the Rust side sends it. */
 export type JobFailure =
@@ -46,6 +47,13 @@ export type JobFailure =
       kind: "modelDownloadFailed";
       /** What happened, in words without any link. */
       detail: string;
+    }
+  | {
+      kind: "notEnoughSpace";
+      /** Bytes the download needs, with a margin. */
+      neededBytes: number;
+      /** Bytes free. */
+      freeBytes: number;
     }
   | {
       kind: "toolMissing";
@@ -153,9 +161,11 @@ function byKind(kind: string): FailureText | undefined {
   return TEXTS.find((t) => t.kind === kind);
 }
 
-/** A field of the failure as words: lists joined with commas, missing fields empty. */
+/** A field of the failure as words: lists joined with commas, sizes (`...Bytes`) in MB or
+ *  GB, missing fields empty. */
 function fieldText(failure: JobFailure, field: string): string {
   const raw: unknown = (failure as Record<string, unknown>)[field];
   if (Array.isArray(raw)) return raw.join(", ");
+  if (typeof raw === "number" && field.endsWith("Bytes")) return formatBytes(raw);
   return typeof raw === "string" ? raw : "";
 }

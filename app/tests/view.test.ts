@@ -64,6 +64,7 @@ describe("detail texts", () => {
     expect(formatBytes(2048)).toBe("2 kB");
     expect(formatBytes(466e6)).toBe("466 MB");
     expect(formatBytes(1.1e9)).toBe("1.1 GB");
+    expect(formatBytes(182.4e9)).toBe("182 GB");
   });
 
   it("follow each step's unit from the shared list", () => {

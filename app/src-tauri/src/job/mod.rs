@@ -7,7 +7,6 @@
 
 mod events;
 mod failure;
-mod time_left;
 mod transcript;
 mod view;
 
@@ -16,9 +15,9 @@ use std::time::{Duration, Instant};
 
 use lectern_cookie_reader::CookieFile;
 
+use crate::system::time_left::TimeLeft;
 pub use events::{Events, Sink};
 pub use failure::JobFailure;
-use time_left::TimeLeft;
 pub use transcript::{Saved, Transcript, duration};
 pub use view::{JobView, StepId};
 

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { SettingsTab } from "./screens/settings/props";
 
@@ -10,6 +10,7 @@ import { useDrops } from "./hooks/useDrops";
 import { useGeneralSettings, type General } from "./hooks/useGeneralSettings";
 import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
+import { useFirstRun, type FirstRun } from "./hooks/useFirstRun";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
 import { useUpdate, type Updates } from "./hooks/useUpdate";
@@ -32,7 +33,7 @@ export function App() {
   const drops = useDrops();
   const updates = useUpdate();
   const { view, settingsTab, navigate, openBrowserSettings } = useView();
-  const [firstRunDone, setFirstRunDone] = useState(false);
+  const firstRun = useFirstRun(choice);
   const { setup } = models;
   const { asking, quit, keep, work } = useQuitWhileWorking(jobs.state, setup);
   const quitDialog = asking && work && <QuitDialog work={work} onQuit={quit} onKeep={keep} />;
@@ -40,10 +41,10 @@ export function App() {
 
   if (setup.phase === "checking" || choice === undefined || general === undefined) return <AppShell>{null}</AppShell>;
   // Outside the app (`choice` is null) there is no browser to choose.
-  if (choice && choice.chosen === null && !firstRunDone) {
-    return <FirstRunScreen choice={choice} onChoose={choose} onDone={() => setFirstRunDone(true)} />;
+  if (choice && firstRun.showing) {
+    return <FirstRunScreen choice={choice} start={firstRun.start} onChoose={choose} onDone={firstRun.finish} />;
   }
-  if (setup.phase !== "ready") return <SetupFrame setup={setup} models={models} firstRun={firstRunDone} quitDialog={quitDialog} />;
+  if (setup.phase !== "ready") return <SetupFrame setup={setup} models={models} firstRun={firstRun} quitDialog={quitDialog} />;
   // Leaving a finished job checks the models again, in case they went missing.
   const backToStart = () => {
     jobs.reset();
@@ -78,8 +79,8 @@ interface SetupFrameProps {
   setup: ComponentProps<typeof SetupScreen>["setup"];
   /** The download's calls. */
   models: ReturnType<typeof useModels>;
-  /** Whether this is the first run's last step. */
-  firstRun: boolean;
+  /** The first run, whose last step this is if the user went through it. */
+  firstRun: FirstRun;
   /** The quit question, while it is asked. */
   quitDialog: ReactNode;
 }
@@ -89,7 +90,14 @@ function SetupFrame(props: SetupFrameProps) {
   const { setup, models, firstRun, quitDialog } = props;
   return (
     <div className="frame">
-      <SetupScreen setup={setup} firstRun={firstRun} onDownload={models.download} onPause={models.pause} />
+      <SetupScreen
+        setup={setup}
+        firstRun={firstRun.done}
+        onDownload={models.download}
+        onPause={models.pause}
+        onBack={firstRun.back}
+        onContinue={models.finish}
+      />
       {quitDialog}
     </div>
   );
