@@ -98,18 +98,24 @@ pub fn export_name(source: &Path, dir: &Path) -> String {
     named(&naming::free_stem(&stem, |s| dir.join(named(s)).exists()))
 }
 
-/// Copies the transcript file `source` to `target`: first to a new file beside `target`,
-/// then renamed over it. A file replaced is never left half written, and choosing the
+/// Copies the transcript file `source` to `target` (see [`replace`]): choosing the
 /// transcript itself leaves it as it was instead of emptying it.
 pub fn export(source: &Path, target: &Path) -> std::io::Result<()> {
-    let mut part = target.as_os_str().to_owned();
-    part.push(".part");
-    let part = PathBuf::from(part);
-    let copied = std::fs::copy(source, &part).and_then(|_| std::fs::rename(&part, target));
-    if copied.is_err() {
-        let _ = std::fs::remove_file(&part);
+    replace(target, |fresh| std::fs::copy(source, fresh).map(|_| ()))
+}
+
+/// Puts a new `target` in place: `write` fills a new file beside it, which is then renamed
+/// over `target`, so a crash or a failed write never leaves it half written. The new file is
+/// removed if anything fails.
+fn replace(target: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut fresh = target.as_os_str().to_owned();
+    fresh.push(".new");
+    let fresh = PathBuf::from(fresh);
+    let done = write(&fresh).and_then(|()| std::fs::rename(&fresh, target));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&fresh);
     }
-    copied
+    done
 }
 
 /// Deletes the four files of a transcript. A file already gone is not an error; a kept
@@ -279,6 +285,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "the transcript");
         assert!(export(&dir.join("gone.txt"), &other).is_err());
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "the transcript");
-        assert!(!dir.join("old.txt.part").exists());
+        assert!(!dir.join("old.txt.new").exists());
     }
 }
