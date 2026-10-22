@@ -3,9 +3,9 @@
 #   zsh scripts/publish-update.sh <version>
 # First a release v<version> of the website's repository (LECTERN_SITE_REPO) with the update
 # archive and the DMG, the changelog's section as notes. Then latest.json goes into the
-# website's folder (LECTERN_SITE_DIR) as public/updates/latest.json, committed and pushed to
-# main, which deploys the site. Last, it waits until the feed the app reads names the
-# version. The release comes first because latest.json links to the archive in it.
+# website's folder (LECTERN_SITE_DIR) as public/updates/latest.json, committed with a copy of
+# CHANGELOG.md and pushed to main, which deploys the site. Last, it waits until the feed the
+# app reads names the version. The release comes first because latest.json links to the archive in it.
 set -e
 root=${0:A:h:h}
 bundle=$root/app/src-tauri/target/release/bundle
@@ -46,12 +46,14 @@ release() {
   rm $notes
 }
 
-# Commits latest.json for version $1 to the website and pushes it.
+# Commits latest.json and the changelog for version $1 to the website and pushes them. The
+# site's /changelog page shows its copy of the changelog, as its build cannot read this repo.
 publish_feed() {
   local target=$site_dir/public/updates/latest.json
   mkdir -p ${target:h}
   cp $feed $target
-  git -C $site_dir add public/updates/latest.json
+  cp $root/CHANGELOG.md $site_dir/src/content/CHANGELOG.md
+  git -C $site_dir add public/updates/latest.json src/content/CHANGELOG.md
   git -C $site_dir commit -q -m "chore: publish the update to Lectern $1"
   git -C $site_dir push -q
 }
