@@ -4,6 +4,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+- Export's save dialog opens in Downloads, with a name not taken there. Saving over the transcript itself emptied it; the copy is now written to a new file first, so the transcript stays as it was.
+
 ## [0.1.0] - 2026-10-22
 
 The first beta for macOS (Apple Silicon, macOS 13 or later).

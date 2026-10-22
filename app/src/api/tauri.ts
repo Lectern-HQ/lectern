@@ -217,8 +217,8 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
 export type ExportFormat = string;
 
 /**
- * Exports transcript `id` as `format`: Rust asks where with the
- * system's save dialog. Resolves to where it went (`~/...`), or null if the user closed the dialog.
+ * Exports transcript `id` as `format`: Rust asks where with the system's save dialog, which
+ * opens in Downloads. Resolves to where it went (`~/...`), or null if the user closed the dialog.
  */
 export function exportTranscript(format: ExportFormat, id: number): Promise<string | null> {
   return invoke<string | null>("export_transcript", { format, id });

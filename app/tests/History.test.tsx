@@ -48,7 +48,7 @@ beforeEach(() => {
   fake.handlers.set("history_rows", () => ROWS);
   fake.handlers.set("open_history", (args) => opened(args.id as number));
   fake.handlers.set("delete_history", (args) => ROWS.filter((r) => r.id !== args.id));
-  fake.handlers.set("export_transcript", () => "~/Desktop/a.srt");
+  fake.handlers.set("export_transcript", () => "~/Downloads/a.srt");
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 });
 
@@ -100,7 +100,7 @@ describe("the History screen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Export Macroeconomics II, Lecture 7" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /\.srt/ }));
-    expect(await screen.findByText("Exported to ~/Desktop/a.srt.")).toBeTruthy();
+    expect(await screen.findByText("Exported to ~/Downloads/a.srt.")).toBeTruthy();
     expect(invoke).toHaveBeenLastCalledWith("export_transcript", { format: "srt", id: 2 });
   });
 

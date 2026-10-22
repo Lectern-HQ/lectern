@@ -37,14 +37,18 @@ pub fn safe_name(title: &str) -> String {
 /// `<date> <title>`, with ` (2)`, ` (3)`... added if a transcript with that name exists.
 pub fn file_stem(out_dir: &Path, date: &str, title: &str) -> String {
     let base = format!("{date} {}", safe_name(title));
-    let taken = |stem: &str| {
+    free_stem(&base, |stem| {
         SavedFiles::at(out_dir, stem)
             .all()
             .iter()
             .any(|p| p.exists())
-    };
-    if !taken(&base) {
-        return base;
+    })
+}
+
+/// `base`, or `base (2)`, `base (3)`... : the first that `taken` says is free.
+pub fn free_stem(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(base) {
+        return base.to_owned();
     }
     (2..)
         .map(|n| format!("{base} ({n})"))
