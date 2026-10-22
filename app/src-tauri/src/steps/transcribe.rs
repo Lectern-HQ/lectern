@@ -174,10 +174,10 @@ pub fn fix_starts_in_silence(segments: Vec<Segment>, silences: &[Silence]) -> Ve
             let containing = silences
                 .iter()
                 .find(|s| segment.start >= s.start && s.end.is_some_and(|end| segment.start < end));
-            if let Some(end) = containing.and_then(|s| s.end) {
-                if end < segment.end {
-                    segment.start = end;
-                }
+            if let Some(end) = containing.and_then(|s| s.end)
+                && end < segment.end
+            {
+                segment.start = end;
             }
             segment
         })
