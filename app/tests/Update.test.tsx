@@ -35,17 +35,20 @@ afterEach(() => {
 });
 
 describe("the update banner", () => {
-  it("offers a published version, installs it with its progress, and says why it failed", async () => {
+  it("offers a published version, installs it with its progress, and offers Retry when it failed", async () => {
     render(<Area />);
     expect(await screen.findByText("Lectern 0.2.0 is available")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Install and restart" }));
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());
     act(() => fake.sendProgress({ done: 12e6, total: 40e6 }));
-    expect(screen.getByText("12 MB of 40 MB")).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "Update" })).toBeTruthy();
+    expect(screen.getByText("Downloading Lectern 0.2.0")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Update download" }).getAttribute("aria-valuenow")).toBe("30");
     await act(async () => failInstall({ kind: "other", detail: "the update could not be installed: signature" }));
-    expect(screen.getByText(/the update could not be installed: signature/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Install and restart" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Lectern 0.2.0 could not be installed");
+    expect(screen.getByText(/Lectern keeps working with the version you have\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("progressbar", { name: "Update download" }).getAttribute("aria-valuenow")).toBe("0");
   });
 
   it("shows nothing when updates are not set up, the app is up to date, or the check failed", async () => {

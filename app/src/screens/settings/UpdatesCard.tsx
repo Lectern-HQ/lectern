@@ -1,6 +1,7 @@
 import { UpdateInstall } from "../../components/UpdateInstall";
 import type { Updates } from "../../hooks/useUpdate";
 import { APP_NAME } from "../../job/messages";
+import { updateView } from "../../job/updateView";
 
 /** Checking for a newer version by hand, and what the last check found. Nothing while
  *  updates are not set up, since then nothing is ever checked. */
@@ -12,9 +13,7 @@ export function UpdatesCard({ updates }: { updates: Updates }) {
       <h2 className="settings-h">Updates</h2>
       <p className="t-cap">Check for a new version of {APP_NAME}, with nothing that identifies you.</p>
       {status?.kind === "available" ? (
-        <div className="t-cap">
-          <UpdateInstall updates={updates} note={`${APP_NAME} ${status.version} is available.`} />
-        </div>
+        <AvailableVersion updates={updates} version={status.version} />
       ) : (
         <div>
           <button className="btn btn-sm" type="button" onClick={check} disabled={status === undefined}>
@@ -25,5 +24,16 @@ export function UpdatesCard({ updates }: { updates: Updates }) {
         </div>
       )}
     </section>
+  );
+}
+
+/** The published version, as the update banner words it: available, downloading, or failed. */
+function AvailableVersion({ updates, version }: { updates: Updates; version: string }) {
+  const view = updateView(updates, version);
+  return (
+    <div className="t-cap" role={view.tone === "warn" ? "alert" : undefined}>
+      <span className="strong">{view.title}.</span> {view.body}
+      <UpdateInstall view={view} onInstall={updates.install} />
+    </div>
   );
 }

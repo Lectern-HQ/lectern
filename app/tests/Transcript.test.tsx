@@ -62,6 +62,7 @@ describe("the transcript view", () => {
     expect(screen.getByText("1h 45min")).toBeTruthy();
     expect(screen.getByText("0:38:41")).toBeTruthy();
     expect(screen.getByRole("separator").textContent).toBe("Break skipped, 17 min");
+    expect(screen.getByText("Break skipped, 17 min", { selector: ".chip" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(onBack).toHaveBeenCalled();
   });

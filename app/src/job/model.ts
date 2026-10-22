@@ -26,6 +26,8 @@ export interface Step {
   readonly progress?: number;
   /** A short line under the step, for example "212 MB of 466 MB". */
   readonly detail?: string;
+  /** About how many minutes the step has left, when Rust can tell. */
+  readonly minutesLeft?: number;
 }
 
 /** One transcription job, as last sent by Rust, with what the user asked for. */
@@ -70,6 +72,11 @@ export function waitingJob(id: string, source: string, language: string): Job {
 /** The job once its command failed with `failure`. Its state stays what Rust sent. */
 export function withFailure(job: Job, failure: JobFailure): Job {
   return { ...job, failure };
+}
+
+/** About how many minutes the running step has left, when Rust can tell. */
+export function minutesLeft(job: Job): number | undefined {
+  return job.steps.find((step) => step.state === "running")?.minutesLeft;
 }
 
 /** Share of the whole job that is done, 0 to 1, weighted by how long each step takes. */

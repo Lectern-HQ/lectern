@@ -70,11 +70,21 @@ describe("transcribing a lecture", () => {
     expect(screen.getByText(/stays awake/)).toBeTruthy();
   });
 
+  it("shows the whole job's progress, and how long is left once Rust can tell", async () => {
+    await startTranscribing();
+    send(viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1 }));
+    expect(screen.getByRole("progressbar", { name: "Overall progress" })).toBeTruthy();
+    expect(screen.queryByText(/min left/)).toBeNull();
+
+    send(viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1, minutesLeft: 2 }));
+    expect(screen.getByText("About 2 min left")).toBeTruthy();
+  });
+
   it("shows where the transcript was saved when the job is done", async () => {
     await startTranscribing();
     send(doneView());
     // Rust says the job is done a moment before the transcript arrives.
-    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
     await act(async () =>
       finishJob({
         title: "Politics of International Economic Relations (1)",
@@ -99,7 +109,7 @@ describe("transcribing a lecture", () => {
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
     expect(screen.getByLabelText("Search in transcript")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText("Your transcript is ready", { selector: "span" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Transcribe another lecture" }));
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });
@@ -108,7 +118,8 @@ describe("transcribing a lecture", () => {
     await startTranscribing();
     send(viewAt("download", "failed"));
     await act(async () => failJob({ kind: "sessionExpired", browser: "Dia" }));
-    expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Transcribing your lecture" })).toBeTruthy();
+    expect(screen.getByText("Login expired")).toBeTruthy();
     expect(screen.getByText("Your login has expired")).toBeTruthy();
     expect(screen.getByText(/^Open any lecture in Dia, then try again\./)).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
@@ -117,6 +128,22 @@ describe("transcribing a lecture", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
     await screen.findByRole("heading", { name: "Transcribing your lecture" });
+  });
+
+  it("goes to the Browser tab, or back with the link and the cookies.txt guide, from a failed login", async () => {
+    await startTranscribing();
+    send(viewAt("login", "failed"));
+    await act(async () => failJob({ kind: "appBound", browser: "Google Chrome" }));
+    fireEvent.click(screen.getByRole("button", { name: "Log in with a cookies.txt instead" }));
+    expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
+    expect((screen.getByRole("switch", { name: /cookies\.txt/ }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    await screen.findByRole("heading", { name: "Transcribing your lecture" });
+    await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
+    expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("offers no Retry when trying again cannot help", async () => {
@@ -136,12 +163,12 @@ describe("transcribing a lecture", () => {
 
   it("asks before cancelling, and stops the job when confirmed", async () => {
     await startTranscribing();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(screen.getByRole("alertdialog", { name: "Stop this transcription?" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep going" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop and discard" }));
     expect(invoke).toHaveBeenCalledWith("cancel_job");
     await act(async () => failJob({ kind: "cancelled" }));
@@ -154,7 +181,8 @@ describe("transcribing a lecture", () => {
     await startTranscribing();
     await act(async () => failJob({ kind: "diskFull" }));
     send(viewAt("save", "failed"));
-    expect(screen.getByRole("heading", { name: "The transcription stopped" })).toBeTruthy();
+    expect(screen.getByText("Your disk is full")).toBeTruthy();
+    expect(screen.getByText("Not enough disk space")).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back to start" })).toBeTruthy();
   });
@@ -164,7 +192,7 @@ describe("transcribing a lecture", () => {
     send(doneView());
     await act(async () => failJob("the work folder could not be emptied: busy"));
     expect(screen.getByText("The work folder could not be emptied: busy.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
   it("ignores states from a job the user already left", async () => {
@@ -222,7 +250,8 @@ describe("the main screen's first visit", () => {
     fake.handlers.set("history_rows", () => []);
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Recent" })).toBeTruthy();
-    expect(screen.getByText("No transcripts yet. Your finished transcripts will appear here.")).toBeTruthy();
+    expect(screen.getByText("Your transcripts will appear here. They are saved on this computer only.")).toBeTruthy();
+    expect(screen.getByText("Example: https://mediaserver.unige.ch/play/311754")).toBeTruthy();
     expect(screen.getByText(/Open the lecture in your browser, copy its address from the top bar/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "See all" })).toBeNull();
   });
@@ -255,7 +284,7 @@ describe("the main screen's Recent list", () => {
     }));
     render(<App />);
     const recent = await screen.findByRole("region", { name: "Recent" });
-    expect(within(recent).getByText("2 Oct 2026, French, 2h 02min")).toBeTruthy();
+    expect(within(recent).getByText("French, 2 Oct 2026, 2h 02min")).toBeTruthy();
     expect(within(recent).queryByText("Oldest lecture")).toBeNull();
     fireEvent.click(within(recent).getByRole("button", { name: /Droit des obligations/ }));
     expect(await screen.findByRole("heading", { name: "Droit des obligations, cours 5" })).toBeTruthy();

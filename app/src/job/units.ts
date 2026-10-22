@@ -40,7 +40,7 @@ export function formatDay(day: string): string {
   return `${date} ${MONTHS[month - 1] ?? ""} ${year}`;
 }
 
-/** The minutes a step has left, as the design writes them: `about 2 min left`. */
+/** The minutes a job has left, as the design writes them: `About 2 min left`. */
 export function timeLeft(minutes: number): string {
-  return `about ${minutes} min left`;
+  return `About ${minutes} min left`;
 }

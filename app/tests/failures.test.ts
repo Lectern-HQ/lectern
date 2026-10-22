@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import shared from "../shared/failures.json";
-import { failureMessage, toFailure, type JobFailure } from "../src/job/failures";
+import { failureMessage, toFailure, withFailureReason, type JobFailure } from "../src/job/failures";
+import type { Step } from "../src/job/model";
 
 describe("failures from the Rust side", () => {
   it("are kept when they have a known kind", () => {
@@ -48,10 +49,12 @@ describe("failure messages", () => {
       body:
         "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then try again. " +
         "Lectern could check Google Chrome, Firefox only with Full Disk Access, which lets an app read all " +
-        "your files, Mail and Messages included, so choosing another browser in Settings is the better choice. " +
+        "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
         "Lectern could not check Brave.",
       retry: true,
       error: false,
+      step: "Not logged in to the site",
+      action: "chooseBrowser",
     });
   });
 
@@ -72,6 +75,8 @@ describe("failure messages", () => {
       body: "Microsoft Edge is open and keeps its login locked. Quit Microsoft Edge, then try again.",
       retry: true,
       error: false,
+      step: "Browser is open",
+      action: undefined,
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
     expect(access.title).toBe("Lectern cannot read Google Chrome");
@@ -81,7 +86,23 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
       "Google Chrome keeps its login to itself",
     );
-    expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("choose Allow");
+    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).action).toBe("cookiesFile");
+    expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("Try again and choose Allow");
+  });
+
+  it("put where the failed step stopped and why in its line, as the design writes it", () => {
+    const steps: Step[] = [
+      { id: "login", state: "done", detail: "Dia, a.ch" },
+      { id: "download", state: "failed", progress: 0.08, detail: "120 MB of 1.5 GB" },
+    ];
+    expect(withFailureReason(steps, undefined)).toBe(steps);
+    const full = withFailureReason(steps, { kind: "diskFull" });
+    expect(full.map((s) => s.detail)).toEqual(["Dia, a.ch", "Stopped at 8%, not enough disk space"]);
+    expect(withFailureReason(steps, { kind: "other", detail: "boom" })[1].detail).toBe("Stopped at 8%");
+    const login: Step[] = [{ id: "login", state: "failed", detail: "Dia, a.ch" }];
+    const expired = withFailureReason(login, { kind: "sessionExpired", browser: "Dia" });
+    expect(expired[0].detail).toBe("Login expired");
+    expect(withFailureReason(login, { kind: "other", detail: "" })[0].detail).toBe("Dia, a.ch");
   });
 
   it("say to open a lecture in the browser whose login expired", () => {

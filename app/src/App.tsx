@@ -1,7 +1,9 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
+import type { SettingsTab } from "./screens/settings/props";
+
 import type { BrowserChoice } from "./api/tauri";
-import { AppShell, type View } from "./components/AppShell";
+import { AppShell } from "./components/AppShell";
 import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
 import { useDrops } from "./hooks/useDrops";
@@ -11,6 +13,7 @@ import { useJob } from "./hooks/useJob";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
 import { useUpdate, type Updates } from "./hooks/useUpdate";
+import { useView } from "./hooks/useView";
 import { chosenBrowser } from "./job/browsers";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
@@ -28,7 +31,7 @@ export function App() {
   const settings = useGeneralSettings();
   const drops = useDrops();
   const updates = useUpdate();
-  const [view, setView] = useState<View>("transcribe");
+  const { view, settingsTab, navigate, openBrowserSettings } = useView();
   const [firstRunDone, setFirstRunDone] = useState(false);
   const { setup } = models;
   const { asking, quit, keep, work } = useQuitWhileWorking(jobs.state, setup);
@@ -47,9 +50,10 @@ export function App() {
     void models.check();
   };
   return (
-    <AppShell view={view} onNavigate={setView}>
-      {view === "settings" && settingsScreen({ choice, choose, settings, updates, modelBytes: models.status?.totalBytes })}
-      {view === "history" && <HistoryArea onTranscribe={() => setView("transcribe")} />}
+    <AppShell view={view} onNavigate={navigate}>
+      {view === "settings" &&
+        settingsScreen({ choice, choose, settings, updates, modelBytes: models.status?.totalBytes, tab: settingsTab })}
+      {view === "history" && <HistoryArea onTranscribe={() => navigate("transcribe")} />}
       {view === "transcribe" && (
         <MainArea
           jobs={jobs}
@@ -58,7 +62,8 @@ export function App() {
           onDeleteDropped={settings.chooseDeleteDropped}
           onBackToStart={backToStart}
           updates={updates}
-          onNavigate={setView}
+          onNavigate={navigate}
+          onChangeBrowser={openBrowserSettings}
           browser={chosenBrowser(choice)}
         />
       )}
@@ -107,10 +112,12 @@ interface SettingsState {
   updates: Updates;
   /** The speech model's size, once Rust has said. */
   modelBytes?: number;
+  /** The tab shown first. */
+  tab: SettingsTab;
 }
 
 /** The Settings screen with Rust's settings and the calls that change them. */
-function settingsScreen({ choice, choose, settings, updates, modelBytes }: SettingsState) {
+function settingsScreen({ choice, choose, settings, updates, modelBytes, tab }: SettingsState) {
   return (
     <SettingsScreen
       choice={choice}
@@ -122,6 +129,7 @@ function settingsScreen({ choice, choose, settings, updates, modelBytes }: Setti
       onDeleteDropped={(remove) => void settings.chooseDeleteDropped(remove)}
       updates={updates}
       modelBytes={modelBytes}
+      initialTab={tab}
     />
   );
 }

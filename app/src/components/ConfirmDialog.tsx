@@ -16,15 +16,24 @@ interface Props {
   onConfirm: () => void;
   /** Called when the user keeps things as they are. */
   onKeep: () => void;
-  /** A third answer, between the two, if the question has one. */
-  other?: { label: string; onClick: () => void };
 }
 
-/** Asks before something that cannot be undone or needs the user's word. The safe choice
- *  has the focus. */
+/** Asks before something that cannot be undone or needs the user's word. The right-hand
+ *  button has the focus: the safe choice before a `danger` action, the action itself when
+ *  it is `primary`. */
 export function ConfirmDialog(props: Props) {
-  const { title, body, confirmLabel, confirmTone = "danger", keepLabel, onConfirm, onKeep, other } = props;
-  const keepClass = confirmTone === "danger" ? "btn btn-primary" : "btn";
+  const { title, body, confirmLabel, confirmTone = "danger", keepLabel, onConfirm, onKeep } = props;
+  const danger = confirmTone === "danger";
+  const confirm = (
+    <button className={`btn btn-${confirmTone}`} type="button" autoFocus={!danger} onClick={onConfirm}>
+      {confirmLabel}
+    </button>
+  );
+  const keep = (
+    <button className={danger ? "btn btn-primary" : "btn"} type="button" autoFocus={danger} onClick={onKeep}>
+      {keepLabel}
+    </button>
+  );
   const titleId = useId();
   return (
     <div className="scrim">
@@ -34,17 +43,8 @@ export function ConfirmDialog(props: Props) {
         </h2>
         <p className="text2 dialog-body">{body}</p>
         <div className="dialog-actions">
-          <button className={`btn btn-${confirmTone}`} type="button" onClick={onConfirm}>
-            {confirmLabel}
-          </button>
-          {other && (
-            <button className="btn" type="button" onClick={other.onClick}>
-              {other.label}
-            </button>
-          )}
-          <button className={keepClass} type="button" autoFocus onClick={onKeep}>
-            {keepLabel}
-          </button>
+          {danger ? confirm : keep}
+          {danger ? keep : confirm}
         </div>
       </div>
     </div>

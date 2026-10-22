@@ -84,15 +84,31 @@ describe("dropping a cookies.txt", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("says when the file has no login for the site, and goes back to the browser on Remove", async () => {
+  it("says when the file has no login for the site, and opens the guide again on Change", async () => {
     dropped = { fileName: "export.txt", host: "mediaserver.unige.ch", count: 0 };
     general = { ...general, deleteDropped: false };
     await withLink();
     act(() => fake.sendDrop({ kind: "taken", fileName: "export.txt" }));
     expect(await screen.findByText("export.txt has no login for mediaserver.unige.ch")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(invoke).toHaveBeenCalledWith("forget_dropped");
     expect(await screen.findByText("Using your Dia login")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Log in with a cookies.txt" })).toBeTruthy();
+    expect((screen.getByRole("switch", { name: /cookies\.txt instead/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("stops using the file when the cookies.txt switch is turned off", async () => {
+    general = { ...general, deleteDropped: false };
+    await withLink();
+    act(() => fake.sendDrop({ kind: "taken", fileName: "cookies.txt" }));
+    await screen.findByText("Using cookies.txt for mediaserver.unige.ch");
+    const toggle = screen.getByRole("switch", { name: /cookies\.txt instead/ }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    expect(invoke).toHaveBeenCalledWith("forget_dropped");
+    expect(await screen.findByText("Using your Dia login")).toBeTruthy();
+    expect(toggle.checked).toBe(false);
+    expect(screen.queryByRole("region", { name: "Log in with a cookies.txt" })).toBeNull();
   });
 
   it("says why Rust refused a drop", async () => {
@@ -115,7 +131,7 @@ describe("dropping a cookies.txt", () => {
     await withLink();
     fireEvent.click(screen.getByText("Log in with a cookies.txt instead"));
     const steps = screen.getAllByRole("listitem").map((item) => item.textContent);
-    expect(steps.at(-1)).toBe("You can also drop a cookies.txt anywhere in this window.");
+    expect(steps.at(-1)).toContain("You can also drop a cookies.txt anywhere in this window.");
     expect(screen.getByRole("img", { name: "Drop zone for a cookies.txt file" }).textContent).toBe("Drop your cookies.txt here");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("watch_drops", expect.anything()));
   });

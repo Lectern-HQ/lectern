@@ -219,7 +219,7 @@ describe("Settings", () => {
     fake.handlers.set("install_update", () => new Promise(() => undefined));
     fireEvent.click(within(card).getByRole("button", { name: "Install and restart" }));
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());
-    expect(within(card).getByRole("progressbar", { name: "Update" })).toBeTruthy();
+    expect(within(card).getByRole("progressbar", { name: "Update download" })).toBeTruthy();
   });
 
   it("shows the installed speech model with its size", async () => {
