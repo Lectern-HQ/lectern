@@ -108,7 +108,7 @@ describe("the transcript view", () => {
   });
 
   it("exports through Rust in the format picked from the menu", async () => {
-    fake.handlers.set("export_transcript", () => "~/Desktop/a.srt");
+    fake.handlers.set("export_transcript", () => "~/Downloads/a.srt");
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     const menu = screen.getByRole("menu", { name: "Export as" });
     expect(
@@ -119,7 +119,7 @@ describe("the transcript view", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: /\.srt/ }));
     expect(screen.queryByRole("menu")).toBeNull();
     expect(invoke).toHaveBeenCalledWith("export_transcript", { format: "srt", id: 7 });
-    expect((await screen.findByRole("status")).textContent).toBe("Exported to ~/Desktop/a.srt.");
+    expect((await screen.findByRole("status")).textContent).toBe("Exported to ~/Downloads/a.srt.");
   });
 
   it("says nothing when the save dialog is closed, and Rust's reason when it fails", async () => {

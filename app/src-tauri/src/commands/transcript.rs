@@ -3,17 +3,18 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_dialog::DialogExt;
 
 use super::in_background;
 use crate::history;
 use crate::places;
+use crate::steps::save;
 
-/// Exports transcript `id` as `format` (`txt`, `srt` or
-/// `vtt`): Rust asks where with the system's save dialog and copies the file there. Returns
-/// where it went, as the window shows it, or nothing if the user closed the dialog. The
-/// window never passes a path.
+/// Exports transcript `id` as `format` (`txt`, `srt` or `vtt`): Rust asks where with the
+/// system's save dialog, which opens in Downloads with a name free there, and copies the
+/// file (see [`save::export`]). Returns where it went, as the window shows it, or nothing if
+/// the user closed the dialog. The window never passes a path.
 #[tauri::command]
 pub async fn export_transcript<R: Runtime>(
     app: AppHandle<R>,
@@ -21,13 +22,18 @@ pub async fn export_transcript<R: Runtime>(
     id: u64,
 ) -> Result<Option<String>, String> {
     let source = transcript_file(&app, id, &format)?;
-    let name = places::file_name(&source);
+    let downloads = app
+        .path()
+        .download_dir()
+        .map_err(|e| format!("no Downloads folder: {e}"))?;
+    let name = save::export_name(&source, &downloads);
     let dialog = app.clone();
     let picked = in_background(move || {
         dialog
             .dialog()
             .file()
             .set_title("Export the transcript")
+            .set_directory(downloads)
             .set_file_name(name)
             .add_filter(format.clone(), &[format.as_str()])
             .blocking_save_file()
@@ -39,7 +45,7 @@ pub async fn export_transcript<R: Runtime>(
     let target = target
         .into_path()
         .map_err(|e| format!("this place cannot be used: {e}"))?;
-    std::fs::copy(&source, &target).map_err(|e| format!("the file could not be saved: {e}"))?;
+    save::export(&source, &target).map_err(|e| format!("the file could not be saved: {e}"))?;
     Ok(Some(places::shown_path(&app, &target)))
 }
 

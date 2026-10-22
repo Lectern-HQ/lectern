@@ -89,6 +89,29 @@ pub fn write(
     Ok(files)
 }
 
+/// The name to suggest for exporting `source` into `dir`: its own, or with ` (2)`, ` (3)`...
+/// when a file in `dir` has that name.
+pub fn export_name(source: &Path, dir: &Path) -> String {
+    let stem = source.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = source.extension().unwrap_or_default().to_string_lossy();
+    let named = |stem: &str| format!("{stem}.{extension}");
+    named(&naming::free_stem(&stem, |s| dir.join(named(s)).exists()))
+}
+
+/// Copies the transcript file `source` to `target`: first to a new file beside `target`,
+/// then renamed over it. A file replaced is never left half written, and choosing the
+/// transcript itself leaves it as it was instead of emptying it.
+pub fn export(source: &Path, target: &Path) -> std::io::Result<()> {
+    let mut part = target.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let copied = std::fs::copy(source, &part).and_then(|_| std::fs::rename(&part, target));
+    if copied.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    copied
+}
+
 /// Deletes the four files of a transcript. A file already gone is not an error; a kept
 /// recording is left alone.
 pub fn remove(files: &SavedFiles) -> std::io::Result<()> {
@@ -231,5 +254,31 @@ mod tests {
         let files = SavedFiles::at(&dir, "s");
         std::fs::create_dir(&files.txt).unwrap();
         assert!(remove(&files).is_err());
+    }
+
+    #[test]
+    fn the_suggested_export_name_is_free_in_that_folder() {
+        let dir = TempFolder::new("export-name");
+        let source = dir.join("2026-10-14 Algebra.txt");
+        let elsewhere = TempFolder::new("export-name-elsewhere");
+        assert_eq!(export_name(&source, &elsewhere), "2026-10-14 Algebra.txt");
+        std::fs::write(&source, "x").unwrap();
+        assert_eq!(export_name(&source, &dir), "2026-10-14 Algebra (2).txt");
+    }
+
+    #[test]
+    fn exporting_over_the_transcript_itself_keeps_it() {
+        let dir = TempFolder::new("export");
+        let source = dir.join("2026-10-14 Algebra.txt");
+        std::fs::write(&source, "the transcript").unwrap();
+        export(&source, &source).unwrap();
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), "the transcript");
+        let other = dir.join("old.txt");
+        std::fs::write(&other, "old").unwrap();
+        export(&source, &other).unwrap();
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "the transcript");
+        assert!(export(&dir.join("gone.txt"), &other).is_err());
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "the transcript");
+        assert!(!dir.join("old.txt.part").exists());
     }
 }
