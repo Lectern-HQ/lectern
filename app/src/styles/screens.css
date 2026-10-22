@@ -116,16 +116,21 @@
 .transcript-title-row { align-items: flex-start; }
 .transcript-title { font-size: 24px; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.transcript-tools { display: flex; gap: 8px; align-items: center; }
+.transcript-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .transcript-search { width: 240px; gap: 6px; }
+.transcript-search:has(.search-count) { width: 300px; }
 .search-count { white-space: nowrap; }
 .grow { flex: 1; }
 .status-line { margin: 0; }
 .transcript-body { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding-top: 6px; }
+/* The text runs to the window's bottom edge (over .main's padding) and fades out there; the
+   padding lets the last lines scroll clear of the fade. */
+.transcript-body { mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); padding-bottom: 64px; margin-bottom: -32px; }
 .menu-anchor { position: relative; }
-.menu { position: absolute; top: 42px; right: 0; width: 230px; z-index: 4; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
-.menu-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.menu { position: absolute; top: 42px; right: 0; width: 270px; z-index: 4; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.menu-item { display: flex; justify-content: space-between; gap: 14px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--accent-soft); }
+.menu-label { padding: 6px 10px 2px; }
 .reading .tr { padding: 10px 0; }
 .reading .tr .ts { color: var(--text3); opacity: 1; }
 .reading .tr p { font-size: 17px; }

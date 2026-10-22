@@ -3,6 +3,7 @@ import { useState } from "react";
 import { deleteHistory, historyRows, type ExportFormat, type HistoryRow, type Transcript } from "../api/tauri";
 import { usePastTranscript } from "./usePastTranscript";
 import { useSaved } from "./useSaved";
+import type { Notice } from "../components/Toast";
 import { useTranscriptActions } from "./useTranscriptActions";
 
 /** History as Rust keeps it, and what the user can do with a row. */
@@ -11,8 +12,10 @@ export interface History {
   rows: HistoryRow[] | null | undefined;
   /** The transcript opened for reading, if any. */
   reading?: Transcript;
-  /** The last action's result, for the status line. */
-  status?: string;
+  /** Why reading, opening or deleting failed, for the status line. */
+  problem?: string;
+  /** How the last copy or export went, for the toast. */
+  notice?: Notice;
   /** Opens a transcript for reading. */
   open: (id: number) => void;
   /** Goes back from the transcript to the list. */
@@ -42,7 +45,8 @@ export function useHistory(): History {
   return {
     rows: value,
     reading,
-    status: past.problem ?? actions.status,
+    problem: past.problem,
+    notice: actions.notice,
     open: (id) => past.open(id, setReading),
     close: () => setReading(undefined),
     copy: (id) => past.open(id, (transcript) => actions.copy(transcript.text)),

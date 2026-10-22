@@ -6,6 +6,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { HistoryList } from "../components/HistoryList";
 import { SearchBox } from "../components/SearchBox";
 import { StatusLine } from "../components/StatusLine";
+import { Toast } from "../components/Toast";
 import type { History } from "../hooks/useHistory";
 import { matches } from "../job/search";
 import { TranscriptScreen } from "./TranscriptScreen";
@@ -24,7 +25,7 @@ const PLACEHOLDER_ROWS = 5;
 export function HistoryScreen({ history }: Props) {
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<HistoryRow>();
-  const { rows, reading, status } = history;
+  const { rows, reading, problem, notice } = history;
   if (reading) return <TranscriptScreen transcript={reading} backLabel="Back to History" onBack={history.close} />;
   return (
     <section className="history screen-col">
@@ -34,7 +35,7 @@ export function HistoryScreen({ history }: Props) {
           <SearchBox label="Search transcripts" className="history-search" query={query} onQuery={setQuery} />
         )}
       </div>
-      <StatusLine text={status} />
+      <StatusLine text={problem} />
       <HistoryBody history={history} query={query} onDelete={setDeleting} />
       {deleting && (
         <ConfirmDialog
@@ -49,6 +50,7 @@ export function HistoryScreen({ history }: Props) {
           onKeep={() => setDeleting(undefined)}
         />
       )}
+      <Toast notice={notice} />
     </section>
   );
 }

@@ -30,7 +30,7 @@ export function SearchField({ query, onQuery, current, total, onStep }: Props) {
     >
       {query.trim() && (
         <>
-          <span className="t-cap mono search-count" aria-live="polite">
+          <span className="t-cap search-count" aria-live="polite">
             {total ? `${current + 1} of ${total}` : "No match"}
           </span>
           <button className="ib ib-sm" type="button" aria-label="Previous match" onClick={() => onStep(-1)}>

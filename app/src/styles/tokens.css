@@ -31,6 +31,8 @@
   --r-sm: 4px;
   --r-md: 4px;
   --r-lg: 8px;
+  /* The sidebar's width, so a toast can center on the main area */
+  --side-w: 188px;
 
   /* Bricolage Grotesque and Newsreader ship with the app (fonts.css); the rest are fallbacks. */
   --display: "Bricolage Grotesque", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;

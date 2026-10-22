@@ -1,12 +1,13 @@
 import { useState } from "react";
 
 import { exportTranscript, showTranscript, type ExportFormat } from "../api/tauri";
+import type { Notice } from "../components/Toast";
 import { sentence } from "../job/messages";
 
-/** What the transcript view can do with the transcript, and the line saying how it went. */
+/** What the transcript view can do with the transcript, and the toast saying how it went. */
 export interface TranscriptActions {
-  /** The last action's result, for the status line. */
-  status?: string;
+  /** The last action's result, for the toast. */
+  notice?: Notice;
   /** Copies `text` (the `.txt` as Rust sent it). */
   copy: (text: string) => void;
   /** Has Rust export transcript `id` as `format`. */
@@ -17,17 +18,18 @@ export interface TranscriptActions {
 
 /** Copy, export and Show in Finder; export and Finder are done by Rust. */
 export function useTranscriptActions(): TranscriptActions {
-  const [status, setStatus] = useState<string>();
-  const failed = (reason: unknown) => setStatus(sentence(reason));
+  const [notice, setNotice] = useState<Notice>();
+  const done = (text: string) => setNotice({ text, ok: true });
+  const failed = (reason: unknown) => setNotice({ text: sentence(reason), ok: false });
   return {
-    status,
+    notice,
     copy: (text) =>
       void navigator.clipboard.writeText(text).then(
-        () => setStatus("Copied the whole transcript."),
-        () => setStatus("The transcript could not be copied."),
+        () => done("Copied the whole transcript."),
+        () => failed("The transcript could not be copied."),
       ),
     exportAs: (format, id) =>
-      void exportTranscript(format, id).then((place) => setStatus(place ? `Exported to ${place}.` : undefined), failed),
+      void exportTranscript(format, id).then((place) => (place ? done(`Exported to ${place}.`) : setNotice(undefined)), failed),
     show: (id) => void showTranscript(id).catch(failed),
   };
 }

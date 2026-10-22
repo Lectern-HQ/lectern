@@ -115,7 +115,7 @@ describe("the transcript view", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual([".txtPlain text", ".srtSubtitles", ".vttWeb subtitles"]);
+    ).toEqual(["Plain text.txt", "Subtitles.srt", "Web subtitles.vtt"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: /\.srt/ }));
     expect(screen.queryByRole("menu")).toBeNull();
     expect(invoke).toHaveBeenCalledWith("export_transcript", { format: "srt", id: 7 });
@@ -146,5 +146,22 @@ describe("the transcript view", () => {
     fake.handlers.set("show_transcript", () => Promise.reject("no transcript has been made yet"));
     fireEvent.click(screen.getByRole("button", { name: "Show in Finder" }));
     expect((await screen.findByRole("status")).textContent).toBe("No transcript has been made yet.");
+  });
+
+  it("shows how an action went in a toast that goes away by itself and comes back for a new one", async () => {
+    writeText.mockResolvedValue(undefined);
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Copy all" }));
+      await act(async () => {});
+      expect(screen.getByRole("status").textContent).toBe("Copied the whole transcript.");
+      act(() => vi.advanceTimersByTime(4000));
+      expect(screen.queryByRole("status")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Copy all" }));
+      await act(async () => {});
+      expect(screen.getByRole("status").textContent).toBe("Copied the whole transcript.");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
