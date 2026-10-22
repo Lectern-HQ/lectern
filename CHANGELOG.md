@@ -4,6 +4,8 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-10-22
+
 The first beta for macOS (Apple Silicon, macOS 13 or later).
 
 ### Added
@@ -26,4 +28,5 @@ The first beta for macOS (Apple Silicon, macOS 13 or later).
 - The window has no permissions of its own: Rust runs every tool, reads every file and opens every dialog.
 - The bundled tools are pinned and checked: yt-dlp's signature, the built ffmpeg (LGPL) and whisper.cpp; every binary is signed with the hardened runtime.
 
-[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/main...dev
+[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.1.0...dev
+[0.1.0]: https://github.com/Lectern-HQ/lectern/releases/tag/v0.1.0
