@@ -32,7 +32,7 @@
 .browser-col { width: 660px; }
 .foot-next { height: 40px; font-size: 14px; min-width: 130px; }
 .plain { border: 0; padding: 0; margin: 0; min-width: 0; }
-.bi-name { flex: 1; }
+.bi-name { flex: 1; font-weight: 500; }
 .numbered { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .numbered li { display: flex; gap: 12px; }
 
@@ -41,9 +41,11 @@
 .welcome-text { display: flex; flex-direction: column; gap: 20px; max-width: 400px; }
 .welcome-text .t-display { font-size: 32px; }
 .welcome-promise { font-size: 16px; }
+.welcome-mark { width: 44px; height: 44px; fill: var(--accent); }
+.welcome-steps { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--text2); }
 .welcome-start { min-width: 180px; }
 .welcome .foot-line { gap: 20px; }
-.welcome .plane { width: 44%; flex: none; padding: 112px 40px 0; overflow: hidden; position: relative; }
+.welcome .plane { width: 420px; flex: none; padding: 112px 40px 0; overflow: hidden; position: relative; }
 .welcome .plane .tr p { max-width: 34ch; }
 .welcome .plane::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(to bottom, transparent, var(--accent)); }
 

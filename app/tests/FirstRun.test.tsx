@@ -39,7 +39,9 @@ async function toTheBrowserList() {
   render(<App />);
   expect(await screen.findByText("Everything stays on your computer.")).toBeTruthy();
   expect(screen.getByText("Step 1 of 4")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Get started" }));
+  expect(screen.getByRole("img", { name: "Lectern" })).toBeTruthy();
+  expect(screen.getByText("Download the speech model, once.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getByRole("heading", { name: "Which browser do you watch your lectures in?" })).toBeTruthy();
 }
 
@@ -71,7 +73,7 @@ describe("the first run", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
     expect(radio("Safari").checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("button", { name: "Get started" })).toBeTruthy();
+    expect(screen.getByText("Everything stays on your computer.")).toBeTruthy();
   });
 
   it("explains both for a browser that needs Full Disk Access and the Keychain", async () => {
@@ -129,6 +131,6 @@ describe("the first run", () => {
     fake.handlers.set("browsers", () => ({ ...FIRST_RUN, chosen: "dia" }));
     render(<App />);
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
-    expect(screen.queryByText("Get started")).toBeNull();
+    expect(screen.queryByText("Everything stays on your computer.")).toBeNull();
   });
 });
