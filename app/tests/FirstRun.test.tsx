@@ -124,6 +124,8 @@ describe("the first run", () => {
     fake.handlers.set("browsers", () => ({ chosen: null, browsers: [], guess: null }));
     await toTheBrowserList();
     expect(screen.getByText(/found no browser it can read/)).toBeTruthy();
+    expect(screen.getByText(/Install a browser such as Safari/)).toBeTruthy();
+    expect(screen.queryByText("You can change this later in Settings.")).toBeNull();
     expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
   });
 

@@ -43,7 +43,7 @@ export function BrowserScreen({ choice, onChoose, onBack }: Props) {
           onPick={setPicked}
           guess={choice.guess}
         />
-        <div className="t-cap">You can change this later in Settings.</div>
+        {choice.browsers.length > 0 && <div className="t-cap">You can change this later in Settings.</div>}
         <div className="foot">
           <button className="btn btn-quiet" type="button" onClick={onBack}>
             Back

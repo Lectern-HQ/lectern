@@ -33,6 +33,8 @@
 .foot-next { height: 40px; font-size: 14px; min-width: 130px; }
 .plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .bi-name { flex: 1; font-weight: 500; }
+.card.no-browser { display: flex; gap: 12px; align-items: flex-start; padding: 20px; }
+.no-browser p { margin: 4px 0 0; }
 .numbered { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .numbered li { display: flex; gap: 12px; }
 
