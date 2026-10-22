@@ -151,10 +151,28 @@ function check(program, binary) {
   }
 }
 
-/** Where the source of each built tool is, as its licence asks (LGPL for ffmpeg). */
+/**
+ * The licence a tool's release file comes under as a whole, when it differs from the
+ * project's own (yt-dlp_macos bundles GPLv3+ code): downloaded, then checked against its pin.
+ */
+function combinedLicense(tool) {
+  const file = join(CACHE, `${tool.program}-${tool.combinedLicense.name}`);
+  download(tool.combinedLicense.url, file);
+  const actual = sha256(file);
+  if (actual !== tool.combinedLicense.sha256) {
+    throw new Error(`${tool.program}: ${tool.combinedLicense.name} has SHA-256 ${actual}, pinned ${tool.combinedLicense.sha256}`);
+  }
+  return file;
+}
+
+/** Where the source of each tool is, as its licence asks (LGPL for ffmpeg, GPL for yt-dlp). */
 const SOURCES = PINS.tools
-  .filter((t) => t.repository)
-  .map((t) => `${t.program} source: ${t.repository} at ${t.commit}${t.options ? `, built with ${t.options.join(" ")}` : ""}\n`)
+  .filter((t) => t.repository || t.source)
+  .map((t) =>
+    t.source
+      ? `${t.program} source: ${t.source}\n`
+      : `${t.program} source: ${t.repository} at ${t.commit}${t.options ? `, built with ${t.options.join(" ")}` : ""}\n`,
+  )
   .join("");
 
 mkdirSync(join(OUT, "licenses"), { recursive: true });
@@ -166,6 +184,9 @@ for (const tool of PINS.tools) {
   chmodSync(target, 0o755);
   check(tool.program, target);
   copyFileSync(license, join(OUT, "licenses", `${tool.program}-${tool.license.name}`));
+  if (tool.combinedLicense) {
+    copyFileSync(combinedLicense(tool), join(OUT, "licenses", `${tool.program}-${tool.combinedLicense.name}`));
+  }
   made.push(`${tool.program} ${tool.version}: ${sha256(target)}`);
 }
 writeFileSync(join(OUT, "licenses", "VERSIONS.txt"), `${made.join("\n")}\n${SOURCES}`);
