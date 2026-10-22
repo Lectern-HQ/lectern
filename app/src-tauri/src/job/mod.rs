@@ -124,17 +124,8 @@ where
         .title
         .unwrap_or_else(|| save::FALLBACK_TITLE.into());
     let stem = save::file_stem(request.output_dir, request.date, &title);
-    let about = About {
-        version: save::ABOUT_VERSION,
-        made: made_now(),
-        title,
-        language: request.language.into(),
-        date: request.date.into(),
-        duration: duration(&segments, &audio.silences),
-        media: request
-            .keep_media
-            .then(|| save::kept_name(&downloaded.file, &stem)),
-    };
+    let length = duration(&segments, &audio.silences);
+    let about = describe(request, title, &downloaded.file, &stem, length);
     let speech = Speech {
         segments: &segments,
         silences: &audio.silences,
@@ -149,6 +140,20 @@ where
         segments,
         silences: audio.silences,
     }))
+}
+
+/// What a transcript says about itself, for its `.json` file and History. A kept recording is
+/// named after `stem`, like the transcript files.
+fn describe(request: &Request, title: String, recording: &Path, stem: &str, length: f64) -> About {
+    About {
+        version: save::ABOUT_VERSION,
+        made: made_now(),
+        title,
+        language: request.language.into(),
+        date: request.date.into(),
+        duration: length,
+        media: request.keep_media.then(|| save::kept_name(recording, stem)),
+    }
 }
 
 /// Now, in milliseconds since 1970: when a transcript is made, and so its id in History. One
