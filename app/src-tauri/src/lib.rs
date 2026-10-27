@@ -19,6 +19,7 @@ mod drops;
 mod history;
 mod job;
 mod jobs;
+mod licence;
 mod listener;
 mod once;
 mod places;
@@ -47,10 +48,8 @@ pub fn run() {
         // permission, which the test below checks.
         .plugin(tauri_plugin_dialog::init())
         // Rust checks for and installs updates; the window has no updater permission.
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(jobs::Jobs::default())
-        .manage(drops::Drops::default())
-        .manage(quit::QuitWatch::default())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = with_state(builder)
         .on_window_event(window::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::job::start_job,
@@ -77,7 +76,12 @@ pub fn run() {
             commands::quit::watch_quit,
             commands::quit::quit_app,
             commands::updates::check_update,
-            commands::updates::install_update
+            commands::updates::install_update,
+            commands::licence::licence_status,
+            commands::licence::activate_licence,
+            commands::licence::remove_licence,
+            commands::licence::renew_licence,
+            commands::licence::open_plan_page
         ])
         .setup(setup);
     #[cfg(target_os = "macos")]
@@ -88,6 +92,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("the app window could not be opened")
         .run(on_run_event);
+}
+
+/// The state the commands share: the one job, the dropped file, the quit question and the
+/// last licence renewal.
+fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
+        .manage(jobs::Jobs::default())
+        .manage(drops::Drops::default())
+        .manage(quit::QuitWatch::default())
+        .manage(licence::renewal::Renewals::default())
 }
 
 /// At start: empties the work folder, moves an old History into the transcripts and names

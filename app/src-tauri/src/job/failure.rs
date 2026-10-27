@@ -97,6 +97,8 @@ pub enum JobFailure {
         /// What happened, in words without any link.
         detail: String,
     },
+    /// No plan covers the lecture and the free lectures are used.
+    NoPlan,
     /// The user pressed Cancel.
     Cancelled,
     /// Anything else, in words from the step that failed. Never holds cookie values or

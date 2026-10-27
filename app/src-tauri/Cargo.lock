@@ -2149,11 +2149,13 @@ dependencies = [
 name = "lectern"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "fs4",
  "lectern-cookie-reader",
  "parking_lot",
  "reqwest",
+ "ring",
  "rustix",
  "rustls",
  "serde",

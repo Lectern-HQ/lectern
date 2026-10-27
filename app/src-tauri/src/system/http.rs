@@ -1,5 +1,6 @@
 //! Downloading over HTTPS, asynchronously: the caller awaits the reply and each chunk of
-//! its body, so it can stop waiting the moment the user presses Cancel.
+//! its body, so it can stop waiting the moment the user presses Cancel. Also short JSON
+//! requests, such as renewing a licence.
 //!
 //! Only HTTPS is allowed (`Client::secure`); certificates are checked against the
 //! system's trusted roots. The client is the one the updater uses (`reqwest` with
@@ -17,6 +18,10 @@ const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const WHOLE_DOWNLOAD_LIMIT: Duration = Duration::from_secs(6 * 60 * 60);
 /// Redirects followed at most (the model host sends one, to its file store).
 const MAX_REDIRECTS: usize = 5;
+/// Longest wait for a whole short request, such as renewing a licence.
+const SHORT_REQUEST_LIMIT: Duration = Duration::from_secs(20);
+/// The most bytes read from a short request's reply; a licence key is far smaller.
+const MAX_SHORT_REPLY: usize = 16 * 1024;
 
 /// Makes requests with the app's settings.
 pub struct Client(reqwest::Client);
@@ -61,6 +66,39 @@ impl Client {
         }
         request.send().await.map(Reply).map_err(|e| describe(&e))
     }
+
+    /// Sends `body` as JSON to `url` and reads the whole reply, at most
+    /// [`MAX_SHORT_REPLY`] bytes, within [`SHORT_REQUEST_LIMIT`]. Fails with why, in words
+    /// without any link.
+    pub async fn post_json(&self, url: &str, body: &serde_json::Value) -> Result<Answer, String> {
+        let request = self
+            .0
+            .post(url)
+            .timeout(SHORT_REQUEST_LIMIT)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body.to_string());
+        let mut reply = request.send().await.map(Reply).map_err(|e| describe(&e))?;
+        let mut bytes = Vec::new();
+        while let Some(chunk) = reply.next().await? {
+            bytes.extend(chunk);
+            if bytes.len() > MAX_SHORT_REPLY {
+                return Err("the server's reply was too long".into());
+            }
+        }
+        Ok(Answer {
+            status: reply.head().status,
+            body: bytes,
+        })
+    }
+}
+
+/// A short request's whole reply.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Answer {
+    /// The HTTP status, for example 200.
+    pub status: u16,
+    /// The reply's body.
+    pub body: Vec<u8>,
 }
 
 /// A reply whose head has arrived; its body is read chunk by chunk.
@@ -141,7 +179,7 @@ fn caused_by<E: std::error::Error + 'static>(error: &(dyn std::error::Error + 's
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::server::Server;
+    use crate::testing::server::{Behaviour, Server};
 
     /// The head and the whole body of a GET of `url` from byte `from`, or why it failed.
     fn get(client: &Client, url: &str, from: u64) -> Result<(Head, Vec<u8>), String> {
@@ -191,6 +229,32 @@ mod tests {
             assert!(why.starts_with("the connection failed"), "{why}");
             assert!(!why.contains("127.0.0.1") && !why.contains("sig"), "{why}");
         }
+    }
+
+    #[test]
+    fn a_short_request_sends_its_json_and_reads_the_reply() {
+        let server = Server::new(b"{\"key\":\"k\"}".to_vec(), Behaviour::Answer(409));
+        let sent = serde_json::json!({"licenceId": "sub_1"});
+        let answer =
+            tauri::async_runtime::block_on(Client::plain().post_json(&server.url(), &sent));
+        let whole = Answer {
+            status: 409,
+            body: b"{\"key\":\"k\"}".to_vec(),
+        };
+        assert_eq!(answer, Ok(whole));
+        assert_eq!(server.bodies(), [sent.to_string()]);
+    }
+
+    #[test]
+    fn a_short_request_stops_at_a_reply_that_is_too_long() {
+        let server = Server::new(vec![b'x'; MAX_SHORT_REPLY + 1], Behaviour::Answer(200));
+        let sent = serde_json::json!({});
+        let answer =
+            tauri::async_runtime::block_on(Client::plain().post_json(&server.url(), &sent));
+        assert_eq!(answer, Err("the server's reply was too long".into()));
+        let refused =
+            tauri::async_runtime::block_on(Client::secure().post_json(&server.url(), &sent));
+        assert_eq!(refused, Err("the server offered an insecure link".into()));
     }
 
     /// An error with another one behind it, as a request error has its TLS error.

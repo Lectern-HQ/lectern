@@ -1,14 +1,17 @@
 //! Running a transcription job and stopping it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
+
+use chrono::Utc;
 
 use super::exclusive;
 use crate::drops::Drops;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
+use crate::licence;
 use crate::places::{self, Places};
 use crate::settings;
 use crate::steps::transcribe::Whisper;
@@ -21,7 +24,8 @@ use crate::system::work;
 /// Runs the job for the lecture at `link`, transcribed in `language` (a code from
 /// `app/shared/languages.json`). The job's whole state goes to `on_event` each time it
 /// changes, ending failed or cancelled if the job did; `cancel_job` stops it. The window
-/// never passes file paths: every file stays in the work folder.
+/// never passes file paths: every file stays in the work folder. Refused when no plan
+/// covers the lecture and the free lectures are used.
 #[tauri::command]
 pub async fn start_job<R: Runtime>(
     app: AppHandle<R>,
@@ -30,24 +34,61 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
-    let chosen = settings::chosen_browser(&app);
-    let keep_media = settings::keep_media(&app);
     let dropped = app.state::<Drops>().file();
-    let job_dropped = dropped.clone();
-    // Only for the login line in Settings: a site that cannot be remembered changes nothing
-    // for the job, which checks the link itself.
-    drop(settings::remember_site(&app, &link));
+    let asked = Asked {
+        link,
+        language,
+        dropped: dropped.clone(),
+    };
     // The window may have closed; the job goes on until it ends or is cancelled.
     let mut events = Events::new(move |view| drop(on_event.send(view)));
-    let in_job = events.clone();
-    let result = exclusive(&app, &jobs, move |places, cancel| {
-        let mut events = in_job;
+    let result = if licence::may_transcribe(&app, Utc::now()) {
+        run_in_slot(&app, &jobs, asked, events.clone()).await
+    } else {
+        Err(JobFailure::NoPlan)
+    };
+    // A job that could not start (no plan, another one runs, a folder is missing) ends its
+    // state here; one that ran has ended it already, and this changes nothing.
+    events.end(&result);
+    let transcript = remember(&app, result?);
+    // The transcript is saved either way; a count that cannot be saved costs the user nothing.
+    drop(licence::count_lecture(&app, Utc::now()));
+    if let Some(file) = dropped {
+        super::drops::delete_dropped_if_asked(&app, &file);
+    }
+    Ok(transcript)
+}
+
+/// What the window asked a job to do, kept until the job's thread takes it.
+struct Asked {
+    /// The lecture's link.
+    link: String,
+    /// The transcript's language code.
+    language: String,
+    /// The `cookies.txt` the user dropped, if any.
+    dropped: Option<PathBuf>,
+}
+
+/// Runs the job in the one job slot with the user's settings, sending its state to `events`,
+/// and empties the work folder after it.
+async fn run_in_slot<R: Runtime, F: Sink>(
+    app: &AppHandle<R>,
+    jobs: &Jobs,
+    asked: Asked,
+    mut events: Events<F>,
+) -> Result<Transcript, JobFailure> {
+    let chosen = settings::chosen_browser(app);
+    let keep_media = settings::keep_media(app);
+    // Only for the login line in Settings: a site that cannot be remembered changes nothing
+    // for the job, which checks the link itself.
+    drop(settings::remember_site(app, &asked.link));
+    exclusive(app, jobs, move |places, cancel| {
         let request = JobRequest {
-            link: &link,
-            language: &language,
+            link: &asked.link,
+            language: &asked.language,
             chosen,
             keep_media,
-            dropped: job_dropped.as_deref(),
+            dropped: asked.dropped.as_deref(),
         };
         let result = run_job(&places, &request, &cancel, &mut events);
         // The transcript is saved elsewhere; nothing in the work folder is kept.
@@ -56,15 +97,7 @@ pub async fn start_job<R: Runtime>(
         let result = result.and_then(|transcript| cleaned.map(|()| transcript));
         job::settle(result, &cancel, &mut events)
     })
-    .await;
-    // A job that could not start (another one runs, a folder is missing) ends its state
-    // here; one that ran has ended it already, and this changes nothing.
-    events.end(&result);
-    let transcript = remember(&app, result?);
-    if let Some(file) = dropped {
-        super::drops::delete_dropped_if_asked(&app, &file);
-    }
-    Ok(transcript)
+    .await
 }
 
 /// Remembers the folder a finished transcript was saved in, so History still finds it after

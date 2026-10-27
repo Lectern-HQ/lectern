@@ -1,0 +1,375 @@
+//! The licence: the first lectures are free, then a plan's key is needed. The key is saved
+//! in the settings and checked again each time it is read, so editing the settings file
+//! cannot make one; the free lectures are counted there too. Renewing a Monthly or Yearly
+//! key is the only time anything about the licence goes online (`renewal.rs`).
+
+pub mod key;
+pub mod renewal;
+
+use std::time::Instant;
+
+use chrono::{DateTime, Local, Utc};
+use serde::Serialize;
+use tauri::{AppHandle, Runtime};
+
+use crate::settings;
+use crate::system::http::Client;
+use key::{Licence, Plan};
+use renewal::{Heard, Outcome, Renewals};
+
+/// How many lectures are free before a plan is needed.
+pub const FREE_LECTURES: u32 = 3;
+/// What the window says for a key that does not check out, whatever the reason.
+const NOT_VALID: &str = "This key is not valid. Check that you copied all of it, then try again.";
+
+/// The public key the licence service signs with: `licence-key.public.txt`, 32 bytes in
+/// standard base64, the same file as in the licence service's repository.
+#[cfg(not(test))]
+fn public_key() -> Vec<u8> {
+    use base64::Engine;
+    let text = include_str!("../../licence-key.public.txt").trim();
+    base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .expect("licence-key.public.txt is base64, checked by a test")
+}
+
+/// The tests' public key, so tests can make keys; the real one is checked by a test below.
+#[cfg(test)]
+fn public_key() -> Vec<u8> {
+    key::tests::public_key()
+}
+
+/// The saved key, if there is one and it checks out.
+pub fn saved<R: Runtime>(app: &AppHandle<R>) -> Option<Licence> {
+    key::read(&settings::licence_key(app)?, &public_key()).ok()
+}
+
+/// Whether a plan covers a lecture at `now`: a saved key that has not ended.
+fn has_plan<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
+    saved(app).is_some_and(|licence| !licence.has_ended(now))
+}
+
+/// Whether a lecture may be transcribed at `now`: a plan covers it, or a free one is left.
+pub fn may_transcribe<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
+    has_plan(app, now) || settings::free_lectures_used(app) < FREE_LECTURES
+}
+
+/// Counts a finished lecture as free, unless a plan covered it.
+pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Result<(), String> {
+    if has_plan(app, now) {
+        return Ok(());
+    }
+    let used = settings::free_lectures_used(app).saturating_add(1);
+    settings::save_free_lectures_used(app, used)
+}
+
+/// Checks `text` and saves it as the licence key, in place of any earlier one. Refuses a
+/// key that does not check out, with the words the window shows.
+pub fn activate<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<(), String> {
+    let licence = key::read(text, &public_key()).map_err(|_| NOT_VALID.to_owned())?;
+    settings::save_licence_key(app, &licence.text)
+}
+
+/// Removes the saved key: Lectern is back on the free lectures.
+pub fn remove<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    settings::forget_licence_key(app)
+}
+
+/// Renews the saved key if it is due at `now` and was not asked about in the last hour:
+/// asks the licence service at `url` with `client`, saves a renewed key and remembers the
+/// answer in `renewals`.
+pub async fn renew<R: Runtime>(
+    app: &AppHandle<R>,
+    renewals: &Renewals,
+    client: &Client,
+    url: &str,
+    now: DateTime<Utc>,
+) -> Result<(), String> {
+    let Some(licence) = saved(app) else {
+        return Ok(());
+    };
+    if !renewal::is_due(&licence, now) || !renewals.may_ask(&licence.id, Instant::now()) {
+        return Ok(());
+    }
+    let outcome = renewal::ask(client, url, &licence, &public_key()).await;
+    renewals.record(&licence.id, Instant::now(), outcome.heard());
+    match outcome {
+        Outcome::Renewed(new) => settings::save_licence_key(app, &new.text),
+        _ => Ok(()),
+    }
+}
+
+/// What the window shows about the licence (`LicenceView` in `api/tauri.ts`).
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LicenceView {
+    /// Free lectures left.
+    free_left: u32,
+    /// Free lectures in all.
+    free_total: u32,
+    /// Whether a lecture may be transcribed now.
+    may_transcribe: bool,
+    /// The saved key's plan, if a key is saved.
+    plan: Option<PlanView>,
+    /// A notice for the main screen, near the end of a Monthly or Yearly plan.
+    notice: Option<Notice>,
+}
+
+/// The saved key's plan, as Settings shows it.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanView {
+    /// What it was bought as.
+    plan: Plan,
+    /// The buyer's email address.
+    email: String,
+    /// The day it ends on this computer's calendar, `YYYY-MM-DD`; none for Lifetime.
+    expires: Option<String>,
+    /// Whether it has ended.
+    ended: bool,
+}
+
+/// A notice for the main screen while a Monthly or Yearly plan is due for renewal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Notice {
+    /// The licence service said the plan is cancelled or unpaid.
+    NotRenewed,
+    /// The licence service could not be reached, and the plan ends within 3 days.
+    ConnectToRenew,
+}
+
+/// The licence as the window shows it at `now`, with what `renewals` heard.
+pub fn view<R: Runtime>(
+    app: &AppHandle<R>,
+    renewals: &Renewals,
+    now: DateTime<Utc>,
+) -> LicenceView {
+    let licence = saved(app);
+    let used = settings::free_lectures_used(app);
+    let heard = licence.as_ref().and_then(|l| renewals.last(&l.id));
+    LicenceView {
+        free_left: FREE_LECTURES.saturating_sub(used),
+        free_total: FREE_LECTURES,
+        may_transcribe: may_transcribe(app, now),
+        notice: licence.as_ref().and_then(|l| notice(l, heard, now)),
+        plan: licence.map(|l| PlanView {
+            ended: l.has_ended(now),
+            expires: l
+                .expires
+                .map(|end| end.with_timezone(&Local).format("%Y-%m-%d").to_string()),
+            plan: l.plan,
+            email: l.email,
+        }),
+    }
+}
+
+/// The notice for `licence` at `now`, given what the last renewal `heard`: none until it is
+/// due and none once it has ended (Settings and the main screen say so then).
+fn notice(licence: &Licence, heard: Option<Heard>, now: DateTime<Utc>) -> Option<Notice> {
+    let end = licence.expires?;
+    if !renewal::is_due(licence, now) || licence.has_ended(now) {
+        return None;
+    }
+    match heard? {
+        Heard::Refused => Some(Notice::NotRenewed),
+        Heard::Unreachable if now >= end - renewal::WARN_BEFORE => Some(Notice::ConnectToRenew),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::licence::key::tests::{FROM_SERVICE_LIFETIME, at, subscription};
+    use crate::testing::server::{Behaviour, Server};
+
+    /// A Yearly key for `sub_1` that ends at `expires`.
+    fn yearly(expires: &str) -> String {
+        subscription("yearly", "sub_1", expires)
+    }
+
+    /// Renews at `now`, asking the licence service at `url`.
+    fn renew_at(
+        app: &AppHandle<tauri::test::MockRuntime>,
+        renewals: &Renewals,
+        url: &str,
+        now: &str,
+    ) {
+        let client = Client::plain();
+        tauri::async_runtime::block_on(renew(app, renewals, &client, url, at(now))).unwrap();
+    }
+
+    #[test]
+    fn the_built_in_public_key_is_32_bytes_of_base64() {
+        use base64::Engine;
+        let text = include_str!("../../licence-key.public.txt").trim();
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(text)
+            .unwrap();
+        assert_eq!(bytes.len(), 32);
+    }
+
+    #[test]
+    fn three_lectures_are_free_then_a_plan_is_needed() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let now = at("2027-01-01T00:00:00Z");
+        for left in [3, 2, 1] {
+            assert_eq!(view(handle, &Renewals::default(), now).free_left, left);
+            assert!(may_transcribe(handle, now));
+            count_lecture(handle, now).unwrap();
+        }
+        let used_up = view(handle, &Renewals::default(), now);
+        assert_eq!((used_up.free_left, used_up.free_total), (0, 3));
+        assert!(!used_up.may_transcribe);
+        assert_eq!(used_up.plan, None);
+    }
+
+    #[test]
+    fn a_lecture_covered_by_a_plan_is_not_counted() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let now = at("2027-01-01T00:00:00Z");
+        activate(handle, FROM_SERVICE_LIFETIME).unwrap();
+        count_lecture(handle, now).unwrap();
+        assert_eq!(settings::free_lectures_used(handle), 0);
+        let shown = view(handle, &Renewals::default(), now);
+        let plan = shown.plan.unwrap();
+        assert_eq!(
+            (plan.plan, plan.expires, plan.ended),
+            (Plan::Lifetime, None, false)
+        );
+        assert_eq!(plan.email, "élodie@example.com");
+    }
+
+    #[test]
+    fn a_key_that_does_not_check_out_is_refused_and_the_old_one_kept() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, FROM_SERVICE_LIFETIME).unwrap();
+        assert_eq!(activate(handle, "pasted.wrong"), Err(NOT_VALID.to_owned()));
+        assert_eq!(saved(handle).unwrap().plan, Plan::Lifetime);
+    }
+
+    #[test]
+    fn an_edited_settings_file_does_not_make_a_key() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        settings::save_licence_key(handle, "forged.key").unwrap();
+        assert_eq!(saved(handle), None);
+        assert_eq!(
+            view(handle, &Renewals::default(), at("2027-01-01T00:00:00Z")).plan,
+            None
+        );
+    }
+
+    #[test]
+    fn an_ended_plan_is_back_on_the_used_free_lectures_until_removed() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let now = at("2027-03-20T00:00:00Z");
+        settings::save_free_lectures_used(handle, 3).unwrap();
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let ended = view(handle, &Renewals::default(), now);
+        assert!(!ended.may_transcribe);
+        assert!(ended.plan.as_ref().unwrap().ended);
+        assert_eq!(ended.notice, None);
+        remove(handle).unwrap();
+        assert_eq!(view(handle, &Renewals::default(), now).plan, None);
+    }
+
+    #[test]
+    fn a_due_key_is_renewed_and_saved() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let later = yearly("2028-03-19T10:00:00Z");
+        let reply = serde_json::json!({ "key": later }).to_string();
+        let server = Server::new(reply.into_bytes(), Behaviour::Answer(200));
+        let renewals = Renewals::default();
+        renew_at(handle, &renewals, &server.url(), "2027-03-14T00:00:00Z");
+        assert_eq!(saved(handle).unwrap().text, later);
+        assert_eq!(server.bodies(), [r#"{"licenceId":"sub_1"}"#]);
+        renew_at(handle, &renewals, &server.url(), "2027-03-14T00:00:00Z");
+        assert_eq!(server.bodies().len(), 1, "not due any more");
+    }
+
+    #[test]
+    fn a_key_that_is_not_due_or_none_at_all_asks_nothing() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let server = Server::new(Vec::new(), Behaviour::Status(500));
+        let renewals = Renewals::default();
+        renew_at(handle, &renewals, &server.url(), "2027-03-01T00:00:00Z");
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        renew_at(handle, &renewals, &server.url(), "2027-03-01T00:00:00Z");
+        activate(handle, FROM_SERVICE_LIFETIME).unwrap();
+        renew_at(handle, &renewals, &server.url(), "2027-03-18T00:00:00Z");
+        assert!(server.bodies().is_empty());
+    }
+
+    #[test]
+    fn a_refused_renewal_says_not_renewed_until_the_plan_ends() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let server = Server::new(Vec::new(), Behaviour::Status(409));
+        let renewals = Renewals::default();
+        renew_at(handle, &renewals, &server.url(), "2027-03-13T00:00:00Z");
+        let shown = view(handle, &renewals, at("2027-03-13T00:00:00Z"));
+        assert_eq!(shown.notice, Some(Notice::NotRenewed));
+        assert!(shown.may_transcribe);
+        assert_eq!(
+            view(handle, &renewals, at("2027-03-20T00:00:00Z")).notice,
+            None
+        );
+    }
+
+    #[test]
+    fn an_unreachable_service_asks_to_connect_only_in_the_last_three_days() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let renewals = Renewals::default();
+        renew_at(
+            handle,
+            &renewals,
+            &Server::closed_url(),
+            "2027-03-13T00:00:00Z",
+        );
+        assert_eq!(
+            view(handle, &renewals, at("2027-03-13T00:00:00Z")).notice,
+            None
+        );
+        let soon = view(handle, &renewals, at("2027-03-17T00:00:00Z"));
+        assert_eq!(soon.notice, Some(Notice::ConnectToRenew));
+    }
+
+    #[test]
+    fn the_view_is_sent_in_the_shape_the_window_reads() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let sent = serde_json::to_value(view(
+            handle,
+            &Renewals::default(),
+            at("2027-01-01T00:00:00Z"),
+        ))
+        .unwrap();
+        assert_eq!(sent["freeLeft"], 3);
+        assert_eq!(sent["mayTranscribe"], true);
+        assert_eq!(sent["plan"]["plan"], "yearly");
+        assert!(
+            sent["plan"]["expires"]
+                .as_str()
+                .unwrap()
+                .starts_with("2027-03-1")
+        );
+        assert_eq!(sent["notice"], serde_json::Value::Null);
+        assert_eq!(
+            serde_json::to_value(Notice::ConnectToRenew).unwrap(),
+            "connectToRenew"
+        );
+    }
+}

@@ -1,0 +1,103 @@
+//! The licence on the Settings screen's Licence tab, the Plans screen and the main screen.
+//! Each change returns the licence as it now stands.
+
+use chrono::Utc;
+use tauri::{AppHandle, Runtime, State};
+
+use crate::licence::renewal::{RENEW_URL, Renewals};
+use crate::licence::{self, LicenceView};
+use crate::shared;
+use crate::system::http::Client;
+
+/// The licence as it stands: free lectures left, the saved key's plan and any notice.
+/// Asks nothing online.
+#[tauri::command]
+pub fn licence_status<R: Runtime>(app: AppHandle<R>, renewals: State<'_, Renewals>) -> LicenceView {
+    licence::view(&app, &renewals, Utc::now())
+}
+
+/// Checks `key` on this computer and saves it, then returns the licence as it now stands.
+/// Refuses a key that does not check out, with the words to show.
+#[tauri::command]
+pub fn activate_licence<R: Runtime>(
+    app: AppHandle<R>,
+    renewals: State<'_, Renewals>,
+    key: String,
+) -> Result<LicenceView, String> {
+    licence::activate(&app, &key)?;
+    Ok(licence_status(app, renewals))
+}
+
+/// Removes the saved key, then returns the licence as it now stands.
+#[tauri::command]
+pub fn remove_licence<R: Runtime>(
+    app: AppHandle<R>,
+    renewals: State<'_, Renewals>,
+) -> Result<LicenceView, String> {
+    licence::remove(&app)?;
+    Ok(licence_status(app, renewals))
+}
+
+/// Renews a Monthly or Yearly key if it is due, sending only its licence id, then returns
+/// the licence as it now stands. Asks nothing online when no renewal is due.
+#[tauri::command]
+pub async fn renew_licence<R: Runtime>(
+    app: AppHandle<R>,
+    renewals: State<'_, Renewals>,
+) -> Result<LicenceView, String> {
+    licence::renew(&app, &renewals, &Client::secure(), RENEW_URL, Utc::now()).await?;
+    Ok(licence_status(app, renewals))
+}
+
+/// Opens `page` in the user's browser: a plan's payment page by its id, or `manage` for the
+/// page where a plan is managed or cancelled. The window names the page, never a link.
+#[tauri::command]
+pub fn open_plan_page(page: String) -> Result<(), String> {
+    let link = shared::plan_page(&page).ok_or_else(|| format!("unknown page: {page}"))?;
+    tauri_plugin_opener::open_url(link, None::<&str>)
+        .map_err(|e| format!("the browser could not be opened: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::Manager;
+
+    #[test]
+    fn the_licence_commands_return_the_licence_as_it_now_stands() {
+        let app = crate::settings::tests::app();
+        app.manage(Renewals::default());
+        let handle = app.handle().clone();
+        let state = || app.state::<Renewals>();
+        let plan = |view: LicenceView| serde_json::to_value(view).unwrap()["plan"]["plan"].clone();
+        assert_eq!(
+            plan(licence_status(handle.clone(), state())),
+            serde_json::Value::Null
+        );
+        let refused = activate_licence(handle.clone(), state(), "not a key".into());
+        assert!(refused.unwrap_err().starts_with("This key is not valid."));
+        let key = crate::licence::key::tests::FROM_SERVICE_LIFETIME.to_owned();
+        assert_eq!(
+            plan(activate_licence(handle.clone(), state(), key).unwrap()),
+            "lifetime"
+        );
+        let renewed = tauri::async_runtime::block_on(renew_licence(handle.clone(), state()));
+        assert_eq!(
+            plan(renewed.unwrap()),
+            "lifetime",
+            "a lifetime key asks nothing online"
+        );
+        assert_eq!(
+            plan(remove_licence(handle, state()).unwrap()),
+            serde_json::Value::Null
+        );
+    }
+
+    #[test]
+    fn only_known_pages_can_be_opened() {
+        assert_eq!(
+            open_plan_page("https://example.com".into()),
+            Err("unknown page: https://example.com".into())
+        );
+    }
+}

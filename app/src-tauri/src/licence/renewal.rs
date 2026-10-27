@@ -1,0 +1,269 @@
+//! Keeping a Monthly or Yearly key fresh. The licence service sets a key's end date 7 days
+//! after the paid period ends, so from 7 days before that date, when the next payment is
+//! taken, Lectern asks the service for the key with the new end date. Only the licence id
+//! is sent. An ended key is still renewed if the subscription was paid after all.
+
+use std::time::{Duration, Instant};
+
+use chrono::{DateTime, TimeDelta, Utc};
+use parking_lot::Mutex;
+use serde::Deserialize;
+
+use super::key::{self, Licence, Plan};
+use crate::system::http::{Answer, Client};
+
+/// Where the licence service renews keys.
+pub const RENEW_URL: &str = "https://licence.lecternstudy.com/renew";
+/// How long before its end date a key is renewed: the days the licence service adds after
+/// the paid period.
+const RENEW_BEFORE: TimeDelta = TimeDelta::days(7);
+/// How long before its end date the window asks the user to go online, when renewing
+/// could not reach the licence service.
+pub const WARN_BEFORE: TimeDelta = TimeDelta::days(3);
+/// The shortest time between two requests about the same key.
+const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// What the licence service said about renewing a key.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// A key for the same licence with a later end date, checked and ready to save.
+    Renewed(Licence),
+    /// The same end date: the next payment is not taken yet.
+    NotYet,
+    /// The subscription is cancelled, unpaid or unknown.
+    Refused,
+    /// The service could not be reached or gave no usable answer; asked again later.
+    Unreachable,
+}
+
+/// What the last request about a key heard, without the new key itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heard {
+    /// See [`Outcome::Renewed`].
+    Renewed,
+    /// See [`Outcome::NotYet`].
+    NotYet,
+    /// See [`Outcome::Refused`].
+    Refused,
+    /// See [`Outcome::Unreachable`].
+    Unreachable,
+}
+
+impl Outcome {
+    /// What is remembered of this answer.
+    pub fn heard(&self) -> Heard {
+        match self {
+            Self::Renewed(_) => Heard::Renewed,
+            Self::NotYet => Heard::NotYet,
+            Self::Refused => Heard::Refused,
+            Self::Unreachable => Heard::Unreachable,
+        }
+    }
+}
+
+/// Whether `licence` is renewed at `now`: Monthly or Yearly, from 7 days before its end date,
+/// and still after it.
+pub fn is_due(licence: &Licence, now: DateTime<Utc>) -> bool {
+    licence.plan != Plan::Lifetime && licence.expires.is_some_and(|end| now >= end - RENEW_BEFORE)
+}
+
+/// Asks the licence service at `url` to renew `licence`, sending only its id, and checks a
+/// new key against `public_key`.
+pub async fn ask(client: &Client, url: &str, licence: &Licence, public_key: &[u8]) -> Outcome {
+    let body = serde_json::json!({ "licenceId": licence.id });
+    match client.post_json(url, &body).await {
+        Ok(answer) => outcome(licence, &answer, public_key),
+        Err(_) => Outcome::Unreachable,
+    }
+}
+
+/// The licence service's reply when it has a key.
+#[derive(Deserialize)]
+struct Reply {
+    /// The key with the subscription's current end date.
+    key: String,
+}
+
+/// What `answer` means for `licence`. Too many requests and server errors pass; any other
+/// refusal (cancelled, unknown) says the plan was not renewed.
+fn outcome(licence: &Licence, answer: &Answer, public_key: &[u8]) -> Outcome {
+    match answer.status {
+        200 => renewed(licence, &answer.body, public_key),
+        429 => Outcome::Unreachable,
+        400..=499 => Outcome::Refused,
+        _ => Outcome::Unreachable,
+    }
+}
+
+/// The new key in `body`, if it is for the same licence and ends later. A key that does
+/// not check out is no answer.
+fn renewed(licence: &Licence, body: &[u8], public_key: &[u8]) -> Outcome {
+    let Ok(Reply { key }) = serde_json::from_slice(body) else {
+        return Outcome::Unreachable;
+    };
+    match key::read(&key, public_key) {
+        Ok(new) if new.id != licence.id => Outcome::Unreachable,
+        Ok(new) if new.expires > licence.expires => Outcome::Renewed(new),
+        Ok(_) => Outcome::NotYet,
+        Err(_) => Outcome::Unreachable,
+    }
+}
+
+/// The last request about a key in this run, so the service is asked at most once an hour
+/// per key and the window can say what it answered.
+#[derive(Default)]
+pub struct Renewals(Mutex<Option<Attempt>>);
+
+/// One request about a key.
+#[derive(Debug, Clone)]
+struct Attempt {
+    /// The licence asked about.
+    id: String,
+    /// When.
+    at: Instant,
+    /// What the service said.
+    heard: Heard,
+}
+
+impl Renewals {
+    /// Whether the licence `id` may be asked about at `now`.
+    pub fn may_ask(&self, id: &str, now: Instant) -> bool {
+        self.0.lock().as_ref().is_none_or(|last| {
+            last.id != id || now.saturating_duration_since(last.at) >= ASK_AGAIN_AFTER
+        })
+    }
+
+    /// Remembers that the licence `id` was asked about at `at` and what the service said.
+    pub fn record(&self, id: &str, at: Instant, heard: Heard) {
+        *self.0.lock() = Some(Attempt {
+            id: id.to_owned(),
+            at,
+            heard,
+        });
+    }
+
+    /// What the service said last about the licence `id`, if it was asked in this run.
+    pub fn last(&self, id: &str) -> Option<Heard> {
+        let last = self.0.lock();
+        last.as_ref().filter(|a| a.id == id).map(|a| a.heard)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::licence::key::tests::{at, public_key, subscription};
+    use crate::testing::server::{Behaviour, Server};
+
+    /// The Monthly test licence `sub_1`, ending at `expires`.
+    fn monthly(expires: &str) -> Licence {
+        key::read(&subscription("monthly", "sub_1", expires), &public_key()).unwrap()
+    }
+
+    /// A 200 reply carrying `key`.
+    fn reply_with(key: &str) -> Answer {
+        Answer {
+            status: 200,
+            body: serde_json::json!({ "key": key, "plan": "monthly" })
+                .to_string()
+                .into_bytes(),
+        }
+    }
+
+    #[test]
+    fn a_subscription_is_due_from_seven_days_before_its_end_and_after_it() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        assert!(!is_due(&licence, at("2027-03-12T09:59:59Z")));
+        assert!(is_due(&licence, at("2027-03-12T10:00:00Z")));
+        assert!(is_due(&licence, at("2027-05-01T00:00:00Z")));
+        let lifetime = key::read(key::tests::FROM_SERVICE_LIFETIME, &public_key()).unwrap();
+        assert!(!is_due(&lifetime, at("2127-01-01T00:00:00Z")));
+    }
+
+    #[test]
+    fn a_later_key_for_the_same_licence_renews_it() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let later = subscription("monthly", "sub_1", "2027-04-19T10:00:00Z");
+        let Outcome::Renewed(new) = outcome(&licence, &reply_with(&later), &public_key()) else {
+            panic!("not renewed");
+        };
+        assert_eq!(new.expires, Some(at("2027-04-19T10:00:00Z")));
+        assert_eq!(new.text, later);
+    }
+
+    #[test]
+    fn the_same_end_date_means_the_payment_is_not_taken_yet() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let same = reply_with(&licence.text);
+        assert_eq!(outcome(&licence, &same, &public_key()), Outcome::NotYet);
+    }
+
+    #[test]
+    fn a_key_for_another_licence_or_one_that_does_not_check_out_is_no_answer() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let other = subscription("monthly", "sub_2", "2027-04-19T10:00:00Z");
+        for answer in [
+            reply_with(&other),
+            reply_with("not.a key"),
+            Answer {
+                status: 200,
+                body: b"{}".to_vec(),
+            },
+        ] {
+            assert_eq!(
+                outcome(&licence, &answer, &public_key()),
+                Outcome::Unreachable
+            );
+        }
+    }
+
+    #[test]
+    fn refusals_say_not_renewed_and_busy_or_broken_servers_are_asked_again() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let with = |status| Answer {
+            status,
+            body: Vec::new(),
+        };
+        for status in [400, 404, 409, 422] {
+            assert_eq!(
+                outcome(&licence, &with(status), &public_key()),
+                Outcome::Refused
+            );
+        }
+        for status in [202, 429, 500, 502] {
+            assert_eq!(
+                outcome(&licence, &with(status), &public_key()),
+                Outcome::Unreachable
+            );
+        }
+    }
+
+    #[test]
+    fn asking_sends_only_the_licence_id() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let server = Server::new(Vec::new(), Behaviour::Status(409));
+        let asked = |url: &str| {
+            let key = public_key();
+            tauri::async_runtime::block_on(ask(&Client::plain(), url, &licence, &key))
+        };
+        assert_eq!(asked(&server.url()), Outcome::Refused);
+        assert_eq!(server.bodies(), [r#"{"licenceId":"sub_1"}"#]);
+        assert_eq!(asked(&Server::closed_url()), Outcome::Unreachable);
+    }
+
+    #[test]
+    fn the_service_is_asked_about_a_key_at_most_once_an_hour() {
+        let renewals = Renewals::default();
+        let start = Instant::now();
+        assert!(renewals.may_ask("sub_1", start));
+        assert_eq!(renewals.last("sub_1"), None);
+        renewals.record("sub_1", start, Heard::Unreachable);
+        assert!(!renewals.may_ask("sub_1", start + Duration::from_secs(60)));
+        assert!(renewals.may_ask("sub_2", start));
+        assert!(renewals.may_ask("sub_1", start + ASK_AGAIN_AFTER));
+        assert_eq!(renewals.last("sub_1"), Some(Heard::Unreachable));
+        assert_eq!(renewals.last("sub_2"), None);
+        assert_eq!(Outcome::Refused.heard(), Heard::Refused);
+        assert_eq!(Outcome::NotYet.heard(), Heard::NotYet);
+    }
+}

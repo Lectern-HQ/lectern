@@ -27,6 +27,10 @@ const LAST_SITE: &str = "lastSite";
 const OUTPUT: &str = "outputFolder";
 /// The key of the folders Lectern saved transcripts in, as full paths, for History.
 const HISTORY_FOLDERS: &str = "historyFolders";
+/// The key of the licence key the user activated, as text; checked again each time it is read.
+const LICENCE_KEY: &str = "licenceKey";
+/// The key of how many lectures were transcribed free.
+const FREE_LECTURES_USED: &str = "freeLecturesUsed";
 /// The file written and removed to check that Lectern can write in a chosen folder.
 const WRITE_CHECK: &str = ".lectern-write-check";
 
@@ -137,6 +141,35 @@ pub fn remember_history_folder<R: Runtime>(
     save(app, HISTORY_FOLDERS, all)
 }
 
+/// The licence key the user activated, if any, as saved: not checked here.
+pub fn licence_key<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    text(app, LICENCE_KEY)
+}
+
+/// Saves `key` as the activated licence key. The caller has checked it.
+pub fn save_licence_key<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<(), String> {
+    save(app, LICENCE_KEY, key)
+}
+
+/// Removes the activated licence key.
+pub fn forget_licence_key<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    change(app, |store| {
+        store.delete(LICENCE_KEY);
+    })
+}
+
+/// How many lectures were transcribed free; none until the first.
+pub fn free_lectures_used<R: Runtime>(app: &AppHandle<R>) -> u32 {
+    get(app, FREE_LECTURES_USED)
+        .and_then(|v| v.as_u64())
+        .map_or(0, |used| u32::try_from(used).unwrap_or(u32::MAX))
+}
+
+/// Saves how many lectures were transcribed free.
+pub fn save_free_lectures_used<R: Runtime>(app: &AppHandle<R>, used: u32) -> Result<(), String> {
+    save(app, FREE_LECTURES_USED, used)
+}
+
 /// `folder` as the settings file keeps it: its full path as text. A relative path, or one
 /// that is not valid text, cannot be saved.
 fn path_text(folder: &Path) -> Result<&str, String> {
@@ -178,16 +211,24 @@ fn text<R: Runtime>(app: &AppHandle<R>, key: &str) -> Option<String> {
     get(app, key)?.as_str().map(str::to_owned)
 }
 
-/// Writes `value` under `key` and saves the file: the one way a setting is saved.
+/// Writes `value` under `key` and saves the file.
 fn save<R: Runtime>(
     app: &AppHandle<R>,
     key: &str,
     value: impl Into<serde_json::Value>,
 ) -> Result<(), String> {
+    change(app, |store| store.set(key, value))
+}
+
+/// Changes the settings with `edit` and saves the file: the one way settings are changed.
+fn change<R: Runtime>(
+    app: &AppHandle<R>,
+    edit: impl FnOnce(&tauri_plugin_store::Store<R>),
+) -> Result<(), String> {
     let store = app
         .store(file())
         .map_err(|e| format!("the settings could not be opened: {e}"))?;
-    store.set(key, value);
+    edit(&store);
     store
         .save()
         .map_err(|e| format!("the settings could not be saved: {e}"))
@@ -347,6 +388,31 @@ pub mod tests {
         assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
         assert!(remember_site(handle, "ftp://x").is_err());
         assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
+    }
+
+    #[test]
+    fn the_licence_key_is_saved_and_removed() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(licence_key(handle), None);
+        save_licence_key(handle, "a.b").unwrap();
+        assert_eq!(licence_key(handle).as_deref(), Some("a.b"));
+        forget_licence_key(handle).unwrap();
+        assert_eq!(licence_key(handle), None);
+    }
+
+    #[test]
+    fn free_lectures_are_counted_from_none() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(free_lectures_used(handle), 0);
+        save_free_lectures_used(handle, 2).unwrap();
+        assert_eq!(free_lectures_used(handle), 2);
+        let store = handle.store(file()).unwrap();
+        store.set(FREE_LECTURES_USED, u64::MAX);
+        assert_eq!(free_lectures_used(handle), u32::MAX);
+        store.set(FREE_LECTURES_USED, "two");
+        assert_eq!(free_lectures_used(handle), 0);
     }
 
     #[test]
