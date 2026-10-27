@@ -4,6 +4,8 @@
 //! one item in the user's Keychain, read and written through Apple's Security framework.
 //! Elsewhere, until Windows has its own store, it is kept in the settings file.
 
+use std::sync::{Mutex, PoisonError};
+
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
@@ -17,6 +19,10 @@ const ACCOUNT: &str = "licence";
 /// How far the clock must move on before the latest time seen is saved again, so the
 /// Keychain is not written on every look.
 const SAVE_EVERY: TimeDelta = TimeDelta::hours(1);
+
+/// Held while the record is read and written back, so a lecture counted while the time is
+/// saved is never lost to the other's older copy.
+static CHANGING: Mutex<()> = Mutex::new(());
 
 /// What is kept: the free lectures used and the latest time seen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,8 +43,22 @@ pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Record, String> {
     }
 }
 
+/// Reads the record, hands it to `edit` and keeps what `edit` returns, if anything, with no
+/// other change in between. Returns the record as it now stands.
+pub fn change<R: Runtime>(
+    app: &AppHandle<R>,
+    edit: impl FnOnce(Record) -> Option<Record>,
+) -> Result<Record, String> {
+    let _held = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    let record = read(app)?;
+    match edit(record) {
+        Some(changed) => write(app, changed).map(|()| changed),
+        None => Ok(record),
+    }
+}
+
 /// Keeps `record` in place of the earlier one.
-pub fn write<R: Runtime>(app: &AppHandle<R>, record: Record) -> Result<(), String> {
+fn write<R: Runtime>(app: &AppHandle<R>, record: Record) -> Result<(), String> {
     let bytes = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
     backend::write(app, &bytes)
 }
@@ -47,18 +67,15 @@ pub fn write<R: Runtime>(app: &AppHandle<R>, record: Record) -> Result<(), Strin
 /// so turning it back gains nothing. Saves the clock's time once it is an hour past the last
 /// one kept. A store that cannot be read leaves the clock as it is.
 pub fn now<R: Runtime>(app: &AppHandle<R>, clock: DateTime<Utc>) -> DateTime<Utc> {
-    let Ok(record) = read(app) else {
-        return clock;
-    };
-    let latest = DateTime::from_timestamp(record.latest_seen, 0).unwrap_or_default();
-    if clock - latest >= SAVE_EVERY {
-        let seen = Record {
+    let mut latest = DateTime::<Utc>::default();
+    // Keeping the time is a safeguard; the licence works the same if it fails once.
+    drop(change(app, |record| {
+        latest = DateTime::from_timestamp(record.latest_seen, 0).unwrap_or_default();
+        (clock - latest >= SAVE_EVERY).then_some(Record {
             latest_seen: clock.timestamp(),
             ..record
-        };
-        // Keeping the time is a safeguard; the licence works the same if it fails once.
-        drop(write(app, seen));
-    }
+        })
+    }));
     clock.max(latest)
 }
 

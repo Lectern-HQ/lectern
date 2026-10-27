@@ -73,14 +73,13 @@ pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Resu
     if has_plan(app, now) {
         return Ok(());
     }
-    let record = vault::read(app)?;
-    vault::write(
-        app,
-        vault::Record {
+    vault::change(app, |record| {
+        Some(vault::Record {
             free_used: record.free_used.saturating_add(1),
             ..record
-        },
-    )
+        })
+    })
+    .map(drop)
 }
 
 /// Checks `text` and saves it as the licence key, in place of any earlier one. Refuses a
@@ -201,14 +200,12 @@ fn notice(licence: &Licence, heard: Option<Heard>, now: DateTime<Utc>) -> Option
 /// Marks every free lecture as used, for tests that start from there.
 #[cfg(test)]
 pub fn use_up_free_lectures<R: Runtime>(app: &AppHandle<R>) {
-    let record = vault::read(app).unwrap();
-    vault::write(
-        app,
-        vault::Record {
+    vault::change(app, |record| {
+        Some(vault::Record {
             free_used: FREE_LECTURES,
             ..record
-        },
-    )
+        })
+    })
     .unwrap();
 }
 
