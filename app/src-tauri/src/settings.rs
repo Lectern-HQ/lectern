@@ -29,8 +29,10 @@ const OUTPUT: &str = "outputFolder";
 const HISTORY_FOLDERS: &str = "historyFolders";
 /// The key of the licence key the user activated, as text; checked again each time it is read.
 const LICENCE_KEY: &str = "licenceKey";
-/// The key of how many lectures were transcribed free.
-const FREE_LECTURES_USED: &str = "freeLecturesUsed";
+/// The key of the licence's record (free lectures used, latest time seen), as JSON text, on
+/// systems where it is not kept in a store of their own (`licence/vault.rs`).
+#[cfg(any(test, not(target_os = "macos")))]
+const LICENCE_RECORD: &str = "licenceRecord";
 /// The file written and removed to check that Lectern can write in a chosen folder.
 const WRITE_CHECK: &str = ".lectern-write-check";
 
@@ -158,16 +160,16 @@ pub fn forget_licence_key<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> 
     })
 }
 
-/// How many lectures were transcribed free; none until the first.
-pub fn free_lectures_used<R: Runtime>(app: &AppHandle<R>) -> u32 {
-    get(app, FREE_LECTURES_USED)
-        .and_then(|v| v.as_u64())
-        .map_or(0, |used| u32::try_from(used).unwrap_or(u32::MAX))
+/// The licence's record as saved, if any: not read here.
+#[cfg(any(test, not(target_os = "macos")))]
+pub fn licence_record<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    text(app, LICENCE_RECORD)
 }
 
-/// Saves how many lectures were transcribed free.
-pub fn save_free_lectures_used<R: Runtime>(app: &AppHandle<R>, used: u32) -> Result<(), String> {
-    save(app, FREE_LECTURES_USED, used)
+/// Saves `record` as the licence's record.
+#[cfg(any(test, not(target_os = "macos")))]
+pub fn save_licence_record<R: Runtime>(app: &AppHandle<R>, record: &str) -> Result<(), String> {
+    save(app, LICENCE_RECORD, record)
 }
 
 /// `folder` as the settings file keeps it: its full path as text. A relative path, or one
@@ -402,17 +404,12 @@ pub mod tests {
     }
 
     #[test]
-    fn free_lectures_are_counted_from_none() {
+    fn the_licence_record_is_saved_as_text() {
         let app = app();
         let handle = app.handle();
-        assert_eq!(free_lectures_used(handle), 0);
-        save_free_lectures_used(handle, 2).unwrap();
-        assert_eq!(free_lectures_used(handle), 2);
-        let store = handle.store(file()).unwrap();
-        store.set(FREE_LECTURES_USED, u64::MAX);
-        assert_eq!(free_lectures_used(handle), u32::MAX);
-        store.set(FREE_LECTURES_USED, "two");
-        assert_eq!(free_lectures_used(handle), 0);
+        assert_eq!(licence_record(handle), None);
+        save_licence_record(handle, "{\"freeUsed\":2}").unwrap();
+        assert_eq!(licence_record(handle).as_deref(), Some("{\"freeUsed\":2}"));
     }
 
     #[test]

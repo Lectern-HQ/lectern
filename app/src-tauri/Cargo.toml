@@ -42,5 +42,10 @@ zeroize = "1"
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["process", "std"] }
 
+# Keeps the licence's record in the user's Keychain (licence/vault.rs); already in the tree
+# through lectern-cookie-reader.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3", default-features = false }
+
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }

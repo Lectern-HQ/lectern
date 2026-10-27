@@ -5,8 +5,6 @@ use std::path::{Path, PathBuf};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use chrono::Utc;
-
 use super::exclusive;
 use crate::drops::Drops;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
@@ -42,7 +40,7 @@ pub async fn start_job<R: Runtime>(
     };
     // The window may have closed; the job goes on until it ends or is cancelled.
     let mut events = Events::new(move |view| drop(on_event.send(view)));
-    let result = if licence::may_transcribe(&app, Utc::now()) {
+    let result = if licence::may_transcribe(&app, licence::now(&app)) {
         run_in_slot(&app, &jobs, asked, events.clone()).await
     } else {
         Err(JobFailure::NoPlan)
@@ -52,7 +50,7 @@ pub async fn start_job<R: Runtime>(
     events.end(&result);
     let transcript = remember(&app, result?);
     // The transcript is saved either way; a count that cannot be saved costs the user nothing.
-    drop(licence::count_lecture(&app, Utc::now()));
+    drop(licence::count_lecture(&app, licence::now(&app)));
     if let Some(file) = dropped {
         super::drops::delete_dropped_if_asked(&app, &file);
     }
@@ -229,8 +227,7 @@ mod tests {
         let app = crate::settings::tests::app();
         app.manage(Jobs::default());
         app.manage(Drops::default());
-        crate::settings::save_free_lectures_used(app.handle(), crate::licence::FREE_LECTURES)
-            .unwrap();
+        licence::use_up_free_lectures(app.handle());
         let channel = Channel::new(|_| Ok(()));
         let refused = tauri::async_runtime::block_on(start_job(
             app.handle().clone(),

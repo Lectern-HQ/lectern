@@ -1,7 +1,6 @@
 //! The licence on the Settings screen's Licence tab, the Plans screen and the main screen.
 //! Each change returns the licence as it now stands.
 
-use chrono::Utc;
 use tauri::{AppHandle, Runtime, State};
 
 use crate::licence::renewal::{RENEW_URL, Renewals};
@@ -13,7 +12,7 @@ use crate::system::http::Client;
 /// Asks nothing online.
 #[tauri::command]
 pub fn licence_status<R: Runtime>(app: AppHandle<R>, renewals: State<'_, Renewals>) -> LicenceView {
-    licence::view(&app, &renewals, Utc::now())
+    licence::view(&app, &renewals, licence::now(&app))
 }
 
 /// Checks `key` on this computer and saves it, then returns the licence as it now stands.
@@ -45,7 +44,14 @@ pub async fn renew_licence<R: Runtime>(
     app: AppHandle<R>,
     renewals: State<'_, Renewals>,
 ) -> Result<LicenceView, String> {
-    licence::renew(&app, &renewals, &Client::secure(), RENEW_URL, Utc::now()).await?;
+    licence::renew(
+        &app,
+        &renewals,
+        &Client::secure(),
+        RENEW_URL,
+        licence::now(&app),
+    )
+    .await?;
     Ok(licence_status(app, renewals))
 }
 

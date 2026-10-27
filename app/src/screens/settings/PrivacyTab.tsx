@@ -19,6 +19,7 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
             "The name of the last lecture site.",
             "The folders your transcripts were saved in, to list them in History.",
             "Your licence key, checked on this computer.",
+            "How many free lectures you used and the latest date it saw, kept in your Keychain.",
           ]}
         />
         <PrivacyList

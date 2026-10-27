@@ -1,10 +1,12 @@
 //! The licence: the first lectures are free, then a plan's key is needed. The key is saved
 //! in the settings and checked again each time it is read, so editing the settings file
-//! cannot make one; the free lectures are counted there too. Renewing a Monthly or Yearly
-//! key is the only time anything about the licence goes online (`renewal.rs`).
+//! cannot make one. The free lectures used and the latest time seen are kept apart from the
+//! settings (`vault.rs`). Renewing a Monthly or Yearly key is the only time anything about
+//! the licence goes online (`renewal.rs`).
 
 pub mod key;
 pub mod renewal;
+mod vault;
 
 use std::time::Instant;
 
@@ -39,6 +41,18 @@ fn public_key() -> Vec<u8> {
     key::tests::public_key()
 }
 
+/// The time the licence goes by: this computer's clock, but never earlier than the latest
+/// time Lectern has seen, so setting the clock back does not bring an ended plan back.
+pub fn now<R: Runtime>(app: &AppHandle<R>) -> DateTime<Utc> {
+    vault::now(app, Utc::now())
+}
+
+/// How many lectures were transcribed free. A record that cannot be read counts as all of
+/// them used, so refusing the Keychain's question gives no free lectures back.
+fn free_used<R: Runtime>(app: &AppHandle<R>) -> u32 {
+    vault::read(app).map_or(FREE_LECTURES, |record| record.free_used)
+}
+
 /// The saved key, if there is one and it checks out.
 pub fn saved<R: Runtime>(app: &AppHandle<R>) -> Option<Licence> {
     key::read(&settings::licence_key(app)?, &public_key()).ok()
@@ -51,7 +65,7 @@ fn has_plan<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
 
 /// Whether a lecture may be transcribed at `now`: a plan covers it, or a free one is left.
 pub fn may_transcribe<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
-    has_plan(app, now) || settings::free_lectures_used(app) < FREE_LECTURES
+    has_plan(app, now) || free_used(app) < FREE_LECTURES
 }
 
 /// Counts a finished lecture as free, unless a plan covered it.
@@ -59,8 +73,14 @@ pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Resu
     if has_plan(app, now) {
         return Ok(());
     }
-    let used = settings::free_lectures_used(app).saturating_add(1);
-    settings::save_free_lectures_used(app, used)
+    let record = vault::read(app)?;
+    vault::write(
+        app,
+        vault::Record {
+            free_used: record.free_used.saturating_add(1),
+            ..record
+        },
+    )
 }
 
 /// Checks `text` and saves it as the licence key, in place of any earlier one. Refuses a
@@ -146,7 +166,7 @@ pub fn view<R: Runtime>(
     now: DateTime<Utc>,
 ) -> LicenceView {
     let licence = saved(app);
-    let used = settings::free_lectures_used(app);
+    let used = free_used(app);
     let heard = licence.as_ref().and_then(|l| renewals.last(&l.id));
     LicenceView {
         free_left: FREE_LECTURES.saturating_sub(used),
@@ -176,6 +196,20 @@ fn notice(licence: &Licence, heard: Option<Heard>, now: DateTime<Utc>) -> Option
         Heard::Unreachable if now >= end - renewal::WARN_BEFORE => Some(Notice::ConnectToRenew),
         _ => None,
     }
+}
+
+/// Marks every free lecture as used, for tests that start from there.
+#[cfg(test)]
+pub fn use_up_free_lectures<R: Runtime>(app: &AppHandle<R>) {
+    let record = vault::read(app).unwrap();
+    vault::write(
+        app,
+        vault::Record {
+            free_used: FREE_LECTURES,
+            ..record
+        },
+    )
+    .unwrap();
 }
 
 #[cfg(test)]
@@ -233,7 +267,7 @@ mod tests {
         let now = at("2027-01-01T00:00:00Z");
         activate(handle, FROM_SERVICE_LIFETIME).unwrap();
         count_lecture(handle, now).unwrap();
-        assert_eq!(settings::free_lectures_used(handle), 0);
+        assert_eq!(free_used(handle), 0);
         let shown = view(handle, &Renewals::default(), now);
         let plan = shown.plan.unwrap();
         assert_eq!(
@@ -269,7 +303,7 @@ mod tests {
         let app = settings::tests::app();
         let handle = app.handle();
         let now = at("2027-03-20T00:00:00Z");
-        settings::save_free_lectures_used(handle, 3).unwrap();
+        use_up_free_lectures(handle);
         activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
         let ended = view(handle, &Renewals::default(), now);
         assert!(!ended.may_transcribe);
