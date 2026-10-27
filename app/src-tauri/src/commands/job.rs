@@ -225,6 +225,33 @@ mod tests {
     }
 
     #[test]
+    fn a_job_is_refused_without_a_plan_once_the_free_lectures_are_used() {
+        let app = crate::settings::tests::app();
+        app.manage(Jobs::default());
+        app.manage(Drops::default());
+        crate::settings::save_free_lectures_used(app.handle(), crate::licence::FREE_LECTURES)
+            .unwrap();
+        let channel = Channel::new(|_| Ok(()));
+        let refused = tauri::async_runtime::block_on(start_job(
+            app.handle().clone(),
+            app.state::<Jobs>(),
+            "https://mediaserver.unige.ch/play/1".into(),
+            "en".into(),
+            channel,
+        ));
+        assert_eq!(refused.unwrap_err(), JobFailure::NoPlan);
+        assert!(
+            app.state::<Jobs>().begin().is_ok(),
+            "the slot was never taken"
+        );
+        assert_eq!(
+            crate::settings::last_site(app.handle()),
+            None,
+            "nothing was remembered"
+        );
+    }
+
+    #[test]
     fn a_finished_transcripts_folder_is_remembered_for_history_or_says_why_not() {
         let dir = crate::testing::TempFolder::new("remember");
         let app = crate::settings::tests::app();

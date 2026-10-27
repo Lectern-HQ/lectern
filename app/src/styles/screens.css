@@ -184,3 +184,26 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .recent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .recent .row { min-height: 48px; }
 .cookies-guide .numbered { gap: 8px; }
+
+/* Licence (design canvas, "Plans and licence"): Settings' Licence tab, the Plans screen. */
+.settings-licence { max-width: 520px; display: flex; flex-direction: column; gap: 16px; }
+.settings-licence .card p { margin: 6px 0 0; }
+.key-entry { display: flex; flex-direction: column; }
+.key-row { display: flex; gap: 8px; }
+.key-field { flex: 1; min-width: 0; }
+.key-line { margin: 8px 0 0; }
+.field.is-error { border-color: var(--err); }
+.plan-summary { display: flex; flex-direction: column; gap: 8px; }
+.plan-head { display: flex; align-items: center; gap: 10px; }
+.plan-line { margin: 0; }
+.plan-manage { align-self: flex-start; }
+.plans { display: flex; flex-direction: column; gap: 16px; }
+.plans-back { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
+.plans-sub { margin: 6px 0 0; }
+.plans-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.plan-card { border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.plan-card-best { border-color: var(--accent); }
+.plan-price, .plan-note { margin: 0; }
+.plan-note { flex: 1; }
+@media (max-width: 860px) { .plans-grid { grid-template-columns: 1fr; } .plan-note { flex: none; } }
+

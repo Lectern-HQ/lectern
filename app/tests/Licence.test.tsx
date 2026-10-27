@@ -1,0 +1,262 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { App } from "../src/App";
+import type { LicenceView, PlanView } from "../src/api/tauri";
+import { fake, invoke } from "./fakeTauri";
+import { doneView } from "./jobViews";
+
+vi.mock("@tauri-apps/api/core", async () => {
+  const tauri = await import("./fakeTauri");
+  return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
+});
+
+const LINK = "https://mediaserver.unige.ch/play/311754";
+
+/** What the fake Rust side says about the licence; each test starts with 2 free lectures left. */
+let licence: LicenceView;
+
+/** A plan as Rust sends it. */
+function plan(fields: Partial<PlanView> = {}): PlanView {
+  return { plan: "yearly", email: "sam@example.com", expires: "2027-03-19", ended: false, ...fields };
+}
+
+beforeEach(() => {
+  licence = { freeLeft: 2, freeTotal: 3, mayTranscribe: true, plan: null, notice: null };
+  fake.handlers.clear();
+  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1, freeBytes: null }));
+  fake.handlers.set("watch_quit", () => undefined);
+  fake.handlers.set("check_link", () => ({
+    kind: "usable",
+    host: "mediaserver.unige.ch",
+    browser: "Dia",
+    unreadable: [],
+    needsAccess: [],
+  }));
+  fake.handlers.set("licence_status", () => licence);
+  fake.handlers.set("renew_licence", () => licence);
+  fake.handlers.set("open_plan_page", () => undefined);
+  fake.handlers.set("remove_licence", () => (licence = { ...licence, plan: null }));
+  fake.handlers.set("activate_licence", (args) => {
+    if (args.key !== "good.key") throw "This key is not valid. Check that you copied all of it, then try again.";
+    return (licence = { ...licence, mayTranscribe: true, plan: plan() });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  invoke.mockClear();
+});
+
+/** The calls made to Rust under `command`, with their arguments. */
+function calls(command: string) {
+  return invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
+}
+
+/** Opens the app on Settings' Licence tab. */
+async function openLicenceTab() {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
+  return screen.getByRole("tabpanel", { name: "Licence" });
+}
+
+describe("Settings, Licence", () => {
+  it("shows the free lectures, refuses a key that does not check out and activates one that does", async () => {
+    const panel = await openLicenceTab();
+    expect(within(panel).getByText("2 of 3 left")).toBeTruthy();
+    const field = within(panel).getByLabelText("Licence key");
+    fireEvent.change(field, { target: { value: "bad.key" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Activate" }));
+    const alert = await within(panel).findByRole("alert");
+    expect(alert.textContent).toContain("This key is not valid.");
+    expect(alert.textContent).toContain("Write to support@lecternstudy.com.");
+    expect((field as HTMLInputElement).value).toBe("bad.key");
+    fireEvent.change(field, { target: { value: "good.key" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Activate" }));
+    expect(await within(panel).findByRole("heading", { name: "Yearly plan" })).toBeTruthy();
+    expect(within(panel).getByText("Active")).toBeTruthy();
+    expect(within(panel).getByText("sam@example.com")).toBeTruthy();
+    expect(calls("activate_licence")).toEqual([{ key: "bad.key" }, { key: "good.key" }]);
+  });
+
+  it("says a Monthly or Yearly plan renews, opens the manage page and removes the key after asking", async () => {
+    licence = { ...licence, plan: plan() };
+    const panel = await openLicenceTab();
+    expect(await within(panel).findByText("Renews automatically. Valid until 19 Mar 2027.")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Manage or cancel your plan" }));
+    expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
+    fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Remove this key?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep key" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove key" }));
+    expect(await within(panel).findByText("2 of 3 left")).toBeTruthy();
+    expect(calls("remove_licence")).toHaveLength(1);
+  });
+
+  it("shows a Lifetime plan without an end date or a manage link", async () => {
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
+    const panel = await openLicenceTab();
+    expect(await within(panel).findByText("Never expires")).toBeTruthy();
+    expect(within(panel).queryByRole("button", { name: "Manage or cancel your plan" })).toBeNull();
+  });
+
+  it("says while renewing, and when the plan was not renewed", async () => {
+    licence = { ...licence, plan: plan() };
+    let renewed: (view: LicenceView) => void = () => {};
+    fake.handlers.set("renew_licence", () => new Promise((resolve) => (renewed = resolve)));
+    const panel = await openLicenceTab();
+    expect(await within(panel).findByText("Renewing your plan quietly. Valid until 19 Mar 2027.")).toBeTruthy();
+    await act(async () => renewed({ ...licence, notice: "notRenewed" }));
+    expect(within(panel).getByText("Not renewed. Valid until 19 Mar 2027.")).toBeTruthy();
+  });
+
+  it("after a plan ended, offers the plans and a field for a new key", async () => {
+    licence = { ...licence, freeLeft: 0, mayTranscribe: false, plan: plan({ ended: true }) };
+    const panel = await openLicenceTab();
+    expect(await within(panel).findByText("Ended")).toBeTruthy();
+    expect(within(panel).getByText(/Your plan ended on 19 Mar 2027\. .* Your 3 free lectures are used\./)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Enter a new key" }));
+    expect(within(panel).getByLabelText("New licence key")).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "See plans" }));
+    expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
+  });
+
+  it("says so when Rust could not read the licence", async () => {
+    fake.handlers.delete("licence_status");
+    fake.handlers.delete("renew_licence");
+    const panel = await openLicenceTab();
+    expect(within(panel).getByText(/could not read its licence/)).toBeTruthy();
+  });
+});
+
+describe("Plans", () => {
+  it("opens each plan's payment page through Rust, goes back, and leads to the key field", async () => {
+    const panel = await openLicenceTab();
+    fireEvent.click(within(panel).getByRole("button", { name: "See plans" }));
+    const plans = screen.getByRole("region", { name: "Choose a plan" });
+    expect(within(plans).getByText(/2 of 3 free lectures left\./)).toBeTruthy();
+    expect(within(plans).getByText("Best value")).toBeTruthy();
+    expect(within(plans).getByText(/No VAT is charged/)).toBeTruthy();
+    for (const name of ["Buy monthly", "Buy yearly", "Buy lifetime"]) {
+      fireEvent.click(within(plans).getByRole("button", { name }));
+    }
+    expect(calls("open_plan_page")).toEqual([{ page: "monthly" }, { page: "yearly" }, { page: "lifetime" }]);
+    fireEvent.click(within(plans).getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
+    fireEvent.click(screen.getByRole("button", { name: "See plans" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enter your key" }));
+    expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("Main screen", () => {
+  /** Opens the main screen with the link pasted. */
+  async function withLink() {
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
+    return screen.getByRole("main");
+  }
+
+  it("says how many free lectures are left beside Transcribe, and links to the plans at none", async () => {
+    let main = await withLink();
+    expect(await within(main).findByText("2 of 3 free lectures left")).toBeTruthy();
+    expect(within(main).queryByRole("button", { name: "See plans" })).toBeNull();
+    cleanup();
+    licence = { ...licence, freeLeft: 0, mayTranscribe: false };
+    main = await withLink();
+    await within(main).findByText(/0 of 3 free lectures left/);
+    fireEvent.click(within(main).getByRole("button", { name: "See plans" }));
+    expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
+  });
+
+  it("shows nothing about free lectures before the first one or with a plan", async () => {
+    licence = { ...licence, freeLeft: 3 };
+    let main = await withLink();
+    await within(main).findByRole("button", { name: "Transcribe" });
+    expect(within(main).queryByText(/free lectures left/)).toBeNull();
+    cleanup();
+    licence = { ...licence, freeLeft: 0, plan: plan() };
+    main = await withLink();
+    await within(main).findByRole("button", { name: "Transcribe" });
+    expect(within(main).queryByText(/free lectures left/)).toBeNull();
+  });
+
+  it("shows the way to a plan instead of starting a job when the free lectures are used", async () => {
+    licence = { ...licence, freeLeft: 0, mayTranscribe: false };
+    const main = await withLink();
+    await within(main).findByText(/0 of 3 free lectures left/);
+    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
+    expect(within(main).getByText("Your 3 free lectures are used")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "It is allowed" })).toBeNull();
+    expect((within(main).getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
+    fireEvent.click(within(main).getByRole("button", { name: "I have a key" }));
+    expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("says when the plan ended, and the panel goes when the link changes", async () => {
+    licence = { ...licence, freeLeft: 0, mayTranscribe: false, plan: plan({ ended: true }) };
+    const main = await withLink();
+    await within(main).findByText(/0 of 3 free lectures left/);
+    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
+    expect(within(main).getByText("Your plan ended on 19 Mar 2027")).toBeTruthy();
+    expect(within(main).getByText(/renew or buy a plan/)).toBeTruthy();
+    fireEvent.click(within(main).getByRole("button", { name: "See plans" }));
+    expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: `${LINK}/2` } });
+    expect(screen.queryByText("Your plan ended on 19 Mar 2027")).toBeNull();
+  });
+
+  it("asks the teacher question as before while a lecture may be transcribed", async () => {
+    const main = await withLink();
+    await within(main).findByText("2 of 3 free lectures left");
+    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
+    expect(screen.getByRole("button", { name: "It is allowed" })).toBeTruthy();
+  });
+
+  it("shows a plan that was not renewed, with Manage plan, until dismissed", async () => {
+    licence = { ...licence, plan: plan(), notice: "notRenewed" };
+    const main = await withLink();
+    expect(await within(main).findByText("Your plan was not renewed")).toBeTruthy();
+    expect(within(main).getByText(/Your Yearly plan stays active until 19 Mar 2027/)).toBeTruthy();
+    fireEvent.click(within(main).getByRole("button", { name: "Manage plan" }));
+    expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
+    fireEvent.click(within(main).getByRole("button", { name: "Dismiss" }));
+    expect(within(main).queryByText("Your plan was not renewed")).toBeNull();
+  });
+
+  it("asks to go online once when renewing could not reach the licence service", async () => {
+    licence = { ...licence, plan: plan(), notice: "connectToRenew" };
+    const main = await withLink();
+    expect(await within(main).findByText("Connect to the internet once before 19 Mar 2027")).toBeTruthy();
+    expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
+  });
+
+  it("loads the free lectures again after a job", async () => {
+    let finish: (transcript: unknown) => void = () => {};
+    fake.handlers.set("start_job", () => new Promise((resolve) => (finish = resolve)));
+    const main = await withLink();
+    await within(main).findByText("2 of 3 free lectures left");
+    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    act(() => fake.sendState(doneView()));
+    licence = { ...licence, freeLeft: 1 };
+    await act(async () =>
+      finish({ title: "T", language: "en", silences: [], segments: [], fileName: "t.txt", media: null, passages: [],
+        text: "", date: "2026-10-14", duration: 0, folder: "~", historyId: 1, historyError: null }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe another lecture" }));
+    expect(await screen.findByText("1 of 3 free lectures left")).toBeTruthy();
+  });
+
+  it("renews when the app opens", async () => {
+    await withLink();
+    await screen.findByText("2 of 3 free lectures left");
+    expect(calls("renew_licence")).toHaveLength(1);
+  });
+});

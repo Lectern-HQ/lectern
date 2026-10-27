@@ -1,16 +1,19 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
+import type { LicenceView } from "../api/tauri";
 import { CookiesGuide } from "../components/CookiesGuide";
 import { DeleteDroppedQuestion } from "../components/DeleteDroppedQuestion";
 import { DropOverlay } from "../components/DropOverlay";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { LinkField } from "../components/LinkField";
 import { LinkStatus } from "../components/LinkStatus";
+import { NeedsPlan } from "../components/NeedsPlan";
 import { Switch } from "../components/Switch";
 import type { Drops } from "../hooks/useDrops";
 import { useCookiesGuide, type CookiesGuideState } from "../hooks/useCookiesGuide";
 import { useLinkCheck } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
+import { freeLine } from "../job/licence";
 import { LoginArea } from "./LinkLogin";
 import { NotAllowedBanner, TeacherQuestion } from "./TeacherQuestion";
 
@@ -40,27 +43,36 @@ interface Props {
   banner?: ReactNode;
   /** Shown under the controls, such as the Recent list. */
   children?: ReactNode;
+  /** The licence as Rust has it: the free lectures line, and whether Transcribe may start a job. */
+  licence?: LicenceView;
+  /** Shows the Plans screen. */
+  onSeePlans?: () => void;
+  /** Goes to Settings' Licence tab, to enter a key. */
+  onEnterKey?: () => void;
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
  *  download it asks whether the teacher allows it ({@link TeacherQuestion}); a link the
- *  user said may not be downloaded stays refused until it changes. */
+ *  user said may not be downloaded stays refused until it changes. Without a plan and with
+ *  the free lectures used, Transcribe shows the way to a plan instead, as Rust would refuse. */
 export function TranscribeScreen(props: Props) {
-  const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped } = props;
+  const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped, licence } = props;
   const [text, setText] = useState(props.initialLink ?? "");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<string>();
+  const [needsPlanFor, setNeedsPlanFor] = useState<string>();
   const link = text.trim();
   const check = useLinkCheck(link || undefined);
   const unusable = check?.kind === "unusable";
   const cookies = useCookiesGuide(drops, props.openGuide);
-
   const blocked = !link || unusable || refused === link;
+  const needsPlan = licence && needsPlanFor === link && !licence.mayTranscribe ? licence : undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!blocked) setAsking(true);
+    if (!blocked && licence?.mayTranscribe === false) setNeedsPlanFor(link);
+    else if (!blocked) setAsking(true);
   }
   // The teacher question's answer: start the job, or say downloads are off for this link.
   const answer = (allowed: boolean) => {
@@ -77,14 +89,12 @@ export function TranscribeScreen(props: Props) {
       {refused !== link && (
         <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />
       )}
-      <LoginRow link={unusable ? "" : link} check={check} cookies={cookies} {...props} />
-      <div className="hero-row">
-        <div className="grow" />
-        <LanguagePicker value={language} onChange={setLanguage} />
-        <button className="btn btn-primary btn-lg" type="submit" disabled={blocked}>
-          Transcribe
-        </button>
-      </div>
+      {needsPlan ? (
+        <NeedsPlan licence={needsPlan} onSeePlans={props.onSeePlans} onEnterKey={props.onEnterKey} />
+      ) : (
+        <LoginRow link={unusable ? "" : link} check={check} cookies={cookies} {...props} />
+      )}
+      {!needsPlan && <TranscribeRow language={language} onLanguage={setLanguage} blocked={blocked} {...props} />}
       {cookies.showGuide && <CookiesGuide />}
       {drops?.taken && deleteDropped === null && (
         <DeleteDroppedQuestion onAnswer={(remove) => onDeleteDropped?.(remove)} />
@@ -93,6 +103,38 @@ export function TranscribeScreen(props: Props) {
       {props.children}
       <DropOverlay hovering={drops?.hovering} />
     </form>
+  );
+}
+
+/** Props of {@link TranscribeRow}: the screen's, with the language and whether Transcribe is off. */
+type TranscribeRowProps = Props & {
+  language: LanguageCode;
+  onLanguage: (code: LanguageCode) => void;
+  blocked: boolean;
+};
+
+/** The free lectures line, the language and Transcribe. */
+function TranscribeRow({ language, onLanguage, blocked, licence, onSeePlans }: TranscribeRowProps) {
+  const free = licence && freeLine(licence);
+  return (
+    <div className="hero-row">
+      <div className="grow">
+        {free && (
+          <span className="quiet-line">
+            {free}
+            {licence.freeLeft === 0 && (
+              <button className="lnk" type="button" onClick={() => onSeePlans?.()}>
+                See plans
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      <LanguagePicker value={language} onChange={onLanguage} />
+      <button className="btn btn-primary btn-lg" type="submit" disabled={blocked}>
+        Transcribe
+      </button>
+    </div>
   );
 }
 

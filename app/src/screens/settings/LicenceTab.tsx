@@ -1,0 +1,71 @@
+import { useState } from "react";
+
+import type { LicenceView, PlanView } from "../../api/tauri";
+import { KeyEntry } from "../../components/KeyEntry";
+import { PlanSummary } from "../../components/PlanSummary";
+import type { Licence } from "../../hooks/useLicence";
+import { APP_NAME } from "../../job/messages";
+import { planLine } from "../../job/licence";
+
+/** Props of {@link LicenceTab}. */
+interface Props {
+  /** The licence and its calls. */
+  licence: Licence;
+  /** Shows the Plans screen. */
+  onSeePlans: () => void;
+}
+
+/** The free lectures and a key field without a key; with one, its plan, and after a plan
+ *  ended, the way to a new one. */
+export function LicenceTab({ licence, onSeePlans }: Props) {
+  const view = licence.licence;
+  if (!view) return <p className="t-small text2">{APP_NAME} could not read its licence.</p>;
+  if (!view.plan) return <NoKey view={view} licence={licence} onSeePlans={onSeePlans} />;
+  return <WithKey view={view} plan={view.plan} licence={licence} onSeePlans={onSeePlans} />;
+}
+
+/** Before a key: how many free lectures are left, and the key field. */
+function NoKey({ view, licence, onSeePlans }: Props & { view: LicenceView }) {
+  return (
+    <div className="settings-licence">
+      <section className="card">
+        <div className="between">
+          <h2 className="settings-h">Free lectures</h2>
+          <span className="t-small strong">
+            {view.freeLeft} of {view.freeTotal} left
+          </span>
+        </div>
+        <p className="t-cap">After the free lectures, {APP_NAME} needs a plan. Your transcripts stay yours.</p>
+      </section>
+      <KeyEntry label="Licence key" onActivate={licence.activate} onSeePlans={onSeePlans} />
+    </div>
+  );
+}
+
+/** With a key: its plan; after it ended, See plans and a field for a new key. */
+function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceView; plan: PlanView }) {
+  const [entering, setEntering] = useState(false);
+  const renews = plan.plan !== "lifetime";
+  return (
+    <div className="settings-licence">
+      <PlanSummary
+        plan={plan}
+        line={planLine(view, plan, licence.renewing && renews)}
+        onManage={renews && !plan.ended ? () => licence.open("manage") : undefined}
+        onRemove={() => void licence.remove()}
+      >
+        {plan.ended && (
+          <div className="banner-actions">
+            <button className="btn btn-primary btn-sm" type="button" onClick={onSeePlans}>
+              See plans
+            </button>
+            <button className="btn btn-sm" type="button" onClick={() => setEntering(true)}>
+              Enter a new key
+            </button>
+          </div>
+        )}
+      </PlanSummary>
+      {plan.ended && entering && <KeyEntry label="New licence key" onActivate={licence.activate} />}
+    </div>
+  );
+}

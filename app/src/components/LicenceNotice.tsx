@@ -1,0 +1,27 @@
+import type { Licence } from "../hooks/useLicence";
+import { noticeWords } from "../job/licence";
+import { Banner } from "./Banner";
+
+/** On the main screen near the end of a Monthly or Yearly plan, when Rust sends a notice: the
+ *  plan was not renewed, or the app needs to go online once. It blocks nothing and can be
+ *  dismissed. */
+export function LicenceNotice({ licence }: { licence: Licence }) {
+  const words = licence.licence && noticeWords(licence.licence);
+  if (!words || licence.dismissed) return null;
+  const notRenewed = licence.licence?.notice === "notRenewed";
+  return (
+    <Banner tone={notRenewed ? "warn" : "info"} icon={notRenewed ? "warning" : "info"} title={words.title}>
+      {words.body}
+      <div className="banner-actions">
+        {notRenewed && (
+          <button className="btn btn-sm" type="button" onClick={() => licence.open("manage")}>
+            Manage plan
+          </button>
+        )}
+        <button className="btn btn-sm btn-quiet" type="button" onClick={licence.dismiss}>
+          Dismiss
+        </button>
+      </div>
+    </Banner>
+  );
+}

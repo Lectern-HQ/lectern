@@ -349,3 +349,63 @@ export function checkUpdate(): Promise<UpdateStatus> {
 export function installUpdate(onProgress: (progress: ModelProgress) => void): Promise<void> {
   return invokeStreaming<void, ModelProgress>("install_update", {}, "onProgress", onProgress);
 }
+
+/** What a licence key was bought as (`Plan` in `licence/key.rs`). */
+export type PlanId = "monthly" | "yearly" | "lifetime";
+
+/** The saved key's plan (`PlanView` in `licence/mod.rs`). */
+export interface PlanView {
+  /** What it was bought as. */
+  plan: PlanId;
+  /** The buyer's email address. */
+  email: string;
+  /** The day it ends, `YYYY-MM-DD`; null for Lifetime. */
+  expires: string | null;
+  /** Whether it has ended. */
+  ended: boolean;
+}
+
+/** A notice for the main screen near the end of a Monthly or Yearly plan. */
+export type LicenceNotice = "notRenewed" | "connectToRenew";
+
+/** The licence as Rust has it (`LicenceView` in `licence/mod.rs`). */
+export interface LicenceView {
+  /** Free lectures left. */
+  freeLeft: number;
+  /** Free lectures in all. */
+  freeTotal: number;
+  /** Whether a lecture may be transcribed now; Rust refuses a job otherwise. */
+  mayTranscribe: boolean;
+  /** The saved key's plan, or null without a key. */
+  plan: PlanView | null;
+  /** A notice for the main screen, or null. */
+  notice: LicenceNotice | null;
+}
+
+/** A page Rust opens in the browser: a plan's payment page, or where a plan is managed. */
+export type PlanPage = PlanId | "manage";
+
+/** The licence as Rust has it. Asks nothing online. */
+export function licenceStatus(): Promise<LicenceView> {
+  return invoke<LicenceView>("licence_status");
+}
+
+/** Has Rust check `key` on this computer and save it. Rejects with the words to show. */
+export function activateLicence(key: string): Promise<LicenceView> {
+  return invoke<LicenceView>("activate_licence", { key });
+}
+
+/** Has Rust remove the saved key. */
+export function removeLicence(): Promise<LicenceView> {
+  return invoke<LicenceView>("remove_licence");
+}
+
+/** Has Rust renew a Monthly or Yearly key if it is due, sending only its licence id. */
+export function renewLicence(): Promise<LicenceView> {
+  return invoke<LicenceView>("renew_licence");
+}
+
+/** Has Rust open `page` in the browser; the window never passes a link. */
+export function openPlanPage(page: PlanPage): Promise<void> {
+  return invoke("open_plan_page", { page });
+}

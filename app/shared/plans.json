@@ -1,4 +1,6 @@
 {
+  "support": "support@lecternstudy.com",
+  "vatNote": "No VAT is charged (TVA non applicable, art. 293 B du CGI).",
   "manage": "https://billing.stripe.com/p/login/3cI3cv5rfeirdlT8p9fMA00",
   "plans": [
     {
