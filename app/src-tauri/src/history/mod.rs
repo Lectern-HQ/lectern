@@ -27,8 +27,12 @@ pub fn move_old_history_at_start<R: Runtime>(app: &AppHandle<R>) {
             |folder| settings::remember_history_folder(app, folder),
         )
     });
-    if let Err(reason) = moved {
-        eprintln!("History could not be moved over: {reason}");
+    match moved {
+        Ok(0) => {}
+        Ok(skipped) => {
+            eprintln!("History: {skipped} old entries were outside History's folders, not moved");
+        }
+        Err(reason) => eprintln!("History could not be moved over: {reason}"),
     }
 }
 

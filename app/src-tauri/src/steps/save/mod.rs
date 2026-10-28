@@ -114,14 +114,13 @@ pub fn export(source: &Path, target: &Path) -> std::io::Result<()> {
     })
 }
 
-/// Puts a new `target` in place: `write` fills a new file beside it, under a name no one can
-/// guess and never through a link (see [`new_file::create`]), which is then renamed over
-/// `target`, so a crash or a failed write never leaves it half written. The new file is
-/// removed if anything fails.
+/// Puts a new `target` in place: `write` fills a new file beside it, `.<random>.new`, never
+/// through a link (see [`new_file::create`]), which is then renamed over `target`, so a
+/// crash or a failed write never leaves it half written. The new file's name does not grow
+/// with `target`'s, so a name near the length limit works too. The new file is removed if
+/// anything fails.
 fn replace(target: &Path, write: impl FnOnce(File) -> std::io::Result<()>) -> std::io::Result<()> {
-    let mut fresh = target.as_os_str().to_owned();
-    fresh.push(format!(".{}.{FRESH_SUFFIX}", new_file::unguessable()));
-    let fresh = PathBuf::from(fresh);
+    let fresh = target.with_file_name(format!(".{}.{FRESH_SUFFIX}", new_file::unguessable()));
     let done = write(new_file::create(&fresh)?).and_then(|()| std::fs::rename(&fresh, target));
     if done.is_err() {
         let _ = std::fs::remove_file(&fresh);
@@ -151,8 +150,23 @@ pub fn kept_name(media: &Path, stem: &str) -> String {
 
 /// Moves the downloaded recording `media` into `out_dir` as `stem` with its own extension,
 /// next to the transcript. Never replaces anything there, a link too: a taken name is an
-/// error. Across disks, or where a file cannot have two names, it is copied, then removed.
+/// error. Across disks, or where a file cannot have two names, it is copied. The original is
+/// then removed if it can be; if not, it is only reported, as the recording is kept and the
+/// work folder is emptied anyway.
 pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<PathBuf> {
+    keep_media_with(media, out_dir, stem, |from, to| {
+        std::fs::hard_link(from, to)
+    })
+}
+
+/// [`keep_media`], giving the recording its second name with `link`; tests pass one that
+/// fails, as across disks.
+fn keep_media_with(
+    media: &Path,
+    out_dir: &Path,
+    stem: &str,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<PathBuf> {
     let kept = out_dir.join(kept_name(media, stem));
     if new_file::is_taken(&kept) {
         return Err(std::io::Error::new(
@@ -161,10 +175,12 @@ pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<P
         ));
     }
     // A second name, unlike a rename, fails if something took `kept` since the check.
-    if std::fs::hard_link(media, &kept).is_err() {
+    if link(media, &kept).is_err() {
         new_file::copy(media, &kept)?;
     }
-    std::fs::remove_file(media)?;
+    if let Err(e) = std::fs::remove_file(media) {
+        eprintln!("the downloaded recording is kept but could not be removed: {e}");
+    }
     Ok(kept)
 }
 
@@ -215,6 +231,9 @@ mod tests {
     }
     use crate::testing::TempFolder;
     use formats::tests::seg;
+
+    /// A file name's stem this long, with `.txt`, is just under the 255 bytes a name may have.
+    const LONG_STEM_BYTES: usize = 246;
 
     #[test]
     fn writing_creates_four_files_and_never_overwrites() {
@@ -340,6 +359,45 @@ mod tests {
             b"video",
             "the recording stays"
         );
+    }
+
+    #[test]
+    fn exporting_to_a_name_near_the_length_limit_works() {
+        let dir = TempFolder::new("export-long");
+        let source = dir.join("s.txt");
+        std::fs::write(&source, "the transcript").unwrap();
+        let target = dir.join(format!("{}.txt", "a".repeat(LONG_STEM_BYTES)));
+        export(&source, &target).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "the transcript");
+        assert_eq!(
+            std::fs::read_dir(&*dir).unwrap().count(),
+            2,
+            "no new file left"
+        );
+    }
+
+    #[test]
+    fn a_recording_that_cannot_get_a_second_name_is_copied() {
+        let dir = TempFolder::new("keep-copy");
+        let media = dir.join("media.mp4");
+        std::fs::write(&media, b"video").unwrap();
+        let no_link = |_: &Path, _: &Path| Err(std::io::ErrorKind::CrossesDevices.into());
+        let kept = keep_media_with(&media, &dir, "s", no_link).unwrap();
+        assert_eq!(std::fs::read(&kept).unwrap(), b"video");
+        assert!(!media.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_recording_is_kept_even_if_the_original_cannot_be_removed() {
+        use std::os::unix::fs::PermissionsExt;
+        let [work, out] = [TempFolder::new("keep-work"), TempFolder::new("keep-out")];
+        let media = work.join("media.mp4");
+        std::fs::write(&media, b"video").unwrap();
+        std::fs::set_permissions(&*work, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let kept = keep_media(&media, &out, "s");
+        std::fs::set_permissions(&*work, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(std::fs::read(kept.unwrap()).unwrap(), b"video");
     }
 
     #[cfg(unix)]

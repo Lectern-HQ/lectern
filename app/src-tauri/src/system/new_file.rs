@@ -44,9 +44,10 @@ pub fn is_taken(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
 
-/// A part of a file name no one can guess beforehand, in hex. The standard library seeds
-/// each `RandomState` from the system's random source, and hashing with its secret keys
-/// gives a value that cannot be told in advance.
+/// A part of a file name that is hard to guess beforehand, in hex, from the standard
+/// library's `RandomState`, which today is seeded from the system's random source (not a
+/// documented promise). Only makes it harder to block a name in advance: [`create`] is what
+/// keeps a write from going through a link, whatever the name.
 pub fn unguessable() -> String {
     use std::hash::BuildHasher;
     let value = std::collections::hash_map::RandomState::new().hash_one(());

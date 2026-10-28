@@ -29,7 +29,7 @@ const OUTPUT: &str = "outputFolder";
 /// The key of the folders Lectern saved transcripts in, as full paths, for History.
 const HISTORY_FOLDERS: &str = "historyFolders";
 /// The start of the file's name written and removed to check that Lectern can write in a
-/// chosen folder; the rest of the name is unguessable.
+/// chosen folder; the rest of the name is random (see [`new_file::unguessable`]).
 const WRITE_CHECK: &str = ".lectern-write-check";
 
 /// The browser the user chose, if any and if this version still knows it.
@@ -149,7 +149,7 @@ fn path_text(folder: &Path) -> Result<&str, String> {
 }
 
 /// Whether `folder` is an existing folder Lectern can write in: creates a new, empty file
-/// there under a name no one can guess (see [`new_file::create`]) and removes it.
+/// there under a random name, never through a link (see [`new_file::create`]), and removes it.
 fn check_writable(folder: &Path) -> Result<(), String> {
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("the folder does not exist".into());

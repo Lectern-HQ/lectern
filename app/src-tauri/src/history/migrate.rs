@@ -44,22 +44,24 @@ struct OldEntry {
 /// folders are moved; a transcript that is elsewhere, gone or damaged is passed over, as
 /// History passes it over. `history.json` is deleted only once every folder is remembered
 /// and every other transcript has its block; otherwise it stays, to try again at the next
-/// start.
+/// start. Returns how many entries were passed over for not being in a `trusted` folder.
 pub fn move_old_history(
     file: &Path,
     trusted: &[PathBuf],
     mut remember: impl FnMut(&Path) -> Result<(), String>,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
         Err(e) => return Err(format!("the old History could not be read: {e}")),
     };
     let old: Vec<OldEntry> = serde_json::from_str(&text)
         .map_err(|e| format!("the old History could not be read: {e}"))?;
-    let present: Vec<&OldEntry> = old
-        .iter()
-        .filter(|e| e.is_in(trusted) && e.files().json.is_file())
+    let (in_trusted, untrusted): (Vec<&OldEntry>, Vec<&OldEntry>) =
+        old.iter().partition(|e| e.is_in(trusted));
+    let present: Vec<&OldEntry> = in_trusted
+        .into_iter()
+        .filter(|e| e.files().json.is_file())
         .collect();
     let folders = each_once(present.iter().map(|e| e.folder.as_path()));
     folders.into_iter().try_for_each(&mut remember)?;
@@ -67,7 +69,9 @@ pub fn move_old_history(
     if let Some(reason) = failed {
         return Err(reason);
     }
-    std::fs::remove_file(file).map_err(|e| format!("the old History could not be deleted: {e}"))
+    std::fs::remove_file(file)
+        .map(|()| untrusted.len())
+        .map_err(|e| format!("the old History could not be deleted: {e}"))
 }
 
 impl OldEntry {
@@ -253,7 +257,11 @@ mod tests {
             ],
         );
         let never = |_: &Path| -> Result<(), String> { panic!("no folder to remember") };
-        move_old_history(&file, &[chosen], never).unwrap();
+        assert_eq!(
+            move_old_history(&file, &[chosen], never),
+            Ok(2),
+            "both passed over"
+        );
         assert!(!file.exists());
         assert_eq!(save::about(&elsewhere.json), None, "left as it was");
         assert_eq!(save::about(&SavedFiles::at(&dir, "Physics").json), None);
