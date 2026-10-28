@@ -7,6 +7,10 @@
 // one in its release's checksum list, whose signature must be by the pinned key; ffmpeg
 // and whisper.cpp are built from the pinned commit. Each result may link only to the
 // system's own libraries and must run on the pinned macOS version.
+//
+// Tauri signs the app and the tools it bundles with one entitlements file. A tool that
+// names its own in tools.json is signed here instead, and bundled so that Tauri leaves its
+// signature as it is.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -19,10 +23,19 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** What to build: tools.json. */
 const PINS = JSON.parse(readFileSync(join(HERE, "tools.json"), "utf8"));
+/** The Tauri project, where the entitlements files are. */
+const TAURI = join(HERE, "..", "src-tauri");
 /** Where Tauri takes the bundled tools from. */
-const OUT = join(HERE, "..", "src-tauri", "binaries");
-/** The entitlements every binary is signed with (see the file for why). */
-const ENTITLEMENTS = join(HERE, "..", "src-tauri", "Entitlements.plist");
+const OUT = join(TAURI, "binaries");
+/** The entitlements Tauri signs the app and the other tools with (see the file for why). */
+const ENTITLEMENTS = join(TAURI, "Entitlements.plist");
+/** Ad hoc signing, with no certificate: a local build that is not for others. */
+const AD_HOC = "-";
+/**
+ * The signing identity: LECTERN_SIGN_IDENTITY (a "Developer ID Application: ..."
+ * certificate in the keychain), else ad hoc.
+ */
+const IDENTITY = process.env.LECTERN_SIGN_IDENTITY || AD_HOC;
 /** Where sources and downloads are kept between runs. */
 const CACHE = join(homedir(), "Library", "Caches", "Lectern", "sidecars");
 /** Libraries a bundled tool may link to: only the system's own. */
@@ -123,6 +136,18 @@ function cmake(tool) {
   return { binary: join(dir, tool.output), license: join(dir, tool.license.file) };
 }
 
+/**
+ * Signs `binary` as Tauri signs the others: with IDENTITY and the hardened runtime, plus the
+ * secure time stamp notarization needs (ad hoc signing has none), and with `entitlements`.
+ */
+function sign(binary, program, entitlements) {
+  const timestamp = IDENTITY === AD_HOC ? [] : ["--timestamp"];
+  run("codesign", [
+    "--force", "--sign", IDENTITY, "--options", "runtime", ...timestamp,
+    "--identifier", program, "--entitlements", entitlements, binary,
+  ]);
+}
+
 /** How each kind of tool in tools.json is made. */
 const MAKE = { release, configure, cmake };
 
@@ -187,23 +212,30 @@ for (const tool of PINS.tools) {
   if (tool.combinedLicense) {
     copyFileSync(combinedLicense(tool), join(OUT, "licenses", `${tool.program}-${tool.combinedLicense.name}`));
   }
+  // The hash of the tool as made, before any signature: for yt-dlp, the pinned one.
   made.push(`${tool.program} ${tool.version}: ${sha256(target)}`);
+  if (tool.entitlements) sign(target, tool.program, join(TAURI, tool.entitlements));
 }
 writeFileSync(join(OUT, "licenses", "VERSIONS.txt"), `${made.join("\n")}\n${SOURCES}`);
+/** The tools signed above with their own entitlements, which Tauri must not sign again. */
+const SIGNED_HERE = PINS.tools.filter((t) => t.entitlements);
 // The release build's config, merged by `tauri build --config`: the tools and their
 // licences are bundled only there, so a plain `cargo build` never needs them.
 const releaseConfig = {
   bundle: {
-    externalBin: PINS.tools.map((t) => `binaries/${t.program}`),
+    // Tauri signs each of these again, with ENTITLEMENTS.
+    externalBin: PINS.tools.filter((t) => !t.entitlements).map((t) => `binaries/${t.program}`),
     resources: { "binaries/licenses/": "licenses/" },
-    // Every binary (the app and each tool) is signed with the hardened runtime, which
-    // notarization needs, and the entitlements in Entitlements.plist (library validation
-    // off, for the Python library yt-dlp unpacks). The identity is LECTERN_SIGN_IDENTITY
-    // (a "Developer ID Application: ..." certificate in the keychain), else ad hoc ("-").
+    // The app and the tools above are signed by IDENTITY with the hardened runtime, which
+    // notarization needs, and the entitlements in Entitlements.plist (none: library
+    // validation stays on). Files copied this way keep the signature made above.
     macOS: {
-      signingIdentity: process.env.LECTERN_SIGN_IDENTITY || "-",
+      signingIdentity: IDENTITY,
       hardenedRuntime: true,
       entitlements: ENTITLEMENTS,
+      files: Object.fromEntries(
+        SIGNED_HERE.map((t) => [`MacOS/${t.program}`, `binaries/${t.program}-${PINS.target}`]),
+      ),
     },
     // Only for a manual `npm run dmg` with TAURI_SIGNING_PRIVATE_KEY set: the build then also
     // makes a signed update archive. A release never does this: scripts/release-macos.sh builds
