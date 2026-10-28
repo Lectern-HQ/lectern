@@ -1,5 +1,6 @@
-//! Running one tool (yt-dlp, ffmpeg, whisper.cpp): read its output line by line, keep the
-//! end of its error output for the failure message, and stop it when the user cancels.
+//! Running one tool (yt-dlp, ffmpeg, whisper.cpp): start it in the job's work folder with
+//! only the allowed settings, read its output line by line, keep the end of its error
+//! output for the failure message, and stop it when the user cancels.
 
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -131,10 +132,19 @@ pub struct Finished {
     pub stderr_tail: String,
 }
 
+/// A tool's program and the job's work folder it runs in.
+#[derive(Debug, Clone, Copy)]
+pub struct Program<'a> {
+    /// The program, by its full path.
+    pub path: &'a Path,
+    /// The job's private work folder: the tool's current, home and temporary folder.
+    pub work_dir: &'a Path,
+}
+
 /// Runs `program` with `args` and fails if it ends with an error, read with [`failure`].
 /// For a step that reads the tool's error output itself, see [`run`].
 pub fn run_to_success(
-    program: &Path,
+    program: Program,
     args: &[String],
     cancel: &Cancel,
     on_stdout: impl FnMut(&str),
@@ -142,7 +152,7 @@ pub fn run_to_success(
 ) -> Result<Finished, ToolError> {
     let finished = run(program, args, cancel, on_stdout, on_stderr)?;
     if !finished.status.success() {
-        return Err(failure(program, &finished.stderr_tail));
+        return Err(failure(program.path, &finished.stderr_tail));
     }
     Ok(finished)
 }
@@ -151,7 +161,7 @@ pub fn run_to_success(
 /// line of its error output to `on_stderr` (which runs on another thread). Fails only when
 /// it cannot start or the user cancels; how it ended is in [`Finished`].
 pub fn run(
-    program: &Path,
+    program: Program,
     args: &[String],
     cancel: &Cancel,
     mut on_stdout: impl FnMut(&str),
@@ -161,10 +171,10 @@ pub fn run(
         return Err(ToolError::Cancelled);
     }
     let cannot_start = |e: std::io::Error| ToolError::CannotStart {
-        tool: tool_name(program),
+        tool: tool_name(program.path),
         reason: e.to_string(),
     };
-    let mut child = super::priority::lower(&mut Command::new(program))
+    let mut child = command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -195,6 +205,15 @@ pub fn run(
         status,
         stderr_tail,
     })
+}
+
+/// The command that starts `program`: in its work folder, with only the allowed settings
+/// ([`super::tool_env`]), at the lower priority. The one place a tool is started.
+fn command(program: Program) -> Command {
+    let mut command = Command::new(program.path);
+    super::tool_env::isolate(&mut command, program.work_dir);
+    super::priority::lower(&mut command);
+    command
 }
 
 /// Reads a tool's error output line by line, passing each to `on_line`, and returns its
@@ -389,19 +408,21 @@ mod tests {
     fn a_cancelled_job_does_not_start_the_tool() {
         let cancel = Cancel::default();
         cancel.cancel();
-        let result = run(Path::new("/unused"), &[], &cancel, |_| {}, |_| {});
+        let unused = Program {
+            path: Path::new("/unused"),
+            work_dir: Path::new("/unused"),
+        };
+        let result = run(unused, &[], &cancel, |_| {}, |_| {});
         assert_eq!(result.unwrap_err(), ToolError::Cancelled);
     }
 
     #[test]
     fn a_missing_program_cannot_start() {
-        let result = run(
-            Path::new("/no/such/tool"),
-            &[],
-            &Cancel::default(),
-            |_| {},
-            |_| {},
-        );
+        let missing = Program {
+            path: Path::new("/no/such/tool"),
+            work_dir: &std::env::temp_dir(),
+        };
+        let result = run(missing, &[], &Cancel::default(), |_| {}, |_| {});
         assert!(matches!(
             result.unwrap_err(),
             ToolError::CannotStart { tool, .. } if tool == "tool"
@@ -411,7 +432,7 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_tool {
         use super::super::*;
-        use crate::testing::FakeTool;
+        use crate::testing::{FakeTool, TempFolder};
 
         #[test]
         fn output_lines_go_to_the_callbacks_and_the_error_tail_is_kept() {
@@ -420,7 +441,7 @@ mod tests {
             let err_lines = Arc::new(Mutex::new(Vec::new()));
             let seen = err_lines.clone();
             let finished = run(
-                &tool.path(),
+                tool.program(),
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.to_owned()),
@@ -439,7 +460,7 @@ mod tests {
             let cancel = Cancel::default();
             let stopper = cancel.clone();
             let started = Instant::now();
-            let result = run(&tool.path(), &[], &cancel, |_| stopper.cancel(), |_| {});
+            let result = run(tool.program(), &[], &cancel, |_| stopper.cancel(), |_| {});
             assert_eq!(result.unwrap_err(), ToolError::Cancelled);
             assert!(started.elapsed() < Duration::from_secs(10));
         }
@@ -447,7 +468,7 @@ mod tests {
         #[test]
         fn a_tool_that_ends_with_an_error_fails_with_its_reason() {
             let tool = FakeTool::new("fails", "echo bad input >&2\nexit 1");
-            let result = run_to_success(&tool.path(), &[], &Cancel::default(), |_| {}, |_| {});
+            let result = run_to_success(tool.program(), &[], &Cancel::default(), |_| {}, |_| {});
             assert_eq!(
                 result.unwrap_err(),
                 ToolError::Stopped {
@@ -458,7 +479,7 @@ mod tests {
             let ok = FakeTool::new("succeeds", "echo fine");
             let mut lines = Vec::new();
             run_to_success(
-                &ok.path(),
+                ok.program(),
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.to_owned()),
@@ -468,12 +489,56 @@ mod tests {
             assert_eq!(lines, ["fine"]);
         }
 
+        /// The lines `program` writes, run in `work_dir`.
+        fn output_of(program: &str, work_dir: &Path) -> Vec<String> {
+            let mut lines = Vec::new();
+            let program = Program {
+                path: Path::new(program),
+                work_dir,
+            };
+            run(
+                program,
+                &[],
+                &Cancel::default(),
+                |l| lines.push(l.to_owned()),
+                |_| {},
+            )
+            .unwrap();
+            lines
+        }
+
+        #[test]
+        fn a_tool_sees_only_the_allowed_settings() {
+            let work = TempFolder::new("tool-env");
+            assert!(
+                std::env::var_os("CARGO_PKG_NAME").is_some(),
+                "the tests run with settings a tool must not see"
+            );
+            let mut seen = output_of("/usr/bin/env", &work);
+            seen.sort();
+            let mut allowed: Vec<String> =
+                crate::system::tool_env::allowed(&work, std::env::var_os("LANG"))
+                    .into_iter()
+                    .map(|(name, value)| format!("{name}={}", value.to_string_lossy()))
+                    .collect();
+            allowed.sort();
+            assert_eq!(seen, allowed);
+        }
+
+        #[test]
+        fn a_tool_runs_in_the_work_folder() {
+            let work = TempFolder::new("tool-cwd");
+            let seen = output_of("/bin/pwd", &work);
+            let expected = work.canonicalize().unwrap();
+            assert_eq!(seen, [expected.display().to_string()]);
+        }
+
         #[test]
         fn a_tool_runs_at_the_lower_priority() {
             let tool = FakeTool::new("nice", "ps -o nice= -p $$");
             let mut lines = Vec::new();
             run(
-                &tool.path(),
+                tool.program(),
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.trim().to_owned()),
