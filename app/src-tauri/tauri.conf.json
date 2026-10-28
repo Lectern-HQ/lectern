@@ -47,7 +47,8 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNDNjk2RDdCMEQ1RUE4N0QKUldSOXFGNE5lMjFwUERyV0YrOE1SckpLcUIvK3JTRGVJbmlVcFZDRzJabFBGN3BtL1NuNHMwSHcK",
-      "endpoints": ["https://lecternstudy.com/updates/latest.json"]
+      "endpoints": ["https://lecternstudy.com/updates/latest.json"],
+      "requireSignedVersion": true
     }
   }
 }

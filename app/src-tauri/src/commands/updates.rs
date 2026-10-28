@@ -81,11 +81,76 @@ async fn download(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::server::Server;
+    use serde_json::json;
+    use tauri::test::MockRuntime;
+    use tauri_plugin_updater::Error;
+
+    // A stand-in archive signed with a throwaway key (`tauri signer sign`), once with
+    // `--app-version 99.0.0` and once without a version. Only the public key is kept.
+    const TEST_KEY: &str = include_str!("../testing/updates/key.pub");
+    const ARCHIVE: &[u8] = include_bytes!("../testing/updates/archive");
+    const SIGNED_FOR_99: &str = include_str!("../testing/updates/signed-99.0.0.sig");
+    const SIGNED_WITHOUT_VERSION: &str = include_str!("../testing/updates/unversioned.sig");
 
     #[test]
     fn nothing_is_asked_online_while_updates_are_not_set_up() {
         let app = crate::settings::tests::app();
         let status = tauri::async_runtime::block_on(check_update(app.handle().clone()));
         assert_eq!(status, Ok(UpdateStatus::NotSetUp));
+    }
+
+    /// An app with the shipped updater settings, except that it trusts the test key and reads
+    /// its feed over plain http from `feed`.
+    fn app_reading(feed: &Server) -> tauri::App<MockRuntime> {
+        let shipped: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let mut updater = shipped["plugins"]["updater"].clone();
+        updater["pubkey"] = json!(TEST_KEY.trim());
+        updater["endpoints"] = json!([feed.url()]);
+        updater["dangerousInsecureTransportProtocol"] = json!(true);
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context
+            .config_mut()
+            .plugins
+            .0
+            .insert("updater".into(), updater);
+        tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .unwrap()
+    }
+
+    /// Runs the plugin's own check and download (which verifies the signature) for a feed
+    /// that announces `version` with the test archive and `signature`.
+    fn download_offered(version: &str, signature: &str) -> Result<(), Error> {
+        let archive = Server::serving(ARCHIVE.to_vec());
+        let feed = json!({
+            "version": version,
+            "platforms": {"test": {"url": archive.url(), "signature": signature.trim()}}
+        });
+        let feed = Server::serving(serde_json::to_vec(&feed).unwrap());
+        let app = app_reading(&feed);
+        tauri::async_runtime::block_on(async {
+            let updater = app.updater_builder().target("test").build()?;
+            let update = updater
+                .check()
+                .await?
+                .expect("the feed offers a newer version");
+            update.download(|_, _| {}, || {}).await.map(drop)
+        })
+    }
+
+    #[test]
+    fn an_update_is_accepted_only_when_its_signature_names_the_announced_version() {
+        assert!(download_offered("99.0.0", SIGNED_FOR_99).is_ok());
+        assert!(matches!(
+            download_offered("100.0.0", SIGNED_FOR_99),
+            Err(Error::SignedVersionMismatch { .. })
+        ));
+        assert!(matches!(
+            download_offered("99.0.0", SIGNED_WITHOUT_VERSION),
+            Err(Error::MissingSignedVersion)
+        ));
     }
 }

@@ -22,6 +22,16 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 /** File mode that lets nobody read the file. */
 const NO_ACCESS = 0o000;
 
+/** A `.sig` file's content as `tauri signer sign` writes it (base64 of the minisign text), with
+ *  `fields` after the timestamp in its trusted comment; the script reads it, never verifies it. */
+function signatureWith(fields) {
+  const text = `untrusted comment: signature from tauri secret key\nRUQ=\ntrusted comment: timestamp:1\tfile:app.tar.gz${fields}\nAA==\n`;
+  return Buffer.from(text).toString("base64");
+}
+
+/** A signature bound to `version`, as `tauri signer sign --app-version <version>` makes. */
+const signatureFor = (version) => signatureWith(`\tversion:${version}`);
+
 /** The temporary folders made by the current test, removed after it. */
 let folders = [];
 
@@ -30,12 +40,12 @@ afterEach(() => {
   folders = [];
 });
 
-/** A temporary folder with a signature, a changelog and a DMG; returns their paths. */
-function fixtures() {
+/** A temporary folder with `signature`, a changelog and a DMG; returns their paths. */
+function fixtures(signature = signatureFor(VERSION)) {
   const dir = mkdtempSync(join(tmpdir(), "latest-json-"));
   folders = [...folders, dir];
   const files = { dir, sig: join(dir, "app.tar.gz.sig"), changelog: join(dir, "CHANGELOG.md"), dmg: join(dir, "Lectern.dmg") };
-  writeFileSync(files.sig, "signature\n");
+  writeFileSync(files.sig, `${signature}\n`);
   writeFileSync(files.changelog, `# Changelog\n\n## [${VERSION}] - 2026-11-01\n\n- A change.\n`);
   writeFileSync(files.dmg, DMG_BYTES);
   return files;
@@ -62,7 +72,17 @@ test("writes the DMG's SHA-256 into the darwin-aarch64 platform", () => {
   assert.equal(platform.dmg_sha256, createHash("sha256").update(DMG_BYTES).digest("hex"));
   assert.match(platform.dmg_sha256, SHA256_HEX);
   assert.equal(platform.url, ARCHIVE_URL);
-  assert.equal(platform.signature, "signature");
+  assert.equal(platform.signature, signatureFor(VERSION));
+});
+
+test("stops, and writes no feed, when the archive is signed for another version", () => {
+  const files = fixtures(signatureFor("0.1.0"));
+  assertStopped(run(files, files.dmg), /signed for 0\.1\.0, not 0\.2\.0: sign it with --app-version 0\.2\.0/);
+});
+
+test("stops when the signature names no version", () => {
+  const files = fixtures(signatureWith(""));
+  assertStopped(run(files, files.dmg), /signed for no version, not 0\.2\.0/);
 });
 
 test("stops with the path, and writes no feed, when the DMG is missing", () => {

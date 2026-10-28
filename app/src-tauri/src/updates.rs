@@ -62,6 +62,18 @@ mod tests {
         )));
     }
 
+    /// A feed can only offer an archive signed for the version it announces, so it cannot
+    /// pair a newer version number with an older signed release (#201).
+    #[test]
+    fn updates_must_be_signed_for_their_version() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater: tauri_plugin_updater::Config =
+            serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
+        assert!(updater.require_signed_version);
+        assert!(!updater.allow_downgrades);
+    }
+
     #[test]
     fn the_status_is_sent_in_the_shape_the_window_reads() {
         let available = UpdateStatus::Available {
