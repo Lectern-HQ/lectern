@@ -2,6 +2,10 @@
 //! the licence service (Lectern-HQ/lectern-licence-worker) signs the payload's JSON with
 //! Ed25519, and the app checks that signature with the public key built into it, then
 //! reads what the payload says. Nothing is asked online to check a key.
+//!
+//! Version 2 of the payload also says whether the key was bought in Stripe's live mode and
+//! when it was issued. Version 1 keys, made before that, are read as live and issued at the
+//! start of 1970.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -11,8 +15,13 @@ use serde::{Deserialize, Serialize};
 
 /// The longest text read as a key; a real key is about 250 characters.
 const MAX_KEY_LENGTH: usize = 2048;
-/// The payload version this app reads.
-const VERSION: u8 = 1;
+/// The payload version that says whether a key is live and when it was issued.
+const VERSION: u8 = 2;
+/// The payload version from before that, still read.
+const LEGACY_VERSION: u8 = 1;
+/// Whether keys from Stripe test-mode purchases are read: in debug builds only, so a release
+/// build never takes one.
+const READS_TEST_KEYS: bool = cfg!(debug_assertions);
 
 /// What a key was bought as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -40,6 +49,9 @@ pub struct Licence {
     pub plan: Plan,
     /// When it stops working; never for Lifetime.
     pub expires: Option<DateTime<Utc>>,
+    /// When the licence service issued it, by its own clock; the start of 1970 for a version 1
+    /// key.
+    pub issued: DateTime<Utc>,
 }
 
 impl Licence {
@@ -59,6 +71,8 @@ pub enum NotAKey {
     Signature,
     /// Signed, but not something this version reads.
     Content,
+    /// Signed, but bought in Stripe's test mode, which a release build does not take.
+    TestMode,
 }
 
 /// The payload as the licence service signs it.
@@ -74,11 +88,20 @@ struct Payload {
     plan: Plan,
     /// When it ends, as an ISO date and time; none for Lifetime.
     expires: Option<String>,
+    /// Whether it was bought in Stripe's live mode; version 2 only.
+    livemode: Option<bool>,
+    /// When it was issued, in seconds since 1970; version 2 only.
+    issued: Option<i64>,
 }
 
 /// Checks `text` against `public_key` (32 raw bytes) and reads it. Spaces and line breaks
 /// a paste may add are left out first.
 pub fn read(text: &str, public_key: &[u8]) -> Result<Licence, NotAKey> {
+    checked(text, public_key, READS_TEST_KEYS)
+}
+
+/// [`read`], taking a test-mode key only if `reads_test_keys`.
+fn checked(text: &str, public_key: &[u8], reads_test_keys: bool) -> Result<Licence, NotAKey> {
     let text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     if text.len() > MAX_KEY_LENGTH {
         return Err(NotAKey::Shape);
@@ -91,14 +114,15 @@ pub fn read(text: &str, public_key: &[u8]) -> Result<Licence, NotAKey> {
         .verify(&payload, &signature)
         .map_err(|_| NotAKey::Signature)?;
     let payload = serde_json::from_slice(&payload).map_err(|_| NotAKey::Content)?;
-    licence(text, payload)
+    licence(text, payload, reads_test_keys)
 }
 
-/// The licence a signed `payload` describes, if this version reads it: version 1, and an
-/// end date for Monthly and Yearly but none for Lifetime.
-fn licence(text: String, payload: Payload) -> Result<Licence, NotAKey> {
-    if payload.v != VERSION {
-        return Err(NotAKey::Content);
+/// The licence a signed `payload` describes, if this version reads it: version 1 or 2, an
+/// end date for Monthly and Yearly but none for Lifetime, and live unless `reads_test_keys`.
+fn licence(text: String, payload: Payload, reads_test_keys: bool) -> Result<Licence, NotAKey> {
+    let (live, issued) = stamp(&payload)?;
+    if !live && !reads_test_keys {
+        return Err(NotAKey::TestMode);
     }
     let expires = payload
         .expires
@@ -116,7 +140,20 @@ fn licence(text: String, payload: Payload) -> Result<Licence, NotAKey> {
         email: payload.email,
         plan: payload.plan,
         expires,
+        issued,
     })
+}
+
+/// Whether `payload` is live and when it was issued: both said by version 2, and both
+/// missing from version 1, whose keys were all live.
+fn stamp(payload: &Payload) -> Result<(bool, DateTime<Utc>), NotAKey> {
+    match (payload.v, payload.livemode, payload.issued) {
+        (LEGACY_VERSION, _, _) => Ok((true, DateTime::UNIX_EPOCH)),
+        (VERSION, Some(live), Some(seconds)) => DateTime::from_timestamp(seconds, 0)
+            .map(|issued| (live, issued))
+            .ok_or(NotAKey::Content),
+        _ => Err(NotAKey::Content),
+    }
 }
 
 #[cfg(test)]
@@ -162,6 +199,21 @@ pub mod tests {
     /// As above, a Lifetime key with an accented email address.
     pub const FROM_SERVICE_LIFETIME: &str = "eyJ2IjoxLCJpZCI6ImNzX2xpdmVfYTFUZXN0TGlmZXRpbWUiLCJlbWFpbCI6IsOpbG9kaWVAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsfQ.fJ9VSIcYhcTXNc3UHTLrH3wvhMZ-rPDFw99cjqRiSjs3MMjYdDonYB2aWkT8QK1dgq1Qi9jK_SwIW8y2_a9cBw";
 
+    /// A version 2 key for `plan` with `id` that ends at `expires`, issued at `issued` (seconds
+    /// since 1970) for a live purchase.
+    pub fn issued(plan: &str, id: &str, expires: Option<&str>, issued: i64) -> String {
+        signed(&serde_json::json!({
+            "v": 2, "id": id, "email": "sam@example.com", "plan": plan, "expires": expires,
+            "livemode": true, "issued": issued
+        }))
+    }
+
+    /// Made by the licence service's `signLicence` with the tests' seed: a version 2 Monthly key,
+    /// live, issued at 1 793 000 000 seconds.
+    pub const FROM_SERVICE_V2_MONTHLY: &str = "eyJ2IjoyLCJpZCI6InN1Yl8xVGVzdE1vbnRobHlBYmMiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6dHJ1ZSwiaXNzdWVkIjoxNzkzMDAwMDAwfQ.zlhrP4MKnS9GvZhE7ggpnP8aZAW1ygnNLcVeyUPyJ4FM3zMmFz42LJ8wvs29X72ytjEBp4nZkWGjqCCxm0-zCw";
+    /// As above, a Lifetime key from a Stripe test-mode purchase.
+    const FROM_SERVICE_TEST_MODE: &str = "eyJ2IjoyLCJpZCI6ImNzX3Rlc3RfYTFUZXN0TGlmZXRpbWUiLCJlbWFpbCI6InNhbUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGwsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxNzkzMDAwMDAwfQ.83MtY2N16ImAVhaDvrFzc8ZkP5HoY-SNajVM9QHbnxYsdn_O0jb4l_kMKa0QNKRe-6Fsi55Zg_NbUiRGExEcDg";
+
     /// `text` as a time.
     pub fn at(text: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(text)
@@ -177,6 +229,32 @@ pub mod tests {
         assert_eq!(licence.plan, Plan::Monthly);
         assert_eq!(licence.expires, Some(at("2027-03-19T10:15:30Z")));
         assert_eq!(licence.text, FROM_SERVICE_MONTHLY);
+        assert_eq!(
+            licence.issued,
+            DateTime::UNIX_EPOCH,
+            "version 1 says no issue time"
+        );
+    }
+
+    #[test]
+    fn a_version_2_key_from_the_licence_service_is_read_with_its_issue_time() {
+        let licence = read(FROM_SERVICE_V2_MONTHLY, &public_key()).unwrap();
+        assert_eq!(licence.id, "sub_1TestMonthlyAbc");
+        assert_eq!(licence.plan, Plan::Monthly);
+        assert_eq!(licence.expires, Some(at("2027-03-19T10:15:30Z")));
+        assert_eq!(licence.issued.timestamp(), 1_793_000_000);
+    }
+
+    #[test]
+    fn a_test_mode_key_is_refused_unless_test_keys_are_read() {
+        let key = public_key();
+        assert_eq!(
+            checked(FROM_SERVICE_TEST_MODE, &key, false),
+            Err(NotAKey::TestMode)
+        );
+        let licence = checked(FROM_SERVICE_TEST_MODE, &key, true).unwrap();
+        assert_eq!(licence.plan, Plan::Lifetime);
+        assert_eq!(READS_TEST_KEYS, cfg!(debug_assertions));
     }
 
     #[test]
@@ -236,7 +314,11 @@ pub mod tests {
     #[test]
     fn a_signed_payload_this_version_does_not_read_is_refused() {
         let payloads = [
-            serde_json::json!({"v": 2, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": "2027-01-01T00:00:00Z"}),
+            serde_json::json!({"v": 3, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": "2027-01-01T00:00:00Z", "livemode": true, "issued": 1}),
+            serde_json::json!({"v": 2, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": "2027-01-01T00:00:00Z", "issued": 1}),
+            serde_json::json!({"v": 2, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": "2027-01-01T00:00:00Z", "livemode": true}),
+            serde_json::json!({"v": 2, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": "2027-01-01T00:00:00Z", "livemode": "yes", "issued": 1}),
+            serde_json::json!({"v": 2, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": "2027-01-01T00:00:00Z", "livemode": true, "issued": i64::MAX}),
             serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "weekly", "expires": "2027-01-01T00:00:00Z"}),
             serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": null}),
             serde_json::json!({"v": 1, "id": "cs_1", "email": "a@b.c", "plan": "lifetime", "expires": "2027-01-01T00:00:00Z"}),
