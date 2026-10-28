@@ -1,12 +1,14 @@
 //! What the steps need from the computer: running a tool with Cancel, finding the bundled
-//! tools and the speech models, downloading the models on first run, and the private work
-//! folder (with keeping the computer awake while a job runs).
+//! tools and the speech models, downloading the models on first run, the private work
+//! folder (with keeping the computer awake while a job runs), and creating files that never
+//! write through a link.
 
 pub mod built_in;
 pub mod fetch;
 pub mod http;
 pub mod install;
 pub mod models;
+pub mod new_file;
 pub mod priority;
 pub mod process;
 pub mod time_left;
