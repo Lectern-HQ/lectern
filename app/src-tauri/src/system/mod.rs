@@ -5,6 +5,7 @@
 
 pub mod built_in;
 pub mod fetch;
+pub mod hashed;
 pub mod http;
 pub mod install;
 pub mod models;

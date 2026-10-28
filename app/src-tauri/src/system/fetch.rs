@@ -125,20 +125,7 @@ impl Download<'_> {
     /// the whole file without reading it twice.
     fn hash_what_is_there(&mut self, cancel: &Cancel) -> Result<(), FetchError> {
         self.file.seek(SeekFrom::Start(0))?;
-        let mut left = self.have;
-        let mut buffer = vec![0; HASH_CHUNK];
-        while left > 0 {
-            if cancel.is_cancelled() {
-                return Err(FetchError::Cancelled);
-            }
-            let n = self.file.read(&mut buffer)?;
-            if n == 0 {
-                break;
-            }
-            let n = n.min(left as usize);
-            self.hasher.update(&buffer[..n]);
-            left -= n as u64;
-        }
+        hash_start(&mut self.file, self.have, &mut self.hasher, cancel)?;
         self.file.seek(SeekFrom::Start(self.have))?;
         Ok(())
     }
@@ -202,6 +189,31 @@ impl Download<'_> {
         self.file.sync_all()?;
         Ok(())
     }
+}
+
+/// Adds the first `bytes` bytes of `reader` to `hasher`, a chunk at a time, and stops at
+/// once on Cancel. Returns how many it added: fewer when `reader` ends first.
+pub fn hash_start(
+    reader: &mut impl Read,
+    bytes: u64,
+    hasher: &mut Sha256,
+    cancel: &Cancel,
+) -> Result<u64, FetchError> {
+    let mut left = bytes;
+    let mut buffer = vec![0; HASH_CHUNK];
+    while left > 0 {
+        if cancel.is_cancelled() {
+            return Err(FetchError::Cancelled);
+        }
+        let n = reader.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        let n = n.min(left as usize);
+        hasher.update(&buffer[..n]);
+        left -= n as u64;
+    }
+    Ok(bytes - left)
 }
 
 /// The byte the server's reply starts at, given that `have` bytes were asked to be
