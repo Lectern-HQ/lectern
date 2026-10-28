@@ -20,7 +20,8 @@ tauri=$root/app/node_modules/.bin/tauri
 # Removed from the build's environment: Tauri notarizes when Apple's credentials are set (the
 # DMG is notarized below instead, app included), and no build step may see the update key.
 build_hidden=(APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
-  TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
+  TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  TAURI_PRIVATE_KEY TAURI_PRIVATE_KEY_PATH TAURI_PRIVATE_KEY_PASSWORD)
 
 fail() { print -u2 "release: $1"; exit 1; }
 
