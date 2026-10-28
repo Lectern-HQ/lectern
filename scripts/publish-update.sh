@@ -4,13 +4,15 @@
 # First a release v<version> of the website's repository (LECTERN_SITE_REPO) with the update
 # archive and the DMG, the changelog's section as notes. Then latest.json goes into the
 # website's folder (LECTERN_SITE_DIR) as public/updates/latest.json, committed with a copy of
-# CHANGELOG.md and pushed to main, which deploys the site. Last, it waits until the feed the
-# app reads names the version. The release comes first because latest.json links to the archive in it.
+# CHANGELOG.md once the site builds with them, and pushed to main, which deploys the site.
+# Last, it waits until the feed the app reads names the version. The release comes first because latest.json links to the archive in it.
 set -e
 root=${0:A:h:h}
 bundle=$root/app/src-tauri/target/release/bundle
 site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
 site_dir=${LECTERN_SITE_DIR:-$root/../Lectern_web}
+# The website's files this script writes, relative to site_dir.
+site_files=(public/updates/latest.json src/content/CHANGELOG.md)
 feed_url=$(node -p "require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]")
 # GitHub Pages deploys in a minute or two and caches for ten.
 wait_tries=60
@@ -51,14 +53,26 @@ release() {
   rm $notes
 }
 
-# Commits latest.json and the changelog for version $1 to the website and pushes them. The
-# site's /changelog page shows its copy of the changelog, as its build cannot read this repo.
+# Builds the website with the files just copied in (its locked dependencies first), so a
+# feed its build rejects never reaches main. If the build fails, the website's copies of
+# site_files are put back as they were and the script stops before committing.
+build_site() {
+  if (cd $site_dir && npm ci --silent && npm run build); then return; fi
+  git -C $site_dir checkout -q HEAD -- $site_files ||
+    print -u2 "publish: could not put back $site_files in $site_dir"
+  fail "the website does not build with this latest.json: nothing was committed or pushed"
+}
+
+# Commits latest.json and the changelog for version $1 to the website, once it builds with
+# them, and pushes them. The site's /changelog page shows its copy of the changelog, as its
+# build cannot read this repo.
 publish_feed() {
   local target=$site_dir/public/updates/latest.json
   mkdir -p ${target:h}
   cp $feed $target
   cp $root/CHANGELOG.md $site_dir/src/content/CHANGELOG.md
-  git -C $site_dir add public/updates/latest.json src/content/CHANGELOG.md
+  build_site
+  git -C $site_dir add $site_files
   git -C $site_dir commit -q -m "chore: publish the update to Lectern $1"
   git -C $site_dir push -q
 }
