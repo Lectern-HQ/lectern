@@ -510,17 +510,17 @@ mod tests {
         #[test]
         fn a_tool_sees_only_the_allowed_settings() {
             let work = TempFolder::new("tool-env");
+            let settings = crate::system::tool_env::allowed(&work, std::env::var_os("LANG"));
             assert!(
-                std::env::var_os("CARGO_PKG_NAME").is_some(),
+                std::env::vars_os().any(|(name, _)| settings.iter().all(|(n, _)| name != *n)),
                 "the tests run with settings a tool must not see"
             );
             let mut seen = output_of("/usr/bin/env", &work);
             seen.sort();
-            let mut allowed: Vec<String> =
-                crate::system::tool_env::allowed(&work, std::env::var_os("LANG"))
-                    .into_iter()
-                    .map(|(name, value)| format!("{name}={}", value.to_string_lossy()))
-                    .collect();
+            let mut allowed: Vec<String> = settings
+                .into_iter()
+                .map(|(name, value)| format!("{name}={}", value.to_string_lossy()))
+                .collect();
             allowed.sort();
             assert_eq!(seen, allowed);
         }
