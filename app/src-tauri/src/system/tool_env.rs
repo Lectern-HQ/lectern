@@ -69,6 +69,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_the_listed_settings_are_passed_on() {
+        let names = |lang| -> Vec<&str> {
+            allowed(Path::new("/work"), lang)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect()
+        };
+        let listed = [
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "OPENSSL_CONF",
+            "OPENSSL_MODULES",
+            "OPENSSL_ENGINES",
+        ];
+        assert_eq!(names(None), listed);
+        assert_eq!(
+            names(Some("en_US.UTF-8".into())),
+            [&listed[..], &["LANG"]].concat()
+        );
+    }
+
+    #[test]
     fn the_work_folder_is_home_and_the_temporary_folder() {
         let settings = allowed(Path::new("/work"), None);
         let value = |name| settings.iter().find(|(n, _)| *n == name).map(|(_, v)| v);
