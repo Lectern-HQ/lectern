@@ -228,7 +228,7 @@ const releaseConfig = {
     resources: { "binaries/licenses/": "licenses/" },
     // The app and the tools above are signed by IDENTITY with the hardened runtime, which
     // notarization needs, and the entitlements in Entitlements.plist (none: library
-    // validation stays on). Files copied this way keep the signature made above.
+    // validation stays on). `files` are copied as they are, keeping the signature made above.
     macOS: {
       signingIdentity: IDENTITY,
       hardenedRuntime: true,
