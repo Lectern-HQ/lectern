@@ -10,6 +10,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
+use super::FREE_LECTURES;
 use super::newest::Newest;
 
 /// The Keychain item's service: the app's bundle id, so the user can find it by name.
@@ -40,12 +41,20 @@ pub struct Record {
 }
 
 /// The record as kept; none before the first lecture or look at the clock. Fails when the
-/// store cannot be read, for example when the user refused the Keychain's question.
+/// store cannot be read, for example when the user refused the Keychain's question. A record
+/// whose bytes cannot be read counts every free lecture as used, so spoiling it gives none
+/// back; the next change writes it whole again.
 pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Record, String> {
-    match backend::read(app)? {
-        Some(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
-        None => Ok(Record::default()),
-    }
+    let Some(bytes) = backend::read(app)? else {
+        return Ok(Record::default());
+    };
+    Ok(serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        eprintln!("The licence record could not be read, so no free lecture is left: {e}");
+        Record {
+            free_used: FREE_LECTURES,
+            ..Record::default()
+        }
+    }))
 }
 
 /// Reads the record, hands it to `edit` and keeps what `edit` returns, if anything, with no
@@ -172,8 +181,18 @@ mod tests {
     fn nothing_kept_reads_as_no_free_lecture_used() {
         let app = crate::settings::tests::app();
         assert_eq!(read(app.handle()), Ok(Record::default()));
-        backend::write(app.handle(), b"not json").unwrap();
-        assert_eq!(read(app.handle()), Ok(Record::default()));
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_counts_every_free_lecture_as_used() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle();
+        backend::write(handle, b"not json").unwrap();
+        assert_eq!(read(handle).unwrap().free_used, FREE_LECTURES);
+        change(handle, Some).unwrap();
+        let mended = backend::read(handle).unwrap().unwrap();
+        let mended: Record = serde_json::from_slice(&mended).unwrap();
+        assert_eq!(mended.free_used, FREE_LECTURES, "written back whole");
     }
 
     #[test]
