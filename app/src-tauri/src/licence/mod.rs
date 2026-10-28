@@ -8,6 +8,7 @@ pub mod key;
 pub mod renewal;
 mod vault;
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use chrono::{DateTime, Local, Utc};
@@ -23,6 +24,10 @@ use renewal::{Heard, Outcome, Renewals};
 pub const FREE_LECTURES: u32 = 3;
 /// What the window says for a key that does not check out, whatever the reason.
 const NOT_VALID: &str = "This key is not valid. Check that you copied all of it, then try again.";
+
+/// Held while the saved key is changed, so a renewal that was still asking never writes
+/// over a key removed or replaced in the meantime.
+static KEY_CHANGING: Mutex<()> = Mutex::new(());
 
 /// The public key the licence service signs with: `licence-key.public.txt`, 32 bytes in
 /// standard base64, the same file as in the licence service's repository.
@@ -68,6 +73,12 @@ pub fn may_transcribe<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> boo
     has_plan(app, now) || free_used(app) < FREE_LECTURES
 }
 
+/// Runs `change` with no other change to the saved key in between.
+fn changing_key<T>(change: impl FnOnce() -> T) -> T {
+    let _held = KEY_CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
+    change()
+}
+
 /// Counts a finished lecture as free, unless a plan covered it.
 pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Result<(), String> {
     if has_plan(app, now) {
@@ -86,17 +97,17 @@ pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Resu
 /// key that does not check out, with the words the window shows.
 pub fn activate<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<(), String> {
     let licence = key::read(text, &public_key()).map_err(|_| NOT_VALID.to_owned())?;
-    settings::save_licence_key(app, &licence.text)
+    changing_key(|| settings::save_licence_key(app, &licence.text))
 }
 
 /// Removes the saved key: Lectern is back on the free lectures.
 pub fn remove<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    settings::forget_licence_key(app)
+    changing_key(|| settings::forget_licence_key(app))
 }
 
 /// Renews the saved key if it is due at `now` and was not asked about in the last hour:
 /// asks the licence service at `url` with `client`, saves a renewed key and remembers the
-/// answer in `renewals`.
+/// answer in `renewals`. A key removed or replaced while it asked is left as it is.
 pub async fn renew<R: Runtime>(
     app: &AppHandle<R>,
     renewals: &Renewals,
@@ -113,9 +124,25 @@ pub async fn renew<R: Runtime>(
     let outcome = renewal::ask(client, url, &licence, &public_key()).await;
     renewals.record(&licence.id, Instant::now(), outcome.heard());
     match outcome {
-        Outcome::Renewed(new) => settings::save_licence_key(app, &new.text),
+        Outcome::Renewed(new) => save_renewed(app, &licence, &new),
         _ => Ok(()),
     }
+}
+
+/// Saves `new` in place of `old`, the key that was renewed, if `old` is still the saved key.
+fn save_renewed<R: Runtime>(
+    app: &AppHandle<R>,
+    old: &Licence,
+    new: &Licence,
+) -> Result<(), String> {
+    changing_key(|| {
+        let unchanged = saved(app).is_some_and(|now| now.text == old.text);
+        if unchanged {
+            settings::save_licence_key(app, &new.text)
+        } else {
+            Ok(())
+        }
+    })
 }
 
 /// What the window shows about the licence (`LicenceView` in `api/tauri.ts`).
@@ -324,6 +351,39 @@ mod tests {
         assert_eq!(server.bodies(), [r#"{"licenceId":"sub_1"}"#]);
         renew_at(handle, &renewals, &server.url(), "2027-03-14T00:00:00Z");
         assert_eq!(server.bodies().len(), 1, "not due any more");
+    }
+
+    /// Renews a due Yearly key and, while the renewal waits for the licence
+    /// service, runs `meanwhile` (as the window would on Remove or on a pasted key).
+    fn change_during_renewal(app: &AppHandle<tauri::test::MockRuntime>, meanwhile: impl FnOnce()) {
+        activate(app, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let reply = serde_json::json!({ "key": yearly("2028-03-19T10:00:00Z") }).to_string();
+        let server = Server::new(reply.into_bytes(), Behaviour::Answer(200));
+        let client = Client::plain();
+        let (renewals, url) = (Renewals::default(), server.url());
+        let renewing = renew(app, &renewals, &client, &url, at("2027-03-14T00:00:00Z"));
+        // `join!` polls the renewal first: it reads the saved key and starts asking, then
+        // `meanwhile` runs before the answer is read.
+        let (renewed, ()) =
+            tauri::async_runtime::block_on(async { tokio::join!(renewing, async { meanwhile() }) });
+        renewed.unwrap();
+        assert_eq!(server.bodies().len(), 1, "the renewal did ask");
+    }
+
+    #[test]
+    fn a_key_removed_during_a_renewal_stays_removed() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        change_during_renewal(handle, || remove(handle).unwrap());
+        assert_eq!(saved(handle), None);
+    }
+
+    #[test]
+    fn a_key_activated_during_a_renewal_is_not_replaced() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        change_during_renewal(handle, || activate(handle, FROM_SERVICE_LIFETIME).unwrap());
+        assert_eq!(saved(handle).unwrap().plan, Plan::Lifetime);
     }
 
     #[test]
