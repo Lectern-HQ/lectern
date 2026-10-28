@@ -39,6 +39,10 @@ const LOGIN_WORDS: &[&str] = &[
     "authorize",
     "authenticate",
 ];
+/// Which recording yt-dlp picks: audio alone if the site offers it, else the full
+/// recording, never one sent over rtmp, which yt-dlp could only fetch by running an
+/// `rtmpdump` found on the PATH.
+const FORMAT: &str = "bestaudio[protocol!*=rtmp]/best[protocol!*=rtmp]";
 /// What yt-dlp says when the site refuses a visitor who is not logged in. Lower case.
 const UNAUTHORIZED: &[&str] = &["http error 401"];
 /// How yt-dlp names a page it cannot read, followed by its address. Lower case.
@@ -104,17 +108,21 @@ impl From<ToolError> for DownloadError {
 /// WAV, so yt-dlp must never need it for a file: one file only (audio alone if the site
 /// offers it, else the full recording), its own downloaders, and no repairs afterwards.
 /// The user's own yt-dlp config files and plugins are never read: they could add options
-/// such as `--exec`, which would run a command with the app's permissions.
+/// such as `--exec`, which would run a command with the app's permissions. Nor does yt-dlp
+/// run a JavaScript runtime (such as `deno`) found on the PATH, or keep a cache in the
+/// user's folders.
 pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path, ffmpeg: &Path) -> Vec<String> {
     vec![
         "--ignore-config".into(),
         "--no-plugin-dirs".into(),
+        "--no-js-runtimes".into(),
+        "--no-cache-dir".into(),
         "--cookies".into(),
         cookie_file.display().to_string(),
         "--ffmpeg-location".into(),
         ffmpeg.display().to_string(),
         "--format".into(),
-        "bestaudio/best".into(),
+        FORMAT.into(),
         "--downloader".into(),
         "native".into(),
         "--fixup".into(),
@@ -359,7 +367,10 @@ mod tests {
         assert_eq!(at("--cookies"), "/private/c.txt");
         assert_eq!(at("-o"), "/work/media.%(ext)s");
         assert_eq!(at("--ffmpeg-location"), "/app/ffmpeg");
-        assert_eq!(at("--format"), "bestaudio/best");
+        assert_eq!(
+            at("--format"),
+            "bestaudio[protocol!*=rtmp]/best[protocol!*=rtmp]"
+        );
         assert_eq!(at("--downloader"), "native");
         assert_eq!(at("--fixup"), "never");
         assert!(at("--progress-template").starts_with("download:lectern-progress "));
@@ -367,6 +378,29 @@ mod tests {
         assert_eq!(
             args[args.len() - 2..],
             ["--", "https://mediaserver.unige.ch/play/1"]
+        );
+    }
+
+    #[test]
+    fn arguments_turn_off_helper_programs_and_the_cache_before_the_link() {
+        let args = arguments(
+            "https://mediaserver.unige.ch/play/1",
+            Path::new("/private/c.txt"),
+            Path::new("/work"),
+            Path::new("/app/ffmpeg"),
+        );
+        let position = |flag: &str| args.iter().position(|a| a == flag);
+        let link_marker = position("--").unwrap();
+        for flag in ["--no-js-runtimes", "--no-cache-dir"] {
+            assert!(position(flag).is_some_and(|at| at < link_marker), "{flag}");
+        }
+        let format = position("--format").unwrap();
+        assert!(format + 1 < link_marker);
+        assert!(
+            args[format + 1]
+                .split('/')
+                .all(|choice| choice.ends_with("[protocol!*=rtmp]")),
+            "every format choice refuses rtmp"
         );
     }
 

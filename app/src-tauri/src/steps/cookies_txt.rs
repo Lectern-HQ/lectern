@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use lectern_cookie_reader::{Cookie, CookieFile, cookies_from_netscape, host_of_link};
+use lectern_cookie_reader::{Cookie, cookies_from_netscape, host_of_link};
 use zeroize::Zeroizing;
 
 use super::session::{LoginSource, SessionError, SiteLogin};
@@ -36,11 +36,7 @@ pub fn login_from(path: &Path, link: &str) -> Result<SiteLogin, SessionError> {
     if cookies.is_empty() {
         return Err(SessionError::NotInCookiesFile { host });
     }
-    let cookies = CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?;
-    Ok(SiteLogin {
-        cookies,
-        source: LoginSource::CookiesFile,
-    })
+    SiteLogin::from_cookies(&cookies, LoginSource::CookiesFile)
 }
 
 /// The site of `link` and the file's cookies for it.
@@ -105,6 +101,18 @@ mod tests {
             !written.contains("do-not-keep"),
             "other sites are never kept"
         );
+    }
+
+    #[test]
+    fn a_dropped_cookie_without_the_secure_flag_is_written_https_only() {
+        let export = "# Netscape HTTP Cookie File\n\
+            mediaserver.unige.ch\tFALSE\t/\tFALSE\t0\tmediaserver_session\tabc\n";
+        let (_dir, path) = file("txt-secure", export.as_bytes());
+        let login = login_from(&path, LINK).unwrap();
+        let written = std::fs::read_to_string(login.cookies.path()).unwrap();
+        let read_back = cookies_from_netscape(&written, "mediaserver.unige.ch").unwrap();
+        assert_eq!(read_back.len(), 1);
+        assert!(read_back[0].secure, "{written}");
     }
 
     #[test]
