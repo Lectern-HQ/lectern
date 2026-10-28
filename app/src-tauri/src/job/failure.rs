@@ -72,6 +72,12 @@ pub enum JobFailure {
         /// Why, never its content.
         detail: String,
     },
+    /// The user has not confirmed that the teacher allows downloads from the lecture's site,
+    /// so nothing is downloaded (docs/decisions/0011-teacher-permission-per-site.md).
+    NotConfirmed {
+        /// The lecture's site.
+        host: String,
+    },
     /// yt-dlp cannot read the lecture's site.
     UnsupportedSite,
     /// The recording is protected against downloading.

@@ -24,6 +24,9 @@ const DELETE_DROPPED: &str = "deleteDroppedCookies";
 const KEEP_MEDIA: &str = "keepMedia";
 /// The key of the last lecture site, saved as its host name only, never the link.
 const LAST_SITE: &str = "lastSite";
+/// The key of the sites where the user confirmed they have the teacher's permission to
+/// download, saved as host names only (docs/decisions/0011-teacher-permission-per-site.md).
+const CONFIRMED_SITES: &str = "downloadsConfirmedSites";
 /// The key of the folder the user chose for transcripts, saved as its full path.
 const OUTPUT: &str = "outputFolder";
 /// The key of the folders Lectern saved transcripts in, as full paths, for History.
@@ -89,8 +92,46 @@ pub fn last_site<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
 /// Remembers the site of `link`, by its host name only, so Settings can show which browsers
 /// have a login for it. A link without a usable host is not remembered.
 pub fn remember_site<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<(), String> {
-    let host = lectern_cookie_reader::host_of_link(link).map_err(|e| e.to_string())?;
-    save(app, LAST_SITE, host)
+    save(app, LAST_SITE, site_of(link)?)
+}
+
+/// The site of `link` as the settings name it: its host name in lower case, with the cookie
+/// library's rules. An error for a link without a usable host.
+pub fn site_of(link: &str) -> Result<String, String> {
+    lectern_cookie_reader::host_of_link(link).map_err(|e| e.to_string())
+}
+
+/// Whether the user confirmed, once for `host`, that they have the teacher's permission to
+/// download its recordings.
+pub fn downloads_confirmed<R: Runtime>(app: &AppHandle<R>, host: &str) -> bool {
+    confirmed_sites(app).iter().any(|site| site == host)
+}
+
+/// Remembers that the user confirmed it for `host`; a site already listed stays listed once.
+pub fn confirm_downloads<R: Runtime>(app: &AppHandle<R>, host: &str) -> Result<(), String> {
+    let known = confirmed_sites(app);
+    if known.iter().any(|site| site == host) {
+        return Ok(());
+    }
+    let all: Vec<&str> = known
+        .iter()
+        .map(String::as_str)
+        .chain(std::iter::once(host))
+        .collect();
+    save(app, CONFIRMED_SITES, all)
+}
+
+/// The sites listed under [`CONFIRMED_SITES`], oldest first; anything that is not text is
+/// left out.
+fn confirmed_sites<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
+    let saved = get(app, CONFIRMED_SITES);
+    let listed = saved.as_ref().and_then(|v| v.as_array());
+    listed
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The folder the user chose for transcripts, if any and if it still exists (a removed
@@ -370,6 +411,47 @@ pub mod tests {
         assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
         assert!(remember_site(handle, "ftp://x").is_err());
         assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
+    }
+
+    #[test]
+    fn a_site_is_named_by_its_host_alone_in_lower_case() {
+        assert_eq!(
+            site_of("https://MediaServer.UNIGE.ch/play/311754?token=x").unwrap(),
+            "mediaserver.unige.ch"
+        );
+        assert!(site_of("http://mediaserver.unige.ch/play/1").is_err());
+    }
+
+    #[test]
+    fn downloads_are_unconfirmed_until_the_user_confirms_the_site_once() {
+        let app = app();
+        let handle = app.handle();
+        assert!(!downloads_confirmed(handle, "mediaserver.unige.ch"));
+        confirm_downloads(handle, "mediaserver.unige.ch").unwrap();
+        confirm_downloads(handle, "mediaserver.unige.ch").unwrap();
+        assert!(downloads_confirmed(handle, "mediaserver.unige.ch"));
+        assert!(
+            !downloads_confirmed(handle, "moodle.unige.ch"),
+            "each site is confirmed on its own"
+        );
+        let saved = handle.store(file()).unwrap().get(CONFIRMED_SITES).unwrap();
+        assert_eq!(saved, serde_json::json!(["mediaserver.unige.ch"]));
+    }
+
+    #[test]
+    fn a_damaged_list_of_confirmed_sites_confirms_nothing() {
+        let app = app();
+        let handle = app.handle();
+        let store = handle.store(file()).unwrap();
+        store.set(CONFIRMED_SITES, "mediaserver.unige.ch");
+        assert!(!downloads_confirmed(handle, "mediaserver.unige.ch"));
+        store.set(CONFIRMED_SITES, serde_json::json!([4, "a.ch"]));
+        assert!(downloads_confirmed(handle, "a.ch"));
+        confirm_downloads(handle, "b.ch").unwrap();
+        assert_eq!(
+            handle.store(file()).unwrap().get(CONFIRMED_SITES).unwrap(),
+            serde_json::json!(["a.ch", "b.ch"])
+        );
     }
 
     #[test]

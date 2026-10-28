@@ -72,6 +72,8 @@ pub fn run() {
             commands::drops::dropped_cookies,
             commands::drops::forget_dropped,
             commands::settings::choose_delete_dropped,
+            commands::settings::download_permission,
+            commands::settings::confirm_downloads,
             commands::models::model_status,
             commands::models::install_models,
             commands::quit::watch_quit,

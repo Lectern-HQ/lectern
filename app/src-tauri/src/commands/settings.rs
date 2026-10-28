@@ -79,6 +79,40 @@ pub async fn choose_output_folder<R: Runtime>(
     general_settings(app)
 }
 
+/// Whether the user confirmed, for the site of `link`, that they have the teacher's
+/// permission to download; the window asks only when not. An error for a link without a
+/// usable host.
+#[tauri::command]
+pub fn download_permission<R: Runtime>(
+    app: AppHandle<R>,
+    link: String,
+) -> Result<DownloadPermission, String> {
+    let host = settings::site_of(&link)?;
+    let confirmed = settings::downloads_confirmed(&app, &host);
+    Ok(DownloadPermission { host, confirmed })
+}
+
+/// Remembers that the user confirmed it for the site of `link`, and returns the permission
+/// as it now stands.
+#[tauri::command]
+pub fn confirm_downloads<R: Runtime>(
+    app: AppHandle<R>,
+    link: String,
+) -> Result<DownloadPermission, String> {
+    settings::confirm_downloads(&app, &settings::site_of(&link)?)?;
+    download_permission(app, link)
+}
+
+/// What [`download_permission`] sends.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadPermission {
+    /// The lecture's site, for example `mediaserver.unige.ch`.
+    host: String,
+    /// Whether the user confirmed the teacher's permission for it.
+    confirmed: bool,
+}
+
 /// What [`general_settings`] sends.
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -114,5 +148,33 @@ mod tests {
         assert!(choose_language(handle.clone(), "xx".into()).is_err());
         assert_eq!(sent["keepMedia"], false);
         assert!(choose_keep_media(handle, true).unwrap().keep_media);
+    }
+
+    #[test]
+    fn the_teachers_permission_is_asked_once_for_each_site() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle().clone();
+        let link = "https://mediaserver.unige.ch/play/311754";
+        let first = download_permission(handle.clone(), link.into()).unwrap();
+        assert_eq!(
+            serde_json::to_value(first).unwrap(),
+            serde_json::json!({ "host": "mediaserver.unige.ch", "confirmed": false })
+        );
+        let confirmed = confirm_downloads(handle.clone(), link.into()).unwrap();
+        assert!(confirmed.confirmed);
+        let later = "https://mediaserver.unige.ch/play/42";
+        assert!(
+            download_permission(handle.clone(), later.into())
+                .unwrap()
+                .confirmed
+        );
+        let other = "https://moodle.unige.ch/x";
+        assert!(
+            !download_permission(handle.clone(), other.into())
+                .unwrap()
+                .confirmed
+        );
+        assert!(download_permission(handle.clone(), "ftp://x".into()).is_err());
+        assert!(confirm_downloads(handle, "ftp://x".into()).is_err());
     }
 }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { JobView } from "../src/job/view";
-import { fake, invoke } from "./fakeTauri";
+import { fake, fakePermissions, invoke } from "./fakeTauri";
 import { doneView, viewAt } from "./jobViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -38,6 +38,7 @@ beforeEach(() => {
   fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("quit_app", () => undefined);
+  fakePermissions();
 });
 
 afterEach(() => {
@@ -55,7 +56,7 @@ async function startTranscribing() {
   fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
   fireEvent.change(screen.getByLabelText("Transcript language"), { target: { value: "fr" } });
   fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-  fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+  fireEvent.click(await screen.findByRole("button", { name: "I have the teacher's permission to download this recording" }));
   await screen.findByRole("heading", { name: "Transcribing your lecture" });
 }
 
@@ -138,8 +139,8 @@ describe("transcribing a lecture", () => {
     expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
     expect((screen.getByRole("switch", { name: /cookies\.txt/ }) as HTMLInputElement).checked).toBe(true);
 
+    // The site was confirmed for the first job, so it is not asked about again.
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     await screen.findByRole("heading", { name: "Transcribing your lecture" });
     await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));

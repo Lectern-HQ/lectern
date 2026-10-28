@@ -10,6 +10,7 @@ import { Switch } from "../components/Switch";
 import type { Drops } from "../hooks/useDrops";
 import { useCookiesGuide, type CookiesGuideState } from "../hooks/useCookiesGuide";
 import { useLinkCheck } from "../hooks/useLinkCheck";
+import { useTeacherPermission } from "../hooks/useTeacherPermission";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { LoginArea } from "./LinkLogin";
 import { NotAllowedBanner, TeacherQuestion } from "./TeacherQuestion";
@@ -42,16 +43,16 @@ interface Props {
   children?: ReactNode;
 }
 
-/** The main screen: paste a lecture link, pick the language, transcribe. Before each
- *  download it asks whether the teacher allows it ({@link TeacherQuestion}); a link the
- *  user said may not be downloaded stays refused until it changes. */
+/** The main screen: paste a lecture link, pick the language, transcribe. Before the first
+ *  download from a site it asks whether the teacher allows it ({@link TeacherQuestion}); a
+ *  link the user said may not be downloaded stays refused until it changes. */
 export function TranscribeScreen(props: Props) {
   const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, drops, deleteDropped, onDeleteDropped } = props;
   const [text, setText] = useState(props.initialLink ?? "");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string>();
   const link = text.trim();
+  const permission = useTeacherPermission(link, () => onTranscribe(link, language));
+  const { asking, refused } = permission;
   const check = useLinkCheck(link || undefined);
   const unusable = check?.kind === "unusable";
   const cookies = useCookiesGuide(drops, props.openGuide);
@@ -60,14 +61,8 @@ export function TranscribeScreen(props: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!blocked) setAsking(true);
+    if (!blocked) permission.request();
   }
-  // The teacher question's answer: start the job, or say downloads are off for this link.
-  const answer = (allowed: boolean) => {
-    setAsking(false);
-    setRefused(allowed ? undefined : link);
-    if (allowed) onTranscribe(link, language);
-  };
 
   return (
     <form className="transcribe screen-col" onSubmit={submit}>
@@ -89,7 +84,13 @@ export function TranscribeScreen(props: Props) {
       {drops?.taken && deleteDropped === null && (
         <DeleteDroppedQuestion onAnswer={(remove) => onDeleteDropped?.(remove)} />
       )}
-      {asking && <TeacherQuestion onAllowed={() => answer(true)} onRefused={() => answer(false)} />}
+      {asking && (
+        <TeacherQuestion
+          host={asking}
+          onAllowed={() => permission.answer(true)}
+          onRefused={() => permission.answer(false)}
+        />
+      )}
       {props.children}
       <DropOverlay hovering={drops?.hovering} />
     </form>

@@ -34,7 +34,7 @@ export type JobFailure =
     }
   | { kind: "unsupportedSite" | "protectedStream" | "diskFull" | "modelMissing" | "cancelled" | "cookiesFileExpired" }
   | {
-      kind: "notInCookiesFile";
+      kind: "notInCookiesFile" | "notConfirmed";
       /** The lecture's site. */
       host: string;
     }

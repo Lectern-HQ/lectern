@@ -13,4 +13,5 @@ One short file per decision, so the reasons are not lost. Copy [TEMPLATE.md](TEM
 | [7](0007-open-source-cookie-reader.md) | Open source for the cookie reader only |
 | [8](0008-pricing.md) | Pricing |
 | [9](0009-supported-computers.md) | Supported computers: Apple Silicon on macOS 13 or later, Windows x64 |
-| [10](0010-teacher-download-permission.md) | Ask whether the teacher allows downloads, until it can be checked |
+| [10](0010-teacher-download-permission.md) | Ask whether the teacher allows downloads, until it can be checked (replaced by 11) |
+| [11](0011-teacher-permission-per-site.md) | Ask once per site for the teacher's permission |

@@ -4,7 +4,7 @@ A desktop app that turns a university lecture recording you can already watch in
 
 Paste the lecture's link. Lectern uses the login of the browser you watch lectures in, downloads the recording, transcribes it with Whisper, skips the break, and saves `.txt`, `.srt`, `.vtt` and `.json` files to `~/Documents/Lectern Transcripts` (or the folder chosen in Settings). You can also drop a `cookies.txt` file on the window instead of using a browser's login.
 
-Only use Lectern on recordings you are allowed to download, for your own study. Before every download Lectern asks whether the teacher allows downloads, and downloads nothing if not ([decision 10](docs/decisions/0010-teacher-download-permission.md)).
+Only use Lectern on recordings you are allowed to download, for your own study. Lectern cannot check whether your teacher allows a download. Before the first download from a site it asks whether you have the teacher's permission, remembers your answer for that site, and downloads nothing if you say no. After that it does not ask again for that site, so transcribe only recordings your teacher allows: on UNIGE's Mediaserver, a recording you may download shows a Télécharger button under the video ([decision 11](docs/decisions/0011-teacher-permission-per-site.md)).
 
 Status: in development, version 0.1.0 is with beta testers. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 

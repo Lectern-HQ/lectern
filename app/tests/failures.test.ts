@@ -36,6 +36,13 @@ describe("failure messages", () => {
     }
   });
 
+  it("name the site whose permission is not confirmed, and send the user back to answer", () => {
+    const message = failureMessage({ kind: "notConfirmed", host: "mediaserver.unige.ch" });
+    expect(message.title).toBe("Your teacher's permission is not confirmed");
+    expect(message.body).toContain("downloads from mediaserver.unige.ch only after you confirm");
+    expect(message.retry).toBe(false);
+  });
+
   it("name the site and the browser to log in with, and the browsers not checked", () => {
     const message = failureMessage({
       kind: "notLoggedIn",

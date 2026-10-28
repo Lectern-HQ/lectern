@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TranscribeScreen } from "../src/screens/TranscribeScreen";
-import { fake, invoke } from "./fakeTauri";
+import { fake, fakePermissions, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/api/core", async () => {
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fake.handlers.clear();
+  fakePermissions();
 });
 
 afterEach(() => {
@@ -86,28 +87,27 @@ describe("the main screen", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 
-  it("transcribes in the chosen language, English by default", () => {
+  it("transcribes in the chosen language, English by default", async () => {
     const onTranscribe = vi.fn();
     fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
     render(<TranscribeScreen onTranscribe={onTranscribe} />);
     type("https://a.ch/1");
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
-    expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "en");
+    fireEvent.click(await screen.findByRole("button", { name: "I have the teacher's permission to download this recording" }));
+    await waitFor(() => expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "en"));
     fireEvent.change(screen.getByLabelText("Transcript language"), { target: { value: "auto" } });
     fireEvent.submit(screen.getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
-    expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "auto");
+    await waitFor(() => expect(onTranscribe).toHaveBeenLastCalledWith("https://a.ch/1", "auto"));
   });
 
-  it("asks whether the teacher allows downloads, and a refusal starts nothing", () => {
+  it("asks for the teacher's permission with the answer in focus, and a refusal starts nothing", async () => {
     const onTranscribe = vi.fn();
     fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Dia", unreadable: [], needsAccess: [] }));
     render(<TranscribeScreen onTranscribe={onTranscribe} />);
     type("https://a.ch/1");
     fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
-    expect(screen.getByRole("alertdialog", { name: "Does your teacher allow downloads?" })).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "It is allowed" }));
+    expect(await screen.findByRole("alertdialog", { name: "Do you have your teacher's permission?" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "I have the teacher's permission to download this recording" }));
     fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(onTranscribe).not.toHaveBeenCalled();

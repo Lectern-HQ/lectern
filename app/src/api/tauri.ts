@@ -54,6 +54,17 @@ export interface BrowserChoice {
   guess: string | null;
 }
 
+/**
+ * Whether the user confirmed, once for a lecture's site, that they have the teacher's
+ * permission to download (docs/decisions/0011-teacher-permission-per-site.md).
+ */
+export interface DownloadPermission {
+  /** The lecture's site, for example `mediaserver.unige.ch`. */
+  host: string;
+  /** Whether the user confirmed it for this site. */
+  confirmed: boolean;
+}
+
 /** The settings the Settings screen's General tab shows. */
 export interface GeneralSettings {
   /** The default transcript language, or null if the user never chose one. */
@@ -262,6 +273,16 @@ export function forgetDropped(): Promise<void> {
 /** Saves whether a dropped cookies.txt is deleted after use, and returns the settings as Rust now has them. */
 export function chooseDeleteDropped(remove: boolean): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_delete_dropped", { delete: remove });
+}
+
+/** Whether the user confirmed the teacher's permission for the site of `link`. Rejects for a link without a site. */
+export function downloadPermission(link: string): Promise<DownloadPermission> {
+  return invoke<DownloadPermission>("download_permission", { link });
+}
+
+/** Has Rust remember that the user confirmed the teacher's permission for the site of `link`. */
+export function confirmDownloads(link: string): Promise<DownloadPermission> {
+  return invoke<DownloadPermission>("confirm_downloads", { link });
 }
 
 /** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */

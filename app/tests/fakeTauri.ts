@@ -32,3 +32,19 @@ export const invoke = vi.fn(async (command: string, args: Record<string, unknown
   if (!handler) throw new Error(`no fake for ${command}`);
   return handler(args);
 });
+
+/**
+ * Stands in for the Rust side's list of sites where the user confirmed the teacher's
+ * permission (`download_permission` and `confirm_downloads`), starting with `confirmed`.
+ * Returns the list, so a test can see what was confirmed.
+ */
+export function fakePermissions(confirmed: string[] = []): Set<string> {
+  const sites = new Set(confirmed);
+  const hostOf = (args: Record<string, unknown>) => new URL(String(args.link)).hostname;
+  fake.handlers.set("download_permission", (args) => ({ host: hostOf(args), confirmed: sites.has(hostOf(args)) }));
+  fake.handlers.set("confirm_downloads", (args) => {
+    sites.add(hostOf(args));
+    return { host: hostOf(args), confirmed: true };
+  });
+  return sites;
+}

@@ -4,22 +4,25 @@ import { APP_NAME } from "../job/messages";
 
 /** Props of {@link TeacherQuestion}. */
 interface Props {
-  /** Called when the user says downloads are allowed: the job starts. */
+  /** The lecture's site, for example `mediaserver.unige.ch`. */
+  host: string;
+  /** Called when the user confirms the teacher's permission: the job starts. */
   onAllowed: () => void;
-  /** Called when the user says they are not: nothing is downloaded. */
+  /** Called when the user says downloads are not allowed: nothing is downloaded. */
   onRefused: () => void;
 }
 
 /**
- * Before each download: does the teacher allow it? {@link APP_NAME} cannot check yet
- * (docs/decisions/0010-teacher-download-permission.md), so it asks.
+ * Before the first download from a site: does the user have the teacher's permission?
+ * {@link APP_NAME} cannot check it, so it asks once for each site and remembers the answer
+ * (docs/decisions/0011-teacher-permission-per-site.md).
  */
-export function TeacherQuestion({ onAllowed, onRefused }: Props) {
+export function TeacherQuestion({ host, onAllowed, onRefused }: Props) {
   return (
     <ConfirmDialog
-      title="Does your teacher allow downloads?"
-      body={`Your teacher decides for each recording whether it may be downloaded, and ${APP_NAME} cannot check it yet. Continue only if the recording offers a download or your teacher said it is allowed.`}
-      confirmLabel="It is allowed"
+      title="Do you have your teacher's permission?"
+      body={`Your teacher decides for each recording whether it may be downloaded, and ${APP_NAME} cannot check it. A recording you may download usually shows a Download button on its page. ${APP_NAME} asks this once for ${host}: from then on, transcribe only recordings your teacher allows.`}
+      confirmLabel="I have the teacher's permission to download this recording"
       confirmTone="primary"
       keepLabel="It is not allowed"
       onConfirm={onAllowed}

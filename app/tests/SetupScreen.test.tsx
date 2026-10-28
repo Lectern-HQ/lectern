@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { fake, invoke } from "./fakeTauri";
+import { fake, fakePermissions, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -17,6 +17,7 @@ let fail: (reason: unknown) => void;
 beforeEach(() => {
   status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
   fake.handlers.clear();
+  fakePermissions();
   fake.handlers.set("model_status", () => status);
   fake.handlers.set(
     "install_models",
@@ -136,7 +137,7 @@ describe("the speech model download", () => {
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: "https://a.ch/play/1" } });
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "I have the teacher's permission to download this recording" }));
     const missing = await screen.findByRole("alert");
     expect(missing.textContent).toContain("Go back to the start to download it.");
     // Not retried, but fixable in the app (download the model), so a warning.

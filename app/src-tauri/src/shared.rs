@@ -144,6 +144,9 @@ mod tests {
             JobFailure::CookiesFileUnusable {
                 detail: String::new(),
             },
+            JobFailure::NotConfirmed {
+                host: String::new(),
+            },
             JobFailure::UnsupportedSite,
             JobFailure::ProtectedStream,
             JobFailure::DiskFull,
@@ -190,6 +193,7 @@ mod tests {
                 | JobFailure::CookiesFileExpired
                 | JobFailure::NotInCookiesFile { .. }
                 | JobFailure::CookiesFileUnusable { .. }
+                | JobFailure::NotConfirmed { .. }
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream
                 | JobFailure::DiskFull

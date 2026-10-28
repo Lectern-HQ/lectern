@@ -21,7 +21,8 @@ use crate::system::work;
 /// Runs the job for the lecture at `link`, transcribed in `language` (a code from
 /// `app/shared/languages.json`). The job's whole state goes to `on_event` each time it
 /// changes, ending failed or cancelled if the job did; `cancel_job` stops it. The window
-/// never passes file paths: every file stays in the work folder.
+/// never passes file paths: every file stays in the work folder. Nothing is downloaded from
+/// a site the user has not confirmed the teacher's permission for (`confirm_downloads`).
 #[tauri::command]
 pub async fn start_job<R: Runtime>(
     app: AppHandle<R>,
@@ -30,6 +31,13 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
+    // The window may have closed; the job goes on until it ends or is cancelled.
+    let mut events = Events::new(move |view| drop(on_event.send(view)));
+    if let Some(failure) = unconfirmed(&app, &link) {
+        let refused = Err(failure);
+        events.end(&refused);
+        return refused;
+    }
     let chosen = settings::chosen_browser(&app);
     let keep_media = settings::keep_media(&app);
     let dropped = app.state::<Drops>().file();
@@ -37,8 +45,6 @@ pub async fn start_job<R: Runtime>(
     // Only for the login line in Settings: a site that cannot be remembered changes nothing
     // for the job, which checks the link itself.
     drop(settings::remember_site(&app, &link));
-    // The window may have closed; the job goes on until it ends or is cancelled.
-    let mut events = Events::new(move |view| drop(on_event.send(view)));
     let in_job = events.clone();
     let result = exclusive(&app, &jobs, move |places, cancel| {
         let mut events = in_job;
@@ -65,6 +71,13 @@ pub async fn start_job<R: Runtime>(
         super::drops::delete_dropped_if_asked(&app, &file);
     }
     Ok(transcript)
+}
+
+/// The refusal for a `link` whose site the user has not confirmed the teacher's permission
+/// for. A link without a usable host passes: the job itself says what is wrong with it.
+fn unconfirmed<R: Runtime>(app: &AppHandle<R>, link: &str) -> Option<JobFailure> {
+    let host = settings::site_of(link).ok()?;
+    (!settings::downloads_confirmed(app, &host)).then_some(JobFailure::NotConfirmed { host })
 }
 
 /// Remembers the folder a finished transcript was saved in, so History still finds it after
@@ -156,6 +169,7 @@ mod tests {
             Ok(())
         });
 
+        crate::settings::confirm_downloads(&handle, "no-such-site.invalid").unwrap();
         let running = jobs.begin().unwrap();
         let refused = tauri::async_runtime::block_on(start_job(
             handle.clone(),
@@ -189,6 +203,36 @@ mod tests {
             jobs.begin().is_ok(),
             "the slot is free again after a failure"
         );
+    }
+
+    #[test]
+    fn the_job_command_downloads_nothing_from_a_site_the_user_did_not_confirm() {
+        let app = crate::settings::tests::app();
+        app.manage(Jobs::default());
+        app.manage(Drops::default());
+        let jobs = app.state::<Jobs>();
+        let sent = std::sync::Arc::new(parking_lot::Mutex::new(0));
+        let counter = sent.clone();
+        let channel = Channel::new(move |_| {
+            *counter.lock() += 1;
+            Ok(())
+        });
+        let refused = tauri::async_runtime::block_on(start_job(
+            app.handle().clone(),
+            jobs.clone(),
+            "https://Video.Uni.example/play/7".into(),
+            "en".into(),
+            channel,
+        ));
+        assert_eq!(
+            refused.unwrap_err(),
+            JobFailure::NotConfirmed {
+                host: "video.uni.example".into()
+            }
+        );
+        assert_eq!(*sent.lock(), 1, "the window is told the job ended");
+        assert!(jobs.begin().is_ok(), "the job slot was never taken");
+        assert_eq!(crate::settings::last_site(app.handle()), None);
     }
 
     #[test]

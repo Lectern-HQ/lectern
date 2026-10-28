@@ -1,6 +1,6 @@
 # 10. Ask whether the teacher allows downloads, until it can be checked
 
-Status: proposed, 2026-10-16.
+Status: replaced by 11, 2026-10-28.
 
 ## Context
 

@@ -67,6 +67,13 @@
     "retry": true
   },
   {
+    "kind": "notConfirmed",
+    "title": "Your teacher's permission is not confirmed",
+    "body": "{app} downloads from {host} only after you confirm that you have your teacher's permission, and your answer was not saved. Go back to the start and press Transcribe again.",
+    "step": "Permission not confirmed",
+    "retry": false
+  },
+  {
     "kind": "unsupportedSite",
     "title": "This site is not supported",
     "body": "{app} cannot download recordings from this site. Check that the link opens a lecture recording.",
