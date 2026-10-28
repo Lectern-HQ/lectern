@@ -208,7 +208,7 @@ mod tests {
     fn writing_creates_four_files_and_never_overwrites() {
         let dir = TempFolder::new("save");
         let segments = [seg(1.0, 2.0, "Hello.")];
-        let stem = file_stem(&dir, "2026-10-14", "Macro (1)");
+        let stem = file_stem(&dir, "2026-10-14", "Macro (1)", None);
         assert_eq!(stem, "2026-10-14 Macro (1)");
         let files = write(&dir, &stem, &about_of(1, "Macro"), &segments, &[]).unwrap();
         assert_eq!(
@@ -220,8 +220,24 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&files.json).unwrap()).unwrap();
         assert_eq!(json["segments"][0]["text"], "Hello.");
         assert_eq!(
-            file_stem(&dir, "2026-10-14", "Macro (1)"),
+            file_stem(&dir, "2026-10-14", "Macro (1)", None),
             "2026-10-14 Macro (1) (2)"
+        );
+    }
+
+    #[test]
+    fn a_name_a_kept_recording_would_take_is_not_chosen() {
+        let dir = TempFolder::new("save-kept-name");
+        let media = Path::new("/work/media.mp4");
+        std::fs::write(dir.join("2026-10-14 Macro.mp4"), b"earlier").unwrap();
+        assert_eq!(
+            file_stem(&dir, "2026-10-14", "Macro", Some(media)),
+            "2026-10-14 Macro (2)"
+        );
+        assert_eq!(
+            file_stem(&dir, "2026-10-14", "Macro", None),
+            "2026-10-14 Macro",
+            "a recording that is not kept takes no name"
         );
     }
 

@@ -33,6 +33,7 @@ function opened(id: number): Transcript {
     folder: "~/Documents/Lectern Transcripts",
     historyId: id,
     historyError: null,
+    warnings: [],
   };
 }
 

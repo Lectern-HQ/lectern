@@ -127,9 +127,14 @@ fn has_plan<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
     saved(app).is_some_and(|licence| !licence.has_ended(now))
 }
 
-/// Whether a lecture may be transcribed at `now`: a plan covers it, or a free one is left.
-pub fn may_transcribe<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
-    has_plan(app, now) || free_used(app) < FREE_LECTURES
+/// What covers a lecture, decided once when its job starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cover {
+    /// A plan that had not ended: the lecture is not counted, even if the plan ends while
+    /// the job runs.
+    Plan,
+    /// One of the free lectures, counted once the transcript is saved.
+    Free,
 }
 
 /// Runs `change` with no other change to the saved key in between.
@@ -138,9 +143,23 @@ fn changing_key<T>(change: impl FnOnce() -> T) -> T {
     change()
 }
 
-/// Counts a finished lecture as free, unless a plan covered it.
-pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Result<(), String> {
+/// What covers a lecture started at `now`: a plan, else a free lecture if one is left.
+pub fn cover<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Option<Cover> {
     if has_plan(app, now) {
+        return Some(Cover::Plan);
+    }
+    (free_used(app) < FREE_LECTURES).then_some(Cover::Free)
+}
+
+/// Whether a lecture may be transcribed at `now`: a plan covers it, or a free one is left.
+pub fn may_transcribe<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
+    cover(app, now).is_some()
+}
+
+/// Counts a lecture whose transcript was saved as free, unless a plan covered it when its
+/// job started (`cover`).
+pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, cover: Cover) -> Result<(), String> {
+    if cover == Cover::Plan {
         return Ok(());
     }
     vault::change(app, |record| {
@@ -378,8 +397,8 @@ mod tests {
         let now = at("2027-01-01T00:00:00Z");
         for left in [3, 2, 1] {
             assert_eq!(view(handle, &Renewals::default(), now).free_left, left);
-            assert!(may_transcribe(handle, now));
-            count_lecture(handle, now).unwrap();
+            assert_eq!(cover(handle, now), Some(Cover::Free));
+            count_lecture(handle, Cover::Free).unwrap();
         }
         let used_up = view(handle, &Renewals::default(), now);
         assert_eq!((used_up.free_left, used_up.free_total), (0, 3));
@@ -393,7 +412,7 @@ mod tests {
         let handle = app.handle();
         let now = at("2027-01-01T00:00:00Z");
         activate(handle, FROM_SERVICE_LIFETIME).unwrap();
-        count_lecture(handle, now).unwrap();
+        count_lecture(handle, cover(handle, now).unwrap()).unwrap();
         assert_eq!(free_used(handle), 0);
         let shown = view(handle, &Renewals::default(), now);
         let plan = shown.plan.unwrap();
@@ -402,6 +421,18 @@ mod tests {
             (Plan::Lifetime, None, false)
         );
         assert_eq!(plan.email, "élodie@example.com");
+    }
+
+    #[test]
+    fn a_lecture_started_under_a_plan_is_not_counted_when_the_plan_ends_during_it() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let started = cover(handle, at("2027-03-19T09:00:00Z")).unwrap();
+        assert_eq!(started, Cover::Plan);
+        assert_eq!(cover(handle, at("2027-03-19T11:00:00Z")), Some(Cover::Free));
+        count_lecture(handle, started).unwrap();
+        assert_eq!(free_used(handle), 0);
     }
 
     #[test]

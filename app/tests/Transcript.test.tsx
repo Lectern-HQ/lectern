@@ -33,6 +33,7 @@ const TRANSCRIPT: Transcript = {
   folder: "~/Documents/Lectern Transcripts",
   historyId: 7,
   historyError: null,
+  warnings: [],
 };
 
 const writeText = vi.fn();

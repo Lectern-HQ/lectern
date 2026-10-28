@@ -145,6 +145,8 @@ export interface Transcript {
   historyId: number;
   /** Why History may not find a new transcript after the output folder changes, or null. Its files are saved either way. */
   historyError: string | null;
+  /** What did not work after the files were saved, such as keeping the recording. The transcript is saved either way. */
+  warnings: string[];
 }
 
 /** One transcript made before, as the History screen lists it (`Row` in `history.rs`). No path. */

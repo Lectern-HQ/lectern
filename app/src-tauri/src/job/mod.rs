@@ -53,6 +53,9 @@ pub struct Request<'a> {
     pub date: &'a str,
     /// Whether to keep the downloaded recording next to the transcript.
     pub keep_media: bool,
+    /// Called once the transcript files are saved, before anything else that may fail, so
+    /// the lecture is counted as soon as the user has its transcript.
+    pub on_saved: &'a dyn Fn(),
 }
 
 /// The programs a job runs.
@@ -123,23 +126,30 @@ where
     let title = downloaded
         .title
         .unwrap_or_else(|| save::FALLBACK_TITLE.into());
-    let stem = save::file_stem(request.output_dir, request.date, &title);
+    let recording = &downloaded.file;
+    let keeping = request.keep_media.then_some(recording.as_path());
+    let stem = save::file_stem(request.output_dir, request.date, &title, keeping);
     let length = duration(&segments, &audio.silences);
-    let about = describe(request, title, &downloaded.file, &stem, length);
+    let about = describe(request, title, recording, &stem, length);
     let speech = Speech {
         segments: &segments,
         silences: &audio.silences,
     };
     let files = save_files(request, &stem, &about, speech, events)?;
-    keep_recording(request, &downloaded.file, &stem)?;
+    (request.on_saved)();
+    let kept = keep_recording(request, recording, &stem);
     events.done(StepId::Save);
-    Ok(Transcript::from_saved(Saved {
-        about,
+    let saved = Saved {
+        about: About {
+            media: about.media.filter(|_| kept.is_ok()),
+            ..about
+        },
         folder: request.output_shown.into(),
         files,
         segments,
         silences: audio.silences,
-    }))
+    };
+    Ok(Transcript::from_saved(saved).warned(kept.err()))
 }
 
 /// What a transcript says about itself, for its `.json` file and History. A kept recording is
@@ -363,20 +373,22 @@ fn save_files<F: Sink>(
 }
 
 /// The end of the save step: if the user keeps recordings, moves the downloaded `media`
-/// next to the transcript, under its name `stem`.
-fn keep_recording(request: &Request, media: &Path, stem: &str) -> Result<(), JobFailure> {
+/// next to the transcript, under its name `stem`. The transcript is saved by then, so a
+/// recording that cannot be kept is a warning, in words for the window, not a failure.
+fn keep_recording(request: &Request, media: &Path, stem: &str) -> Result<(), String> {
     if !request.keep_media {
         return Ok(());
     }
     save::keep_media(media, request.output_dir, stem)
         .map(drop)
-        .map_err(|e| JobFailure::of_saving(e, request.output_dir))
+        .map_err(|e| format!("The recording could not be kept: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::view::JobState;
     use super::*;
+    use crate::licence::{self, Cover, renewal::Renewals};
     use crate::steps::transcribe::TranscribeError;
     use crate::system::models::Models;
     use parking_lot::Mutex;
@@ -431,6 +443,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_recording_that_cannot_be_kept_is_a_warning() {
+        let out = crate::testing::TempFolder::new("job-keep-fails");
+        let mut asked = request(&out, &out);
+        assert_eq!(keep_recording(&asked, &out.join("gone.mp4"), "s"), Ok(()));
+        asked.keep_media = true;
+        let warning = keep_recording(&asked, &out.join("gone.mp4"), "s").unwrap_err();
+        assert!(warning.starts_with("The recording could not be kept: "));
+    }
+
     fn request<'a>(work_dir: &'a Path, output_dir: &'a Path) -> Request<'a> {
         Request {
             link: "https://a.ch/1",
@@ -440,6 +462,7 @@ mod tests {
             date: "2026-10-14",
             output_shown: "~/out",
             keep_media: false,
+            on_saved: &|| {},
         }
     }
 
@@ -594,6 +617,42 @@ mod tests {
             );
             assert!(out.join("2026-10-14 Macro (1).mp4").is_file());
             assert!(!work.join("media.mp4").exists());
+        }
+
+        #[test]
+        fn a_recording_kept_earlier_under_the_same_name_still_lets_the_lecture_count() {
+            let work = TempFolder::new("job-kept-before");
+            let (_fakes, tools) = fake_tools("job-kept-before", &work);
+            let out = work.join("out");
+            std::fs::create_dir_all(&out).unwrap();
+            let earlier = out.join("2026-10-14 Macro (1).mp4");
+            std::fs::write(&earlier, b"earlier").unwrap();
+            let app = crate::settings::tests::app();
+            let count = || licence::count_lecture(app.handle(), Cover::Free).unwrap();
+            let mut asked = request(&work, &out);
+            asked.keep_media = true;
+            asked.on_saved = &count;
+            let transcript = run(
+                &asked,
+                &tools,
+                &Cancel::default(),
+                session(|_: &str| remembered_login(&mut Vec::new())),
+                &mut Sent::default().events(),
+            )
+            .unwrap();
+            assert_eq!(transcript.file_name, "2026-10-14 Macro (1) (2).txt");
+            assert_eq!(
+                transcript.media.as_deref(),
+                Some("2026-10-14 Macro (1) (2).mp4")
+            );
+            assert_eq!(std::fs::read(&earlier).unwrap(), b"earlier");
+            assert!(transcript.warnings.is_empty());
+            let shown = licence::view(
+                app.handle(),
+                &Renewals::default(),
+                licence::now(app.handle()),
+            );
+            assert_eq!(serde_json::to_value(shown).unwrap()["freeLeft"], 2);
         }
 
         #[test]
