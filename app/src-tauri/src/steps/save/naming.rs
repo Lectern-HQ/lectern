@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use super::SavedFiles;
+use crate::system::new_file;
 
 /// The title used when the site gives none, or none of it is safe in a file name.
 pub const FALLBACK_TITLE: &str = "lecture";
@@ -34,14 +35,15 @@ pub fn safe_name(title: &str) -> String {
     }
 }
 
-/// `<date> <title>`, with ` (2)`, ` (3)`... added if a transcript with that name exists.
+/// `<date> <title>`, with ` (2)`, ` (3)`... added if one of that name's files is taken (see
+/// [`new_file::is_taken`]).
 pub fn file_stem(out_dir: &Path, date: &str, title: &str) -> String {
     let base = format!("{date} {}", safe_name(title));
     free_stem(&base, |stem| {
         SavedFiles::at(out_dir, stem)
             .all()
             .iter()
-            .any(|p| p.exists())
+            .any(|p| new_file::is_taken(p))
     })
 }
 

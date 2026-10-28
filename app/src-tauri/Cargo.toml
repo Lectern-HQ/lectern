@@ -34,9 +34,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tokio = { version = "1", default-features = false, features = ["macros", "time"] }
 zeroize = "1"
 
-# Starts each tool at a lower priority (system/priority.rs); already in the tree through fs4.
+# Starts each tool at a lower priority (system/priority.rs) and opens new files without
+# following a link (system/new_file.rs); already in the tree through fs4.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", default-features = false, features = ["process", "std"] }
+rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }

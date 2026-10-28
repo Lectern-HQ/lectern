@@ -2,6 +2,10 @@
 //! old `history.json` are written into their transcripts' `.json`, their folders remembered,
 //! and `history.json` deleted. Safe to run at every start: with no `history.json` it does
 //! nothing, and a transcript that already has its block is left as it is.
+//!
+//! The app's data folder is not protected from other programs, so `history.json` is not
+//! trusted: an entry is moved only if its folder is one History reads already (the output
+//! folder or one Lectern saved transcripts in) and its name is a plain file name.
 
 use std::path::{Path, PathBuf};
 
@@ -36,12 +40,14 @@ struct OldEntry {
 }
 
 /// Moves the old `history.json` at `file` into the transcripts' own `.json`, after calling
-/// `remember` with each folder that holds one of them. A transcript that is gone or damaged
-/// is passed over, as History passes it over. `history.json` is deleted only once every
-/// folder is remembered and every other transcript has its block; otherwise it stays, to
-/// try again at the next start.
+/// `remember` with each folder that holds one of them. Only entries in one of the `trusted`
+/// folders are moved; a transcript that is elsewhere, gone or damaged is passed over, as
+/// History passes it over. `history.json` is deleted only once every folder is remembered
+/// and every other transcript has its block; otherwise it stays, to try again at the next
+/// start.
 pub fn move_old_history(
     file: &Path,
+    trusted: &[PathBuf],
     mut remember: impl FnMut(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let text = match std::fs::read_to_string(file) {
@@ -51,7 +57,10 @@ pub fn move_old_history(
     };
     let old: Vec<OldEntry> = serde_json::from_str(&text)
         .map_err(|e| format!("the old History could not be read: {e}"))?;
-    let present: Vec<&OldEntry> = old.iter().filter(|e| e.files().json.is_file()).collect();
+    let present: Vec<&OldEntry> = old
+        .iter()
+        .filter(|e| e.is_in(trusted) && e.files().json.is_file())
+        .collect();
     let folders = each_once(present.iter().map(|e| e.folder.as_path()));
     folders.into_iter().try_for_each(&mut remember)?;
     let failed = present.iter().find_map(|entry| move_entry(entry).err());
@@ -65,6 +74,13 @@ impl OldEntry {
     /// Its transcript's four files.
     fn files(&self) -> SavedFiles {
         SavedFiles::at(&self.folder, &self.stem)
+    }
+
+    /// Whether its files are right in one of the `trusted` folders: its folder is one of
+    /// them and its name is a plain file name, which cannot lead out of it.
+    fn is_in(&self, trusted: &[PathBuf]) -> bool {
+        let plain = Path::new(&self.stem).file_name() == Some(self.stem.as_ref());
+        plain && trusted.contains(&self.folder)
     }
 }
 
@@ -125,7 +141,8 @@ mod tests {
             ],
         );
         let mut remembered = Vec::new();
-        move_old_history(&file, |f| {
+        let trusted = [one.clone(), two.clone(), dir.join("gone")];
+        move_old_history(&file, &trusted, |f| {
             remembered.push(f.to_owned());
             Ok(())
         })
@@ -142,11 +159,12 @@ mod tests {
     fn nothing_happens_without_an_old_file_and_a_moved_transcript_is_left_as_it_is() {
         let dir = TempFolder::new("migrate-again");
         let never = |_: &Path| -> Result<(), String> { panic!("no folder to remember") };
-        move_old_history(&dir.join(OLD_FILE_NAME), never).unwrap();
+        let trusted = [dir.to_path_buf()];
+        move_old_history(&dir.join(OLD_FILE_NAME), &trusted, never).unwrap();
         let files = SavedFiles::at(&dir, "Algebra");
         save::write(&dir, "Algebra", &about_of(7, "Newer"), &[], &[]).unwrap();
         let file = old_history(&dir, &[old_entry(1, &dir, "Algebra")]);
-        move_old_history(&file, |_| Ok(())).unwrap();
+        move_old_history(&file, &trusted, |_| Ok(())).unwrap();
         assert_eq!(save::about(&files.json).unwrap().made, 7);
     }
 
@@ -165,7 +183,7 @@ mod tests {
             &[old_entry(1, &one, "Algebra"), old_entry(2, &two, "Physics")],
         );
         let mut remembered = Vec::new();
-        move_old_history(&file, |f| {
+        move_old_history(&file, &[one, two.clone()], |f| {
             remembered.push(f.to_owned());
             Ok(())
         })
@@ -176,22 +194,68 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&damaged.json).unwrap(), "not json");
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_old_file_stays_when_a_transcript_cannot_be_written_or_a_folder_remembered() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = TempFolder::new("migrate-stays");
-        let files = SavedFiles::at(&dir, "Algebra");
-        write_old_json(&files);
-        let file = old_history(&dir, &[old_entry(1, &dir, "Algebra")]);
-        let blocked = files.json.with_extension("json.new");
-        std::fs::create_dir(&blocked).unwrap();
-        assert!(move_old_history(&file, |_| Ok(())).is_err());
+        let out = dir.join("out");
+        std::fs::create_dir(&out).unwrap();
+        write_old_json(&SavedFiles::at(&out, "Algebra"));
+        let file = old_history(&dir, &[old_entry(1, &out, "Algebra")]);
+        let trusted = [out.clone()];
+        std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let blocked = move_old_history(&file, &trusted, |_| Ok(()));
+        std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(blocked.is_err());
         assert!(file.exists());
-        std::fs::remove_dir(&blocked).unwrap();
         let refused = |_: &Path| Err("the settings could not be saved".to_owned());
-        assert!(move_old_history(&file, refused).is_err());
+        assert!(move_old_history(&file, &trusted, refused).is_err());
         assert!(file.exists());
         std::fs::write(&file, "not json").unwrap();
-        assert!(move_old_history(&file, |_| Ok(())).is_err());
+        assert!(move_old_history(&file, &trusted, |_| Ok(())).is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_planted_new_file_is_never_written_through() {
+        let dir = TempFolder::new("migrate-link");
+        let outside = TempFolder::new("migrate-link-outside");
+        let victim = outside.join("victim");
+        std::fs::write(&victim, "keep me").unwrap();
+        let files = SavedFiles::at(&dir, "Algebra");
+        write_old_json(&files);
+        let planted = dir.join("Algebra.json.new");
+        std::os::unix::fs::symlink(&victim, &planted).unwrap();
+        let file = old_history(&dir, &[old_entry(1, &dir, "Algebra")]);
+        move_old_history(&file, &[dir.to_path_buf()], |_| Ok(())).unwrap();
+        assert_eq!(save::about(&files.json).unwrap().made, 1);
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me");
+        assert!(planted.is_symlink(), "the planted link is left alone");
+    }
+
+    #[test]
+    fn only_folders_the_user_chose_are_trusted() {
+        let dir = TempFolder::new("migrate-trusted");
+        let [chosen, planted] = [dir.join("chosen"), dir.join("planted")];
+        for folder in [&chosen, &planted] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let elsewhere = SavedFiles::at(&planted, "Algebra");
+        write_old_json(&elsewhere);
+        write_old_json(&SavedFiles::at(&dir, "Physics"));
+        let file = old_history(
+            &dir,
+            &[
+                old_entry(1, &planted, "Algebra"),
+                old_entry(2, &chosen, "../Physics"),
+            ],
+        );
+        let never = |_: &Path| -> Result<(), String> { panic!("no folder to remember") };
+        move_old_history(&file, &[chosen], never).unwrap();
+        assert!(!file.exists());
+        assert_eq!(save::about(&elsewhere.json), None, "left as it was");
+        assert_eq!(save::about(&SavedFiles::at(&dir, "Physics").json), None);
     }
 }

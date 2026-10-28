@@ -3,6 +3,7 @@
 //! History, and marks a `.json` as Lectern's: one without it is never listed or deleted.
 
 use std::borrow::Cow;
+use std::io::Write;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -10,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::{SavedFiles, replace};
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
+use crate::system::new_file;
 
 /// The version of the [`About`] block this Lectern writes. A later version that changes the
 /// block raises it, so it can still read the blocks written before.
@@ -56,7 +58,8 @@ struct Header {
     lectern: Option<About>,
 }
 
-/// Writes the `.json` of `files` with `about`, the speech and the silences.
+/// Writes the new `.json` of `files` (see [`new_file::create`]) with `about`, the speech and
+/// the silences.
 pub fn write_json(
     files: &SavedFiles,
     about: &About,
@@ -68,7 +71,7 @@ pub fn write_json(
         segments: Cow::Borrowed(segments),
         silences: Cow::Borrowed(silences),
     };
-    std::fs::write(&files.json, to_json(&stored))
+    new_file::write(&files.json, to_json(&stored))
 }
 
 /// The speech and silences of a saved transcript, read back from its `.json`.
@@ -91,7 +94,9 @@ pub fn add_about(files: &SavedFiles, about: &About) -> std::io::Result<()> {
         lectern: Some(Cow::Borrowed(about)),
         ..load(files)?
     };
-    replace(&files.json, |fresh| std::fs::write(fresh, to_json(&stored)))
+    replace(&files.json, |mut fresh| {
+        fresh.write_all(to_json(&stored).as_bytes())
+    })
 }
 
 /// The whole `.json` of `files`.
@@ -182,7 +187,11 @@ pub(crate) mod tests {
         add_about(&files, &about_of(9, "Old")).unwrap();
         assert_eq!(about(&files.json), Some(about_of(9, "Old")));
         assert_eq!(read(&files).unwrap(), before);
-        assert!(!files.json.with_extension("json.new").exists());
+        assert_eq!(
+            std::fs::read_dir(&*dir).unwrap().count(),
+            1,
+            "no new file left"
+        );
         std::fs::write(&files.json, "not json").unwrap();
         assert!(add_about(&files, &about_of(9, "Old")).is_err());
         assert_eq!(std::fs::read_to_string(&files.json).unwrap(), "not json");
