@@ -10,6 +10,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
+use super::newest::Newest;
+
 /// The Keychain item's service: the app's bundle id, so the user can find it by name.
 #[cfg(all(target_os = "macos", not(test)))]
 const SERVICE: &str = "com.lecternstudy.lectern";
@@ -24,14 +26,17 @@ const SAVE_EVERY: TimeDelta = TimeDelta::hours(1);
 /// saved is never lost to the other's older copy.
 static CHANGING: Mutex<()> = Mutex::new(());
 
-/// What is kept: the free lectures used and the latest time seen.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What is kept: the free lectures used, the latest time seen and the newest key taken.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
     /// How many lectures were transcribed free.
     pub free_used: u32,
     /// The latest time Lectern has seen, in seconds since 1970.
     pub latest_seen: i64,
+    /// The newest key taken (`newest.rs`); none in a record from before keys were compared.
+    #[serde(default)]
+    pub newest: Option<Newest>,
 }
 
 /// The record as kept; none before the first lecture or look at the clock. Fails when the
@@ -51,15 +56,15 @@ pub fn change<R: Runtime>(
 ) -> Result<Record, String> {
     let _held = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     let record = read(app)?;
-    match edit(record) {
-        Some(changed) => write(app, changed).map(|()| changed),
+    match edit(record.clone()) {
+        Some(changed) => write(app, &changed).map(|()| changed),
         None => Ok(record),
     }
 }
 
 /// Keeps `record` in place of the earlier one.
-fn write<R: Runtime>(app: &AppHandle<R>, record: Record) -> Result<(), String> {
-    let bytes = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
+fn write<R: Runtime>(app: &AppHandle<R>, record: &Record) -> Result<(), String> {
+    let bytes = serde_json::to_vec(record).map_err(|e| e.to_string())?;
     backend::write(app, &bytes)
 }
 
@@ -172,6 +177,17 @@ mod tests {
     }
 
     #[test]
+    fn a_record_from_before_keys_were_compared_keeps_its_count_and_time() {
+        let app = crate::settings::tests::app();
+        backend::write(app.handle(), br#"{"freeUsed":2,"latestSeen":5}"#).unwrap();
+        let kept = read(app.handle()).unwrap();
+        assert_eq!(
+            (kept.free_used, kept.latest_seen, kept.newest),
+            (2, 5, None)
+        );
+    }
+
+    #[test]
     fn a_clock_set_back_goes_by_the_latest_time_seen() {
         let app = crate::settings::tests::app();
         let handle = app.handle();
@@ -187,9 +203,9 @@ mod tests {
         let handle = app.handle();
         let record = Record {
             free_used: 2,
-            latest_seen: 0,
+            ..Record::default()
         };
-        write(handle, record).unwrap();
+        write(handle, &record).unwrap();
         now(handle, at("2027-03-20T00:00:00Z"));
         now(handle, at("2027-03-20T00:30:00Z"));
         let kept = read(handle).unwrap();
