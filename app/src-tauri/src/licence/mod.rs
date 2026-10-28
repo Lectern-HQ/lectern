@@ -5,6 +5,8 @@
 //! (`vault.rs`). Renewing a Monthly or Yearly key is the only time anything about
 //! the licence goes online (`renewal.rs`).
 
+#[cfg(test)]
+mod contract;
 pub mod key;
 mod newest;
 pub mod renewal;

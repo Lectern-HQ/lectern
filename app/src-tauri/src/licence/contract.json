@@ -1,0 +1,245 @@
+{
+  "about": "Made by scripts/contract-check.mjs in lectern-licence-worker; the app's copy is app/src-tauri/src/licence/contract.json. Keys are signed with a throwaway key pair; only its public half is here.",
+  "service": "https://licence.lecternstudy.com",
+  "publicKey": "v2cE/+qIqeRM0lAyFYlmcMs/WH6giK8IEuWH1d8siOg=",
+  "graceDays": 7,
+  "keys": [
+    {
+      "case": "monthly",
+      "sessionId": "cs_test_contractMonthly",
+      "periodEnd": "2027-03-12T10:15:30.000Z",
+      "status": 200,
+      "body": {
+        "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ.xKEdjhc66EDDY2Ij24ellPyV67wE-h7MxQWbMaa8c3gw5VGuRJibwOx22Qsoz1d7518rkbQvTLJIHSVBDRyEDA",
+        "plan": "monthly",
+        "expires": "2027-03-19T10:15:30.000Z"
+      },
+      "payload": {
+        "v": 1,
+        "id": "sub_contractMonthly",
+        "email": "sam.keller@example.com",
+        "plan": "monthly",
+        "expires": "2027-03-19T10:15:30.000Z"
+      }
+    },
+    {
+      "case": "yearly",
+      "sessionId": "cs_test_contractYearly",
+      "periodEnd": "2028-01-31T23:59:59.000Z",
+      "status": 200,
+      "body": {
+        "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdFllYXJseSIsImVtYWlsIjoiam9AZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjgtMDItMDdUMjM6NTk6NTkuMDAwWiJ9.dukMHjlZxRCn6QBJ_bY2iivMQuYXwN69xhz6fbdYIBJAKmrj0GRVA_FSltsDr92kYU5RSgVNdzj3Muy3voQTAg",
+        "plan": "yearly",
+        "expires": "2028-02-07T23:59:59.000Z"
+      },
+      "payload": {
+        "v": 1,
+        "id": "sub_contractYearly",
+        "email": "jo@example.com",
+        "plan": "yearly",
+        "expires": "2028-02-07T23:59:59.000Z"
+      }
+    },
+    {
+      "case": "lifetime",
+      "sessionId": "cs_test_contractLifetime",
+      "periodEnd": null,
+      "status": 200,
+      "body": {
+        "key": "eyJ2IjoxLCJpZCI6ImNzX3Rlc3RfY29udHJhY3RMaWZldGltZSIsImVtYWlsIjoiw6lsb2RpZUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGx9.ZwCyzhV2qcan0EOo6CnpiEdO91O3Kj_8jNflZrRn8jkdLJC8lA1gh-cUq4HmrQz9V4gn35aXQZ8KesVc35EMBA",
+        "plan": "lifetime",
+        "expires": null
+      },
+      "payload": {
+        "v": 1,
+        "id": "cs_test_contractLifetime",
+        "email": "élodie@example.com",
+        "plan": "lifetime",
+        "expires": null
+      }
+    }
+  ],
+  "keyRefusals": [
+    {
+      "case": "payment still clearing",
+      "sessionId": "cs_test_contractClearing",
+      "status": 202,
+      "body": {
+        "error": "processing"
+      }
+    },
+    {
+      "case": "no such checkout",
+      "sessionId": "cs_test_contractMissing",
+      "status": 404,
+      "body": {
+        "error": "not_found"
+      }
+    },
+    {
+      "case": "not a checkout session id",
+      "sessionId": "sub_contractMonthly",
+      "status": 400,
+      "body": {
+        "error": "invalid_session"
+      }
+    }
+  ],
+  "renew": {
+    "method": "POST",
+    "path": "/renew",
+    "answers": [
+      {
+        "case": "paid period not over yet",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 200,
+        "body": {
+          "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ.xKEdjhc66EDDY2Ij24ellPyV67wE-h7MxQWbMaa8c3gw5VGuRJibwOx22Qsoz1d7518rkbQvTLJIHSVBDRyEDA",
+          "plan": "monthly",
+          "expires": "2027-03-19T10:15:30.000Z"
+        },
+        "meaning": "same"
+      },
+      {
+        "case": "next month paid",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 200,
+        "body": {
+          "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTA0LTE5VDEwOjE1OjMwLjAwMFoifQ.HXZ2CIGqJThEEsmpYrd1Raty11ELVGTu2yXW0RlkAYzasTMPJTaALm4GI4v2ojS0WtfO4_NMLrfADBY_-AX7AQ",
+          "plan": "monthly",
+          "expires": "2027-04-19T10:15:30.000Z"
+        },
+        "meaning": "later"
+      },
+      {
+        "case": "subscription past_due",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 409,
+        "body": {
+          "error": "subscription_inactive"
+        },
+        "meaning": "refused"
+      },
+      {
+        "case": "subscription canceled",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 409,
+        "body": {
+          "error": "subscription_inactive"
+        },
+        "meaning": "refused"
+      },
+      {
+        "case": "subscription unpaid",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 409,
+        "body": {
+          "error": "subscription_inactive"
+        },
+        "meaning": "refused"
+      },
+      {
+        "case": "subscription unknown to Stripe",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 404,
+        "body": {
+          "error": "not_found"
+        },
+        "meaning": "refused"
+      },
+      {
+        "case": "a lifetime id",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime"
+        },
+        "status": 400,
+        "body": {
+          "error": "invalid_licence"
+        },
+        "meaning": "refused"
+      },
+      {
+        "case": "the id under another name",
+        "sent": {
+          "licence_id": "sub_contractMonthly"
+        },
+        "status": 400,
+        "body": {
+          "error": "invalid_licence"
+        },
+        "meaning": "refused"
+      },
+      {
+        "case": "Stripe is down",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 502,
+        "body": {
+          "error": "upstream_error"
+        },
+        "meaning": "retry"
+      },
+      {
+        "case": "too many requests",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 429,
+        "body": {
+          "error": "too_many_requests"
+        },
+        "meaning": "retry"
+      }
+    ]
+  },
+  "tampered": [
+    {
+      "case": "plan changed to lifetime",
+      "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsfQ.xKEdjhc66EDDY2Ij24ellPyV67wE-h7MxQWbMaa8c3gw5VGuRJibwOx22Qsoz1d7518rkbQvTLJIHSVBDRyEDA",
+      "refusedFor": "signature"
+    },
+    {
+      "case": "end date moved later",
+      "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDk5LTAxLTAxVDAwOjAwOjAwLjAwMFoifQ.xKEdjhc66EDDY2Ij24ellPyV67wE-h7MxQWbMaa8c3gw5VGuRJibwOx22Qsoz1d7518rkbQvTLJIHSVBDRyEDA",
+      "refusedFor": "signature"
+    },
+    {
+      "case": "one signature bit flipped",
+      "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ.xaEdjhc66EDDY2Ij24ellPyV67wE-h7MxQWbMaa8c3gw5VGuRJibwOx22Qsoz1d7518rkbQvTLJIHSVBDRyEDA",
+      "refusedFor": "signature"
+    },
+    {
+      "case": "signature cut short",
+      "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ.xKEdjhc66EDDY2Ij24ellPyV67wE-h7MxQWbMaa8c3gw5VGuRJibwOx22Qsoz1d7518rkbQvTLJIHSVBDQ",
+      "refusedFor": "signature"
+    },
+    {
+      "case": "signed with another key pair",
+      "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ.etgZ3x5wYgdIgyKP4gMZeFt9z8-xlnqxH8dEIfEAYCZ95ny8ctUtOd8CjFHG86vvYbKIun3H6LK3L7RCekvQCA",
+      "refusedFor": "signature"
+    },
+    {
+      "case": "signature left out",
+      "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ",
+      "refusedFor": "shape"
+    },
+    {
+      "case": "not base64url",
+      "key": "eyJ2IjoxLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ.xKEdjhc66EDDY2Ij24ellPyV67wE-h7MxQWbMaa8c3gw5VGuRJibwOx22Qsoz1d7518rkbQvTLJIHSVBDRyEDA!",
+      "refusedFor": "shape"
+    }
+  ]
+}
