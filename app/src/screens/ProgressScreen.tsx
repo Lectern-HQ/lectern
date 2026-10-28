@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Transcript } from "../api/tauri";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -27,10 +27,14 @@ interface Props {
   onFailureAction: (action: FailureAction) => void;
   /** Called when the user opens the finished transcript. */
   onOpen: () => void;
+  /** Shown in place of the failure banner when Rust refused the job for want of a plan, once
+   *  the licence says why; the shared words are shown until then. */
+  needsPlan?: ReactNode;
 }
 
 /** One job's steps, with overall progress, Stop, and what happened at the end. */
-export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onFailureAction, onOpen }: Props) {
+export function ProgressScreen(props: Props) {
+  const { job, transcript, onCancel, onDone, onRetry, onFailureAction, onOpen, needsPlan } = props;
   const [confirming, setConfirming] = useState(false);
   // Rust may say the job is done a moment before the transcript arrives: still running then.
   // Once the command has failed, the screen shows that, whichever of Rust's two answers
@@ -50,7 +54,9 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onF
 
       <StepList steps={withFailureReason(job.steps, failure)} />
 
-      {failure && <FailureBanner failure={failure} onRetry={onRetry} onAction={onFailureAction} />}
+      {failure?.kind === "noPlan" && needsPlan
+        ? needsPlan
+        : failure && <FailureBanner failure={failure} onRetry={onRetry} onAction={onFailureAction} />}
       {transcript && <SavedBanner transcript={transcript} />}
 
       <ProgressFooter

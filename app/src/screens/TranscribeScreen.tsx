@@ -49,6 +49,8 @@ interface Props {
   onSeePlans?: () => void;
   /** Goes to Settings' Licence tab, to enter a key. */
   onEnterKey?: () => void;
+  /** Has Rust read the licence again, after the Keychain could not be read. */
+  onReloadLicence?: () => void;
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
@@ -90,7 +92,7 @@ export function TranscribeScreen(props: Props) {
         <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />
       )}
       {needsPlan ? (
-        <NeedsPlan licence={needsPlan} onSeePlans={props.onSeePlans} onEnterKey={props.onEnterKey} />
+        <PlanPanel {...props} licence={needsPlan} />
       ) : (
         <LoginRow link={unusable ? "" : link} check={check} cookies={cookies} {...props} />
       )}
@@ -104,6 +106,11 @@ export function TranscribeScreen(props: Props) {
       <DropOverlay hovering={drops?.hovering} />
     </form>
   );
+}
+
+/** The way to a plan, in place of the login line, after Transcribe was pressed without one. */
+function PlanPanel({ licence, onSeePlans, onEnterKey, onReloadLicence }: Props & { licence: LicenceView }) {
+  return <NeedsPlan licence={licence} onSeePlans={onSeePlans} onEnterKey={onEnterKey} onTryAgain={onReloadLicence} />;
 }
 
 /** Props of {@link TranscribeRow}: the screen's, with the language and whether Transcribe is off. */

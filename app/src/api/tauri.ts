@@ -366,7 +366,7 @@ export interface PlanView {
 }
 
 /** A notice for the main screen near the end of a Monthly or Yearly plan. */
-export type LicenceNotice = "notRenewed" | "connectToRenew";
+export type LicenceNotice = "notRenewed" | "connectToRenew" | "needsSupport";
 
 /** The licence as Rust has it (`LicenceView` in `licence/mod.rs`). */
 export interface LicenceView {
@@ -376,6 +376,8 @@ export interface LicenceView {
   freeTotal: number;
   /** Whether a lecture may be transcribed now; Rust refuses a job otherwise. */
   mayTranscribe: boolean;
+  /** Whether the free lectures could not be counted because the Keychain could not be read. */
+  keychainUnreadable: boolean;
   /** The saved key's plan, or null without a key. */
   plan: PlanView | null;
   /** A notice for the main screen, or null. */
@@ -400,9 +402,10 @@ export function removeLicence(): Promise<LicenceView> {
   return invoke<LicenceView>("remove_licence");
 }
 
-/** Has Rust renew a Monthly or Yearly key if it is due, sending only its licence id. */
-export function renewLicence(): Promise<LicenceView> {
-  return invoke<LicenceView>("renew_licence");
+/** Has Rust renew a Monthly or Yearly key if it is due, sending only its licence id.
+ *  `onAsking` is called when Rust goes online to renew, and not when nothing is due. */
+export function renewLicence(onAsking: () => void): Promise<LicenceView> {
+  return invokeStreaming<LicenceView, null>("renew_licence", {}, "onAsking", onAsking);
 }
 
 /** Has Rust open `page` in the browser; the window never passes a link. */

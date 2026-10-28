@@ -21,7 +21,7 @@ const RENEW_EVERY_MS = 60 * 60 * 1000;
 export interface Licence {
   /** The licence as Rust has it; `undefined` while loading, `null` when it could not be loaded. */
   licence: LicenceView | null | undefined;
-  /** Whether Rust is renewing a Monthly or Yearly key right now. */
+  /** Whether Rust is asking the licence service to renew a Monthly or Yearly key right now. */
   renewing: boolean;
   /** Whether the user closed the main screen's notice in this run. */
   dismissed: boolean;
@@ -33,7 +33,8 @@ export interface Licence {
   open: (page: PlanPage) => void;
   /** Closes the main screen's notice until the app opens again. */
   dismiss: () => void;
-  /** Loads the licence from Rust again, after a job that may have used a free lecture. */
+  /** Loads the licence from Rust again: after a job that may have used a free lecture or
+   *  that Rust refused, or to ask for the Keychain again. */
   refresh: () => void;
 }
 
@@ -43,8 +44,7 @@ export function useLicence(): Licence {
   const [renewing, setRenewing] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const renew = useCallback(() => {
-    setRenewing(true);
-    void save(renewLicence()).finally(() => setRenewing(false));
+    void save(renewLicence(() => setRenewing(true))).finally(() => setRenewing(false));
   }, [save]);
   useEffect(() => {
     renew();

@@ -5,7 +5,7 @@ import { KeyEntry } from "../../components/KeyEntry";
 import { PlanSummary } from "../../components/PlanSummary";
 import type { Licence } from "../../hooks/useLicence";
 import { APP_NAME } from "../../job/messages";
-import { planLine } from "../../job/licence";
+import { freeCount, planLine } from "../../job/licence";
 
 /** Props of {@link LicenceTab}. */
 interface Props {
@@ -31,9 +31,7 @@ function NoKey({ view, licence, onSeePlans }: Props & { view: LicenceView }) {
       <section className="card">
         <div className="between">
           <h2 className="settings-h">Free lectures</h2>
-          <span className="t-small strong">
-            {view.freeLeft} of {view.freeTotal} left
-          </span>
+          <span className="t-small strong">{freeCount(view)}</span>
         </div>
         <p className="t-cap">After the free lectures, {APP_NAME} needs a plan. Your transcripts stay yours.</p>
       </section>

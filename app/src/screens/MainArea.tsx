@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { historyRows, type GeneralSettings, type Transcript } from "../api/tauri";
 import { LicenceNotice } from "../components/LicenceNotice";
+import { NeedsPlan } from "../components/NeedsPlan";
 import { RecentList } from "../components/RecentList";
 import { UpdateBanner } from "../components/UpdateBanner";
 import type { Drops } from "../hooks/useDrops";
@@ -46,6 +47,12 @@ export function MainArea(props: Props) {
   const [guideFor, setGuideFor] = useState<string>();
   const [past, setPast] = useState<Transcript>();
   const rows = useLoaded(state ? undefined : "recent", historyRows);
+  // Rust refused the job, so the window's licence was out of date: load it to say why.
+  const refused = state?.job.failure?.kind === "noPlan";
+  const reload = licence?.refresh;
+  useEffect(() => {
+    if (refused) reload?.();
+  }, [refused, reload]);
   if (state?.transcript && readingJob === state.job.id) {
     return <TranscriptScreen transcript={state.transcript} ready onBack={onBackToStart} />;
   }
@@ -75,6 +82,7 @@ export function MainArea(props: Props) {
       licence={licence?.licence ?? undefined}
       onSeePlans={views.openPlans}
       onEnterKey={views.openLicenceSettings}
+      onReloadLicence={licence?.refresh}
     >
       <RecentList rows={rows} onRead={setPast} onSeeAll={() => views.navigate("history")} />
     </TranscribeScreen>
@@ -82,10 +90,20 @@ export function MainArea(props: Props) {
 }
 
 /** The running job's screen. After a failed login, its action opens Settings to choose a
- *  browser (`chooseBrowser`), or goes back with the link and the cookies.txt guide. */
+ *  browser (`chooseBrowser`), or goes back with the link and the cookies.txt guide. After
+ *  Rust refused the job for want of a plan, the licence says why; Try again runs it again. */
 function runningJob(props: Props, setGuideFor: (link: string) => void, setReadingJob: (id: string) => void) {
   const { state, cancel, retry } = props.jobs;
   if (!state) return null;
+  const view = props.licence?.licence;
+  const needsPlan = view && !view.mayTranscribe && (
+    <NeedsPlan
+      licence={view}
+      onSeePlans={props.views.openPlans}
+      onEnterKey={props.views.openLicenceSettings}
+      onTryAgain={retry}
+    />
+  );
   return (
     <ProgressScreen
       job={state.job}
@@ -99,6 +117,7 @@ function runningJob(props: Props, setGuideFor: (link: string) => void, setReadin
         props.onBackToStart();
       }}
       onOpen={() => setReadingJob(state.job.id)}
+      needsPlan={needsPlan || undefined}
     />
   );
 }

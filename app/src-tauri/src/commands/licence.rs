@@ -1,6 +1,7 @@
 //! The licence on the Settings screen's Licence tab, the Plans screen and the main screen.
 //! Each change returns the licence as it now stands.
 
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
 use crate::licence::renewal::{RENEW_URL, Renewals};
@@ -38,20 +39,20 @@ pub fn remove_licence<R: Runtime>(
 }
 
 /// Renews a Monthly or Yearly key if it is due, sending only its licence id, then returns
-/// the licence as it now stands. Asks nothing online when no renewal is due.
+/// the licence as it now stands. Asks nothing online when no renewal is due; tells
+/// `on_asking` first when it does, so the window says it is renewing only then.
 #[tauri::command]
 pub async fn renew_licence<R: Runtime>(
     app: AppHandle<R>,
     renewals: State<'_, Renewals>,
+    on_asking: Channel<()>,
 ) -> Result<LicenceView, String> {
-    licence::renew(
-        &app,
-        &renewals,
-        &Client::secure(),
-        RENEW_URL,
-        licence::now(&app),
-    )
-    .await?;
+    let now = licence::now(&app);
+    if licence::will_renew(&app, &renewals, now) {
+        // Only the window's words depend on it; a closed window misses nothing.
+        drop(on_asking.send(()));
+    }
+    licence::renew(&app, &renewals, &Client::secure(), RENEW_URL, now).await?;
     Ok(licence_status(app, renewals))
 }
 
@@ -67,6 +68,8 @@ pub fn open_plan_page(page: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use tauri::Manager;
 
     #[test]
@@ -87,12 +90,20 @@ mod tests {
             plan(activate_licence(handle.clone(), state(), key).unwrap()),
             "lifetime"
         );
-        let renewed = tauri::async_runtime::block_on(renew_licence(handle.clone(), state()));
+        let asked = Arc::new(AtomicBool::new(false));
+        let told = Arc::clone(&asked);
+        let on_asking = Channel::new(move |_| {
+            told.store(true, Ordering::SeqCst);
+            Ok(())
+        });
+        let renewed =
+            tauri::async_runtime::block_on(renew_licence(handle.clone(), state(), on_asking));
         assert_eq!(
             plan(renewed.unwrap()),
             "lifetime",
             "a lifetime key asks nothing online"
         );
+        assert!(!asked.load(Ordering::SeqCst), "nor says it is renewing");
         assert_eq!(
             plan(remove_licence(handle, state()).unwrap()),
             serde_json::Value::Null
