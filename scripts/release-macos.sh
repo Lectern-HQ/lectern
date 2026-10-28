@@ -67,15 +67,16 @@ sign_update() {
 }
 
 # Copies the update archive to bundle/updates as version $1, writes latest.json for the
-# feed, and checks the app in the archive as the Mac that installs the update will. $2 is the
-# signing identity.
+# feed with the SHA-256 of the DMG $3, and checks the app in the archive as the Mac that
+# installs the update will. $2 is the signing identity. Run after notarize, as stapling
+# changes the DMG.
 make_feed() {
   local archive=$bundle/macos/Lectern.app.tar.gz out=$bundle/updates
   [[ -f $archive.sig ]] || fail "the update archive in $bundle/macos has no signature"
   local name=Lectern_$1_aarch64.app.tar.gz
   local url=https://github.com/$site_repo/releases/download/v$1/$name
   mkdir -p $out && cp $archive $out/$name
-  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md >$out/latest.json
+  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md $3 >$out/latest.json
   local unpacked=$(mktemp -d)
   tar -xzf $out/$name -C $unpacked
   check_app $unpacked/Lectern.app $2
@@ -124,5 +125,5 @@ version=${${dmg_name#Lectern_}%_aarch64.dmg}
 if [[ -n $signing ]]; then sign_update $version; fi
 notarize $dmgs[1] $who
 check $dmgs[1] $who
-if [[ -n $signing ]]; then make_feed $version $who; fi
+if [[ -n $signing ]]; then make_feed $version $who $dmgs[1]; fi
 print "Ready to publish: $dmgs[1]"

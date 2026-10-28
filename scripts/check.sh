@@ -17,6 +17,7 @@ cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 cd $root
+node --test scripts/latest-json.test.mjs
 dash=$(printf '\xe2\x80\x94')
 if git grep -n $dash -- . ':!*.lock'; then
   print -u2 "No em dashes: replace the ones above."

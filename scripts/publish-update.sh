@@ -18,12 +18,17 @@ wait_seconds=15
 
 fail() { print -u2 "publish: $1"; exit 1; }
 
-# Checks that the files of version $1 are built and that latest.json names it.
+# Checks that the files of version $1 are built, that latest.json names it, and that the
+# DMG's SHA-256 in latest.json is that of the DMG to upload.
 check_built() {
   for file in $archive $feed $dmg; do
     [[ -f $file ]] || fail "$file is missing: run scripts/release-macos.sh first"
   done
   [[ $(node -p "require('$feed').version") == $1 ]] || fail "$feed is for another version"
+  local want=$(node -p "require('$feed').platforms['darwin-aarch64'].dmg_sha256")
+  local got=${${(z)"$(shasum -a 256 $dmg)"}[1]}
+  [[ $want == $got ]] || fail "$feed gives the DMG's SHA-256 as $want, but $dmg has $got:
+  run scripts/release-macos.sh again"
 }
 
 # Checks that the website's folder is clean and on main, then brings it up to date.
