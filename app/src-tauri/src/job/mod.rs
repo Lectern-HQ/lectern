@@ -281,12 +281,7 @@ fn fetch<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Downloaded, DownloadError> {
     let request = job.request;
-    let args = download::arguments(
-        request.link,
-        cookies.path(),
-        request.work_dir,
-        &job.tools.ffmpeg,
-    );
+    let args = download::arguments(request.link, cookies.path(), request.work_dir);
     let target = download::Target {
         link: request.link,
         work_dir: request.work_dir,

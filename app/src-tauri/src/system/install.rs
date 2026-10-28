@@ -14,8 +14,9 @@ use crate::system::own_dir::{Kind, OwnDir};
 use crate::system::process::Cancel;
 use crate::system::time_left::TimeLeft;
 
-/// Space kept free on top of the download, so the disk is never filled to the last byte.
-const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
+/// Space kept free on top of a download or a WAV, so the disk is never filled to the last
+/// byte.
+pub(crate) const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
 /// Progress is sent each time this share of the download is done (here 0.1%), so a
 /// 1.6 GB download sends about a thousand updates, not one per chunk.
 const STEPS: u64 = 1000;
@@ -187,7 +188,7 @@ fn check_space(left: u64, free: u64) -> Result<(), InstallError> {
 }
 
 /// Free space on the disk that holds `dir` (or its nearest existing parent).
-fn free_space(dir: &Path) -> Option<u64> {
+pub(crate) fn free_space(dir: &Path) -> Option<u64> {
     dir.ancestors()
         .find(|d| d.exists())
         .and_then(|d| fs4::available_space(d).ok())

@@ -3,6 +3,10 @@
 //!
 //! The silence settings come from the command line pipeline, where they found the break of
 //! lecture 311754 exactly: -45 dB for at least 30 seconds.
+//!
+//! A small file can say it lasts a day, and its WAV would then fill the disk. So the length
+//! it states is checked first, against the longest lecture and the free space, and ffmpeg
+//! is told the most it may write (`-fs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,6 +15,7 @@ use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use crate::system::install::{SPACE_MARGIN, free_space};
 use crate::system::process::{self, Cancel, Program, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
@@ -23,6 +28,115 @@ const SAMPLE_RATE: u32 = 16_000;
 const BYTES_PER_SAMPLE: u64 = 2;
 /// The size of the WAV header ffmpeg writes before the samples.
 const WAV_HEADER_BYTES: u64 = 44;
+/// The longest recording the app transcribes, in hours: a long day of lectures. Its WAV
+/// (about 690 MB) is the most the audio step writes.
+pub const MAX_LECTURE_HOURS: u32 = 6;
+/// Seconds in an hour.
+const SECONDS_PER_HOUR: f64 = 3600.0;
+/// Bytes in a megabyte, for messages.
+const MEGABYTE: u64 = 1_000_000;
+
+/// Why the recording was not converted.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AudioError {
+    /// The recording lasts, or says it lasts, longer than [`MAX_LECTURE_HOURS`].
+    TooLong,
+    /// The disk does not have room for the WAV, checked before converting.
+    NotEnoughSpace {
+        /// Bytes the WAV needs, with the margin.
+        needed: u64,
+        /// Bytes free.
+        free: u64,
+    },
+    /// ffmpeg did not run to the end.
+    Tool(ToolError),
+}
+
+impl std::fmt::Display for AudioError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AudioError::TooLong => write!(
+                f,
+                "the recording lasts longer than {MAX_LECTURE_HOURS} hours"
+            ),
+            AudioError::NotEnoughSpace { needed, free } => write!(
+                f,
+                "the audio needs {} MB of free space and the disk has {} MB",
+                needed / MEGABYTE,
+                free / MEGABYTE
+            ),
+            AudioError::Tool(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for AudioError {}
+
+impl From<ToolError> for AudioError {
+    fn from(error: ToolError) -> Self {
+        AudioError::Tool(error)
+    }
+}
+
+/// The longest recording the app transcribes, in seconds.
+fn max_lecture_seconds() -> f64 {
+    f64::from(MAX_LECTURE_HOURS) * SECONDS_PER_HOUR
+}
+
+/// The size of the WAV for `seconds` of audio, header included.
+pub fn wav_bytes(seconds: f64) -> u64 {
+    let samples = (seconds.max(0.0) * f64::from(SAMPLE_RATE)).ceil() as u64;
+    WAV_HEADER_BYTES + samples * BYTES_PER_SAMPLE
+}
+
+/// Refuses a recording whose `stated` length (in seconds, if it states one) is over the
+/// longest lecture, or whose WAV and the margin do not fit in `free` bytes (if known).
+pub fn check_length(stated: Option<f64>, free: Option<u64>) -> Result<(), AudioError> {
+    if stated.is_some_and(|seconds| seconds > max_lecture_seconds()) {
+        return Err(AudioError::TooLong);
+    }
+    let needed = wav_bytes(stated.unwrap_or(0.0)) + SPACE_MARGIN;
+    match free {
+        Some(free) if free < needed => Err(AudioError::NotEnoughSpace { needed, free }),
+        _ => Ok(()),
+    }
+}
+
+/// The most bytes ffmpeg may write for the WAV (its `-fs`), and what reaching it means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WavCap {
+    /// The cap, in bytes.
+    pub bytes: u64,
+    /// Whether the free space set it, rather than the longest lecture.
+    by_free_space: bool,
+}
+
+impl WavCap {
+    /// The WAV of the longest lecture, or less when `free` bytes minus the margin are less.
+    pub fn for_free_space(free: Option<u64>) -> Self {
+        let longest = wav_bytes(max_lecture_seconds());
+        match free.map(|free| free.saturating_sub(SPACE_MARGIN)) {
+            Some(room) if room < longest => WavCap {
+                bytes: room,
+                by_free_space: true,
+            },
+            _ => WavCap {
+                bytes: longest,
+                by_free_space: false,
+            },
+        }
+    }
+
+    /// Refuses a WAV of `size` bytes that reached the cap: ffmpeg stopped there and ended
+    /// without an error, so the recording was cut short.
+    pub fn check(&self, size: u64) -> Result<(), AudioError> {
+        match (size >= self.bytes, self.by_free_space) {
+            (false, _) => Ok(()),
+            (true, true) => Err(AudioError::Tool(ToolError::DiskFull)),
+            (true, false) => Err(AudioError::TooLong),
+        }
+    }
+}
 
 /// How far the conversion is, in seconds of audio.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -76,8 +190,9 @@ fn whole_minutes(seconds: f64) -> u32 {
     (seconds / 60.0).round() as u32
 }
 
-/// Arguments to convert `media` into `wav`, with progress written to the output.
-pub fn wav_arguments(media: &Path, wav: &Path) -> Vec<String> {
+/// Arguments to convert `media` into `wav`, at most `max_bytes` of it, with progress
+/// written to the output.
+pub fn wav_arguments(media: &Path, wav: &Path, max_bytes: u64) -> Vec<String> {
     let mut args: Vec<String> = ["-hide_banner", "-nostdin", "-y", "-i"]
         .map(String::from)
         .into();
@@ -94,11 +209,24 @@ pub fn wav_arguments(media: &Path, wav: &Path) -> Vec<String> {
             "-progress",
             "pipe:1",
             "-nostats",
+            "-fs",
+            &max_bytes.to_string(),
         ]
         .map(String::from),
     );
     args.push(wav.display().to_string());
     args
+}
+
+/// Arguments to read what `media` says about itself, its length among it, and convert
+/// nothing (ffmpeg then ends with an error, which is expected).
+fn probe_arguments(media: &Path) -> Vec<String> {
+    vec![
+        "-hide_banner".into(),
+        "-nostdin".into(),
+        "-i".into(),
+        media.display().to_string(),
+    ]
 }
 
 /// Arguments to list the long silences of `wav` (ffmpeg writes them to its error output).
@@ -161,19 +289,67 @@ pub fn wav_seconds(wav: &Path) -> Option<f64> {
     Some(samples as f64 / f64::from(SAMPLE_RATE))
 }
 
-/// Converts `media` into a WAV next to it and returns the WAV's path.
+/// The length `media` says it has, in seconds, read by ffmpeg without converting it.
+fn stated_seconds(
+    ffmpeg: Program,
+    media: &Path,
+    cancel: &Cancel,
+) -> Result<Option<f64>, ToolError> {
+    let stated = Arc::new(Mutex::new(None));
+    process::run(
+        ffmpeg,
+        &probe_arguments(media),
+        cancel,
+        |_| {},
+        keep_duration(&stated),
+    )?;
+    let seconds = *stated.lock();
+    Ok(seconds)
+}
+
+/// Reads ffmpeg's error output into `slot`: the first length it states, in seconds.
+fn keep_duration(slot: &Arc<Mutex<Option<f64>>>) -> impl FnMut(&str) + Send + 'static {
+    let slot = slot.clone();
+    move |line| {
+        if let Some(seconds) = parse_duration(line) {
+            slot.lock().get_or_insert(seconds);
+        }
+    }
+}
+
+/// Converts `media` into a WAV next to it and returns the WAV's path. Refuses first a
+/// recording that says it lasts too long for the longest lecture or the free space.
 pub fn make_wav(
     ffmpeg: Program,
     media: &Path,
     cancel: &Cancel,
+    on_progress: impl FnMut(Progress),
+) -> Result<PathBuf, AudioError> {
+    let free = media.parent().and_then(free_space);
+    check_length(stated_seconds(ffmpeg, media, cancel)?, free)?;
+    convert(
+        ffmpeg,
+        media,
+        WavCap::for_free_space(free),
+        cancel,
+        on_progress,
+    )
+}
+
+/// Converts `media` into a WAV next to it of at most `cap`, and returns its path.
+fn convert(
+    ffmpeg: Program,
+    media: &Path,
+    cap: WavCap,
+    cancel: &Cancel,
     mut on_progress: impl FnMut(Progress),
-) -> Result<PathBuf, ToolError> {
+) -> Result<PathBuf, AudioError> {
     let wav = media.with_file_name("audio.wav");
     let total = Arc::new(Mutex::new(None));
-    let found = total.clone();
+    let found = keep_duration(&total);
     process::run_to_success(
         ffmpeg,
-        &wav_arguments(media, &wav),
+        &wav_arguments(media, &wav, cap.bytes),
         cancel,
         |line| {
             if let Some(done_seconds) = parse_progress_seconds(line) {
@@ -184,12 +360,9 @@ pub fn make_wav(
                 });
             }
         },
-        move |line| {
-            if let Some(seconds) = parse_duration(line) {
-                found.lock().get_or_insert(seconds);
-            }
-        },
+        found,
     )?;
+    cap.check(std::fs::metadata(&wav).map_or(0, |meta| meta.len()))?;
     Ok(wav)
 }
 
@@ -299,14 +472,112 @@ mod tests {
 
     #[test]
     fn arguments_make_16_khz_mono_and_use_the_pipeline_thresholds() {
-        let args = wav_arguments(Path::new("/w/media.mp4"), Path::new("/w/audio.wav"));
+        let args = wav_arguments(Path::new("/w/media.mp4"), Path::new("/w/audio.wav"), 1_000);
         let at = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
         assert_eq!(at("-i"), "/w/media.mp4");
         assert_eq!(at("-ar"), "16000");
         assert_eq!(at("-ac"), "1");
         assert_eq!(args.last().unwrap(), "/w/audio.wav");
+        assert_eq!(at("-fs"), "1000", "the WAV is capped");
         let silence = silence_arguments(Path::new("/w/audio.wav"));
         assert!(silence.contains(&"silencedetect=noise=-45dB:d=30".to_string()));
+    }
+
+    /// Bytes of one hour of the WAV: 16 kHz, 2 bytes a sample.
+    const HOUR_BYTES: u64 = 16_000 * 2 * 3600;
+
+    #[test]
+    fn a_wavs_size_follows_its_length() {
+        assert_eq!(wav_bytes(0.0), 44);
+        assert_eq!(wav_bytes(3600.0), 44 + HOUR_BYTES);
+        assert_eq!(wav_bytes(-1.0), 44);
+    }
+
+    #[test]
+    fn a_recording_longer_than_the_longest_lecture_is_refused() {
+        assert_eq!(MAX_LECTURE_HOURS, 6);
+        let plenty = Some(u64::MAX);
+        assert_eq!(check_length(Some(6.0 * 3600.0), plenty), Ok(()));
+        assert_eq!(
+            check_length(Some(6.0 * 3600.0 + 1.0), plenty),
+            Err(AudioError::TooLong)
+        );
+        assert_eq!(
+            check_length(Some(24.0 * 3600.0), None),
+            Err(AudioError::TooLong),
+            "even when the free space is not known"
+        );
+        assert_eq!(check_length(None, None), Ok(()), "no length stated");
+    }
+
+    #[test]
+    fn the_wav_must_fit_in_the_free_space_with_the_margin() {
+        let needed = 44 + HOUR_BYTES + SPACE_MARGIN;
+        assert_eq!(check_length(Some(3600.0), Some(needed)), Ok(()));
+        assert_eq!(
+            check_length(Some(3600.0), Some(needed - 1)),
+            Err(AudioError::NotEnoughSpace {
+                needed,
+                free: needed - 1
+            })
+        );
+        assert_eq!(
+            check_length(None, Some(SPACE_MARGIN)),
+            Err(AudioError::NotEnoughSpace {
+                needed: 44 + SPACE_MARGIN,
+                free: SPACE_MARGIN
+            }),
+            "with no length stated, the margin must still be free"
+        );
+    }
+
+    #[test]
+    fn the_wav_is_capped_at_the_longest_lecture_or_the_free_space() {
+        let longest = 44 + 6 * HOUR_BYTES;
+        assert_eq!(WavCap::for_free_space(None).bytes, longest);
+        assert_eq!(WavCap::for_free_space(Some(u64::MAX)).bytes, longest);
+        assert_eq!(
+            WavCap::for_free_space(Some(SPACE_MARGIN + 5_000)).bytes,
+            5_000
+        );
+        assert_eq!(WavCap::for_free_space(Some(1)).bytes, 0);
+    }
+
+    #[test]
+    fn a_wav_that_reached_its_cap_was_cut_short() {
+        let by_length = WavCap::for_free_space(None);
+        assert_eq!(by_length.check(by_length.bytes - 1), Ok(()));
+        assert_eq!(by_length.check(by_length.bytes), Err(AudioError::TooLong));
+        let by_space = WavCap::for_free_space(Some(SPACE_MARGIN + 5_000));
+        assert_eq!(by_space.check(4_999), Ok(()));
+        assert_eq!(
+            by_space.check(5_100),
+            Err(AudioError::Tool(ToolError::DiskFull)),
+            "ffmpeg writes a little past the cap"
+        );
+    }
+
+    #[test]
+    fn every_audio_error_says_what_happened() {
+        let words: Vec<String> = [
+            AudioError::TooLong,
+            AudioError::NotEnoughSpace {
+                needed: 2_000_000,
+                free: 1_000_000,
+            },
+            AudioError::Tool(ToolError::DiskFull),
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            words,
+            [
+                "the recording lasts longer than 6 hours",
+                "the audio needs 2 MB of free space and the disk has 1 MB",
+                "the disk is full"
+            ]
+        );
     }
 
     #[cfg(unix)]
@@ -315,11 +586,11 @@ mod tests {
         use crate::testing::{FakeTool, TempFolder};
 
         /// How the fake ffmpeg (a program named `tool`) stops with `reason`.
-        fn stopped(reason: &str) -> ToolError {
-            ToolError::Stopped {
+        fn stopped(reason: &str) -> AudioError {
+            AudioError::Tool(ToolError::Stopped {
                 tool: "tool".into(),
                 reason: reason.into(),
-            }
+            })
         }
 
         #[test]
@@ -359,7 +630,7 @@ mod tests {
             assert_eq!(err, stopped("Invalid data found"));
             let err = find_silences(fake.program(), Path::new("/w/a.wav"), &Cancel::default())
                 .unwrap_err();
-            assert_eq!(err, stopped("Invalid data found"));
+            assert_eq!(AudioError::Tool(err), stopped("Invalid data found"));
         }
 
         #[test]
@@ -375,7 +646,60 @@ mod tests {
                 |_| {},
             )
             .unwrap_err();
-            assert_eq!(err, ToolError::DiskFull);
+            assert_eq!(err, AudioError::Tool(ToolError::DiskFull));
+        }
+
+        /// A tiny file that says it lasts a day is refused before any WAV is written: the
+        /// fake ffmpeg leaves a mark when asked to convert (`-fs` is only in that run).
+        #[test]
+        fn a_recording_that_says_it_is_too_long_is_never_converted() {
+            let dir = TempFolder::new("ffmpeg-too-long");
+            let mark = dir.join("converted");
+            let fake = FakeTool::new(
+                "ffmpeg-too-long",
+                &format!(
+                    "echo '  Duration: 24:00:00.00, start: 0' >&2\ncase \"$*\" in *-fs*) touch '{}';; esac",
+                    mark.display()
+                ),
+            );
+            let err = make_wav(
+                fake.program(),
+                &dir.join("media.mp4"),
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err, AudioError::TooLong);
+            assert!(!mark.exists(), "the conversion did not run");
+        }
+
+        /// A file that says it is short but decodes to more than the cap: ffmpeg stops at
+        /// `-fs` and ends without an error, so the size tells it was cut.
+        #[test]
+        fn a_wav_cut_at_the_cap_is_not_transcribed() {
+            let dir = TempFolder::new("ffmpeg-cut");
+            let cap = WavCap::for_free_space(Some(SPACE_MARGIN + 5_000));
+            let fake = FakeTool::new(
+                "ffmpeg-cut",
+                &format!(
+                    "head -c 5100 /dev/zero > '{}'",
+                    dir.join("audio.wav").display()
+                ),
+            );
+            let media = dir.join("media.mp4");
+            let err = convert(fake.program(), &media, cap, &Cancel::default(), |_| {}).unwrap_err();
+            assert_eq!(err, AudioError::Tool(ToolError::DiskFull));
+            let short = FakeTool::new(
+                "ffmpeg-short",
+                &format!(
+                    "head -c 4000 /dev/zero > '{}'",
+                    dir.join("audio.wav").display()
+                ),
+            );
+            assert_eq!(
+                convert(short.program(), &media, cap, &Cancel::default(), |_| {}),
+                Ok(dir.join("audio.wav"))
+            );
         }
 
         #[test]

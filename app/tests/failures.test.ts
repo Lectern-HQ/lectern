@@ -29,6 +29,8 @@ describe("failure messages", () => {
         host: "a.ch",
         unreadable: [],
         needsAccess: [],
+        maxBytes: 12e9,
+        maxHours: 6,
       } as JobFailure);
       expect(message.title, kind).not.toBe("");
       expect(message.body, kind).toMatch(/^[A-Z].*[.!?]$/);
@@ -126,6 +128,20 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "toolMissing", tool: "ffmpeg" }).error).toBe(true);
     expect(failureMessage({ kind: "modelMissing" }).error).toBe(false);
     expect(failureMessage({ kind: "diskFull" }).error).toBe(false);
+  });
+
+  it("name the limit a recording is over, and offer no Retry", () => {
+    const long = failureMessage({ kind: "tooLong", maxHours: 6 });
+    expect(long.title).toBe("This recording is too long");
+    expect(long.body).toBe("Lectern transcribes recordings of up to 6 hours, and this one says it lasts longer.");
+    const big = failureMessage({ kind: "tooBig", maxBytes: 12e9 });
+    expect(big.body).toBe("Lectern downloads recordings of up to 12 GB, and this one is larger.");
+    const stream = failureMessage({ kind: "unsupportedStream" });
+    expect(stream.body).toBe("The site sends this recording in a form Lectern does not download.");
+    for (const message of [long, big, stream]) {
+      expect(message.retry).toBe(false);
+      expect(message.error).toBe(true);
+    }
   });
 
   it("show other details as given, without filling braces in them", () => {
