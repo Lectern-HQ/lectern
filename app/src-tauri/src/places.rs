@@ -64,10 +64,11 @@ pub fn shown_path<R: Runtime>(app: &AppHandle<R>, path: &Path) -> String {
     shown(path, app.path().home_dir().ok().as_deref())
 }
 
-/// Empties the work folder when the app starts, in case a crash left files behind.
+/// Empties the work folder when the app starts, in case a crash left files behind. A link
+/// in its place is replaced by a new private folder, never followed.
 pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let dir = work_dir(app)?;
-    work::empty(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
+    let dir = work_path(app)?;
+    work::reset(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
 
 /// Today's date in the user's time zone as `YYYY-MM-DD`.
@@ -84,13 +85,17 @@ pub fn since_1970() -> std::time::Duration {
 
 /// The app's private work folder, created readable only by the user.
 fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("no cache folder for the app: {e}"))?
-        .join("work");
+    let dir = work_path(app)?;
     work::create_private_dir(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     Ok(dir)
+}
+
+/// Where the app's work folder is, in its cache folder. Creates nothing.
+fn work_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .app_cache_dir()
+        .map(|dir| dir.join("work"))
+        .map_err(|e| format!("no cache folder for the app: {e}"))
 }
 
 /// `dir` for the window: inside `home`, it starts with `~`, as the Finder's Go to Folder

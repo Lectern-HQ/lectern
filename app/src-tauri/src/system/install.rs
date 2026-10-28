@@ -12,6 +12,7 @@ use crate::system::http::Client;
 use crate::system::models::Model;
 use crate::system::process::Cancel;
 use crate::system::time_left::TimeLeft;
+use crate::system::work;
 
 /// Space kept free on top of the download, so the disk is never filled to the last byte.
 const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
@@ -111,8 +112,8 @@ pub fn install(
     if missing.is_empty() {
         return Ok(());
     }
-    std::fs::create_dir_all(dir)?;
     remove_unknown_files(dir, models)?;
+    std::fs::create_dir_all(dir)?;
     let left = left_to_download(dir, &missing);
     if let Some(free) = free_space(dir) {
         check_space(left, free)?;
@@ -199,8 +200,13 @@ fn part_path(dir: &Path, model: &Model) -> PathBuf {
 
 /// Deletes the files in the app's models folder that belong to no model of `models`:
 /// models replaced in a newer version of the app, and their unfinished downloads, so they
-/// do not keep taking space. The folder is the app's own; nothing else is kept there.
+/// do not keep taking space. The folder is the app's own; nothing else is kept there. It is
+/// checked to be a real folder of the user's own first: a link in its place is replaced by
+/// a new private folder, and nothing is deleted (see `work::may_delete_inside`).
 fn remove_unknown_files(dir: &Path, models: &[Model]) -> std::io::Result<()> {
+    if !work::may_delete_inside(dir)? {
+        return Ok(());
+    }
     let keep: Vec<PathBuf> = models
         .iter()
         .flat_map(|m| [dir.join(&m.file), part_path(dir, m)])
@@ -406,6 +412,24 @@ mod tests {
             .collect();
         assert_eq!(left.len(), 2, "{left:?}");
         assert!(model.is_in(&dir) && dir.join("sub").is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_models_folder_is_replaced_and_its_target_left_untouched() {
+        let body = vec![4; 100];
+        let server = Server::serving(body.clone());
+        let model = model_on(&server, "a.bin", &body);
+        let dir = TempFolder::new("install-linked");
+        std::fs::create_dir(dir.join("target")).unwrap();
+        std::fs::write(dir.join("target/old-model.bin"), "kept").unwrap();
+        let folder = dir.join("models");
+        std::os::unix::fs::symlink(dir.join("target"), &folder).unwrap();
+        run(&folder, std::slice::from_ref(&model)).0.unwrap();
+        assert!(dir.join("target/old-model.bin").is_file());
+        assert!(!dir.join("target/a.bin").exists());
+        assert!(std::fs::symlink_metadata(&folder).unwrap().is_dir());
+        assert!(model.is_in(&folder));
     }
 
     #[test]
