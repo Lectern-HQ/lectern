@@ -88,9 +88,13 @@ mod tests {
 
     // A stand-in archive signed with a throwaway key (`tauri signer sign`), once with
     // `--app-version 99.0.0` and once without a version. Only the public key is kept.
+    /// The throwaway key's public half, as `plugins.updater.pubkey` holds it.
     const TEST_KEY: &str = include_str!("../testing/updates/key.pub");
+    /// The stand-in archive (any bytes: the download is checked, never unpacked).
     const ARCHIVE: &[u8] = include_bytes!("../testing/updates/archive");
+    /// The archive's signature made with `--app-version 99.0.0`.
     const SIGNED_FOR_99: &str = include_str!("../testing/updates/signed-99.0.0.sig");
+    /// The archive's signature made without a version, as the 0.1.0 update was.
     const SIGNED_WITHOUT_VERSION: &str = include_str!("../testing/updates/unversioned.sig");
 
     #[test]
