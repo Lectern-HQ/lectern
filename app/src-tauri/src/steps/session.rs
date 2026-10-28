@@ -4,8 +4,8 @@
 //! so those rules live there once.
 
 use lectern_cookie_reader::{
-    Browser, CookieFile, Engine, Error, Profile, Scan, Skipped, default_browser, find_logins,
-    host_of_link, read_cookies, suggest,
+    Browser, Cookie, CookieFile, Engine, Error, Profile, Scan, Skipped, default_browser,
+    find_logins, host_of_link, read_cookies, suggest,
 };
 
 /// Why the browser session could not be used.
@@ -141,6 +141,25 @@ pub struct SiteLogin {
 }
 
 impl SiteLogin {
+    /// The login of `cookies`, read from `source`, written to a private cookie file for
+    /// yt-dlp. Every cookie is written secure-only, whatever the browser or the dropped file
+    /// says: every lecture link is https, so a site that redirects to http never gets the
+    /// login sent in the clear.
+    pub fn from_cookies(cookies: &[Cookie], source: LoginSource) -> Result<Self, SessionError> {
+        let https_only: Vec<Cookie> = cookies
+            .iter()
+            .map(|cookie| Cookie {
+                secure: true,
+                ..cookie.clone()
+            })
+            .collect();
+        Ok(SiteLogin {
+            cookies: CookieFile::create(&https_only)
+                .map_err(|e| SessionError::Cookies(e.to_string()))?,
+            source,
+        })
+    }
+
     /// A hash of the cookie file, to tell whether the browser has saved a new login since an
     /// earlier read. Only the hash is kept, never the cookies. `None` if the file cannot be
     /// read.
@@ -307,10 +326,7 @@ pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<SiteLogin,
             needs_access: login.needs_access,
         });
     };
-    Ok(SiteLogin {
-        cookies: CookieFile::create(&cookies).map_err(|e| SessionError::Cookies(e.to_string()))?,
-        source: LoginSource::Browser(browser_name(profile)),
-    })
+    SiteLogin::from_cookies(&cookies, LoginSource::Browser(browser_name(profile)))
 }
 
 /// Reads the candidates in order with `read` and returns the first with a login, or the
@@ -344,6 +360,30 @@ mod tests {
         assert!(first.is_some());
         assert_eq!(login_with("old").fingerprint(), first);
         assert_ne!(login_with("new").fingerprint(), first);
+    }
+
+    /// Every lecture link is https, so the cookie file never lets yt-dlp send a login over
+    /// http, even for a cookie the browser kept without the secure flag.
+    #[test]
+    fn every_cookie_written_for_yt_dlp_is_sent_over_https_only() {
+        let cookie = |name: &str, secure: bool| Cookie {
+            domain: ".uni.example".into(),
+            name: name.into(),
+            value: lectern_cookie_reader::SecretValue::new("value".into()),
+            path: "/".into(),
+            secure,
+            http_only: false,
+            expires: None,
+        };
+        let cookies = [cookie("plain", false), cookie("secure", true)];
+        let login = SiteLogin::from_cookies(&cookies, LoginSource::CookiesFile).unwrap();
+        let written = std::fs::read_to_string(login.cookies.path()).unwrap();
+        let read_back =
+            lectern_cookie_reader::cookies_from_netscape(&written, "video.uni.example").unwrap();
+        assert_eq!(read_back.len(), 2);
+        assert!(read_back.iter().all(|c| c.secure), "{written}");
+        assert!(!cookies[0].secure, "the cookies read are left as they are");
+        assert_eq!(login.source, LoginSource::CookiesFile);
     }
 
     /// What the window says is in `app/shared/failures.json`; this text is for logs only.
