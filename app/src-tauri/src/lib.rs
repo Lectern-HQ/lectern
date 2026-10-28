@@ -90,9 +90,13 @@ pub fn run() {
         .run(on_run_event);
 }
 
-/// At start: empties the work folder, moves an old History into the transcripts and names
-/// the window after the app.
+/// At start: removes cookie files an earlier run left, empties the work folder, moves an
+/// old History into the transcripts and names the window after the app.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    quit::clean_up_at_start(
+        lectern_cookie_reader::remove_leftovers,
+        lectern_cookie_reader::clean_up_on_signals,
+    );
     places::clean_work_dir_at_start(app.handle())?;
     history::move_old_history_at_start(app.handle());
     let name = app.package_info().name.clone();

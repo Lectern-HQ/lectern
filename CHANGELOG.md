@@ -7,6 +7,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 ### Fixed
 - Export saves straight into Downloads, with a name not taken there. Before, saving over the transcript itself emptied it; the copy is now written to a new file first, so the transcript stays as it was.
 - The bundled yt-dlp comes with the GPLv3 text and a link to its source. Its macOS build includes GPLv3+ code, so it is under that licence as a whole, not only yt-dlp's own Unlicense.
+- Cookie files that a crash left behind are removed as soon as Lectern starts, not at the next download, and they are also removed when the system ends Lectern.
 
 ## [0.1.0] - 2026-10-22
 
