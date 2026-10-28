@@ -11,7 +11,7 @@ use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::system::process::{self, Cancel, ToolError};
+use crate::system::process::{self, Cancel, Program, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
 const SILENCE_NOISE_DB: i32 = -45;
@@ -163,7 +163,7 @@ pub fn wav_seconds(wav: &Path) -> Option<f64> {
 
 /// Converts `media` into a WAV next to it and returns the WAV's path.
 pub fn make_wav(
-    ffmpeg: &Path,
+    ffmpeg: Program,
     media: &Path,
     cancel: &Cancel,
     mut on_progress: impl FnMut(Progress),
@@ -195,7 +195,7 @@ pub fn make_wav(
 
 /// The long silences in `wav`.
 pub fn find_silences(
-    ffmpeg: &Path,
+    ffmpeg: Program,
     wav: &Path,
     cancel: &Cancel,
 ) -> Result<Vec<Silence>, ToolError> {
@@ -330,7 +330,7 @@ mod tests {
             );
             let mut seen = Vec::new();
             let wav = make_wav(
-                &fake.path(),
+                fake.program(),
                 Path::new("/w/media.mp4"),
                 &Cancel::default(),
                 |p| seen.push(p),
@@ -350,15 +350,15 @@ mod tests {
         fn a_failing_conversion_reports_ffmpegs_last_line() {
             let fake = FakeTool::new("ffmpeg-bad", "echo 'Invalid data found' >&2\nexit 1");
             let err = make_wav(
-                &fake.path(),
+                fake.program(),
                 Path::new("/w/m.mp4"),
                 &Cancel::default(),
                 |_| {},
             )
             .unwrap_err();
             assert_eq!(err, stopped("Invalid data found"));
-            let err =
-                find_silences(&fake.path(), Path::new("/w/a.wav"), &Cancel::default()).unwrap_err();
+            let err = find_silences(fake.program(), Path::new("/w/a.wav"), &Cancel::default())
+                .unwrap_err();
             assert_eq!(err, stopped("Invalid data found"));
         }
 
@@ -369,7 +369,7 @@ mod tests {
                 "echo 'Error writing trailer: No space left on device' >&2\necho 'Conversion failed!' >&2\nexit 1",
             );
             let err = make_wav(
-                &fake.path(),
+                fake.program(),
                 Path::new("/w/m.mp4"),
                 &Cancel::default(),
                 |_| {},
@@ -385,7 +385,7 @@ mod tests {
                 "echo '[s @ 0x1] silence_start: 20' >&2\necho '[s @ 0x1] silence_end: 60 | silence_duration: 40' >&2",
             );
             let silences =
-                find_silences(&fake.path(), Path::new("/w/a.wav"), &Cancel::default()).unwrap();
+                find_silences(fake.program(), Path::new("/w/a.wav"), &Cancel::default()).unwrap();
             assert_eq!(
                 silences,
                 [Silence {
@@ -418,7 +418,11 @@ mod tests {
                 .status()
                 .unwrap();
             assert!(made.success());
-            let ffmpeg = Path::new("ffmpeg");
+            let ffmpeg = crate::system::tools::locate(crate::system::tools::Tool::FFMPEG).unwrap();
+            let ffmpeg = Program {
+                path: &ffmpeg,
+                work_dir: &dir,
+            };
             let mut seen = Vec::new();
             let wav = make_wav(ffmpeg, &media, &Cancel::default(), |p| seen.push(p)).unwrap();
             assert!(wav.is_file());

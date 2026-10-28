@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use lectern_cookie_reader::host_of_link;
 
-use crate::system::process::{self, Cancel, ToolError};
+use crate::system::process::{self, Cancel, Program, ToolError};
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
 const PROGRESS_MARK: &str = "lectern-progress ";
@@ -254,9 +254,9 @@ fn unsupported_page(line: &str) -> Option<String> {
     lower[at..].split_whitespace().next().map(str::to_owned)
 }
 
-/// Runs yt-dlp (`program`) with `args` and returns the downloaded file and title. A file
-/// is accepted only inside the target's work folder, where the arguments ask yt-dlp to
-/// save it.
+/// Runs yt-dlp (`program`) with `args` in the target's work folder and returns the
+/// downloaded file and title. A file is accepted only inside that folder, where the
+/// arguments ask yt-dlp to save it.
 pub fn run(
     program: &Path,
     args: &[String],
@@ -265,8 +265,12 @@ pub fn run(
     mut on_progress: impl FnMut(Progress),
 ) -> Result<Downloaded, DownloadError> {
     let mut done = DoneLine::default();
+    let yt_dlp = Program {
+        path: program,
+        work_dir: target.work_dir,
+    };
     let finished = process::run(
-        program,
+        yt_dlp,
         args,
         cancel,
         |line| {
@@ -495,10 +499,13 @@ mod tests {
         );
     }
 
-    /// The target the fake tools name: a lecture on `HOST`, saved into `/work`.
+    /// The work folder the fake tools run in: one that exists, as a tool starts in it.
+    static WORK_DIR: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(std::env::temp_dir);
+
+    /// The target the fake tools name: a lecture on `HOST`, saved into [`WORK_DIR`].
     static WORK: std::sync::LazyLock<Target<'static>> = std::sync::LazyLock::new(|| Target {
         link: "https://video.uni.example/play/1",
-        work_dir: Path::new("/work"),
+        work_dir: &WORK_DIR,
     });
 
     #[test]
@@ -535,16 +542,20 @@ mod tests {
 
         #[test]
         fn reports_progress_and_returns_the_file() {
+            let media = super::WORK_DIR.join("media.mp4");
             let fake = FakeTool::new(
                 "ytdlp-ok",
-                "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-done {\"title\": \" Macro (1) \", \"filepath\": \"/work/media.mp4\"}'",
+                &format!(
+                    "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-done {{\"title\": \" Macro (1) \", \"filepath\": \"{}\"}}'",
+                    media.display()
+                ),
             );
             let mut seen = Vec::new();
             let done = run(&fake.path(), &[], &Cancel::default(), work(), |p| {
                 seen.push(p)
             })
             .unwrap();
-            assert_eq!(done.file, PathBuf::from("/work/media.mp4"));
+            assert_eq!(done.file, media);
             assert_eq!(done.title.as_deref(), Some("Macro (1)"));
             assert_eq!(
                 seen.iter().map(|p| p.downloaded_bytes).collect::<Vec<_>>(),
@@ -643,13 +654,10 @@ mod tests {
                 link: &link,
                 work_dir: &work,
             };
-            let done = run(
-                Path::new("yt-dlp"),
-                &args,
-                &Cancel::default(),
-                &target,
-                |p| seen.push(p),
-            )
+            let yt_dlp = crate::system::tools::locate(crate::system::tools::Tool::YT_DLP).unwrap();
+            let done = run(&yt_dlp, &args, &Cancel::default(), &target, |p| {
+                seen.push(p)
+            })
             .unwrap();
 
             assert_eq!(done.file, dir.join("work/media.mp4"));

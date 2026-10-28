@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::shared::is_offered_language;
 use crate::steps::audio::{Silence, wav_seconds};
 use crate::system::models::Models;
-use crate::system::process::{self, Cancel, ToolError};
+use crate::system::process::{self, Cancel, Program, ToolError};
 
 /// One stretch of speech, in seconds from the start of the recording.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -193,13 +193,16 @@ pub struct Whisper {
     pub models: Models,
 }
 
-/// The audio to transcribe: the WAV file and the long silences found in it.
+/// The audio to transcribe: the WAV file, the long silences found in it, and the work
+/// folder it is in.
 #[derive(Debug, Clone, Copy)]
 pub struct Audio<'a> {
     /// The 16 kHz mono WAV file.
     pub wav: &'a Path,
     /// The long silences in it, used to correct segment starts.
     pub silences: &'a [Silence],
+    /// The job's work folder, where whisper.cpp runs.
+    pub work_dir: &'a Path,
 }
 
 /// Refuses a language the app does not offer. The job checks it before anything runs.
@@ -221,7 +224,15 @@ impl Whisper {
         cancel: &Cancel,
         mut on_progress: impl FnMut(f64) + Send + 'static,
     ) -> Result<Vec<Segment>, TranscribeError> {
-        let Audio { wav, silences } = audio;
+        let Audio {
+            wav,
+            silences,
+            work_dir,
+        } = audio;
+        let whisper = Program {
+            path: &self.program,
+            work_dir,
+        };
         let out_base = wav.with_file_name("transcript");
         let length = wav_seconds(wav).filter(|s| *s > 0.0);
         let furthest = Arc::new(Mutex::new(Furthest {
@@ -230,7 +241,7 @@ impl Whisper {
         }));
         let from_callback = furthest.clone();
         process::run_to_success(
-            &self.program,
+            whisper,
             &arguments(&self.models, wav, language, &out_base),
             cancel,
             |line| {
@@ -463,6 +474,7 @@ mod tests {
                             start: 7.0,
                             end: Some(42.31),
                         }],
+                        work_dir: &dir,
                     },
                     "en",
                     &Cancel::default(),
@@ -512,7 +524,11 @@ mod tests {
                 .status()
                 .unwrap();
             assert!(joined.success());
-            let ffmpeg = Path::new("ffmpeg");
+            let ffmpeg = crate::system::tools::locate(crate::system::tools::Tool::FFMPEG).unwrap();
+            let ffmpeg = Program {
+                path: &ffmpeg,
+                work_dir: &dir,
+            };
             let silences =
                 crate::steps::audio::find_silences(ffmpeg, &wav, &Cancel::default()).unwrap();
             assert_eq!(silences.len(), 1);
@@ -527,6 +543,7 @@ mod tests {
                     Audio {
                         wav: &wav,
                         silences: &silences,
+                        work_dir: &dir,
                     },
                     "en",
                     &Cancel::default(),
@@ -559,6 +576,7 @@ mod tests {
                 Audio {
                     wav: &dir.join("audio.wav"),
                     silences: &[],
+                    work_dir: &dir,
                 },
                 "en",
                 &Cancel::default(),
@@ -584,6 +602,7 @@ mod tests {
                 Audio {
                     wav: &dir.join("audio.wav"),
                     silences: &[],
+                    work_dir: &dir,
                 },
                 "en",
                 &Cancel::default(),
@@ -600,6 +619,7 @@ mod tests {
                 Audio {
                     wav: &dir.join("audio.wav"),
                     silences: &[],
+                    work_dir: &dir,
                 },
                 "en",
                 &Cancel::default(),
