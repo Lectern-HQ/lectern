@@ -65,8 +65,17 @@ pub fn shown_path<R: Runtime>(app: &AppHandle<R>, path: &Path) -> String {
 }
 
 /// Empties the work folder when the app starts, in case a crash left files behind. A link
-/// in its place is replaced by a new private folder, never followed.
-pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+/// in its place is replaced by a new private folder, never followed. If it cannot be
+/// emptied (another account's folder), the app still opens: the reason is printed, and
+/// each job refuses the folder with its own message.
+pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(reason) = reset_work_dir(app) {
+        eprintln!("The work folder could not be emptied at start: {reason}");
+    }
+}
+
+/// Makes the work folder an empty private folder (see `work::reset`).
+fn reset_work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let dir = work_path(app)?;
     work::reset(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
@@ -178,7 +187,7 @@ mod tests {
         let app = crate::settings::tests::app();
         let dir = work_dir(app.handle()).unwrap();
         std::fs::write(dir.join("left-over.mp4"), "x").unwrap();
-        clean_work_dir_at_start(app.handle()).unwrap();
+        clean_work_dir_at_start(app.handle());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 }

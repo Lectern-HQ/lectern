@@ -10,9 +10,9 @@ use serde::Serialize;
 use crate::system::fetch::{self, Expected, FetchError};
 use crate::system::http::Client;
 use crate::system::models::Model;
+use crate::system::own_dir::{Kind, OwnDir};
 use crate::system::process::Cancel;
 use crate::system::time_left::TimeLeft;
-use crate::system::work;
 
 /// Space kept free on top of the download, so the disk is never filled to the last byte.
 const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
@@ -108,12 +108,14 @@ pub fn install(
     cancel: &Cancel,
     on_progress: &mut dyn FnMut(Progress),
 ) -> Result<(), InstallError> {
+    // The folder is tidied first, so what is missing is decided in the folder kept.
+    let home = folders.first().ok_or_else(no_models_folder)?;
+    remove_unknown_files(home, models)?;
+    std::fs::create_dir_all(home)?;
     let (dir, missing) = to_download(folders, models)?;
     if missing.is_empty() {
         return Ok(());
     }
-    remove_unknown_files(dir, models)?;
-    std::fs::create_dir_all(dir)?;
     let left = left_to_download(dir, &missing);
     if let Some(free) = free_space(dir) {
         check_space(left, free)?;
@@ -149,9 +151,7 @@ fn to_download<'a, 'm>(
     folders: &'a [PathBuf],
     models: &'m [Model],
 ) -> Result<(&'a Path, Vec<&'m Model>), InstallError> {
-    let home = folders.first().ok_or_else(|| {
-        InstallError::Folder(std::io::Error::other("the app has no models folder"))
-    })?;
+    let home = folders.first().ok_or_else(no_models_folder)?;
     let complete = |dir: &PathBuf| models.iter().all(|m| m.is_in(dir));
     let missing = if folders.iter().any(complete) {
         Vec::new()
@@ -159,6 +159,11 @@ fn to_download<'a, 'm>(
         models.iter().filter(|m| !m.is_in(home)).collect()
     };
     Ok((home, missing))
+}
+
+/// The error for a list of folders without the app's own.
+fn no_models_folder() -> InstallError {
+    InstallError::Folder(std::io::Error::other("the app has no models folder"))
 }
 
 /// Bytes still to download for `missing`, counting what their `.part` files hold.
@@ -201,20 +206,19 @@ fn part_path(dir: &Path, model: &Model) -> PathBuf {
 /// Deletes the files in the app's models folder that belong to no model of `models`:
 /// models replaced in a newer version of the app, and their unfinished downloads, so they
 /// do not keep taking space. The folder is the app's own; nothing else is kept there. It is
-/// checked to be a real folder of the user's own first: a link in its place is replaced by
-/// a new private folder, and nothing is deleted (see `work::may_delete_inside`).
+/// opened through `own_dir`, so nothing outside it is deleted: a link in its place is
+/// replaced by a new private folder, and another account's folder is refused.
 fn remove_unknown_files(dir: &Path, models: &[Model]) -> std::io::Result<()> {
-    if !work::may_delete_inside(dir)? {
+    let Some(folder) = OwnDir::open(dir)? else {
         return Ok(());
-    }
+    };
     let keep: Vec<PathBuf> = models
         .iter()
         .flat_map(|m| [dir.join(&m.file), part_path(dir, m)])
         .collect();
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        if entry.file_type()?.is_file() && !keep.contains(&entry.path()) {
-            std::fs::remove_file(entry.path())?;
+    for (name, kind) in folder.entries()? {
+        if kind == Kind::File && !keep.contains(&dir.join(&name)) {
+            folder.remove(&name, kind)?;
         }
     }
     Ok(())
@@ -430,6 +434,25 @@ mod tests {
         assert!(!dir.join("target/a.bin").exists());
         assert!(std::fs::symlink_metadata(&folder).unwrap().is_dir());
         assert!(model.is_in(&folder));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn every_model_is_in_place_after_a_linked_folder_that_held_some_is_replaced() {
+        let (small, large) = (vec![1; 10], vec![2; 20]);
+        let (a, b) = (
+            Server::serving(small.clone()),
+            Server::serving(large.clone()),
+        );
+        let models = [model_on(&a, "a.bin", &small), model_on(&b, "b.bin", &large)];
+        let dir = TempFolder::new("install-linked-half");
+        std::fs::create_dir(dir.join("target")).unwrap();
+        std::fs::write(dir.join("target/a.bin"), &small).unwrap();
+        let folder = dir.join("models");
+        std::os::unix::fs::symlink(dir.join("target"), &folder).unwrap();
+        run(&folder, &models).0.unwrap();
+        assert!(models.iter().all(|m| m.is_in(&folder)));
+        assert_eq!(std::fs::read(dir.join("target/a.bin")).unwrap(), small);
     }
 
     #[test]

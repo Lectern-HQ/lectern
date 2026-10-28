@@ -2,12 +2,13 @@
 //! computer awake while a job runs.
 //!
 //! The work folder is emptied when the app starts, in case a crash left files behind, and
-//! after every job, whatever its result. Before one of the app's folders is emptied, it is
-//! checked to be a real folder of the user's own, so nothing outside it is ever deleted.
+//! after every job, whatever its result. It is emptied through `system::own_dir`, which
+//! checks that it is a real folder of the user's own and deletes only inside it.
 
-use std::fs::Metadata;
-use std::io::{self, ErrorKind};
+use std::io;
 use std::path::Path;
+
+use super::own_dir::{self, OwnDir};
 
 /// Creates `dir` (and its parents) readable only by the user. A link already at `dir` is
 /// refused, as is a folder of another account: neither is the app's private folder.
@@ -21,8 +22,9 @@ pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     }
     builder.create(dir)?;
     // Checked after creating, so a link placed in between is refused too.
-    if !is_own_real_dir(&std::fs::symlink_metadata(dir)?, current_user()) {
-        return Err(not_own_folder());
+    let meta = std::fs::symlink_metadata(dir)?;
+    if !own_dir::is_own_real_dir(&meta, own_dir::current_user()) {
+        return Err(own_dir::not_own_folder());
     }
     Ok(())
 }
@@ -37,85 +39,11 @@ pub fn reset(dir: &Path) -> io::Result<()> {
 /// Deletes everything inside `dir`, keeping the folder. A missing folder is already empty,
 /// and a file that another emptying removed first is already gone. A link or a file in
 /// the folder's place is never followed: it is replaced by a new private folder, which is
-/// empty. A folder of another account is refused.
+/// empty. A folder of another account is refused (see [`OwnDir::open`]).
 pub fn empty(dir: &Path) -> io::Result<()> {
-    if !may_delete_inside(dir)? {
-        return Ok(());
-    }
-    let Some(entries) = gone_is_fine(std::fs::read_dir(dir))? else {
-        return Ok(());
-    };
-    for entry in entries {
-        let entry = entry?;
-        // `file_type` does not follow links: a link inside is removed, not what it points to.
-        let removed = if entry.file_type()?.is_dir() {
-            std::fs::remove_dir_all(entry.path())
-        } else {
-            std::fs::remove_file(entry.path())
-        };
-        gone_is_fine(removed)?;
-    }
-    Ok(())
-}
-
-/// Whether what is inside `dir` may be deleted: it is a real folder of the user's own.
-/// When it is missing, there is nothing to delete. A link or a file in its place is
-/// removed (only the link, never what it points to) and a private folder made instead,
-/// with nothing inside. A folder of another account is refused with an error.
-pub fn may_delete_inside(dir: &Path) -> io::Result<bool> {
-    let Some(meta) = gone_is_fine(std::fs::symlink_metadata(dir))? else {
-        return Ok(false);
-    };
-    if is_own_real_dir(&meta, current_user()) {
-        return Ok(true);
-    }
-    if meta.file_type().is_dir() {
-        return Err(not_own_folder());
-    }
-    std::fs::remove_file(dir)?;
-    create_private_dir(dir)?;
-    Ok(false)
-}
-
-/// Whether `meta`, read without following links, is a folder owned by `user`. Other
-/// systems check only that it is a folder (Windows comes with #21).
-fn is_own_real_dir(meta: &Metadata, user: u32) -> bool {
-    #[cfg(unix)]
-    let owned = std::os::unix::fs::MetadataExt::uid(meta) == user;
-    #[cfg(not(unix))]
-    let owned = {
-        let _ = user;
-        true
-    };
-    meta.file_type().is_dir() && owned
-}
-
-/// The user the app runs as, who owns the folders it creates.
-fn current_user() -> u32 {
-    #[cfg(unix)]
-    {
-        rustix::process::geteuid().as_raw()
-    }
-    #[cfg(not(unix))]
-    {
-        0
-    }
-}
-
-/// The error for a folder that is a link, a file, or another account's.
-fn not_own_folder() -> io::Error {
-    io::Error::new(
-        ErrorKind::PermissionDenied,
-        "it is not a folder of the user's own",
-    )
-}
-
-/// The value, or `None` when the file or folder does not exist (any more).
-fn gone_is_fine<T>(result: io::Result<T>) -> io::Result<Option<T>> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
+    match OwnDir::open(dir)? {
+        Some(folder) => folder.empty(),
+        None => Ok(()),
     }
 }
 
@@ -279,20 +207,20 @@ mod tests {
         assert!(dir.join("target/kept.txt").is_file());
     }
 
+    /// A folder owned by the system, not by the user running the tests. Nothing in it is
+    /// ever deleted: the calls below only look at it.
+    #[cfg(unix)]
+    const SYSTEM_FOLDER: &str = "/usr";
+
     #[cfg(unix)]
     #[test]
-    fn only_a_real_folder_of_the_users_own_may_be_emptied() {
-        use std::os::unix::fs::MetadataExt;
-        let dir = TempFolder::new("work-owner");
-        let link = link_to_a_folder(&dir, "link");
-        let folder = std::fs::symlink_metadata(&*dir).unwrap();
-        let uid = folder.uid();
-        assert!(is_own_real_dir(&folder, uid));
-        assert!(!is_own_real_dir(&folder, uid + 1), "another account's");
-        let link = std::fs::symlink_metadata(link).unwrap();
-        assert!(!is_own_real_dir(&link, uid));
-        let file = std::fs::symlink_metadata(dir.join("target/kept.txt")).unwrap();
-        assert!(!is_own_real_dir(&file, uid));
+    fn another_accounts_folder_is_refused_and_not_emptied() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let system = Path::new(SYSTEM_FOLDER);
+        assert!(create_private_dir(system).is_err());
+        assert!(crate::system::own_dir::OwnDir::open(system).is_err());
     }
 
     #[cfg(target_os = "macos")]
