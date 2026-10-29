@@ -1,7 +1,7 @@
 {
   "about": "Made by scripts/contract-check.mjs in lectern-licence-worker; the app's copy is app/src-tauri/src/licence/contract.json. Keys are signed with a throwaway key pair; only its public half is here.",
   "service": "https://licence.lecternstudy.com",
-  "publicKey": "cRldWwnzjxvknkPo2SQlO9z/bwsKCVvIWTDqe+M0EgM=",
+  "publicKey": "U/JVERzpVa1gQtAMQJzHBwmMmEWmLoI+75mOTSjJrqg=",
   "graceDays": 7,
   "workerNow": "2027-02-12T10:00:00.000Z",
   "keys": [
@@ -11,7 +11,7 @@
       "periodEnd": "2027-03-12T10:15:30.000Z",
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.xxuKpnvKj6PfeFBQvUF564C8CswsQClZrsIl2x7oHlMy2BCplXyxJrCaPe29IwlrYaT8CEVD0HhJAuNc9hedAQ",
+        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
         "plan": "monthly",
         "expires": "2027-03-19T10:15:30.000Z"
       },
@@ -31,7 +31,7 @@
       "periodEnd": "2028-01-31T23:59:59.000Z",
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdFllYXJseSIsImVtYWlsIjoiam9AZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjgtMDItMDdUMjM6NTk6NTkuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.F9AinnF3NT08YgjwBUVcHwrwx0zTx8jBJ9ByZL8HmvkKFtR1zbyrQ5n-wFySUugrNsqMKbCTz_4bPFWWrCe0BQ",
+        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdFllYXJseSIsImVtYWlsIjoiam9AZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjgtMDItMDdUMjM6NTk6NTkuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.TWMY3h5pycMcPNV5WGzOj2rG3-W-z2Tr5zseJ3OYSEvpLWS2cmTV0Na3HjnsjbG4lIPVvd_D6fpIfIHigwP6CA",
         "plan": "yearly",
         "expires": "2028-02-07T23:59:59.000Z"
       },
@@ -51,7 +51,7 @@
       "periodEnd": null,
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6ImNzX3Rlc3RfY29udHJhY3RMaWZldGltZSIsImVtYWlsIjoiw6lsb2RpZUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGwsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.Q6fKk-93QSYl1vhKPkLYBTdLWzlJwIhKz5v8erJ_TwFDP4P5oxE0EPuvE5DNtWwNyaPGk3eHcrN--XjMpsH8DA",
+        "key": "eyJ2IjoyLCJpZCI6ImNzX3Rlc3RfY29udHJhY3RMaWZldGltZSIsImVtYWlsIjoiw6lsb2RpZUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGwsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.asruX7rabCfpOerDZ_NQ2Ek7Aif2M2Xvea1wzl7qsCiXa1aqYh-a7vuR0yh4sQaXQZE7IPNDyrH0MEqutjI7AQ",
         "plan": "lifetime",
         "expires": null
       },
@@ -111,7 +111,33 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.0DcnKij8bEUVUyc-XlVUq9yIMa4KLfxy6OBU4n1YAs5ZVvb335jX9qd5JBkavPAWocPT2T-tqgWavmNa7HdTAQ",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.FEZRY2VbgnNAgr5TjmRluIAtbqbmYWR1WZpgjoIDBPKDLN2c8GvPoxyHGd70v6CRGaCG2Ixo8mZKWe_7gXvYDQ",
+          "plan": "monthly",
+          "expires": "2027-03-19T10:15:30.000Z"
+        },
+        "meaning": "same"
+      },
+      {
+        "case": "next month begun, its invoice still a draft",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 200,
+        "body": {
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.FEZRY2VbgnNAgr5TjmRluIAtbqbmYWR1WZpgjoIDBPKDLN2c8GvPoxyHGd70v6CRGaCG2Ixo8mZKWe_7gXvYDQ",
+          "plan": "monthly",
+          "expires": "2027-03-19T10:15:30.000Z"
+        },
+        "meaning": "same"
+      },
+      {
+        "case": "next month begun, its invoice not paid yet",
+        "sent": {
+          "licenceId": "sub_contractMonthly"
+        },
+        "status": 200,
+        "body": {
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.FEZRY2VbgnNAgr5TjmRluIAtbqbmYWR1WZpgjoIDBPKDLN2c8GvPoxyHGd70v6CRGaCG2Ixo8mZKWe_7gXvYDQ",
           "plan": "monthly",
           "expires": "2027-03-19T10:15:30.000Z"
         },
@@ -124,7 +150,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTA0LTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.nSmQ-Sb33Ee7BQGStxvEfJEL2Gugu9Knpt2LyZa4vpAQ6YCNACG5yVnA4HEYvert3On0nQnqIimb_wTUsQSNDw",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTA0LTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.BvIT4VOa-xVGQyXbuD5JKhwv5GLLph5OOUl8IyTRLrw-MWvVpKH9Hh3SjRKHTqblmXnLO27o5hUqfj3UJWqXAg",
           "plan": "monthly",
           "expires": "2027-04-19T10:15:30.000Z"
         },
@@ -267,27 +293,27 @@
   "tampered": [
     {
       "case": "plan changed to lifetime",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.xxuKpnvKj6PfeFBQvUF564C8CswsQClZrsIl2x7oHlMy2BCplXyxJrCaPe29IwlrYaT8CEVD0HhJAuNc9hedAQ",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
       "refusedFor": "signature"
     },
     {
       "case": "end date moved later",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDk5LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.xxuKpnvKj6PfeFBQvUF564C8CswsQClZrsIl2x7oHlMy2BCplXyxJrCaPe29IwlrYaT8CEVD0HhJAuNc9hedAQ",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDk5LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
       "refusedFor": "signature"
     },
     {
       "case": "one signature bit flipped",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.xhuKpnvKj6PfeFBQvUF564C8CswsQClZrsIl2x7oHlMy2BCplXyxJrCaPe29IwlrYaT8CEVD0HhJAuNc9hedAQ",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3PS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
       "refusedFor": "signature"
     },
     {
       "case": "signature cut short",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.xxuKpnvKj6PfeFBQvUF564C8CswsQClZrsIl2x7oHlMy2BCplXyxJrCaPe29IwlrYaT8CEVD0HhJAuNc9g",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCMEw",
       "refusedFor": "signature"
     },
     {
       "case": "signed with another key pair",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.2SEsZCMwyj32V1g-eZe3oei9QHYiXlMgnb0DmfQImDzIiGS8Ai_MSak_ThGkDsUyGS1SrambLYMzBZoYtFyuCg",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Hju0OR9fIB15YfCygStde3_8uX8lD9Sd5GLXI2Ua88HTF92iUxKNvmooC_KP02FRCNpFoaETDQ1jgsn-zEklCA",
       "refusedFor": "signature"
     },
     {
@@ -297,7 +323,7 @@
     },
     {
       "case": "not base64url",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.xxuKpnvKj6PfeFBQvUF564C8CswsQClZrsIl2x7oHlMy2BCplXyxJrCaPe29IwlrYaT8CEVD0HhJAuNc9hedAQ!",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw!",
       "refusedFor": "shape"
     }
   ]
