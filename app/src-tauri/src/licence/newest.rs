@@ -35,11 +35,13 @@ impl Newest {
     }
 
     /// Whether `licence` may be used while this is the newest key taken: issued no earlier, or
-    /// for the same licence and ending no earlier.
+    /// for the same licence and plan kind (with or without an end date) and ending no earlier.
     fn admits(&self, licence: &Licence) -> bool {
         let candidate = Self::of(licence);
         candidate.issued >= self.issued
-            || (candidate.id == self.id && candidate.expires >= self.expires)
+            || (candidate.id == self.id
+                && candidate.expires.is_some() == self.expires.is_some()
+                && candidate.expires >= self.expires)
     }
 }
 
@@ -80,10 +82,23 @@ pub fn taken(
     };
     let changed = Record {
         latest_seen,
-        newest: Some(Newest::of(licence)),
+        newest: Some(newer(newest, licence)),
         ..record.clone()
     };
     Ok((changed != *record).then_some(changed))
+}
+
+/// What is kept of `licence`, taken after `newest`: a reply for the same licence that ends
+/// earlier keeps the later end date already taken, so the saved key still passes.
+fn newer(newest: Option<&Newest>, licence: &Licence) -> Newest {
+    let candidate = Newest::of(licence);
+    match newest {
+        Some(newest) if newest.id == candidate.id => Newest {
+            expires: candidate.expires.max(newest.expires),
+            ..candidate
+        },
+        _ => candidate,
+    }
 }
 
 #[cfg(test)]
@@ -105,6 +120,11 @@ mod tests {
             &public_key(),
         )
         .unwrap()
+    }
+
+    /// The licence a version 2 Lifetime key for `id`, issued at `issued_at`, describes.
+    fn issued_lifetime(id: &str, issued_at: i64) -> Licence {
+        key::read(&issued("lifetime", id, None, issued_at), &public_key()).unwrap()
     }
 
     /// A record whose newest key is `licence`, last seen at `latest_seen`.
@@ -146,6 +166,27 @@ mod tests {
         assert!(admits(record.newest.as_ref(), &from_thank_you_page));
         let ending_earlier = yearly("sub_1", "2027-11-01T00:00:00Z", ISSUED - DAY);
         assert_eq!(taken(&record, &ending_earlier, false), Err(Older));
+    }
+
+    #[test]
+    fn a_key_with_an_end_date_and_one_without_are_different_plans() {
+        let monthly = yearly("same_id", "2027-12-01T00:00:00Z", ISSUED);
+        let lifetime = issued("lifetime", "same_id", None, ISSUED - DAY);
+        let lifetime = key::read(&lifetime, &public_key()).unwrap();
+        assert!(!admits(Some(&Newest::of(&monthly)), &lifetime));
+        let monthly_earlier = yearly("same_id", "2027-12-01T00:00:00Z", ISSUED - DAY);
+        let lifetime_newest = Newest::of(&issued_lifetime("same_id", ISSUED));
+        assert!(!admits(Some(&lifetime_newest), &monthly_earlier));
+    }
+
+    #[test]
+    fn a_newer_reply_ending_earlier_keeps_the_later_end_date() {
+        let renewed = yearly("sub_1", "2027-12-01T00:00:00Z", ISSUED);
+        let ending_earlier = yearly("sub_1", "2027-11-01T00:00:00Z", ISSUED + DAY);
+        let kept = taken(&holding(&renewed, ISSUED), &ending_earlier, true);
+        let newest = kept.unwrap().unwrap().newest.unwrap();
+        assert_eq!(newest.issued, ISSUED + DAY);
+        assert_eq!(newest.expires, Newest::of(&renewed).expires);
     }
 
     #[test]

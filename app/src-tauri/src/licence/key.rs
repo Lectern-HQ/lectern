@@ -4,8 +4,9 @@
 //! reads what the payload says. Nothing is asked online to check a key.
 //!
 //! Version 2 of the payload also says whether the key was bought in Stripe's live mode and
-//! when it was issued. Version 1 keys, made before that, are read as live and issued at the
-//! start of 1970.
+//! when it was issued. Version 1 keys, made before that, cannot say whether they came from
+//! a test purchase, so only debug builds read them, as issued at the start of 1970; no key
+//! was sold before version 2.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -71,8 +72,9 @@ pub enum NotAKey {
     Signature,
     /// Signed, but not something this version reads.
     Content,
-    /// Signed, but bought in Stripe's test mode, which a release build does not take.
-    TestMode,
+    /// Signed, but bought in Stripe's test mode, or a version 1 key that cannot say it was
+    /// not: a release build takes neither.
+    NotLive,
 }
 
 /// The payload as the licence service signs it.
@@ -122,7 +124,7 @@ fn checked(text: &str, public_key: &[u8], reads_test_keys: bool) -> Result<Licen
 fn licence(text: String, payload: Payload, reads_test_keys: bool) -> Result<Licence, NotAKey> {
     let (live, issued) = stamp(&payload)?;
     if !live && !reads_test_keys {
-        return Err(NotAKey::TestMode);
+        return Err(NotAKey::NotLive);
     }
     let expires = payload
         .expires
@@ -145,10 +147,10 @@ fn licence(text: String, payload: Payload, reads_test_keys: bool) -> Result<Lice
 }
 
 /// Whether `payload` is live and when it was issued: both said by version 2, and both
-/// missing from version 1, whose keys were all live.
+/// missing from version 1, whose keys are read as test keys.
 fn stamp(payload: &Payload) -> Result<(bool, DateTime<Utc>), NotAKey> {
     match (payload.v, payload.livemode, payload.issued) {
-        (LEGACY_VERSION, _, _) => Ok((true, DateTime::UNIX_EPOCH)),
+        (LEGACY_VERSION, _, _) => Ok((false, DateTime::UNIX_EPOCH)),
         (VERSION, Some(live), Some(seconds)) => DateTime::from_timestamp(seconds, 0)
             .map(|issued| (live, issued))
             .ok_or(NotAKey::Content),
@@ -246,11 +248,24 @@ pub mod tests {
     }
 
     #[test]
+    fn a_version_1_key_is_read_only_where_test_keys_are() {
+        let key = public_key();
+        assert_eq!(
+            checked(FROM_SERVICE_MONTHLY, &key, false),
+            Err(NotAKey::NotLive)
+        );
+        assert_eq!(
+            checked(FROM_SERVICE_MONTHLY, &key, true).unwrap().plan,
+            Plan::Monthly
+        );
+    }
+
+    #[test]
     fn a_test_mode_key_is_refused_unless_test_keys_are_read() {
         let key = public_key();
         assert_eq!(
             checked(FROM_SERVICE_TEST_MODE, &key, false),
-            Err(NotAKey::TestMode)
+            Err(NotAKey::NotLive)
         );
         let licence = checked(FROM_SERVICE_TEST_MODE, &key, true).unwrap();
         assert_eq!(licence.plan, Plan::Lifetime);

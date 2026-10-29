@@ -29,6 +29,10 @@ const NOT_VALID: &str = "This key is not valid. Check that you copied all of it,
 /// What the window says for a key issued before the newest one used on this computer.
 const REPLACED: &str =
     "A newer key was used on this computer, so this one no longer works. Paste your newest key.";
+/// What the window says when a key cannot be checked against the newest one taken, because
+/// the Keychain could not be read.
+const KEYCHAIN_LOCKED: &str = "Lectern could not read its record in your Keychain, so the key \
+     cannot be checked. Allow Lectern to use it when macOS asks, then try again.";
 
 /// Held while the saved key is changed, so a renewal that was still asking never writes
 /// over a key removed or replaced in the meantime.
@@ -72,26 +76,35 @@ fn used_in(record: &Result<vault::Record, String>) -> u32 {
 }
 
 /// The saved key, if there is one, it checks out and it is not older than the newest taken.
-/// A record that cannot be read refuses no key, as it leaves the time as it is (`vault::now`).
+/// A record that cannot be read refuses no saved key, so a paid plan keeps working while the
+/// Keychain is locked, as the time does (`vault::now`); a new key is not taken then.
 pub fn saved<R: Runtime>(app: &AppHandle<R>) -> Option<Licence> {
     let licence = key::read(&settings::licence_key(app)?, &public_key()).ok()?;
-    let newest = vault::read(app).ok().and_then(|record| record.newest);
-    newest::admits(newest.as_ref(), &licence).then_some(licence)
+    admitted(app, &licence).unwrap_or(true).then_some(licence)
 }
 
-/// Takes `licence` as the key in use, `from_service` when the licence service has just sent
-/// it, and keeps it as the newest if it is (`newest.rs`). False if it is older than the newest
-/// taken. A record that cannot be read or written takes it unrecorded, as for the time.
-fn take<R: Runtime>(app: &AppHandle<R>, licence: &Licence, from_service: bool) -> bool {
-    let mut older = false;
+/// Whether `licence` is not older than the newest key taken (`newest.rs`). Fails when the
+/// record cannot be read.
+fn admitted<R: Runtime>(app: &AppHandle<R>, licence: &Licence) -> Result<bool, String> {
+    let record = vault::read(app)?;
+    Ok(newest::admits(record.newest.as_ref(), licence))
+}
+
+/// Runs `save`, and only once it has worked keeps `licence` as the newest key taken,
+/// `from_service` when the licence service has just sent it, so a key that could not be
+/// saved never makes the saved one read as older.
+fn save_then_record<R: Runtime>(
+    app: &AppHandle<R>,
+    licence: &Licence,
+    from_service: bool,
+    save: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    save()?;
     // Keeping the newest key is a safeguard; the licence works the same if it fails once.
     drop(vault::change(app, |record| {
-        newest::taken(&record, licence, from_service).unwrap_or_else(|newest::Older| {
-            older = true;
-            None
-        })
+        newest::taken(&record, licence, from_service).ok().flatten()
     }));
-    !older
+    Ok(())
 }
 
 /// Whether a plan covers a lecture at `now`: a saved key that has not ended.
@@ -130,10 +143,12 @@ pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Resu
 pub fn activate<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<(), String> {
     let licence = key::read(text, &public_key()).map_err(|_| NOT_VALID.to_owned())?;
     changing_key(|| {
-        if !take(app, &licence, false) {
+        if !admitted(app, &licence).map_err(|_| KEYCHAIN_LOCKED.to_owned())? {
             return Err(REPLACED.to_owned());
         }
-        settings::save_licence_key(app, &licence.text)
+        save_then_record(app, &licence, false, || {
+            settings::save_licence_key(app, &licence.text)
+        })
     })
 }
 
@@ -179,10 +194,16 @@ fn take_reply<R: Runtime>(
 ) -> Result<(), String> {
     changing_key(|| {
         let unchanged = saved(app).is_some_and(|now| now.text == old.text);
-        if !unchanged || !take(app, new, true) || !renewed {
+        if !unchanged || !admitted(app, new).unwrap_or(true) {
             return Ok(());
         }
-        settings::save_licence_key(app, &new.text)
+        save_then_record(app, new, true, || {
+            if renewed {
+                settings::save_licence_key(app, &new.text)
+            } else {
+                Ok(())
+            }
+        })
     })
 }
 
@@ -413,6 +434,32 @@ mod tests {
         let reply = serde_json::json!({ "key": key }).to_string();
         let server = Server::new(reply.into_bytes(), Behaviour::Answer(200));
         renew_at(app, &Renewals::default(), &server.url(), now);
+    }
+
+    #[test]
+    fn a_key_that_could_not_be_saved_leaves_the_saved_one_working() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let first = issued("lifetime", "cs_live_1", None, 1_793_000_000);
+        activate(handle, &first).unwrap();
+        let newer = issued("lifetime", "cs_live_2", None, 1_794_000_000);
+        let newer = key::read(&newer, &public_key()).unwrap();
+        let failed = save_then_record(handle, &newer, false, || Err("disk full".into()));
+        assert_eq!(failed, Err("disk full".to_owned()));
+        assert_eq!(saved(handle).unwrap().text, first);
+    }
+
+    #[test]
+    fn a_key_is_not_taken_while_the_keychain_cannot_be_read_but_the_saved_one_still_works() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, FROM_SERVICE_LIFETIME).unwrap();
+        vault::refuse_reads(true);
+        let pasted = activate(handle, &yearly("2027-03-19T10:00:00Z"));
+        let still_saved = saved(handle).map(|licence| licence.plan);
+        vault::refuse_reads(false);
+        assert_eq!(pasted, Err(KEYCHAIN_LOCKED.to_owned()));
+        assert_eq!(still_saved, Some(Plan::Lifetime));
     }
 
     #[test]

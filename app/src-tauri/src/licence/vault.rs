@@ -1,10 +1,15 @@
 //! What the licence keeps outside the settings file, so deleting that file or reinstalling
 //! the app gives no new free lectures and setting the clock back does not bring an ended
-//! plan back: the free lectures used and the latest time Lectern has seen. On macOS it is
-//! one item in the user's Keychain, read and written through Apple's Security framework.
-//! Elsewhere, until Windows has its own store, it is kept in the settings file.
+//! plan back: the free lectures used, the latest time Lectern has seen and the newest key
+//! taken. On macOS it is one item in the user's Keychain, read and written through Apple's
+//! Security framework. Elsewhere, until Windows has its own store, it is kept in the settings
+//! file.
+//!
+//! It is not protected against the user: whoever owns the Keychain can rewrite or delete the
+//! item. Spoiled bytes count every free lecture as used, but a record reset to valid empty
+//! JSON, or deleted, also forgets the latest time seen and the newest key.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, Once, PoisonError};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
@@ -26,6 +31,8 @@ const SAVE_EVERY: TimeDelta = TimeDelta::hours(1);
 /// Held while the record is read and written back, so a lecture counted while the time is
 /// saved is never lost to the other's older copy.
 static CHANGING: Mutex<()> = Mutex::new(());
+/// Done once a spoiled record has been logged, so it is said once a run, not on every read.
+static SPOILED_SAID: Once = Once::new();
 
 /// What is kept: the free lectures used, the latest time seen and the newest key taken.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,7 +56,9 @@ pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Record, String> {
         return Ok(Record::default());
     };
     Ok(serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-        eprintln!("The licence record could not be read, so no free lecture is left: {e}");
+        SPOILED_SAID.call_once(|| {
+            eprintln!("The licence record could not be read, so no free lecture is left: {e}");
+        });
         Record {
             free_used: FREE_LECTURES,
             ..Record::default()
@@ -115,8 +124,19 @@ mod backend {
 mod backend {
     use tauri::{AppHandle, Runtime};
 
+    #[cfg(test)]
+    thread_local! {
+        /// Whether reads fail on this test thread, as when the user refuses the Keychain's
+        /// question.
+        pub static REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
     /// The record's bytes, if any were saved.
     pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
+        #[cfg(test)]
+        if REFUSED.get() {
+            return Err("the Keychain could not be read: refused".into());
+        }
         Ok(crate::settings::licence_record(app).map(String::into_bytes))
     }
 
@@ -170,6 +190,12 @@ mod keychain {
             passwords::delete_generic_password(service, "licence").unwrap();
         }
     }
+}
+
+/// Makes reads of the record fail, or work again, on this test thread.
+#[cfg(test)]
+pub fn refuse_reads(refused: bool) {
+    backend::REFUSED.set(refused);
 }
 
 #[cfg(test)]
