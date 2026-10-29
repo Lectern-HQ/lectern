@@ -13,7 +13,7 @@ The first paid version for macOS (Apple Silicon, macOS 13 or later). The first 3
 - Plans screen: Monthly, Yearly and Lifetime, each with a Buy button that opens the payment page in the browser.
 - Settings, Licence: paste the licence key from the thank-you page, see the plan, its end date and the email it was bought with, open Manage or cancel, and remove the key (asks first).
 - Licence keys are checked on the computer, with no account and no sign-in. Monthly and Yearly plans renew by themselves: from 7 days before the end date, Lectern sends the licence number, and nothing else, to the licence service. The main screen says when a plan was not renewed, or when Lectern needs to go online once to renew it.
-- The free lectures used are kept in the macOS Keychain, so they stay counted after the settings are deleted or the app is reinstalled.
+- Free lectures stay counted after the settings are deleted or the app is reinstalled.
 
 ### Changed
 - Licence keys are version 2: they say whether they were bought in Stripe's live mode and when they were issued. Release builds refuse test-mode keys and version 1 keys; debug builds still read both.
