@@ -12,6 +12,7 @@
       "signature": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/SHA2-256SUMS.sig",
       "key": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/master/public.key",
       "keyFingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
+      "entitlements": "Entitlements-yt-dlp.plist",
       "license": { "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.08.19/LICENSE", "name": "LICENSE" },
       "combinedLicense": {
         "url": "https://www.gnu.org/licenses/gpl-3.0.txt",

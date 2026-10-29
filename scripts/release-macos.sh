@@ -105,6 +105,23 @@ check() {
   { check_app $mount/Lectern.app $2 } always { hdiutil detach -quiet $mount }
 }
 
+# The only program that may load libraries not signed by the app's team (see
+# app/src-tauri/Entitlements-yt-dlp.plist).
+validation_off=yt-dlp
+
+# Fails unless program $1 has library validation off exactly when it is $validation_off:
+# another program must never have it off, and yt-dlp cannot start with it on.
+check_library_validation() {
+  local entitlements=$(codesign -d --entitlements - --xml $1 2>/dev/null)
+  if [[ ${1:t} == $validation_off ]]; then
+    [[ $entitlements == *disable-library-validation* ]] ||
+      fail "$validation_off lacks disable-library-validation, so it cannot start"
+  else
+    [[ $entitlements != *disable-library-validation* ]] ||
+      fail "${1:t} has library validation off; only $validation_off may"
+  fi
+}
+
 # Checks the app at $1 and each program in it against identity $2.
 check_app() {
   codesign --verify --deep --strict $1
@@ -113,6 +130,8 @@ check_app() {
     local info=$(codesign -dv --verbose=2 $program 2>&1)
     [[ $info == *"Authority=$2"* ]] || fail "${program:t} is not signed with $2"
     [[ $info == *"(runtime)"* ]] || fail "${program:t} lacks the hardened runtime"
+    [[ $info == *"Timestamp="* ]] || fail "${program:t} has no secure timestamp"
+    check_library_validation $program
     print "${program:t}: signed, hardened runtime"
   done
 }
