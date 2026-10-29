@@ -1,6 +1,10 @@
 //! Running one tool (yt-dlp, ffmpeg, whisper.cpp): start it in the job's work folder with
 //! only the allowed settings, read its output line by line, keep the end of its error
 //! output for the failure message, and stop it when the user cancels.
+//!
+//! Each tool starts as the leader of its own process group, and Cancel stops the whole
+//! group: yt-dlp runs as a launcher that starts the real yt-dlp as its child, and stopping
+//! only the launcher left the child downloading.
 
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -16,6 +20,11 @@ const STDERR_KEEP: usize = 4096;
 /// How often a wait checks whether the user pressed Cancel: the one interval for every
 /// wait that can be cancelled.
 const CANCEL_CHECK: Duration = Duration::from_millis(100);
+
+/// How long a tool gets to stop after Cancel asks it to, before it is killed: enough for
+/// yt-dlp's launcher to stop its child and delete its unpacked copy, and well under the
+/// time a quit waits for the job.
+const STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// What the operating system says when the disk is full, in lower case: macOS and Linux,
 /// then Windows.
@@ -39,13 +48,25 @@ struct CancelState {
 }
 
 impl Cancel {
-    /// Stops the running tool, if any, and every later step.
+    /// Stops the running tool, if any, and every later step. The tool's group is asked to
+    /// stop first, and killed if anything of it is left after [`STOP_GRACE`].
     pub fn cancel(&self) {
         let mut state = self.0.lock();
         state.cancelled = true;
         if let Some(child) = state.child.as_mut() {
-            // The tool may have ended on its own just now; nothing left to stop then.
-            let _ = child.kill();
+            signal_group(child, Stop::Ask);
+            let cancel = self.clone();
+            std::thread::spawn(move || cancel.kill_after(STOP_GRACE));
+        }
+    }
+
+    /// Kills what is left of the running tool's group after `grace`. Once [`run`] has
+    /// taken the tool back to collect its exit, it is no longer here, and [`run`] kills
+    /// the group itself.
+    fn kill_after(&self, grace: Duration) {
+        std::thread::sleep(grace);
+        if let Some(child) = self.0.lock().child.as_mut() {
+            signal_group(child, Stop::Kill);
         }
     }
 
@@ -196,6 +217,11 @@ pub fn run(
         .child
         .take()
         .expect("the child was stored above");
+    if cancel.is_cancelled() {
+        // What is left of the group after its output closed. Its leader is not collected
+        // yet, so the group's id cannot have been given to another program.
+        signal_group(&mut child, Stop::Kill);
+    }
     let status = child.wait().map_err(cannot_start)?;
     let stderr_tail = stderr_reader.join().unwrap_or_default();
     if cancel.is_cancelled() {
@@ -208,10 +234,11 @@ pub fn run(
 }
 
 /// The command that starts `program`: in its work folder, with only the allowed settings
-/// ([`super::tool_env`]), at the lower priority. The one place a tool is started.
+/// ([`super::tool_env`]), as the leader of its own process group, at the lower priority. The one place a tool is started.
 fn command(program: Program) -> Command {
     let mut command = Command::new(program.path);
     super::tool_env::isolate(&mut command, program.work_dir);
+    own_group(&mut command);
     super::priority::lower(&mut command);
     command
 }
@@ -236,9 +263,51 @@ fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> St
 fn hand_to_cancel(cancel: &Cancel, mut child: std::process::Child) {
     let mut state = cancel.0.lock();
     if state.cancelled {
-        let _ = child.kill();
+        signal_group(&mut child, Stop::Kill);
     }
     state.child = Some(child);
+}
+
+/// How Cancel stops a tool's group.
+#[derive(Debug, Clone, Copy)]
+enum Stop {
+    /// Asks it to stop (`SIGTERM`), so yt-dlp's launcher can stop its child and clean up.
+    Ask,
+    /// Kills it (`SIGKILL`).
+    Kill,
+}
+
+/// Makes `command` start its program as the leader of a new process group, so Cancel
+/// reaches the programs it starts too.
+#[cfg(unix)]
+fn own_group(command: &mut Command) -> &mut Command {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0)
+}
+
+/// Windows support comes with the Windows build; until then Cancel stops only the tool.
+#[cfg(not(unix))]
+fn own_group(command: &mut Command) -> &mut Command {
+    command
+}
+
+/// Sends `stop` to every process in the group `child` leads.
+#[cfg(unix)]
+fn signal_group(child: &mut Child, stop: Stop) {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    let signal = match stop {
+        Stop::Ask => Signal::TERM,
+        Stop::Kill => Signal::KILL,
+    };
+    // The group may have ended on its own just now; nothing left to stop then.
+    let _ = kill_process_group(Pid::from_child(child), signal);
+}
+
+/// Windows support comes with the Windows build; until then the tool alone is killed.
+#[cfg(not(unix))]
+fn signal_group(child: &mut Child, _stop: Stop) {
+    // The tool may have ended on its own just now; nothing left to stop then.
+    let _ = child.kill();
 }
 
 /// The last `max` bytes of `text`, cut at a character boundary.
@@ -454,15 +523,95 @@ mod tests {
             assert_eq!(finished.status.code(), Some(3));
         }
 
-        #[test]
-        fn cancel_stops_a_running_tool_quickly() {
-            let tool = FakeTool::new("slow", "echo started\nexec sleep 30");
+        /// Whether the process `pid` still runs.
+        fn is_running(pid: &str) -> bool {
+            std::process::Command::new("/bin/kill")
+                .args(["-0", pid])
+                .stderr(Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        }
+
+        /// Runs `script`, which starts a child and prints its process id, presses Cancel
+        /// once the id is printed, and returns how long the run took and whether the child
+        /// is gone soon after.
+        fn cancel_a_tool_with_a_child(name: &str, script: &str) -> (Duration, bool) {
+            let tool = FakeTool::new(name, script);
             let cancel = Cancel::default();
             let stopper = cancel.clone();
+            let mut child = String::new();
             let started = Instant::now();
-            let result = run(tool.program(), &[], &cancel, |_| stopper.cancel(), |_| {});
+            let result = run(
+                tool.program(),
+                &[],
+                &cancel,
+                |line| {
+                    child = line.to_owned();
+                    stopper.cancel();
+                },
+                |_| {},
+            );
+            let took = started.elapsed();
             assert_eq!(result.unwrap_err(), ToolError::Cancelled);
-            assert!(started.elapsed() < Duration::from_secs(10));
+            (took, is_gone_soon(&child))
+        }
+
+        /// Whether the process `pid` is gone within a second. A killed child is cleaned up
+        /// by the system shortly after its parent is gone.
+        fn is_gone_soon(pid: &str) -> bool {
+            (0..50).any(|_| {
+                std::thread::sleep(Duration::from_millis(20));
+                !is_running(pid)
+            })
+        }
+
+        #[test]
+        fn cancel_stops_the_tool_and_its_child_quickly() {
+            let (took, gone) =
+                cancel_a_tool_with_a_child("with-child", "sleep 30 &\necho $!\nwait");
+            assert!(took < STOP_GRACE, "stopped by the polite signal");
+            assert!(gone, "the child is stopped too");
+        }
+
+        #[test]
+        fn a_child_that_ignores_the_polite_signal_is_killed_after_the_grace() {
+            let script = "trap '' TERM\nsleep 30 &\necho $!\nwait";
+            let (took, gone) = cancel_a_tool_with_a_child("stubborn-child", script);
+            assert!(took >= STOP_GRACE, "it was given the grace first");
+            // Well under the child's 30 s, so it was killed rather than left to end.
+            assert!(took < STOP_GRACE + Duration::from_secs(20));
+            assert!(gone, "the child is killed too");
+        }
+
+        #[test]
+        fn what_is_left_once_the_output_closed_is_killed_at_once() {
+            let script = "trap '' TERM\nsleep 30 >/dev/null 2>&1 &\necho $!\nexec >&- 2>&-\nwait";
+            let (took, gone) = cancel_a_tool_with_a_child("closed-output", script);
+            assert!(
+                took < STOP_GRACE,
+                "killed once its output closed, not after the grace"
+            );
+            assert!(gone, "the child is killed too");
+        }
+
+        #[test]
+        fn a_tool_handed_over_after_cancel_is_killed_with_its_child() {
+            let tool = FakeTool::new("late", "sleep 30 &\necho $!\nwait");
+            let mut child = command(tool.program())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut pid = String::new();
+            BufReader::new(child.stdout.take().unwrap())
+                .read_line(&mut pid)
+                .unwrap();
+            let cancel = Cancel::default();
+            cancel.cancel();
+            hand_to_cancel(&cancel, child);
+            let mut child = cancel.0.lock().child.take().unwrap();
+            assert!(!child.wait().unwrap().success(), "the tool was killed");
+            assert!(is_gone_soon(pid.trim()), "the child is killed too");
         }
 
         #[test]
