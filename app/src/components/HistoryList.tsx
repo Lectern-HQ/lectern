@@ -2,7 +2,7 @@ import type { ExportFormat, HistoryRow } from "../api/tauri";
 import { languageName } from "../job/languages";
 import { formatDay, formatDuration } from "../job/units";
 import { ExportMenu } from "./ExportMenu";
-import { Icon } from "./Icons";
+import { Icon, type IconName } from "./Icons";
 
 /** Props of {@link HistoryList}. */
 interface Props {
@@ -39,20 +39,40 @@ export function HistoryList({ rows, onOpen, onCopy, onExport, onDelete }: Props)
             <span className="t-small text2">{formatDay(row.date)}</span>
             <span className="t-small text2">{formatDuration(row.duration)}</span>
             <span className="history-actions">
-              <button className="ib" type="button" aria-label={`Open ${row.title}`} onClick={() => onOpen(row.id)}>
-                <Icon name="open" small />
-              </button>
-              <button className="ib" type="button" aria-label={`Copy ${row.title}`} onClick={() => onCopy(row.id)}>
-                <Icon name="copy" small />
-              </button>
-              <ExportMenu iconLabel={`Export ${row.title}`} onExport={(format) => onExport(row.id, format)} />
-              <button className="ib" type="button" aria-label={`Delete ${row.title}`} onClick={() => onDelete(row)}>
-                <Icon name="trash" small />
-              </button>
+              <RowAction verb="Open" icon="open" row={row} onClick={() => onOpen(row.id)} />
+              <RowAction verb="Copy" icon="copy" row={row} onClick={() => onCopy(row.id)} />
+              <ExportMenu
+                iconLabel={`Export ${row.title}`}
+                iconTitle="Download"
+                onExport={(format) => onExport(row.id, format)}
+              />
+              <RowAction verb="Delete" icon="trash" row={row} onClick={() => onDelete(row)} />
             </span>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Props of {@link RowAction}. */
+interface RowActionProps {
+  /** What it does, in one word: its tooltip, and with the row's title its accessible name. */
+  verb: string;
+  /** Its icon. */
+  icon: IconName;
+  /** The row it acts on. */
+  row: HistoryRow;
+  /** Does it. */
+  onClick: () => void;
+}
+
+/** An icon button of a row, named `Open Macroeconomics II` for screen readers and with
+ *  `Open` as its tooltip. */
+function RowAction({ verb, icon, row, onClick }: RowActionProps) {
+  return (
+    <button className="ib" type="button" aria-label={`${verb} ${row.title}`} title={verb} onClick={onClick}>
+      <Icon name={icon} small />
+    </button>
   );
 }
