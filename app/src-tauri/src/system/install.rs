@@ -14,8 +14,11 @@ use crate::system::own_dir::{Kind, OwnDir};
 use crate::system::process::Cancel;
 use crate::system::time_left::TimeLeft;
 
-/// Space kept free on top of the download, so the disk is never filled to the last byte.
-const SPACE_MARGIN: u64 = 256 * 1024 * 1024;
+/// Space kept free on top of a download or a WAV, so the disk is never filled to the last
+/// byte.
+pub(crate) const SPACE_MARGIN: u64 = 256 * MEGABYTE;
+/// Bytes in a megabyte, as the messages and the window count them.
+pub(crate) const MEGABYTE: u64 = 1_000_000;
 /// Progress is sent each time this share of the download is done (here 0.1%), so a
 /// 1.6 GB download sends about a thousand updates, not one per chunk.
 const STEPS: u64 = 1000;
@@ -70,8 +73,8 @@ impl std::fmt::Display for InstallError {
             InstallError::NotEnoughSpace { needed, free } => write!(
                 f,
                 "the model needs {} MB of free space and the disk has {} MB",
-                needed / 1_000_000,
-                free / 1_000_000
+                needed / MEGABYTE,
+                free / MEGABYTE
             ),
             InstallError::Fetch(e) => write!(f, "{e}"),
             InstallError::Folder(e) => write!(f, "the models folder could not be written: {e}"),
@@ -187,7 +190,7 @@ fn check_space(left: u64, free: u64) -> Result<(), InstallError> {
 }
 
 /// Free space on the disk that holds `dir` (or its nearest existing parent).
-fn free_space(dir: &Path) -> Option<u64> {
+pub(crate) fn free_space(dir: &Path) -> Option<u64> {
     dir.ancestors()
         .find(|d| d.exists())
         .and_then(|d| fs4::available_space(d).ok())
@@ -492,7 +495,7 @@ mod tests {
         ));
         assert_eq!(
             error.to_string(),
-            "the model needs 2268 MB of free space and the disk has 1000 MB"
+            "the model needs 2256 MB of free space and the disk has 1000 MB"
         );
     }
 

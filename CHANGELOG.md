@@ -10,6 +10,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Cookie files that a crash left behind are removed as soon as Lectern starts, not at the next download, and they are also removed when the system ends Lectern.
 - Before Lectern empties its work folder or tidies its models folder, it checks that the folder is a real folder of the user's own, and it deletes only inside that folder, even if the folder is moved meanwhile. Anything else in its place, such as a link, is replaced by a new private folder and nothing it points to is touched; a models folder linked to another disk is therefore replaced, and the models are downloaded again. If the work folder belongs to another account, Lectern still opens and says so when a lecture is started.
 - Each speech model is checked by its SHA-256, not only its size, before it is used or counted as installed; a model that does not match, or anything other than a plain file in its place, is downloaded again. The check reads the file once per run.
+- A recording that says it lasts more than 6 hours, or whose audio would not fit on the disk, is refused before its audio is converted, and the converted audio never grows past that length or the free space. A download larger than 12 GB is refused, and so is a recording the site sends in a form only ffmpeg could download. Each refusal has its own message: too long, too large, or not supported.
 
 ## [0.1.0] - 2026-10-22
 

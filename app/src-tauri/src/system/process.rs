@@ -244,16 +244,25 @@ fn command(program: Program) -> Command {
 }
 
 /// Reads a tool's error output line by line, passing each to `on_line`, and returns its
-/// last [`STDERR_KEEP`] bytes for the failure message.
+/// last [`STDERR_KEEP`] bytes for the failure message. Bytes that are not UTF-8 (a tag in
+/// Latin-1) are replaced, so reading never stops early and the pipe is always drained.
 fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> String {
     let mut tail = String::new();
-    for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-        on_line(&line);
-        tail.push_str(&line);
+    let mut reader = BufReader::new(stderr);
+    let mut bytes = Vec::new();
+    while reader
+        .read_until(b'\n', &mut bytes)
+        .is_ok_and(|read| read > 0)
+    {
+        let text = String::from_utf8_lossy(&bytes);
+        let line = text.trim_end_matches(['\n', '\r']);
+        on_line(line);
+        tail.push_str(line);
         tail.push('\n');
         if tail.len() > 2 * STDERR_KEEP {
             tail = keep_end(&tail, STDERR_KEEP);
         }
+        bytes.clear();
     }
     keep_end(&tail, STDERR_KEEP)
 }
@@ -464,6 +473,16 @@ mod tests {
         let waiter = std::thread::spawn(move || cancel.wait(Duration::from_secs(30)));
         stopper.cancel();
         assert!(!waiter.join().unwrap());
+    }
+
+    #[test]
+    fn error_output_is_read_to_its_end_past_bytes_that_are_not_utf8() {
+        let mut lines = Vec::new();
+        let tail = read_stderr(&b"title: Caf\xe9\nDuration: 1\n"[..], &mut |line| {
+            lines.push(line.to_owned())
+        });
+        assert_eq!(lines, ["title: Caf\u{fffd}", "Duration: 1"]);
+        assert_eq!(tail, "title: Caf\u{fffd}\nDuration: 1\n");
     }
 
     #[test]

@@ -32,7 +32,26 @@ export type JobFailure =
       /** The browser whose login has expired. */
       browser: string;
     }
-  | { kind: "unsupportedSite" | "protectedStream" | "diskFull" | "modelMissing" | "cancelled" | "cookiesFileExpired" }
+  | {
+      kind:
+        | "unsupportedSite"
+        | "protectedStream"
+        | "unsupportedStream"
+        | "diskFull"
+        | "modelMissing"
+        | "cancelled"
+        | "cookiesFileExpired";
+    }
+  | {
+      kind: "tooBig";
+      /** The largest file the app downloads, in bytes. */
+      maxBytes: number;
+    }
+  | {
+      kind: "tooLong";
+      /** The longest recording the app transcribes, in hours. */
+      maxHours: number;
+    }
   | {
       kind: "notInCookiesFile";
       /** The lecture's site. */
@@ -50,7 +69,7 @@ export type JobFailure =
     }
   | {
       kind: "notEnoughSpace";
-      /** Bytes the download needs, with a margin. */
+      /** Bytes the speech model's download or the recording's audio needs, with a margin. */
       neededBytes: number;
       /** Bytes free. */
       freeBytes: number;
@@ -162,10 +181,10 @@ function byKind(kind: string): FailureText | undefined {
 }
 
 /** A field of the failure as words: lists joined with commas, sizes (`...Bytes`) in MB or
- *  GB, missing fields empty. */
+ *  GB, other numbers as they are, missing fields empty. */
 function fieldText(failure: JobFailure, field: string): string {
   const raw: unknown = (failure as Record<string, unknown>)[field];
   if (Array.isArray(raw)) return raw.join(", ");
-  if (typeof raw === "number" && field.endsWith("Bytes")) return formatBytes(raw);
+  if (typeof raw === "number") return field.endsWith("Bytes") ? formatBytes(raw) : String(raw);
   return typeof raw === "string" ? raw : "";
 }
