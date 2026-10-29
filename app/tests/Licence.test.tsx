@@ -71,6 +71,11 @@ function press(button: HTMLElement) {
   fireEvent.click(button);
 }
 
+/** The sidebar's entry `name`. */
+function sidebar(name: string) {
+  return within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name });
+}
+
 /** Opens the app on Settings' Licence tab. */
 async function openLicenceTab() {
   render(<App />);
@@ -240,10 +245,29 @@ describe("Settings, Licence", () => {
 });
 
 describe("Plans", () => {
-  it("opens each plan's payment page through Rust, goes back, and leads to the key field", async () => {
+  it("lists Plans in the sidebar between History and Settings, and shows the plans there", async () => {
+    render(<App />);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await within(nav).findByRole("button", { name: "Plans" });
+    expect(within(nav).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
+      "Transcribe",
+      "History",
+      "Plans",
+      "Settings",
+    ]);
+    fireEvent.click(sidebar("Plans"));
+    const plans = screen.getByRole("region", { name: "Choose a plan" });
+    expect(sidebar("Plans").getAttribute("aria-current")).toBe("page");
+    expect(within(plans).queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.click(within(plans).getByRole("button", { name: "Buy yearly" }));
+    expect(calls("open_plan_page")).toEqual([{ page: "yearly" }]);
+  });
+
+  it("opens each plan's payment page through Rust, marks Plans in the sidebar, and leads to the key field", async () => {
     const panel = await openLicenceTab();
     fireEvent.click(within(panel).getByRole("button", { name: "See plans" }));
     const plans = screen.getByRole("region", { name: "Choose a plan" });
+    expect(sidebar("Plans").getAttribute("aria-current")).toBe("page");
     expect(within(plans).getByText(/2 of 3 free lectures left\./)).toBeTruthy();
     expect(within(plans).getByText("Best value")).toBeTruthy();
     expect(within(plans).getByText(/No VAT is charged/)).toBeTruthy();
@@ -251,7 +275,7 @@ describe("Plans", () => {
       fireEvent.click(within(plans).getByRole("button", { name }));
     }
     expect(calls("open_plan_page")).toEqual([{ page: "monthly" }, { page: "yearly" }, { page: "lifetime" }]);
-    fireEvent.click(within(plans).getByRole("button", { name: "Back" }));
+    fireEvent.click(sidebar("Settings"));
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
@@ -314,7 +338,7 @@ describe("Main screen", () => {
     expect(within(main).getByText(KEEPS_TRANSCRIPTS("renew or buy"))).toBeTruthy();
     fireEvent.click(within(main).getByRole("button", { name: "See plans" }));
     expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(sidebar("Transcribe"));
     fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: `${LINK}/2` } });
     expect(screen.queryByText("Your plan ended on 19 Mar 2027")).toBeNull();
   });

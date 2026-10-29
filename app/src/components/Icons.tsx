@@ -87,6 +87,12 @@ const paths = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  plans: (
+    <>
+      <path d="M3 4.5V11l9.6 9.6a2 2 0 0 0 2.8 0l5.2-5.2a2 2 0 0 0 0-2.8L11 3H4.5A1.5 1.5 0 0 0 3 4.5z" />
+      <circle cx="8" cy="8" r="1.2" />
+    </>
+  ),
 };
 
 /** The name of one of the design's icons. */
