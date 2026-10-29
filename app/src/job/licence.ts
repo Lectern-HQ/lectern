@@ -16,6 +16,15 @@ export interface Words {
   body: string;
 }
 
+/** How to give access to the Keychain, beside a Try again button. */
+export const KEYCHAIN_HINT = "Press Try again, then choose Always Allow when your Mac asks.";
+
+/** What the window says when Rust could not read the Keychain, where the free lectures are counted. */
+const NO_KEYCHAIN: Words = {
+  title: `${APP_NAME} needs access to the Keychain`,
+  body: `${APP_NAME} keeps your licence and your free lectures in your Mac's Keychain. ${KEYCHAIN_HINT}`,
+};
+
 /** Whether a plan covers lectures now: a saved key that has not ended. */
 export function hasActivePlan(licence: LicenceView): boolean {
   return licence.plan !== null && !licence.plan.ended;
@@ -23,14 +32,28 @@ export function hasActivePlan(licence: LicenceView): boolean {
 
 /** `2 of 3 free lectures left`, once a free lecture was used and while no plan covers lectures. */
 export function freeLine(licence: LicenceView): string | null {
-  if (hasActivePlan(licence) || licence.freeLeft === licence.freeTotal) return null;
+  if (hasActivePlan(licence) || licence.keychainUnreadable || licence.freeLeft === licence.freeTotal) return null;
   return `${licence.freeLeft} of ${licence.freeTotal} free lectures left`;
 }
 
 /** Where the free lectures stand, as Settings and the Plans screen say it. */
 export function freeSummary(licence: LicenceView): string {
+  if (licence.keychainUnreadable) return `${APP_NAME} needs access to the Keychain to count your free lectures.`;
   if (licence.freeLeft === 0) return `Your ${licence.freeTotal} free lectures are used.`;
   return `${licence.freeLeft} of ${licence.freeTotal} free lectures left.`;
+}
+
+/** The sentences under the free lectures in Settings: what comes after them, or how to give
+ *  access to the Keychain that counts them. */
+export function freeNote(licence: LicenceView): string {
+  if (licence.keychainUnreadable) return NO_KEYCHAIN.body;
+  return `After the free lectures, ${APP_NAME} needs a plan. Your transcripts stay yours.`;
+}
+
+/** How many free lectures are left, as Settings shows it beside "Free lectures". */
+export function freeCount(licence: LicenceView): string {
+  if (licence.keychainUnreadable) return "Needs Keychain access";
+  return `${licence.freeLeft} of ${licence.freeTotal} left`;
 }
 
 /** The line under a plan's name in Settings. */
@@ -42,11 +65,15 @@ export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean
   }
   if (renewing) return `Renewing your plan quietly. Valid until ${day}.`;
   if (licence.notice === "notRenewed") return `Not renewed. Valid until ${day}.`;
+  if (licence.notice === "needsSupport") return `Could not be renewed. Write to ${SUPPORT_EMAIL}. Valid until ${day}.`;
   return `Renews automatically. Valid until ${day}.`;
 }
 
-/** What the main screen says when Transcribe is pressed and no plan covers the lecture. */
+/** What the main screen says when Transcribe is pressed and no plan covers the lecture, or
+ *  when Rust refused the job: the Keychain could not be read, the plan ended, or the free
+ *  lectures are used. */
 export function needsPlanWords(licence: LicenceView): Words {
+  if (licence.keychainUnreadable) return NO_KEYCHAIN;
   const ended = licence.plan?.ended && licence.plan.expires;
   return {
     title: ended ? `Your plan ended on ${formatDay(ended)}` : `Your ${licence.freeTotal} free lectures are used`,
@@ -64,6 +91,12 @@ export function noticeWords(licence: LicenceView): Words | null {
     return {
       title: "Your plan was not renewed",
       body: `Your ${name} plan stays active until ${day}. It was cancelled, or a payment failed. Questions about a payment? Write to ${SUPPORT_EMAIL}.`,
+    };
+  }
+  if (licence.notice === "needsSupport") {
+    return {
+      title: "Your plan could not be renewed",
+      body: `Your ${name} plan stays active until ${day}. The licence service could not renew it. Write to ${SUPPORT_EMAIL} and we will put it right.`,
     };
   }
   return {

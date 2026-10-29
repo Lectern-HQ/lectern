@@ -52,10 +52,18 @@ pub fn now<R: Runtime>(app: &AppHandle<R>) -> DateTime<Utc> {
     vault::now(app, Utc::now())
 }
 
-/// How many lectures were transcribed free. A record that cannot be read counts as all of
-/// them used, so refusing the Keychain's question gives no free lectures back.
+/// How many lectures were transcribed free.
 fn free_used<R: Runtime>(app: &AppHandle<R>) -> u32 {
-    vault::read(app).map_or(FREE_LECTURES, |record| record.free_used)
+    used_in(&vault::read(app))
+}
+
+/// How many lectures `record` says were transcribed free. A record that cannot be read
+/// counts as all of them used, so refusing the Keychain's question gives no free lectures
+/// back; the window then says Lectern needs the Keychain.
+fn used_in(record: &Result<vault::Record, String>) -> u32 {
+    record
+        .as_ref()
+        .map_or(FREE_LECTURES, |record| record.free_used)
 }
 
 /// The saved key, if there is one and it checks out.
@@ -118,7 +126,7 @@ pub async fn renew<R: Runtime>(
     let Some(licence) = saved(app) else {
         return Ok(());
     };
-    if !renewal::is_due(&licence, now) || !renewals.may_ask(&licence.id, Instant::now()) {
+    if !renewal::should_ask(&licence, renewals, now) {
         return Ok(());
     }
     let outcome = renewal::ask(client, url, &licence, &public_key()).await;
@@ -155,6 +163,10 @@ pub struct LicenceView {
     free_total: u32,
     /// Whether a lecture may be transcribed now.
     may_transcribe: bool,
+    /// Whether the free lectures could not be counted because the Keychain could not be
+    /// read, for example after the user refused its question. Lectures need a plan until
+    /// it can be read.
+    keychain_unreadable: bool,
     /// The saved key's plan, if a key is saved.
     plan: Option<PlanView>,
     /// A notice for the main screen, near the end of a Monthly or Yearly plan.
@@ -183,6 +195,8 @@ pub enum Notice {
     NotRenewed,
     /// The licence service could not be reached, and the plan ends within 3 days.
     ConnectToRenew,
+    /// The licence service could not process the purchase behind the key; support can.
+    NeedsSupport,
 }
 
 /// The licence as the window shows it at `now`, with what `renewals` heard.
@@ -191,13 +205,25 @@ pub fn view<R: Runtime>(
     renewals: &Renewals,
     now: DateTime<Utc>,
 ) -> LicenceView {
-    let licence = saved(app);
-    let used = free_used(app);
+    view_of(saved(app), vault::read(app), renewals, now)
+}
+
+/// The view of `licence`, the saved key if it checks out, with the free lectures as kept in
+/// `record` and what `renewals` heard, at `now`.
+fn view_of(
+    licence: Option<Licence>,
+    record: Result<vault::Record, String>,
+    renewals: &Renewals,
+    now: DateTime<Utc>,
+) -> LicenceView {
+    let used = used_in(&record);
     let heard = licence.as_ref().and_then(|l| renewals.last(&l.id));
+    let active = licence.as_ref().is_some_and(|l| !l.has_ended(now));
     LicenceView {
         free_left: FREE_LECTURES.saturating_sub(used),
         free_total: FREE_LECTURES,
-        may_transcribe: may_transcribe(app, now),
+        may_transcribe: active || used < FREE_LECTURES,
+        keychain_unreadable: record.is_err(),
         notice: licence.as_ref().and_then(|l| notice(l, heard, now)),
         plan: licence.map(|l| PlanView {
             ended: l.has_ended(now),
@@ -210,6 +236,12 @@ pub fn view<R: Runtime>(
     }
 }
 
+/// Whether renewing at `now` asks the licence service: the saved key is due and was not
+/// asked about in the last hour. The window says it is renewing only then.
+pub fn will_renew<R: Runtime>(app: &AppHandle<R>, renewals: &Renewals, now: DateTime<Utc>) -> bool {
+    saved(app).is_some_and(|licence| renewal::should_ask(&licence, renewals, now))
+}
+
 /// The notice for `licence` at `now`, given what the last renewal `heard`: none until it is
 /// due and none once it has ended (Settings and the main screen say so then).
 fn notice(licence: &Licence, heard: Option<Heard>, now: DateTime<Utc>) -> Option<Notice> {
@@ -219,6 +251,7 @@ fn notice(licence: &Licence, heard: Option<Heard>, now: DateTime<Utc>) -> Option
     }
     match heard? {
         Heard::Refused => Some(Notice::NotRenewed),
+        Heard::NeedsSupport => Some(Notice::NeedsSupport),
         Heard::Unreachable if now >= end - renewal::WARN_BEFORE => Some(Notice::ConnectToRenew),
         _ => None,
     }
@@ -458,9 +491,57 @@ mod tests {
                 .starts_with("2027-03-1")
         );
         assert_eq!(sent["notice"], serde_json::Value::Null);
+        assert_eq!(sent["keychainUnreadable"], false);
         assert_eq!(
             serde_json::to_value(Notice::ConnectToRenew).unwrap(),
             "connectToRenew"
         );
+        assert_eq!(
+            serde_json::to_value(Notice::NeedsSupport).unwrap(),
+            "needsSupport"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_keychain_needs_a_plan_and_says_so() {
+        let now = at("2027-01-01T00:00:00Z");
+        let renewals = Renewals::default();
+        let refused = || Err("the Keychain could not be read".to_owned());
+        let shown = view_of(None, refused(), &renewals, now);
+        assert!(shown.keychain_unreadable);
+        assert!(!shown.may_transcribe);
+        assert_eq!(shown.free_left, 0);
+        let lifetime = key::read(FROM_SERVICE_LIFETIME, &public_key()).ok();
+        assert!(view_of(lifetime, refused(), &renewals, now).may_transcribe);
+        let read = view_of(None, Ok(vault::Record::default()), &renewals, now);
+        assert!(!read.keychain_unreadable);
+        assert_eq!(read.free_left, FREE_LECTURES);
+    }
+
+    #[test]
+    fn a_renewal_the_service_cannot_process_says_to_write_to_support() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        let server = Server::new(Vec::new(), Behaviour::Status(422));
+        let renewals = Renewals::default();
+        renew_at(handle, &renewals, &server.url(), "2027-03-13T00:00:00Z");
+        let shown = view(handle, &renewals, at("2027-03-13T00:00:00Z"));
+        assert_eq!(shown.notice, Some(Notice::NeedsSupport));
+        assert!(shown.may_transcribe);
+    }
+
+    #[test]
+    fn a_renewal_is_said_to_ask_only_for_a_due_key_not_asked_this_hour() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let renewals = Renewals::default();
+        let due = at("2027-03-14T00:00:00Z");
+        assert!(!will_renew(handle, &renewals, due), "no key");
+        activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
+        assert!(!will_renew(handle, &renewals, at("2027-03-01T00:00:00Z")));
+        assert!(will_renew(handle, &renewals, due));
+        renewals.record("sub_1", Instant::now(), Heard::NotYet);
+        assert!(!will_renew(handle, &renewals, due), "asked this hour");
     }
 }

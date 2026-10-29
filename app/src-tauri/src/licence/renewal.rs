@@ -22,6 +22,9 @@ const RENEW_BEFORE: TimeDelta = TimeDelta::days(7);
 pub const WARN_BEFORE: TimeDelta = TimeDelta::days(3);
 /// The shortest time between two requests about the same key.
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+/// What the licence service answers when the purchase behind a key lacks what a key needs
+/// (its email address, or a plan it knows): only support can put that right.
+const UNPROCESSABLE: u16 = 422;
 
 /// What the licence service said about renewing a key.
 #[derive(Debug, PartialEq, Eq)]
@@ -32,6 +35,8 @@ pub enum Outcome {
     NotYet,
     /// The subscription is cancelled, unpaid or unknown.
     Refused,
+    /// The purchase lacks what a key needs; asked again later, but support has to help.
+    NeedsSupport,
     /// The service could not be reached or gave no usable answer; asked again later.
     Unreachable,
 }
@@ -45,6 +50,8 @@ pub enum Heard {
     NotYet,
     /// See [`Outcome::Refused`].
     Refused,
+    /// See [`Outcome::NeedsSupport`].
+    NeedsSupport,
     /// See [`Outcome::Unreachable`].
     Unreachable,
 }
@@ -56,6 +63,7 @@ impl Outcome {
             Self::Renewed(_) => Heard::Renewed,
             Self::NotYet => Heard::NotYet,
             Self::Refused => Heard::Refused,
+            Self::NeedsSupport => Heard::NeedsSupport,
             Self::Unreachable => Heard::Unreachable,
         }
     }
@@ -65,6 +73,12 @@ impl Outcome {
 /// and still after it.
 pub fn is_due(licence: &Licence, now: DateTime<Utc>) -> bool {
     licence.plan != Plan::Lifetime && licence.expires.is_some_and(|end| now >= end - RENEW_BEFORE)
+}
+
+/// Whether `licence` is asked about at `now`: it is due, and it was not asked about in the
+/// last hour.
+pub fn should_ask(licence: &Licence, renewals: &Renewals, now: DateTime<Utc>) -> bool {
+    is_due(licence, now) && renewals.may_ask(&licence.id, Instant::now())
 }
 
 /// Asks the licence service at `url` to renew `licence`, sending only its id, and checks a
@@ -84,12 +98,14 @@ struct Reply {
     key: String,
 }
 
-/// What `answer` means for `licence`. Too many requests and server errors pass; any other
-/// refusal (cancelled, unknown) says the plan was not renewed.
+/// What `answer` means for `licence`. Too many requests and server errors pass; a purchase
+/// the service cannot process needs support; any other refusal (cancelled, unknown) says
+/// the plan was not renewed.
 fn outcome(licence: &Licence, answer: &Answer, public_key: &[u8]) -> Outcome {
     match answer.status {
         200 => renewed(licence, &answer.body, public_key),
         429 => Outcome::Unreachable,
+        UNPROCESSABLE => Outcome::NeedsSupport,
         400..=499 => Outcome::Refused,
         _ => Outcome::Unreachable,
     }
@@ -224,7 +240,7 @@ mod tests {
             status,
             body: Vec::new(),
         };
-        for status in [400, 404, 409, 422] {
+        for status in [400, 404, 409] {
             assert_eq!(
                 outcome(&licence, &with(status), &public_key()),
                 Outcome::Refused
@@ -236,6 +252,34 @@ mod tests {
                 Outcome::Unreachable
             );
         }
+    }
+
+    #[test]
+    fn a_purchase_the_service_cannot_process_needs_support() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let unprocessable = Answer {
+            status: 422,
+            body: br#"{"error":"missing_email"}"#.to_vec(),
+        };
+        let heard = outcome(&licence, &unprocessable, &public_key());
+        assert_eq!(heard, Outcome::NeedsSupport);
+        assert_eq!(heard.heard(), Heard::NeedsSupport);
+    }
+
+    #[test]
+    fn a_key_is_asked_about_when_due_and_not_asked_in_the_last_hour() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let renewals = Renewals::default();
+        assert!(!should_ask(&licence, &renewals, at("2027-03-01T00:00:00Z")));
+        assert!(should_ask(&licence, &renewals, at("2027-03-14T00:00:00Z")));
+        renewals.record("sub_1", Instant::now(), Heard::NotYet);
+        assert!(!should_ask(&licence, &renewals, at("2027-03-14T00:00:00Z")));
+        let lifetime = key::read(key::tests::FROM_SERVICE_LIFETIME, &public_key()).unwrap();
+        assert!(!should_ask(
+            &lifetime,
+            &Renewals::default(),
+            at("2127-01-01T00:00:00Z")
+        ));
     }
 
     #[test]
