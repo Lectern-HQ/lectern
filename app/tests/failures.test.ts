@@ -144,6 +144,15 @@ describe("failure messages", () => {
     }
   });
 
+  it("say, when no plan covers the lecture, what the design says", () => {
+    const message = failureMessage({ kind: "noPlan" });
+    expect(message.title).toBe("No plan covers this lecture");
+    expect(message.body).toBe(
+      "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here, and you can open it any time.",
+    );
+    expect(message.retry).toBe(false);
+  });
+
   it("show other details as given, without filling braces in them", () => {
     expect(failureMessage({ kind: "other", detail: "unreadable output: expected {host}" }).body).toBe(
       "Unreadable output: expected {host}.",

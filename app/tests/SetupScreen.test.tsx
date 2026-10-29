@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
+import { failureMessage } from "../src/job/failures";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -46,7 +47,10 @@ describe("the speech model download", () => {
   it("says the model is missing outside the first run, with its size and the free space", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "The speech model is missing" });
-    expect(screen.getByRole("alert").textContent).toContain("Download it to keep transcribing.");
+    const banner = screen.getByRole("alert");
+    expect(banner.textContent).toBe(
+      `${failureMessage({ kind: "modelMissing" }).title}The speech model is not installed yet. Download it to keep transcribing.`,
+    );
     const sizes = screen.getByRole("region", { name: "Speech model" });
     expect(sizes.textContent).toContain("Not downloaded");
     expect(sizes.textContent).toContain("Download size1.6 GB");

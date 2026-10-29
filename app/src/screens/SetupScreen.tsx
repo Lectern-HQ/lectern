@@ -7,10 +7,14 @@ import { StepCount } from "../components/StepCount";
 import { formatBytes, timeLeft } from "../job/units";
 import { modelLanguages } from "../job/languages";
 import type { ModelSetup } from "../hooks/useModels";
+import { failureMessage } from "../job/failures";
 import { APP_NAME } from "../job/messages";
 
 /** The download's state, while the models are missing or just installed. */
 type Setup = Extract<ModelSetup, { phase: "needed" | "downloading" | "done" }>;
+
+/** The title for a missing model, as the failure banner says it, from the shared list. */
+const MISSING_TITLE = failureMessage({ kind: "modelMissing" }).title;
 
 /** Props of {@link SetupScreen}. */
 interface Props {
@@ -37,7 +41,7 @@ export function SetupScreen(props: Props) {
       <div className="col setup-col">
         {firstRun && <StepCount step="model" />}
         <header>
-          <h1 className="t-title page-title">{firstRun ? "Download the speech model" : "The speech model is missing"}</h1>
+          <h1 className="t-title page-title">{firstRun ? "Download the speech model" : MISSING_TITLE}</h1>
           <p className="t-small text2 setup-sub">
             {APP_NAME} transcribes on your computer with a speech model. It is downloaded once, and your lectures never
             leave your computer.
@@ -61,7 +65,7 @@ function SetupBanner({ setup, firstRun }: { setup: Setup; firstRun: boolean }) {
   if (setup.failure) return <FailureBanner failure={setup.failure} />;
   if (firstRun || setup.progress) return null;
   return (
-    <Banner tone="warn" icon="warning" title="The speech model is missing">
+    <Banner tone="warn" icon="warning" title={MISSING_TITLE}>
       The speech model is not installed yet. Download it to keep transcribing.
     </Banner>
   );

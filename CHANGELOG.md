@@ -8,6 +8,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Open System Settings: where Lectern says it needs Full Disk Access (the first run's access step and the failure for a protected browser), a button opens System Settings on Privacy & Security, Full Disk Access. The steps also say what to do when Lectern is not in the list.
 
 ### Changed
+- When no plan covers a lecture, Lectern says the same thing before and after it has read the licence: "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here, and you can open it any time."
 - The app opens on its main screen at once, instead of after about five seconds: the speech model's size is checked at start, and its SHA-256 in the background, with the processor's SHA instructions (under a second instead of five). A job still checks the model in full before using it, and a model found damaged is offered for download again. History and the General settings are read off the window's thread.
 
 ### Security
