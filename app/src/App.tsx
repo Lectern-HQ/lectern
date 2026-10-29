@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 import type { SettingsTab } from "./screens/settings/props";
 
 import type { BrowserChoice } from "./api/tauri";
-import { AppShell } from "./components/AppShell";
+import { AppShell, type View } from "./components/AppShell";
 import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
 import { useDrops } from "./hooks/useDrops";
@@ -17,6 +17,7 @@ import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
 import { useUpdate, type Updates } from "./hooks/useUpdate";
 import { useView, type ViewState } from "./hooks/useView";
 import { chosenBrowser } from "./job/browsers";
+import { hasLifetime } from "./job/licence";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
 import { MainArea } from "./screens/MainArea";
@@ -36,7 +37,6 @@ export function App() {
   const updates = useUpdate();
   const licence = useLicence();
   const views = useView();
-  const { view, settingsTab } = views;
   const firstRun = useFirstRun(choice);
   const { setup } = models;
   const { asking, quit, keep, work } = useQuitWhileWorking(jobs.state, setup);
@@ -54,13 +54,14 @@ export function App() {
     void models.check();
     licence.refresh();
   };
+  const { shown, withoutPlans } = plansOffered(views.view, licence);
   return (
-    <AppShell view={view} onNavigate={views.navigate}>
-      {view === "settings" &&
-        settingsScreen({ choice, choose, settings, updates, licence, views, modelBytes: models.status?.totalBytes, tab: settingsTab })}
-      {view === "history" && <HistoryArea />}
-      {view === "plans" && plansScreen(licence, views)}
-      {view === "transcribe" && (
+    <AppShell view={shown} onNavigate={views.navigate} withoutPlans={withoutPlans}>
+      {shown === "settings" &&
+        settingsScreen({ choice, choose, settings, updates, licence, views, modelBytes: models.status?.totalBytes, tab: views.settingsTab })}
+      {shown === "history" && <HistoryArea />}
+      {shown === "plans" && plansScreen(licence, views)}
+      {shown === "transcribe" && (
         <MainArea
           jobs={jobs}
           general={settings.general}
@@ -151,6 +152,13 @@ function settingsScreen({ choice, choose, settings, updates, licence, views, mod
       initialTab={tab}
     />
   );
+}
+
+/** The screen to show for `view`, and whether Plans is left out: a Lifetime licence has
+ *  nothing left to buy, so it gets no Plans entry, and Transcribe in place of the screen. */
+function plansOffered(view: View, licence: Licence): { shown: View; withoutPlans: boolean } {
+  const withoutPlans = licence.licence ? hasLifetime(licence.licence) : false;
+  return { shown: withoutPlans && view === "plans" ? "transcribe" : view, withoutPlans };
 }
 
 /** The Plans screen, opened from the sidebar or the licence lines. */
