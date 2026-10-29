@@ -35,6 +35,8 @@ How a version of Lectern goes from `dev` to a DMG people can open. macOS only fo
 
 Lectern checks a feed for a newer version each time it opens, and installs one when the user presses Install and restart. The update must be signed with Lectern's update key, which only the release manager has.
 
+On macOS the app installs an update itself, not with the updater plugin's install. After the plugin's download has checked the archive's signature, the app unpacks it into a staging folder next to itself, checks the unpacked app's code signature, and swaps it in at once; if anything fails, the installed app stays as it was. The unpacked app must be Lectern (`identifier` in `tauri.conf.json`) signed with a Developer ID Application certificate of the team in `LECTERN_SIGN_IDENTITY` when the running build was made. `scripts/release-macos.sh` refuses an identity that does not end with `(<TEAMID>)`, sets that variable for the build so a release knows its team, and checks the built app against the same requirement with `codesign -R`. A build made without it (ad hoc) refuses to install updates and asks for the DMG. If the account using Lectern cannot replace the app by itself (for example an administrator installed it and a standard account uses it), the app never asks for an administrator's password: it asks the user to download the DMG and drag Lectern to Applications.
+
 **Once:**
 
 1. Make the key, kept out of the repository and backed up in a password manager:

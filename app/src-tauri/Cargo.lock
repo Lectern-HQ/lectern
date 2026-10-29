@@ -2151,6 +2151,8 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "core-foundation 0.10.1",
+ "flate2",
  "fs4",
  "lectern-cookie-reader",
  "parking_lot",
@@ -2162,6 +2164,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

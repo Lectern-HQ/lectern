@@ -88,13 +88,18 @@ pub async fn check_update<R: Runtime>(app: AppHandle<R>) -> Result<UpdateStatus,
 /// Downloads the newer version, checks its signature, installs it and restarts the app,
 /// sending the download's progress to `on_progress`. It takes the job's place, so it never
 /// runs during a transcription or the model download, and `cancel_job` stops the download.
-/// Once downloaded, the install itself is not interrupted.
+/// Once downloaded, the install itself is not interrupted. On macOS, Lectern installs it
+/// itself (`updates::bundle`): only when this account can replace the app without an
+/// administrator, and only an app signed with this build's Developer ID, swapped in at once.
 #[tauri::command]
 pub async fn install_update<R: Runtime>(
     app: AppHandle<R>,
     jobs: State<'_, Jobs>,
     on_progress: Channel<Progress>,
 ) -> Result<(), JobFailure> {
+    #[cfg(target_os = "macos")]
+    let installed =
+        updates::bundle::Installed::running(&app.config().identifier).map_err(JobFailure::other)?;
     let update = newer(&app)
         .await
         .map_err(JobFailure::other)?
@@ -106,9 +111,11 @@ pub async fn install_update<R: Runtime>(
         if cancel.is_cancelled() {
             return Err(UpdateError::Cancelled.into());
         }
-        update
-            .install(archive)
-            .map_err(|e| JobFailure::other(format!("the update could not be installed: {e}")))
+        #[cfg(target_os = "macos")]
+        let placed = installed.install(&archive);
+        #[cfg(not(target_os = "macos"))]
+        let placed = update.install(archive).map_err(|e| e.to_string());
+        placed.map_err(|e| JobFailure::other(format!("the update could not be installed: {e}")))
     })
     .await?;
     app.restart()
