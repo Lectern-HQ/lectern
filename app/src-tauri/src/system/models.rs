@@ -233,6 +233,38 @@ mod tests {
         assert!(!speech.is_in(&dir));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_in_a_models_place_is_refused_without_waiting() {
+        let [speech, _] = stand_ins();
+        let dir = folder("pipe", 0);
+        let made = std::process::Command::new("/usr/bin/mkfifo")
+            .arg(dir.join(&speech.file))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let (sent, answer) = std::sync::mpsc::channel();
+        let path = dir.to_path_buf();
+        std::thread::spawn(move || sent.send(speech.is_in(&path)));
+        let found = answer.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(
+            found,
+            Ok(false),
+            "answered at once, without opening the pipe"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_a_models_place_is_refused() {
+        let [speech, _] = stand_ins();
+        let dir = folder("link", 0);
+        let elsewhere = TempFolder::new("models-link-target");
+        fakes::place(&elsewhere, &speech, SPEECH);
+        std::os::unix::fs::symlink(elsewhere.join(&speech.file), dir.join(&speech.file)).unwrap();
+        assert!(!speech.is_in(&dir));
+    }
+
     #[test]
     fn a_folder_is_not_a_model() {
         let [speech, _] = stand_ins();

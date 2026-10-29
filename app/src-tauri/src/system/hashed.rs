@@ -1,6 +1,7 @@
 //! Checking a large file by its SHA-256 without reading it each time: the hash is computed
 //! once and remembered, for the length of the run, with what identifies that version of
 //! the file. Nothing is written to disk, so no other program can forge what was checked.
+//! Only a regular file is read: a link or a pipe in a model's place is refused.
 
 use std::collections::HashMap;
 use std::fs::{File, Metadata};
@@ -55,13 +56,18 @@ static HASHED: LazyLock<Mutex<HashMap<PathBuf, (Stamp, String)>>> =
 /// Whether `path` is a file of exactly `bytes` bytes whose SHA-256 is `sha256` (lower
 /// case hex). The file is read only when this version of it was not hashed before.
 pub fn matches(path: &Path, bytes: u64, sha256: &str) -> bool {
-    let Ok(mut file) = File::open(path) else {
+    let is_candidate = |meta: &Metadata| meta.is_file() && meta.len() == bytes;
+    // Looked at before opening: opening a pipe would wait for a writer.
+    if !std::fs::symlink_metadata(path).is_ok_and(|meta| is_candidate(&meta)) {
+        return false;
+    }
+    let Ok(mut file) = open_regular(path) else {
         return false;
     };
     let Ok(meta) = file.metadata() else {
         return false;
     };
-    if !meta.is_file() || meta.len() != bytes {
+    if !is_candidate(&meta) {
         return false;
     }
     let stamp = Stamp::of(&meta);
@@ -81,6 +87,22 @@ pub fn matches(path: &Path, bytes: u64, sha256: &str) -> bool {
             .insert(path.to_path_buf(), (stamp, hash.clone()));
     }
     hash == sha256
+}
+
+/// Opens `path` for reading, never through a link and without waiting: if something else
+/// took the file's place since it was looked at, the open fails or returns at once, and
+/// the caller checks the handle is a regular file.
+fn open_regular(path: &Path) -> std::io::Result<File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use rustix::fs::OFlags;
+        use std::os::unix::fs::OpenOptionsExt;
+        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+        options.custom_flags(flags.bits().cast_signed());
+    }
+    options.open(path)
 }
 
 /// The hash remembered for `path`, if it was computed for the version `stamp` describes.
