@@ -2,8 +2,10 @@
 //   node scripts/latest-json.mjs <version> <archive url> <archive .sig file> <CHANGELOG.md> <DMG>
 // The notes are the changelog's section for that version, or empty if it has none yet
 // (a test build from dev). The DMG's SHA-256 goes in as dmg_sha256, for the website's
-// download page; it must be taken from the DMG as published, after stapling. Run by
-// scripts/release-macos.sh; tested by scripts/latest-json.test.mjs.
+// download page; it must be taken from the DMG as published, after stapling. It refuses a
+// signature that is not bound to <version>, since the app would refuse that update
+// (requireSignedVersion). Run by scripts/release-macos.sh; tested by
+// scripts/latest-json.test.mjs.
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
@@ -27,6 +29,20 @@ function notesFor(version, changelog) {
   const body = changelog.slice(changelog.indexOf("\n", start) + 1);
   const end = body.search(/^## \[|^\[[^\]]+\]: /m);
   return (end < 0 ? body : body.slice(0, end)).trim();
+}
+
+/**
+ * The version a `.sig` file (base64, as `tauri signer sign` writes it) is bound to: the
+ * `version:` field of its trusted comment, which the signature covers. Undefined if it has none.
+ */
+function signedVersion(signature) {
+  const prefix = "trusted comment: ";
+  const comment = Buffer.from(signature, "base64")
+    .toString("utf8")
+    .split("\n")
+    .find((line) => line.startsWith(prefix));
+  const field = comment?.slice(prefix.length).split("\t").find((f) => f.startsWith("version:"));
+  return field?.slice("version:".length);
 }
 
 /** The SHA-256 of the file at `path`, in lower-case hex, read as a stream. */
@@ -53,9 +69,12 @@ if (!version || !url || !signatureFile || !changelogFile || !dmgFile) {
   console.error(USAGE);
   process.exit(1);
 }
+const signature = readFileSync(signatureFile, "utf8").trim();
+const signed = signedVersion(signature);
+// The app (requireSignedVersion) refuses an update whose signature names another version or none.
+if (signed !== version) fail(`the archive is signed for ${signed ?? "no version"}, not ${version}: sign it with --app-version ${version}`);
 const notes = notesFor(version, readFileSync(changelogFile, "utf8"));
 if (!notes) console.error(`latest-json: CHANGELOG.md has no section for ${version}; the notes are empty`);
-const signature = readFileSync(signatureFile, "utf8").trim();
 const feed = {
   version,
   notes,
