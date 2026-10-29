@@ -386,6 +386,35 @@ mod tests {
         tar.into_inner().unwrap().finish().unwrap()
     }
 
+    /// yt-dlp's folder holds links within itself (the Python framework's, see
+    /// app/sidecars/tools.json); an update keeps them as links, or their signatures break.
+    #[test]
+    fn a_link_inside_the_app_stays_a_link() {
+        let folder = TempFolder::new("bundle-inner-link");
+        let internal = "Lectern.app/Contents/Resources/yt-dlp/_internal";
+        let target = "Python.framework/Versions/3.14/Python";
+        let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+        let mut file = tar::Header::new_gnu();
+        file.set_size(0);
+        file.set_mode(0o755);
+        file.set_cksum();
+        tar.append_data(&mut file, format!("{internal}/{target}"), std::io::empty())
+            .unwrap();
+        let mut link = tar::Header::new_gnu();
+        link.set_entry_type(tar::EntryType::Symlink);
+        link.set_size(0);
+        tar.append_link(&mut link, format!("{internal}/Python"), target)
+            .unwrap();
+        let archive = tar.into_inner().unwrap().finish().unwrap();
+        assert!(unpack(&archive, &folder).is_ok());
+        let unpacked = folder.join(internal).join("Python");
+        assert_eq!(std::fs::read_link(&unpacked).unwrap(), Path::new(target));
+        assert!(
+            unpacked.is_file(),
+            "the link leads to the framework's program"
+        );
+    }
+
     #[test]
     fn a_link_in_place_of_the_app_is_refused() {
         let folder = TempFolder::new("bundle-link");
