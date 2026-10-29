@@ -39,15 +39,21 @@ ring = { version = "0.17", default-features = false }
 tokio = { version = "1", default-features = false, features = ["macros", "time"] }
 zeroize = "1"
 
-# Starts each tool at a lower priority (system/priority.rs) and opens new files without
-# following a link (system/new_file.rs); already in the tree through fs4.
+# Starts each tool at a lower priority (system/priority.rs), opens new files without
+# following a link (system/new_file.rs) and checks that the app may replace itself
+# (updates/bundle.rs); already in the tree through fs4.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 
-# Keeps the licence's record in the user's Keychain (licence/vault.rs); already in the tree
-# through lectern-cookie-reader.
+# Keeps the licence's record in the user's Keychain (licence/vault.rs), and unpacks an update
+# next to the app and checks its code signature before swapping it in (updates/bundle.rs,
+# system/signature.rs); all already in the tree through lectern-cookie-reader, the updater
+# plugin and the HTTP client.
 [target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+flate2 = "1"
 security-framework = { version = "3", default-features = false }
+tar = "0.4"
 
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }

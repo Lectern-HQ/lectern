@@ -33,6 +33,21 @@ identity() {
   print -r -- $found[1]
 }
 
+# The team id at the end of identity $1, as in "Developer ID Application: <Name> (ABCDE12345)".
+# The build reads the same identity, and the app installs only updates signed by this team.
+team_of() {
+  [[ $1 =~ '\(([A-Z0-9]{10})\)$' ]] ||
+    fail "the signing identity must end with its team id, as in \"Developer ID Application: <Name> (<TEAMID>)\": $1"
+  print -r -- $match[1]
+}
+
+# The code requirement the app checks an update against (developer_id in
+# app/src-tauri/src/system/signature.rs): Lectern, signed with a Developer ID of team $1.
+requirement() {
+  local id=$(node -p "require('$root/app/src-tauri/tauri.conf.json').identifier")
+  print -r -- "identifier \"$id\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$1\""
+}
+
 # Installs the locked dependencies, then builds the tools and the app (cargo --locked), signed
 # with identity $1, all without the variables in build_hidden.
 build() {
@@ -125,6 +140,8 @@ check_library_validation() {
 # Checks the app at $1 and each program in it against identity $2.
 check_app() {
   codesign --verify --deep --strict $1
+  codesign --verify --deep --strict -R="$(requirement $(team_of $2))" $1 ||
+    fail "$1 does not meet the requirement the app checks updates against"
   spctl -a -vv -t exec $1
   for program in $1/Contents/MacOS/*; do
     local info=$(codesign -dv --verbose=2 $program 2>&1)
@@ -137,6 +154,7 @@ check_app() {
 }
 
 who=$(identity)
+team_of $who >/dev/null
 [[ $1 == --no-build ]] || { read_update_key; build $who }
 dmgs=($bundle/dmg/Lectern_*_aarch64.dmg(N))
 (( ${#dmgs} == 1 )) || fail "expected one DMG in $bundle/dmg, found ${#dmgs}"
