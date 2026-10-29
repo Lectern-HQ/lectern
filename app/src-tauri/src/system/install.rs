@@ -91,9 +91,12 @@ impl From<std::io::Error> for InstallError {
 }
 
 /// Whether `models` are installed in one of `folders`, and if not, how much is left to
-/// download into the first one (the app's own) and how much space its disk has.
+/// download into the first one (the app's own) and how much space its disk has. Reads no
+/// model: a model of the right size counts until [`verify`] or a job finds its SHA-256
+/// wrong (`Model::may_be_in`), so the window's first screen does not wait for 1.6 GB to
+/// be hashed.
 pub fn status(folders: &[PathBuf], models: &[Model]) -> Result<Status, InstallError> {
-    let (dir, missing) = to_download(folders, models)?;
+    let (dir, missing) = to_download(folders, models, Model::may_be_in)?;
     Ok(Status {
         installed: missing.is_empty(),
         download_bytes: left_to_download(dir, &missing),
@@ -115,7 +118,7 @@ pub fn install(
     let home = folders.first().ok_or_else(no_models_folder)?;
     remove_unknown_files(home, models)?;
     std::fs::create_dir_all(home)?;
-    let (dir, missing) = to_download(folders, models)?;
+    let (dir, missing) = to_download(folders, models, Model::is_in)?;
     if missing.is_empty() {
         return Ok(());
     }
@@ -148,18 +151,30 @@ pub fn install(
     Ok(())
 }
 
+/// Checks the SHA-256 of the models [`status`] counted, in the folders it looks in and in
+/// the same order as a job (`models::locate_in`), so a job that starts later finds them
+/// checked, and a model found wrong shows as missing the next time the window asks. Run in
+/// the background once the window has its answer.
+pub fn verify(folders: &[PathBuf], models: &[Model]) {
+    let _first_complete = folders
+        .iter()
+        .find(|dir| models.iter().all(|m| m.is_in(dir)));
+}
+
 /// Where models are downloaded (the first of `folders`, the app's own), and which of
-/// `models` to download there: none when one of `folders` already has them all.
+/// `models` to download there: none when one of `folders` already has them all, as
+/// `is_in` tells.
 fn to_download<'a, 'm>(
     folders: &'a [PathBuf],
     models: &'m [Model],
+    is_in: impl Fn(&Model, &Path) -> bool,
 ) -> Result<(&'a Path, Vec<&'m Model>), InstallError> {
     let home = folders.first().ok_or_else(no_models_folder)?;
-    let complete = |dir: &PathBuf| models.iter().all(|m| m.is_in(dir));
+    let complete = |dir: &PathBuf| models.iter().all(|m| is_in(m, dir));
     let missing = if folders.iter().any(complete) {
         Vec::new()
     } else {
-        models.iter().filter(|m| !m.is_in(home)).collect()
+        models.iter().filter(|m| !is_in(m, home)).collect()
     };
     Ok((home, missing))
 }
@@ -359,14 +374,49 @@ mod tests {
         let model = model_on(&server, "a.bin", &body);
         let dir = TempFolder::new("install-other-hash");
         fakes::place(&dir, &model, &[8; 10]);
-        assert!(
-            !status(&[dir.to_path_buf()], std::slice::from_ref(&model))
-                .unwrap()
-                .installed
-        );
         run(&dir, std::slice::from_ref(&model)).0.unwrap();
         assert_eq!(server.ranges().len(), 1, "downloaded");
         assert_eq!(std::fs::read(dir.join("a.bin")).unwrap(), body);
+    }
+
+    #[test]
+    fn the_status_counts_a_model_of_the_right_size_without_reading_it() {
+        let model = fakes::model(Role::Speech, "a.bin", "", &[7; 10]);
+        let dir = TempFolder::new("status-unread");
+        fakes::place(&dir, &model, &[8; 10]);
+        let folders = [dir.to_path_buf()];
+        assert!(
+            status(&folders, std::slice::from_ref(&model))
+                .unwrap()
+                .installed
+        );
+        assert!(!model.is_in(&dir), "the full check still reads it");
+    }
+
+    #[test]
+    fn a_model_the_check_found_wrong_shows_as_missing() {
+        let model = fakes::model(Role::Speech, "a.bin", "", &[7; 10]);
+        let dir = TempFolder::new("status-after-check");
+        fakes::place(&dir, &model, &[8; 10]);
+        let folders = [dir.to_path_buf()];
+        verify(&folders, std::slice::from_ref(&model));
+        let after = status(&folders, std::slice::from_ref(&model)).unwrap();
+        assert!(!after.installed);
+        assert_eq!(after.download_bytes, 10);
+    }
+
+    #[test]
+    fn the_check_leaves_right_models_installed() {
+        let model = fakes::model(Role::Speech, "a.bin", "", &[7; 10]);
+        let dir = TempFolder::new("status-checked-right");
+        fakes::place(&dir, &model, &[7; 10]);
+        let folders = [dir.to_path_buf()];
+        verify(&folders, std::slice::from_ref(&model));
+        assert!(
+            status(&folders, std::slice::from_ref(&model))
+                .unwrap()
+                .installed
+        );
     }
 
     #[test]

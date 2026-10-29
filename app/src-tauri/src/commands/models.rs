@@ -12,14 +12,24 @@ use crate::system::install::{self, Progress, Status};
 use crate::system::models::catalog;
 
 /// Whether the speech models are installed, and if not, the download's size and the free
-/// space, for the first run screen.
+/// space, for the first run screen. Answers without reading the models; their SHA-256 is
+/// then checked in the background (`install::verify`), so a job finds them checked and a
+/// model found wrong shows as missing the next time the window asks.
 #[tauri::command]
 pub async fn model_status<R: Runtime>(app: AppHandle<R>) -> Result<Status, JobFailure> {
     let places = Places::of(&app).map_err(JobFailure::other)?;
-    in_background(move || install::status(&places.models, catalog()))
+    let folders = places.models.clone();
+    let status = in_background(move || install::status(&places.models, catalog()))
         .await
         .map_err(JobFailure::other)?
-        .map_err(JobFailure::from)
+        .map_err(JobFailure::from)?;
+    if status.installed {
+        // Not waited for: the window has its answer already.
+        drop(tauri::async_runtime::spawn_blocking(move || {
+            install::verify(&folders, catalog());
+        }));
+    }
+    Ok(status)
 }
 
 /// Downloads the missing speech models, sending progress to `on_progress`, and returns

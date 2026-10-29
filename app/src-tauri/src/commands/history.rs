@@ -3,14 +3,16 @@
 
 use tauri::{AppHandle, Runtime};
 
+use super::off_main;
 use crate::history::{self, Row};
 use crate::job::Transcript;
 use crate::places;
 
-/// The transcripts made before, newest first.
+/// The transcripts made before, newest first, read on a worker thread: each one's file is
+/// read, which must not hold up the window as History grows.
 #[tauri::command]
-pub fn history_rows<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Row>, String> {
-    Ok(history::rows(&history::folders(&app)?))
+pub async fn history_rows<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Row>, String> {
+    off_main(&app, |app| Ok(history::rows(&history::folders(app)?))).await?
 }
 
 /// The transcript with `id`, read back from its files. Export and Show in Finder name it
@@ -45,7 +47,7 @@ mod tests {
         settings::remember_history_folder(&handle, &earlier).unwrap();
         saved(&earlier, 1, "Algebra");
         saved(&dir, 2, "Physics");
-        let rows = history_rows(handle.clone()).unwrap();
+        let rows = tauri::async_runtime::block_on(history_rows(handle.clone())).unwrap();
         assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [2, 1]);
         let opened = open_history(handle.clone(), 1).unwrap();
         assert_eq!(opened.title, "Algebra");

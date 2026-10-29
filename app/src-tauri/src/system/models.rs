@@ -42,6 +42,13 @@ impl Model {
     pub fn is_in(&self, dir: &Path) -> bool {
         super::hashed::matches(&dir.join(&self.file), self.bytes, &self.sha256)
     }
+
+    /// Whether `dir` may hold this model, as far as is known without reading it: a file of
+    /// the right size, not already found to have another SHA-256 (`system::hashed`). Quick
+    /// enough for the window's first screen; a job still checks with [`Model::is_in`].
+    pub fn may_be_in(&self, dir: &Path) -> bool {
+        super::hashed::may_match(&dir.join(&self.file), self.bytes, &self.sha256)
+    }
 }
 
 /// `models.json`.
@@ -132,7 +139,7 @@ pub fn search_folders(app_data_dir: &Path, dev_dir: Option<PathBuf>) -> Vec<Path
 #[cfg(test)]
 pub(crate) mod fakes {
     use super::{Model, Role};
-    use sha2::{Digest, Sha256};
+    use crate::system::sha256::hex_of;
     use std::path::Path;
 
     /// A model for `role` named `file` whose content is `body`, downloaded from `url`.
@@ -142,7 +149,7 @@ pub(crate) mod fakes {
             file: file.into(),
             url: url.into(),
             bytes: body.len() as u64,
-            sha256: format!("{:x}", Sha256::digest(body)),
+            sha256: hex_of(body),
         }
     }
 

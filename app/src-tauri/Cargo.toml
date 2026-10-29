@@ -23,7 +23,6 @@ lectern-cookie-reader = { git = "https://github.com/Lectern-HQ/lectern-cookie-re
 parking_lot = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = { version = "0.10", default-features = false }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
@@ -34,7 +33,8 @@ tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # Tauri's async runtime; the download waits on it with a timeout and for Cancel.
-# Checks a licence key's Ed25519 signature; already in the tree through rustls.
+# Checks a licence key's Ed25519 signature, and the SHA-256 of the speech models with the
+# processor's SHA instructions (system/sha256.rs); already in the tree through rustls.
 ring = { version = "0.17", default-features = false }
 tokio = { version = "1", default-features = false, features = ["macros", "time"] }
 zeroize = "1"
@@ -57,8 +57,3 @@ tar = "0.4"
 
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }
-
-# The speech models are checked by SHA-256 (system/hashed.rs); unoptimised, hashing 1.6 GB
-# would take minutes in development builds.
-[profile.dev.package.sha2]
-opt-level = 3

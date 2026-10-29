@@ -14,6 +14,7 @@ pub mod new_file;
 pub mod own_dir;
 pub mod priority;
 pub mod process;
+pub mod sha256;
 #[cfg(target_os = "macos")]
 pub mod signature;
 pub mod time_left;
