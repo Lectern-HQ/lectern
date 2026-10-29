@@ -56,8 +56,10 @@ const PROTECTED: &[&str] = &["drm protected", "drm-protected"];
 /// What yt-dlp says when only ffmpeg could download the recording (for example an HLS
 /// stream with features its own downloader lacks), and it has none. Lower case.
 const NEEDS_FFMPEG: &[&str] = &["ffmpeg could not be found", "ffmpeg is not installed"];
-/// What yt-dlp prints when it skips a file over `--max-filesize`. Lower case.
-const TOO_BIG: &[&str] = &["file is larger than max-filesize"];
+/// How yt-dlp starts the line it prints when it skips a file over `--max-filesize`, after
+/// a carriage return. Only a line that starts so counts: `--no-quiet` also prints text the
+/// site chooses.
+const TOO_BIG: &str = "[download] File is larger than max-filesize";
 
 /// Bytes an hour of a full video recording takes at most, as lecture sites send them
 /// (about 4.4 Mbit/s, above a 1080p lecture).
@@ -315,7 +317,7 @@ pub fn run(
                 on_progress(progress);
             } else if let Some(line) = parse_done(line) {
                 done = line;
-            } else if process::mentions_any(line, TOO_BIG) {
+            } else if line.trim_start_matches('\r').starts_with(TOO_BIG) {
                 too_big = true;
             }
         },
@@ -688,6 +690,22 @@ mod tests {
             );
             let err = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
             assert_eq!(err, DownloadError::TooBig);
+        }
+
+        /// `--no-quiet` prints text the site chooses (its links, titles); only yt-dlp's
+        /// own line counts.
+        #[test]
+        fn the_size_phrase_in_other_text_is_not_the_skip_line() {
+            let media = super::WORK_DIR.join("media.mp4");
+            let fake = FakeTool::new(
+                "ytdlp-phrase",
+                &format!(
+                    "echo '[generic] Extracting URL: https://x.example/File is larger than max-filesize'\necho 'lectern-done {{\"filepath\": \"{}\"}}'",
+                    media.display()
+                ),
+            );
+            let done = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap();
+            assert_eq!(done.file, media);
         }
 
         #[test]

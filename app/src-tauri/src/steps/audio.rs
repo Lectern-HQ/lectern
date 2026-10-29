@@ -15,7 +15,7 @@ use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::system::install::{SPACE_MARGIN, free_space};
+use crate::system::install::{MEGABYTE, SPACE_MARGIN, free_space};
 use crate::system::process::{self, Cancel, Program, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
@@ -33,8 +33,16 @@ const WAV_HEADER_BYTES: u64 = 44;
 pub const MAX_LECTURE_HOURS: u32 = 6;
 /// Seconds in an hour.
 const SECONDS_PER_HOUR: f64 = 3600.0;
-/// Bytes in a megabyte, for messages.
-const MEGABYTE: u64 = 1_000_000;
+/// Seconds in a minute.
+const SECONDS_PER_MINUTE: f64 = 60.0;
+/// Seconds of audio the WAV may run past the longest lecture before it counts as cut:
+/// ffmpeg writes a little past the length a file states, so a recording of exactly
+/// [`MAX_LECTURE_HOURS`] still fits.
+const CAP_SLACK_SECONDS: f64 = 60.0;
+/// How ffmpeg starts its own line with the input's length: two spaces, then this.
+const DURATION_LINE: &str = "  Duration: ";
+/// What follows the time on ffmpeg's own length line.
+const DURATION_END: &str = ", start:";
 
 /// Why the recording was not converted.
 #[derive(Debug, PartialEq, Eq)]
@@ -112,9 +120,10 @@ pub struct WavCap {
 }
 
 impl WavCap {
-    /// The WAV of the longest lecture, or less when `free` bytes minus the margin are less.
+    /// The WAV of the longest lecture (with [`CAP_SLACK_SECONDS`]), or less when `free`
+    /// bytes minus the margin are less.
     pub fn for_free_space(free: Option<u64>) -> Self {
-        let longest = wav_bytes(max_lecture_seconds());
+        let longest = wav_bytes(max_lecture_seconds() + CAP_SLACK_SECONDS);
         match free.map(|free| free.saturating_sub(SPACE_MARGIN)) {
             Some(room) if room < longest => WavCap {
                 bytes: room,
@@ -250,13 +259,20 @@ pub fn parse_progress_seconds(line: &str) -> Option<f64> {
     (micros >= 0.0).then_some(micros / 1_000_000.0)
 }
 
-/// `  Duration: 01:44:59.76, start: ...` gives the length in seconds.
+/// `  Duration: 01:44:59.76, start: ...` gives the length in seconds. Only ffmpeg's own
+/// line counts: two spaces, the time in three parts, then `, start:`. The file's tags
+/// are printed further indented, so a tag named like the line does not count.
 pub fn parse_duration(line: &str) -> Option<f64> {
-    let rest = line.trim_start().strip_prefix("Duration: ")?;
-    let time = rest.split(',').next()?;
-    let mut parts = time.split(':').map(|p| p.parse::<f64>().ok());
-    let (h, m, s) = (parts.next()??, parts.next()??, parts.next()??);
-    Some(h * 3600.0 + m * 60.0 + s)
+    let rest = line.strip_prefix(DURATION_LINE)?;
+    let (time, _) = rest.split_once(DURATION_END)?;
+    let parts: Vec<f64> = time
+        .split(':')
+        .map(|p| p.parse::<f64>().ok())
+        .collect::<Option<_>>()?;
+    let [h, m, s] = parts[..] else {
+        return None;
+    };
+    Some(h * SECONDS_PER_HOUR + m * SECONDS_PER_MINUTE + s)
 }
 
 /// Reads ffmpeg's `silence_start` and `silence_end` lines into stretches of silence.
@@ -419,6 +435,17 @@ mod tests {
             Some(6299.76)
         );
         assert_eq!(parse_duration("  Duration: N/A, bitrate: N/A"), None);
+        assert_eq!(
+            parse_duration("    Duration: 00:00:01.00: x"),
+            None,
+            "a metadata tag named like the line, as ffmpeg prints tags"
+        );
+        assert_eq!(
+            parse_duration("  Duration: 00:00:01.00:9, start: 0.000000"),
+            None,
+            "a time with extra parts"
+        );
+        assert_eq!(parse_duration(" Duration: 00:00:01.00, start: 0"), None);
         assert_eq!(parse_duration("Stream #0:0"), None);
     }
 
@@ -533,7 +560,7 @@ mod tests {
 
     #[test]
     fn the_wav_is_capped_at_the_longest_lecture_or_the_free_space() {
-        let longest = 44 + 6 * HOUR_BYTES;
+        let longest = 44 + 6 * HOUR_BYTES + 60 * HOUR_BYTES / 3600;
         assert_eq!(WavCap::for_free_space(None).bytes, longest);
         assert_eq!(WavCap::for_free_space(Some(u64::MAX)).bytes, longest);
         assert_eq!(
@@ -541,6 +568,18 @@ mod tests {
             5_000
         );
         assert_eq!(WavCap::for_free_space(Some(1)).bytes, 0);
+    }
+
+    #[test]
+    fn a_recording_of_exactly_the_longest_length_fits_under_the_cap() {
+        let six_hours = wav_bytes(6.0 * 3600.0);
+        assert_eq!(check_length(Some(6.0 * 3600.0), None), Ok(()));
+        assert_eq!(WavCap::for_free_space(None).check(six_hours), Ok(()));
+        assert_eq!(
+            WavCap::for_free_space(Some(u64::MAX)).check(six_hours + 1_000),
+            Ok(()),
+            "ffmpeg writes a little past the length it states"
+        );
     }
 
     #[test]
@@ -554,6 +593,15 @@ mod tests {
             by_space.check(5_100),
             Err(AudioError::Tool(ToolError::DiskFull)),
             "ffmpeg writes a little past the cap"
+        );
+    }
+
+    #[test]
+    fn the_margin_is_counted_in_the_megabytes_the_messages_use() {
+        let error = check_length(None, Some(0)).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "the audio needs 256 MB of free space and the disk has 0 MB"
         );
     }
 
@@ -671,6 +719,37 @@ mod tests {
             .unwrap_err();
             assert_eq!(err, AudioError::TooLong);
             assert!(!mark.exists(), "the conversion did not run");
+        }
+
+        /// Refuses the 24-hour recording a fake ffmpeg describes with `stderr` first.
+        fn refuses_after(name: &str, stderr: &str) {
+            let dir = TempFolder::new(name);
+            let fake = FakeTool::new(
+                name,
+                &format!(
+                    "{stderr}\necho '  Duration: 24:00:00.00, start: 0.000000, bitrate: 1 kb/s' >&2"
+                ),
+            );
+            let err = make_wav(
+                fake.program(),
+                &dir.join("media.mp4"),
+                &Cancel::default(),
+                |_| {},
+            )
+            .unwrap_err();
+            assert_eq!(err, AudioError::TooLong, "{name}");
+        }
+
+        /// A tag the site chose, printed before the real line, cannot set the length.
+        #[test]
+        fn a_tag_named_like_the_duration_line_is_not_the_length() {
+            refuses_after("ffmpeg-forged", "echo '    Duration: 00:00:01.00: x' >&2");
+        }
+
+        /// A tag that is not UTF-8 (Latin-1 is common) does not hide the lines after it.
+        #[test]
+        fn a_line_that_is_not_utf8_does_not_hide_the_length() {
+            refuses_after("ffmpeg-latin1", "printf '    title : Caf\\351\\n' >&2");
         }
 
         /// A file that says it is short but decodes to more than the cap: ffmpeg stops at
