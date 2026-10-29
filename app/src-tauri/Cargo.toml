@@ -17,7 +17,8 @@ tauri-build = { version = "2.7", features = [] }
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 # The local date in a transcript's name (the time zone's offset); only the clock.
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-fs4 = { version = "1.1.0", default-features = false }
+# Free disk space, and the lock on the work folder while a job runs (system/work_lock.rs).
+fs4 = { version = "1.1.0", default-features = false, features = ["sync"] }
 lectern-cookie-reader = { git = "https://github.com/Lectern-HQ/lectern-cookie-reader", tag = "v0.5.0" }
 parking_lot = "0.12"
 serde = { version = "1", features = ["derive"] }

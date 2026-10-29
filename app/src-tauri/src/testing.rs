@@ -5,6 +5,10 @@ pub(crate) mod server;
 
 use std::path::{Path, PathBuf};
 
+/// Taken by the tests that start a job or empty the work folder of the test app, which they
+/// all share: a job holds that folder's lock, so the start's emptying would skip it.
+pub(crate) static TEST_APP_WORK_FOLDER: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 /// A fresh, empty folder under the system's temporary folder, removed when dropped. Use it
 /// like a `Path` (`folder.join("a.wav")`).
 pub(crate) struct TempFolder(PathBuf);

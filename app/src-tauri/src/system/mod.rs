@@ -17,6 +17,7 @@ pub mod time_left;
 pub mod tool_env;
 pub mod tools;
 pub mod work;
+pub mod work_lock;
 
 use std::path::PathBuf;
 
