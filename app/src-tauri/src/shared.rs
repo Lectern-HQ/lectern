@@ -195,6 +195,9 @@ mod tests {
             },
             JobFailure::UnsupportedSite,
             JobFailure::ProtectedStream,
+            JobFailure::UnsupportedStream,
+            JobFailure::TooBig { max_bytes: 0 },
+            JobFailure::TooLong { max_hours: 0 },
             JobFailure::DiskFull,
             JobFailure::NotEnoughSpace {
                 needed_bytes: 0,
@@ -242,6 +245,9 @@ mod tests {
                 | JobFailure::CookiesFileUnusable { .. }
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream
+                | JobFailure::UnsupportedStream
+                | JobFailure::TooBig { .. }
+                | JobFailure::TooLong { .. }
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::ToolMissing { .. }

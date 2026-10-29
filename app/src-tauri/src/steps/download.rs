@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use lectern_cookie_reader::host_of_link;
 
-use crate::system::process::{self, Cancel, ToolError};
+use crate::steps::audio::MAX_LECTURE_HOURS;
+use crate::system::process::{self, Cancel, Program, ToolError};
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
 const PROGRESS_MARK: &str = "lectern-progress ";
@@ -39,6 +40,10 @@ const LOGIN_WORDS: &[&str] = &[
     "authorize",
     "authenticate",
 ];
+/// Which recording yt-dlp picks: audio alone if the site offers it, else the full
+/// recording, never one sent over rtmp, which yt-dlp could only fetch by running an
+/// `rtmpdump` found on the PATH.
+const FORMAT: &str = "bestaudio[protocol!*=rtmp]/best[protocol!*=rtmp]";
 /// What yt-dlp says when the site refuses a visitor who is not logged in. Lower case.
 const UNAUTHORIZED: &[&str] = &["http error 401"];
 /// How yt-dlp names a page it cannot read, followed by its address. Lower case.
@@ -48,6 +53,24 @@ const UNSUPPORTED_SITE: &[&str] = &["unsupported url"];
 /// What yt-dlp says about a recording protected against downloading. Lower case; whole
 /// words, so a link that happens to contain "drm" does not count.
 const PROTECTED: &[&str] = &["drm protected", "drm-protected"];
+/// What yt-dlp says when only ffmpeg could download the recording (for example an HLS
+/// stream with features its own downloader lacks), and it has none. Lower case.
+const NEEDS_FFMPEG: &[&str] = &["ffmpeg could not be found", "ffmpeg is not installed"];
+/// How yt-dlp starts the line it prints when it skips a file over `--max-filesize`, after
+/// a carriage return. Only a line that starts so counts: `--no-quiet` also prints text the
+/// site chooses.
+const TOO_BIG: &str = "[download] File is larger than max-filesize";
+
+/// Bytes an hour of a full video recording takes at most, as lecture sites send them
+/// (about 4.4 Mbit/s, above a 1080p lecture).
+const VIDEO_BYTES_PER_HOUR: u64 = 2_000_000_000;
+/// The largest file yt-dlp downloads: a full video of the longest lecture the app
+/// transcribes. yt-dlp checks it against the size the site states, before downloading.
+pub const MAX_DOWNLOAD_BYTES: u64 = VIDEO_BYTES_PER_HOUR * MAX_LECTURE_HOURS as u64;
+/// The `--ffmpeg-location` yt-dlp is given, in the work folder, where nothing creates it:
+/// yt-dlp has no ffmpeg, so it can never hand a stream to one (with the cookies on its
+/// command line), nor look for another copy on the PATH.
+const NO_FFMPEG: &str = "no-ffmpeg";
 
 /// How far the download is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -68,6 +91,10 @@ pub enum DownloadError {
     UnsupportedSite,
     /// The recording is protected against downloading (DRM).
     ProtectedStream,
+    /// The site sends the recording in a form only ffmpeg could download.
+    UnsupportedStream,
+    /// The recording is larger than [`MAX_DOWNLOAD_BYTES`].
+    TooBig,
     /// yt-dlp ended without saying where it saved the file.
     NoFile,
     /// yt-dlp named a file outside the work folder; it is not used.
@@ -82,6 +109,15 @@ impl std::fmt::Display for DownloadError {
             DownloadError::SessionExpired => write!(f, "the site sent the download to its login"),
             DownloadError::UnsupportedSite => write!(f, "yt-dlp does not support this site"),
             DownloadError::ProtectedStream => write!(f, "the recording is DRM protected"),
+            DownloadError::UnsupportedStream => write!(
+                f,
+                "the site sends the recording in a form only ffmpeg could download"
+            ),
+            DownloadError::TooBig => write!(
+                f,
+                "the recording is larger than {} GB",
+                MAX_DOWNLOAD_BYTES / 1_000_000_000
+            ),
             DownloadError::NoFile => write!(f, "yt-dlp did not say where it saved the file"),
             DownloadError::FileOutside => {
                 write!(f, "yt-dlp named a file outside the work folder")
@@ -99,28 +135,36 @@ impl From<ToolError> for DownloadError {
     }
 }
 
-/// The arguments for one download into `work_dir`. yt-dlp is given the app's own `ffmpeg`,
-/// so it never picks up another copy on the PATH. That ffmpeg can only read audio and write
-/// WAV, so yt-dlp must never need it for a file: one file only (audio alone if the site
-/// offers it, else the full recording), its own downloaders, and no repairs afterwards.
+/// The arguments for one download into `work_dir`. yt-dlp is given no ffmpeg at all
+/// ([`NO_FFMPEG`]), so it needs none: one file only (audio alone if the site offers it,
+/// else the full recording), its own downloaders, and no repairs afterwards. A stream only
+/// ffmpeg could fetch fails with [`DownloadError::UnsupportedStream`].
 /// The user's own yt-dlp config files and plugins are never read: they could add options
-/// such as `--exec`, which would run a command with the app's permissions.
-pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path, ffmpeg: &Path) -> Vec<String> {
+/// such as `--exec`, which would run a command with the app's permissions. Nor does yt-dlp
+/// run a JavaScript runtime (such as `deno`) found on the PATH, or keep a cache in the
+/// user's folders. A file larger than [`MAX_DOWNLOAD_BYTES`] is skipped; yt-dlp is not
+/// quiet, so it says so.
+pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path) -> Vec<String> {
     vec![
         "--ignore-config".into(),
         "--no-plugin-dirs".into(),
+        "--no-js-runtimes".into(),
+        "--no-cache-dir".into(),
         "--cookies".into(),
         cookie_file.display().to_string(),
         "--ffmpeg-location".into(),
-        ffmpeg.display().to_string(),
+        work_dir.join(NO_FFMPEG).display().to_string(),
+        "--max-filesize".into(),
+        MAX_DOWNLOAD_BYTES.to_string(),
         "--format".into(),
-        "bestaudio/best".into(),
+        FORMAT.into(),
         "--downloader".into(),
         "native".into(),
         "--fixup".into(),
         "never".into(),
         "--no-playlist".into(),
         "--no-warnings".into(),
+        "--no-quiet".into(),
         "--newline".into(),
         "--progress".into(),
         "--no-simulate".into(),
@@ -206,6 +250,8 @@ pub fn site_reason(stderr: &str, lecture_host: &str) -> Option<DownloadError> {
         Some(DownloadError::UnsupportedSite)
     } else if says(PROTECTED) {
         Some(DownloadError::ProtectedStream)
+    } else if says(NEEDS_FFMPEG) {
+        Some(DownloadError::UnsupportedStream)
     } else {
         None
     }
@@ -246,9 +292,9 @@ fn unsupported_page(line: &str) -> Option<String> {
     lower[at..].split_whitespace().next().map(str::to_owned)
 }
 
-/// Runs yt-dlp (`program`) with `args` and returns the downloaded file and title. A file
-/// is accepted only inside the target's work folder, where the arguments ask yt-dlp to
-/// save it.
+/// Runs yt-dlp (`program`) with `args` in the target's work folder and returns the
+/// downloaded file and title. A file is accepted only inside that folder, where the
+/// arguments ask yt-dlp to save it.
 pub fn run(
     program: &Path,
     args: &[String],
@@ -257,8 +303,13 @@ pub fn run(
     mut on_progress: impl FnMut(Progress),
 ) -> Result<Downloaded, DownloadError> {
     let mut done = DoneLine::default();
+    let mut too_big = false;
+    let yt_dlp = Program {
+        path: program,
+        work_dir: target.work_dir,
+    };
     let finished = process::run(
-        program,
+        yt_dlp,
         args,
         cancel,
         |line| {
@@ -266,10 +317,15 @@ pub fn run(
                 on_progress(progress);
             } else if let Some(line) = parse_done(line) {
                 done = line;
+            } else if line.trim_start_matches('\r').starts_with(TOO_BIG) {
+                too_big = true;
             }
         },
         |_| {},
     )?;
+    if too_big {
+        return Err(DownloadError::TooBig);
+    }
     let title = done
         .title
         .map(|t| t.trim().to_owned())
@@ -347,19 +403,30 @@ mod tests {
         assert!(!is_inside(Path::new("/workshop/media.mp4"), work));
     }
 
-    #[test]
-    fn arguments_pass_the_cookie_file_and_end_with_the_link() {
-        let args = arguments(
+    /// The arguments for the lecture the tests download into `/work`.
+    fn test_arguments() -> Vec<String> {
+        arguments(
             "https://mediaserver.unige.ch/play/1",
             Path::new("/private/c.txt"),
             Path::new("/work"),
-            Path::new("/app/ffmpeg"),
-        );
-        let at = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
+        )
+    }
+
+    /// The value after `flag` in `args`.
+    fn value_of(args: &[String], flag: &str) -> String {
+        args[args.iter().position(|a| a == flag).unwrap() + 1].clone()
+    }
+
+    #[test]
+    fn arguments_pass_the_cookie_file_and_end_with_the_link() {
+        let args = test_arguments();
+        let at = |flag: &str| value_of(&args, flag);
         assert_eq!(at("--cookies"), "/private/c.txt");
         assert_eq!(at("-o"), "/work/media.%(ext)s");
-        assert_eq!(at("--ffmpeg-location"), "/app/ffmpeg");
-        assert_eq!(at("--format"), "bestaudio/best");
+        assert_eq!(
+            at("--format"),
+            "bestaudio[protocol!*=rtmp]/best[protocol!*=rtmp]"
+        );
         assert_eq!(at("--downloader"), "native");
         assert_eq!(at("--fixup"), "never");
         assert!(at("--progress-template").starts_with("download:lectern-progress "));
@@ -367,6 +434,50 @@ mod tests {
         assert_eq!(
             args[args.len() - 2..],
             ["--", "https://mediaserver.unige.ch/play/1"]
+        );
+    }
+
+    #[test]
+    fn arguments_turn_off_helper_programs_and_the_cache_before_the_link() {
+        let args = test_arguments();
+        let position = |flag: &str| args.iter().position(|a| a == flag);
+        let link_marker = position("--").unwrap();
+        for flag in ["--no-js-runtimes", "--no-cache-dir"] {
+            assert!(position(flag).is_some_and(|at| at < link_marker), "{flag}");
+        }
+        let format = position("--format").unwrap();
+        assert!(format + 1 < link_marker);
+        assert!(
+            args[format + 1]
+                .split('/')
+                .all(|choice| choice.ends_with("[protocol!*=rtmp]")),
+            "every format choice refuses rtmp"
+        );
+    }
+
+    #[test]
+    fn arguments_give_yt_dlp_no_ffmpeg_so_it_never_hands_a_stream_to_one() {
+        let args = test_arguments();
+        let location = value_of(&args, "--ffmpeg-location");
+        assert_eq!(location, "/work/no-ffmpeg");
+        assert!(is_inside(Path::new(&location), Path::new("/work")));
+        assert!(
+            args.iter().position(|a| a == "--ffmpeg-location")
+                < args.iter().position(|a| a == "--")
+        );
+    }
+
+    #[test]
+    fn arguments_cap_the_download_size_and_let_yt_dlp_say_so() {
+        let args = test_arguments();
+        assert_eq!(value_of(&args, "--max-filesize"), "12000000000");
+        assert_eq!(MAX_DOWNLOAD_BYTES, 12_000_000_000);
+        let link_marker = args.iter().position(|a| a == "--").unwrap();
+        assert!(
+            args.iter()
+                .position(|a| a == "--no-quiet")
+                .is_some_and(|at| at < link_marker),
+            "yt-dlp prints why it skipped a file only when not quiet"
         );
     }
 
@@ -423,6 +534,14 @@ mod tests {
         );
         assert_eq!(
             site_reason(
+                "ERROR: m3u8 download detected but ffmpeg could not be found. Please install\nERROR: Unable to download video: [Errno 2] No such file or directory: '/work/media.mp4.part'\n",
+                HOST
+            ),
+            Some(DownloadError::UnsupportedStream),
+            "a stream yt-dlp would hand to ffmpeg, as yt-dlp 2026.08.19 says it"
+        );
+        assert_eq!(
+            site_reason(
                 "ERROR: unable to write data: [Errno 28] No space left on device\n",
                 HOST
             ),
@@ -444,6 +563,8 @@ mod tests {
             DownloadError::UnsupportedSite,
             DownloadError::ProtectedStream,
             DownloadError::NoFile,
+            DownloadError::TooBig,
+            DownloadError::UnsupportedStream,
             DownloadError::from(ToolError::DiskFull),
         ]
         .iter()
@@ -456,15 +577,20 @@ mod tests {
                 "yt-dlp does not support this site",
                 "the recording is DRM protected",
                 "yt-dlp did not say where it saved the file",
+                "the recording is larger than 12 GB",
+                "the site sends the recording in a form only ffmpeg could download",
                 "the disk is full"
             ]
         );
     }
 
-    /// The target the fake tools name: a lecture on `HOST`, saved into `/work`.
+    /// The work folder the fake tools run in: one that exists, as a tool starts in it.
+    static WORK_DIR: std::sync::LazyLock<PathBuf> = std::sync::LazyLock::new(std::env::temp_dir);
+
+    /// The target the fake tools name: a lecture on `HOST`, saved into [`WORK_DIR`].
     static WORK: std::sync::LazyLock<Target<'static>> = std::sync::LazyLock::new(|| Target {
         link: "https://video.uni.example/play/1",
-        work_dir: Path::new("/work"),
+        work_dir: &WORK_DIR,
     });
 
     #[test]
@@ -501,16 +627,20 @@ mod tests {
 
         #[test]
         fn reports_progress_and_returns_the_file() {
+            let media = super::WORK_DIR.join("media.mp4");
             let fake = FakeTool::new(
                 "ytdlp-ok",
-                "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-done {\"title\": \" Macro (1) \", \"filepath\": \"/work/media.mp4\"}'",
+                &format!(
+                    "echo 'lectern-progress 50 200 NA'\necho noise\necho 'lectern-progress 200 200 NA'\necho 'lectern-done {{\"title\": \" Macro (1) \", \"filepath\": \"{}\"}}'",
+                    media.display()
+                ),
             );
             let mut seen = Vec::new();
             let done = run(&fake.path(), &[], &Cancel::default(), work(), |p| {
                 seen.push(p)
             })
             .unwrap();
-            assert_eq!(done.file, PathBuf::from("/work/media.mp4"));
+            assert_eq!(done.file, media);
             assert_eq!(done.title.as_deref(), Some("Macro (1)"));
             assert_eq!(
                 seen.iter().map(|p| p.downloaded_bytes).collect::<Vec<_>>(),
@@ -551,6 +681,33 @@ mod tests {
             assert_eq!(err, DownloadError::Tool(ToolError::DiskFull));
         }
 
+        /// As yt-dlp 2026.08.19 prints it with `--no-quiet`, then ends without an error.
+        #[test]
+        fn a_file_over_the_size_cap_is_too_big() {
+            let fake = FakeTool::new(
+                "ytdlp-too-big",
+                "printf '\\r[download] File is larger than max-filesize (177424 bytes > 1000 bytes). Aborting.\\n'\nexit 0",
+            );
+            let err = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
+            assert_eq!(err, DownloadError::TooBig);
+        }
+
+        /// `--no-quiet` prints text the site chooses (its links, titles); only yt-dlp's
+        /// own line counts.
+        #[test]
+        fn the_size_phrase_in_other_text_is_not_the_skip_line() {
+            let media = super::WORK_DIR.join("media.mp4");
+            let fake = FakeTool::new(
+                "ytdlp-phrase",
+                &format!(
+                    "echo '[generic] Extracting URL: https://x.example/File is larger than max-filesize'\necho 'lectern-done {{\"filepath\": \"{}\"}}'",
+                    media.display()
+                ),
+            );
+            let done = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap();
+            assert_eq!(done.file, media);
+        }
+
         #[test]
         fn success_without_a_file_line_is_an_error() {
             let fake = FakeTool::new("ytdlp-nofile", "exit 0");
@@ -571,8 +728,7 @@ mod tests {
 
         /// Runs the real yt-dlp on a video made with ffmpeg, through a `file://` link, so
         /// no network is needed. Needs both programs installed: `cargo test -- --ignored`.
-        /// yt-dlp is given the ffmpeg named by `LECTERN_FFMPEG` if set (the app's own, to
-        /// check it is enough), else the one on the PATH.
+        /// yt-dlp itself is given no ffmpeg, as in the app.
         #[test]
         #[ignore = "needs yt-dlp and ffmpeg installed"]
         fn real_yt_dlp_downloads_a_local_file_with_progress() {
@@ -596,11 +752,7 @@ mod tests {
             let cookies = dir.join("cookies.txt");
             std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
             let link = format!("file://{}", video.display());
-            let ffmpeg = std::env::var_os("LECTERN_FFMPEG").map_or_else(
-                || crate::system::tools::locate(crate::system::tools::Tool::FFMPEG).unwrap(),
-                PathBuf::from,
-            );
-            let mut args = arguments(&link, &cookies, &dir.join("work"), &ffmpeg);
+            let mut args = arguments(&link, &cookies, &dir.join("work"));
             args.insert(0, "--enable-file-urls".into());
 
             let mut seen = Vec::new();
@@ -609,13 +761,10 @@ mod tests {
                 link: &link,
                 work_dir: &work,
             };
-            let done = run(
-                Path::new("yt-dlp"),
-                &args,
-                &Cancel::default(),
-                &target,
-                |p| seen.push(p),
-            )
+            let yt_dlp = crate::system::tools::locate(crate::system::tools::Tool::YT_DLP).unwrap();
+            let done = run(&yt_dlp, &args, &Cancel::default(), &target, |p| {
+                seen.push(p)
+            })
             .unwrap();
 
             assert_eq!(done.file, dir.join("work/media.mp4"));

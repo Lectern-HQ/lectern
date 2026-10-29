@@ -27,7 +27,7 @@ use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, About, SavedFiles};
 use crate::steps::session::{LoginSource, SessionError, SiteLogin};
 use crate::steps::transcribe::{self, Audio, Segment, Whisper};
-use crate::system::process::Cancel;
+use crate::system::process::{Cancel, Program};
 
 /// How often the session is read again while waiting for a new login, after the site said
 /// the one read had expired.
@@ -87,6 +87,16 @@ struct Context<'a> {
     tools: &'a Tools,
     /// Stops the running tool and every later step.
     cancel: &'a Cancel,
+}
+
+impl Context<'_> {
+    /// `program` run in the job's work folder.
+    fn in_work_dir<'p>(&'p self, program: &'p Path) -> Program<'p> {
+        Program {
+            path: program,
+            work_dir: self.request.work_dir,
+        }
+    }
 }
 
 /// The audio ready for transcription: the WAV file and the long silences in it.
@@ -278,12 +288,7 @@ fn fetch<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Downloaded, DownloadError> {
     let request = job.request;
-    let args = download::arguments(
-        request.link,
-        cookies.path(),
-        request.work_dir,
-        &job.tools.ffmpeg,
-    );
+    let args = download::arguments(request.link, cookies.path(), request.work_dir);
     let target = download::Target {
         link: request.link,
         work_dir: request.work_dir,
@@ -306,7 +311,8 @@ fn prepare_audio<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<PathBuf, JobFailure> {
     events.started(StepId::Audio);
-    let wav = audio::make_wav(&job.tools.ffmpeg, media, job.cancel, |p| {
+    let ffmpeg = job.in_work_dir(&job.tools.ffmpeg);
+    let wav = audio::make_wav(ffmpeg, media, job.cancel, |p| {
         events.progress(StepId::Audio, p.done_seconds, p.total_seconds)
     })?;
     events.done(StepId::Audio);
@@ -320,7 +326,8 @@ fn find_silences<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Vec<Silence>, JobFailure> {
     events.started(StepId::Silence);
-    let silences = audio::find_silences(&job.tools.ffmpeg, wav, job.cancel)?;
+    let ffmpeg = job.in_work_dir(&job.tools.ffmpeg);
+    let silences = audio::find_silences(ffmpeg, wav, job.cancel)?;
     events.silences(&silences);
     events.done(StepId::Silence);
     Ok(silences)
@@ -338,6 +345,7 @@ fn transcribe<F: Sink>(
     let heard = Audio {
         wav: &audio.wav,
         silences: &audio.silences,
+        work_dir: job.request.work_dir,
     };
     let segments =
         job.tools
@@ -834,8 +842,9 @@ mod tests {
             let mut tools = unused_tools();
             tools.yt_dlp = yt_dlp.path();
             let mut cookie_paths = Vec::new();
+            let work = TempFolder::new("job-ytdlp-fail");
             let err = run(
-                &request(Path::new("/w"), Path::new("/unused")),
+                &request(&work, Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
                 session(|_: &str| remembered_login(&mut cookie_paths)),

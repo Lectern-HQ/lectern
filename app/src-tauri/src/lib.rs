@@ -107,7 +107,12 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
 /// At start: empties the work folder, moves an old History into the transcripts and names
 /// the window after the app.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    places::clean_work_dir_at_start(app.handle())?;
+    // First, before any cookie is read: the cookie files an earlier run left.
+    quit::clean_up_at_start(
+        lectern_cookie_reader::remove_leftovers,
+        lectern_cookie_reader::clean_up_on_signals,
+    );
+    places::clean_work_dir_at_start(app.handle());
     history::move_old_history_at_start(app.handle());
     let name = app.package_info().name.clone();
     if let Some(window) = app.get_webview_window("main") {

@@ -17,16 +17,22 @@ use crate::settings;
 use crate::steps::save::{self, About, SavedFiles};
 
 /// Moves the old `history.json` in `app`'s data folder into the transcripts' own `.json`,
-/// once. Never stops the app from opening: if it fails, the reason is printed and it is tried
-/// again at the next start.
+/// once, for the transcripts in the [`folders`] History reads already. Never stops the app
+/// from opening: if it fails, the reason is printed and it is tried again at the next start.
 pub fn move_old_history_at_start<R: Runtime>(app: &AppHandle<R>) {
     let moved = places::data_dir(app).and_then(|dir| {
-        migrate::move_old_history(&dir.join(migrate::OLD_FILE_NAME), |folder| {
-            settings::remember_history_folder(app, folder)
-        })
+        migrate::move_old_history(
+            &dir.join(migrate::OLD_FILE_NAME),
+            &folders(app)?,
+            |folder| settings::remember_history_folder(app, folder),
+        )
     });
-    if let Err(reason) = moved {
-        eprintln!("History could not be moved over: {reason}");
+    match moved {
+        Ok(0) => {}
+        Ok(skipped) => {
+            eprintln!("History: {skipped} old entries were outside History's folders, not moved");
+        }
+        Err(reason) => eprintln!("History could not be moved over: {reason}"),
     }
 }
 

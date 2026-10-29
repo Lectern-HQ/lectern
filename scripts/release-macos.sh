@@ -5,15 +5,23 @@
 #   xcrun notarytool store-credentials lectern-notary --apple-id <Apple ID> --team-id <TEAMID>
 # The signing identity is the one Developer ID Application certificate in the keychain, or
 # LECTERN_SIGN_IDENTITY. With --no-build, only the DMG already built is notarized and checked.
-# When the update key exists (~/.tauri/lectern-updater.key, or LECTERN_UPDATE_KEY), the build
-# also makes the signed update archive and latest.json in bundle/updates. The key's password
-# is read from the login Keychain item lectern-updater-key, or asked once if it is not there. scripts/publish-update.sh then publishes them.
+# When the update key exists (~/.tauri/lectern-updater.key, or LECTERN_UPDATE_KEY), the script
+# also packs and signs the update archive and writes latest.json in bundle/updates. The key's
+# password is read from the login Keychain item lectern-updater-key, or asked once if it is not
+# there. The build never sees the key or its password: only the signing step gets them.
+# scripts/publish-update.sh then publishes them.
 set -e
 root=${0:A:h:h}
 profile=${LECTERN_NOTARY_PROFILE:-lectern-notary}
 bundle=$root/app/src-tauri/target/release/bundle
 update_key=${LECTERN_UPDATE_KEY:-$HOME/.tauri/lectern-updater.key}
 site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
+tauri=$root/app/node_modules/.bin/tauri
+# Removed from the build's environment: Tauri notarizes when Apple's credentials are set (the
+# DMG is notarized below instead, app included), and no build step may see the update key.
+build_hidden=(APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
+  TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  TAURI_PRIVATE_KEY TAURI_PRIVATE_KEY_PATH TAURI_PRIVATE_KEY_PASSWORD)
 
 fail() { print -u2 "release: $1"; exit 1; }
 
@@ -25,34 +33,53 @@ identity() {
   print -r -- $found[1]
 }
 
-# Builds the tools and the app, signed. Tauri notarizes only when Apple credentials are in
-# the environment, so they are removed: the DMG is notarized below instead, app included.
+# Installs the locked dependencies, then builds the tools and the app (cargo --locked), signed
+# with identity $1, all without the variables in build_hidden.
 build() {
   cd $root/app
-  env -u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER \
-    -u APPLE_API_KEY_PATH LECTERN_SIGN_IDENTITY=$1 npm run dmg
+  local hide=()
+  for name in $build_hidden; do hide+=(-u $name); done
+  env $hide npm ci
+  env $hide LECTERN_SIGN_IDENTITY=$1 npm run dmg
 }
 
-# Puts the update key and its password in the environment, for the build to sign the
-# update archive with, and sets `signing`. Does nothing without the key.
-use_update_key() {
+# Reads the update key's password into update_password, a shell variable that is not exported,
+# so no build step sees it, and sets `signing`. Does nothing without the key.
+read_update_key() {
   [[ -f $update_key ]] || { print "No update key at $update_key: no update archive."; return }
-  TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$(security find-generic-password -s lectern-updater-key -w 2>/dev/null) ||
-    { read -s "TAURI_SIGNING_PRIVATE_KEY_PASSWORD?Update key password: "; print }
-  export TAURI_SIGNING_PRIVATE_KEY=$(<$update_key) TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  update_password=$(security find-generic-password -s lectern-updater-key -w 2>/dev/null) ||
+    { read -s "update_password?Update key password: "; print }
   signing=1
 }
 
+# Packs the app just built into bundle/macos/Lectern.app.tar.gz and signs it for version $1,
+# which writes Lectern.app.tar.gz.sig. Only this step is given the key (by its path) and its
+# password. The archive holds Lectern.app at its top, as the updater expects, with no extended
+# attributes and no AppleDouble files (COPYFILE_DISABLE), which would break the app's signature
+# once unpacked: the same content as the archive `tauri build` makes with the key.
+sign_update() {
+  local archive=$bundle/macos/Lectern.app.tar.gz
+  rm -f $archive $archive.sig
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf $archive -C $bundle/macos Lectern.app
+  env -u TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$update_password \
+    $tauri signer sign --private-key-path $update_key --app-version $1 $archive ||
+    fail "could not sign the update archive: check the update key's password"
+}
+
 # Copies the update archive to bundle/updates as version $1, writes latest.json for the
-# feed, and checks the app in the archive as the Mac that installs the update will. $2 is the
-# signing identity.
+# feed with the SHA-256 of the DMG $3, and checks the app in the archive as the Mac that
+# installs the update will. $2 is the signing identity. Run after notarize, as stapling
+# changes the DMG.
 make_feed() {
   local archive=$bundle/macos/Lectern.app.tar.gz out=$bundle/updates
   [[ -f $archive.sig ]] || fail "the update archive in $bundle/macos has no signature"
   local name=Lectern_$1_aarch64.app.tar.gz
   local url=https://github.com/$site_repo/releases/download/v$1/$name
   mkdir -p $out && cp $archive $out/$name
-  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md >$out/latest.json
+  # Written beside latest.json and moved over it once complete, so a failed run never
+  # leaves an empty or partial feed.
+  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md $3 >$out/latest.json.new
+  mv $out/latest.json.new $out/latest.json
   local unpacked=$(mktemp -d)
   tar -xzf $out/$name -C $unpacked
   check_app $unpacked/Lectern.app $2
@@ -91,12 +118,15 @@ check_app() {
 }
 
 who=$(identity)
-[[ $1 == --no-build ]] || { use_update_key; build $who }
+[[ $1 == --no-build ]] || { read_update_key; build $who }
 dmgs=($bundle/dmg/Lectern_*_aarch64.dmg(N))
 (( ${#dmgs} == 1 )) || fail "expected one DMG in $bundle/dmg, found ${#dmgs}"
+dmg_name=${dmgs[1]:t}
+version=${${dmg_name#Lectern_}%_aarch64.dmg}
+# Only the app this run built is signed as an update, before the wait for Apple, so a wrong
+# password shows at once. With --no-build, the app may be of another version: no update.
+if [[ -n $signing ]]; then sign_update $version; fi
 notarize $dmgs[1] $who
 check $dmgs[1] $who
-# Only an archive this build signed: one left from an earlier build may be of another version.
-dmg_name=${dmgs[1]:t}
-[[ -n $signing ]] && make_feed ${${dmg_name#Lectern_}%_aarch64.dmg} $who
+if [[ -n $signing ]]; then make_feed $version $who $dmgs[1]; fi
 print "Ready to publish: $dmgs[1]"

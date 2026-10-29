@@ -8,11 +8,13 @@ mod naming;
 mod reading;
 mod stored;
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use crate::shared::is_export_format;
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
+use crate::system::new_file;
 
 pub use formats::to_txt;
 use formats::{to_srt, to_vtt};
@@ -72,9 +74,13 @@ impl SavedFiles {
     }
 }
 
-/// Writes the four files into `out_dir` (created if needed), the `.json` with `about`. If
-/// one cannot be written, the ones this call already wrote are removed, so a transcript is
-/// saved whole or not at all; the file that could not be written, and any other, is left.
+/// The end of the new file [`replace`] fills beside the one it replaces.
+const FRESH_SUFFIX: &str = "new";
+
+/// Writes the four files into `out_dir` (created if needed), the `.json` with `about`. Each
+/// is a new file: a name already taken, by a link too, is an error, never written through.
+/// If one cannot be written, the ones this call already wrote are removed, so a transcript
+/// is saved whole or not at all; the file that could not be written, and any other, is left.
 pub fn write(
     out_dir: &Path,
     stem: &str,
@@ -104,10 +110,10 @@ fn write_each<'f>(
 ) -> Result<(), (std::io::Error, Vec<&'f Path>)> {
     let each: [(&Path, &dyn Fn() -> std::io::Result<()>); 4] = [
         (&files.txt, &|| {
-            std::fs::write(&files.txt, to_txt(segments, silences))
+            new_file::write(&files.txt, to_txt(segments, silences))
         }),
-        (&files.srt, &|| std::fs::write(&files.srt, to_srt(segments))),
-        (&files.vtt, &|| std::fs::write(&files.vtt, to_vtt(segments))),
+        (&files.srt, &|| new_file::write(&files.srt, to_srt(segments))),
+        (&files.vtt, &|| new_file::write(&files.vtt, to_vtt(segments))),
         (&files.json, &|| {
             stored::write_json(files, about, segments, silences)
         }),
@@ -121,28 +127,32 @@ fn write_each<'f>(
 }
 
 /// The name to suggest for exporting `source` into `dir`: its own, or with ` (2)`, ` (3)`...
-/// when a file in `dir` has that name.
+/// when something in `dir` has that name.
 pub fn export_name(source: &Path, dir: &Path) -> String {
     let stem = source.file_stem().unwrap_or_default().to_string_lossy();
     let extension = source.extension().unwrap_or_default().to_string_lossy();
     let named = |stem: &str| format!("{stem}.{extension}");
-    named(&naming::free_stem(&stem, |s| dir.join(named(s)).exists()))
+    named(&naming::free_stem(&stem, |s| {
+        new_file::is_taken(&dir.join(named(s)))
+    }))
 }
 
 /// Copies the transcript file `source` to `target` (see [`replace`]): choosing the
 /// transcript itself leaves it as it was instead of emptying it.
 pub fn export(source: &Path, target: &Path) -> std::io::Result<()> {
-    replace(target, |fresh| std::fs::copy(source, fresh).map(|_| ()))
+    replace(target, |mut fresh| {
+        std::io::copy(&mut File::open(source)?, &mut fresh).map(drop)
+    })
 }
 
-/// Puts a new `target` in place: `write` fills a new file beside it, which is then renamed
-/// over `target`, so a crash or a failed write never leaves it half written. The new file is
-/// removed if anything fails.
-fn replace(target: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
-    let mut fresh = target.as_os_str().to_owned();
-    fresh.push(".new");
-    let fresh = PathBuf::from(fresh);
-    let done = write(&fresh).and_then(|()| std::fs::rename(&fresh, target));
+/// Puts a new `target` in place: `write` fills a new file beside it, `.<random>.new`, never
+/// through a link (see [`new_file::create`]), which is then renamed over `target`, so a
+/// crash or a failed write never leaves it half written. The new file's name does not grow
+/// with `target`'s, so a name near the length limit works too. The new file is removed if
+/// anything fails.
+fn replace(target: &Path, write: impl FnOnce(File) -> std::io::Result<()>) -> std::io::Result<()> {
+    let fresh = target.with_file_name(format!(".{}.{FRESH_SUFFIX}", new_file::unguessable()));
+    let done = write(new_file::create(&fresh)?).and_then(|()| std::fs::rename(&fresh, target));
     if done.is_err() {
         let _ = std::fs::remove_file(&fresh);
     }
@@ -170,19 +180,37 @@ pub fn kept_name(media: &Path, stem: &str) -> String {
 }
 
 /// Moves the downloaded recording `media` into `out_dir` as `stem` with its own extension,
-/// next to the transcript. Never replaces a file: an existing one is an error. Across disks,
-/// it is copied, then removed.
+/// next to the transcript. Never replaces anything there, a link too: a taken name is an
+/// error. Across disks, or where a file cannot have two names, it is copied. The original is
+/// then removed if it can be; if not, it is only reported, as the recording is kept and the
+/// work folder is emptied anyway.
 pub fn keep_media(media: &Path, out_dir: &Path, stem: &str) -> std::io::Result<PathBuf> {
+    keep_media_with(media, out_dir, stem, |from, to| {
+        std::fs::hard_link(from, to)
+    })
+}
+
+/// [`keep_media`], giving the recording its second name with `link`; tests pass one that
+/// fails, as across disks.
+fn keep_media_with(
+    media: &Path,
+    out_dir: &Path,
+    stem: &str,
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<PathBuf> {
     let kept = out_dir.join(kept_name(media, stem));
-    if kept.exists() {
+    if new_file::is_taken(&kept) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
             format!("{} already exists", kept.display()),
         ));
     }
-    if std::fs::rename(media, &kept).is_err() {
-        std::fs::copy(media, &kept)?;
-        std::fs::remove_file(media)?;
+    // A second name, unlike a rename, fails if something took `kept` since the check.
+    if link(media, &kept).is_err() {
+        new_file::copy(media, &kept)?;
+    }
+    if let Err(e) = std::fs::remove_file(media) {
+        eprintln!("the downloaded recording is kept but could not be removed: {e}");
     }
     Ok(kept)
 }
@@ -235,6 +263,9 @@ mod tests {
     use crate::testing::TempFolder;
     use formats::tests::seg;
 
+    /// A file name's stem this long, with `.txt`, is just under the 255 bytes a name may have.
+    const LONG_STEM_BYTES: usize = 246;
+
     #[test]
     fn writing_creates_four_files_and_never_overwrites() {
         let dir = TempFolder::new("save");
@@ -267,38 +298,31 @@ mod tests {
         assert!(files.vtt.is_dir(), "what was there before is left");
     }
 
-    /// Makes `path` a file with `text` that cannot be written to.
-    #[cfg(unix)]
-    fn read_only(path: &Path, text: &str) {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::write(path, text).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o444)).unwrap();
-    }
-
-    #[cfg(unix)]
     #[test]
     fn a_failed_write_removes_only_the_files_it_wrote() {
         let dir = TempFolder::new("save-partial-own");
         let files = SavedFiles::at(&dir, "s");
-        std::fs::write(&files.json, "the user's").unwrap();
-        read_only(&files.vtt, "the user's too");
-        assert!(write(&dir, "s", &about_of(1, "Hi"), &[], &[]).is_err());
+        std::fs::write(&files.vtt, "the user's").unwrap();
+        std::fs::write(&files.json, "the user's too").unwrap();
+        let err = write(&dir, "s", &about_of(1, "Hi"), &[], &[]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
         assert!(!files.txt.exists() && !files.srt.exists());
+        assert_eq!(std::fs::read_to_string(&files.vtt).unwrap(), "the user's");
         assert_eq!(
-            std::fs::read_to_string(&files.vtt).unwrap(),
+            std::fs::read_to_string(&files.json).unwrap(),
             "the user's too"
         );
-        assert_eq!(std::fs::read_to_string(&files.json).unwrap(), "the user's");
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_file_that_cannot_be_written_is_never_removed() {
         let dir = TempFolder::new("save-partial-first");
         let files = SavedFiles::at(&dir, "s");
-        read_only(&files.txt, "the user's");
-        assert!(write(&dir, "s", &about_of(1, "Hi"), &[], &[]).is_err());
+        std::fs::write(&files.txt, "the user's").unwrap();
+        let err = write(&dir, "s", &about_of(1, "Hi"), &[], &[]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(&files.txt).unwrap(), "the user's");
+        assert!(!files.srt.exists() && !files.vtt.exists() && !files.json.exists());
     }
 
     #[test]
@@ -377,6 +401,110 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "the transcript");
         assert!(export(&dir.join("gone.txt"), &other).is_err());
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "the transcript");
-        assert!(!dir.join("old.txt.new").exists());
+        assert_eq!(
+            std::fs::read_dir(&*dir).unwrap().count(),
+            2,
+            "no new file left"
+        );
+    }
+
+    /// A link planted at `at`, to `victim` in a folder of its own that is not there yet.
+    #[cfg(unix)]
+    fn plant_link(at: &Path, victim: &Path) {
+        std::os::unix::fs::symlink(victim, at).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_takes_its_name_and_is_never_written_through() {
+        let dir = TempFolder::new("save-link");
+        let outside = TempFolder::new("save-link-outside");
+        let victim = outside.join("victim");
+        plant_link(&dir.join("2026-10-14 Macro.srt"), &victim);
+        assert_eq!(
+            file_stem(&dir, "2026-10-14", "Macro", None),
+            "2026-10-14 Macro (2)"
+        );
+        let source = dir.join("2026-10-14 Macro.srt");
+        assert_eq!(export_name(&source, &dir), "2026-10-14 Macro (2).srt");
+        let err = write(&dir, "2026-10-14 Macro", &about_of(1, "Macro"), &[], &[]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        let files = SavedFiles::at(&dir, "2026-10-14 Macro");
+        assert!(!files.txt.exists(), "the file written before the link is removed");
+        assert!(files.srt.is_symlink(), "the planted link is left alone");
+        assert!(
+            std::fs::symlink_metadata(&victim).is_err(),
+            "nothing made through the link"
+        );
+        plant_link(&dir.join("s.mp4"), &victim);
+        let media = dir.join("media.mp4");
+        std::fs::write(&media, b"video").unwrap();
+        let err = keep_media(&media, &dir, "s").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(std::fs::symlink_metadata(&victim).is_err());
+        assert_eq!(
+            std::fs::read(&media).unwrap(),
+            b"video",
+            "the recording stays"
+        );
+    }
+
+    #[test]
+    fn exporting_to_a_name_near_the_length_limit_works() {
+        let dir = TempFolder::new("export-long");
+        let source = dir.join("s.txt");
+        std::fs::write(&source, "the transcript").unwrap();
+        let target = dir.join(format!("{}.txt", "a".repeat(LONG_STEM_BYTES)));
+        export(&source, &target).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "the transcript");
+        assert_eq!(
+            std::fs::read_dir(&*dir).unwrap().count(),
+            2,
+            "no new file left"
+        );
+    }
+
+    #[test]
+    fn a_recording_that_cannot_get_a_second_name_is_copied() {
+        let dir = TempFolder::new("keep-copy");
+        let media = dir.join("media.mp4");
+        std::fs::write(&media, b"video").unwrap();
+        let no_link = |_: &Path, _: &Path| Err(std::io::ErrorKind::CrossesDevices.into());
+        let kept = keep_media_with(&media, &dir, "s", no_link).unwrap();
+        assert_eq!(std::fs::read(&kept).unwrap(), b"video");
+        assert!(!media.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_kept_recording_is_kept_even_if_the_original_cannot_be_removed() {
+        use std::os::unix::fs::PermissionsExt;
+        let [work, out] = [TempFolder::new("keep-work"), TempFolder::new("keep-out")];
+        let media = work.join("media.mp4");
+        std::fs::write(&media, b"video").unwrap();
+        std::fs::set_permissions(&*work, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let kept = keep_media(&media, &out, "s");
+        std::fs::set_permissions(&*work, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(std::fs::read(kept.unwrap()).unwrap(), b"video");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exporting_never_writes_through_a_planted_new_file() {
+        let dir = TempFolder::new("export-link");
+        let outside = TempFolder::new("export-link-outside");
+        let victim = outside.join("victim");
+        std::fs::write(&victim, "keep me").unwrap();
+        let source = dir.join("s.txt");
+        std::fs::write(&source, "the transcript").unwrap();
+        let target = dir.join("export.txt");
+        plant_link(&dir.join("export.txt.new"), &victim);
+        export(&source, &target).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "the transcript");
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me");
+        assert!(
+            dir.join("export.txt.new").is_symlink(),
+            "the planted link is left alone"
+        );
     }
 }

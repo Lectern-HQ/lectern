@@ -205,8 +205,9 @@ const releaseConfig = {
       hardenedRuntime: true,
       entitlements: ENTITLEMENTS,
     },
-    // With the update signing key (TAURI_SIGNING_PRIVATE_KEY), the build also makes the
-    // update archive and its signature for the update feed (docs/RELEASING.md).
+    // Only for a manual `npm run dmg` with TAURI_SIGNING_PRIVATE_KEY set: the build then also
+    // makes a signed update archive. A release never does this: scripts/release-macos.sh builds
+    // without the key and signs the archive in a step of its own (docs/RELEASING.md).
     createUpdaterArtifacts: Boolean(process.env.TAURI_SIGNING_PRIVATE_KEY),
   },
 };

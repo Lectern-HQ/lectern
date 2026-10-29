@@ -9,6 +9,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
 
 use crate::shared::is_offered_language;
+use crate::system::new_file;
 
 /// The settings file, in the app's data folder.
 #[cfg(not(test))]
@@ -33,7 +34,8 @@ const LICENCE_KEY: &str = "licenceKey";
 /// systems where it is not kept in a store of their own (`licence/vault.rs`).
 #[cfg(any(test, not(target_os = "macos")))]
 const LICENCE_RECORD: &str = "licenceRecord";
-/// The file written and removed to check that Lectern can write in a chosen folder.
+/// The start of the file's name written and removed to check that Lectern can write in a
+/// chosen folder; the rest of the name is random (see [`new_file::unguessable`]).
 const WRITE_CHECK: &str = ".lectern-write-check";
 
 /// The browser the user chose, if any and if this version still knows it.
@@ -181,14 +183,14 @@ fn path_text(folder: &Path) -> Result<&str, String> {
         .ok_or_else(|| "the folder's name cannot be saved".to_owned())
 }
 
-/// Whether `folder` is an existing folder Lectern can write in: writes a small file there
-/// and removes it.
+/// Whether `folder` is an existing folder Lectern can write in: creates a new, empty file
+/// there under a random name, never through a link (see [`new_file::create`]), and removes it.
 fn check_writable(folder: &Path) -> Result<(), String> {
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("the folder does not exist".into());
     }
-    let probe = folder.join(WRITE_CHECK);
-    std::fs::write(&probe, b"")
+    let probe = folder.join(format!("{WRITE_CHECK}-{}", new_file::unguessable()));
+    new_file::write(&probe, b"")
         .and_then(|()| std::fs::remove_file(&probe))
         .map_err(|e| format!("cannot write in this folder: {e}"))
 }
@@ -302,8 +304,9 @@ pub mod tests {
         let folder = crate::testing::TempFolder::new("settings-output");
         choose_output_folder(handle, &folder).unwrap();
         assert_eq!(output_folder(handle).as_deref(), Some(&*folder));
-        assert!(
-            !folder.join(WRITE_CHECK).exists(),
+        assert_eq!(
+            std::fs::read_dir(&*folder).unwrap().count(),
+            0,
             "the check leaves nothing behind"
         );
         assert_eq!(
@@ -324,6 +327,26 @@ pub mod tests {
         let err = choose_output_folder(app.handle(), &folder).unwrap_err();
         std::fs::set_permissions(&*folder, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert!(err.starts_with("cannot write in this folder"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_write_check_never_writes_through_a_planted_link() {
+        let app = app();
+        let folder = crate::testing::TempFolder::new("settings-link");
+        let outside = crate::testing::TempFolder::new("settings-link-outside");
+        let victim = outside.join("victim");
+        std::os::unix::fs::symlink(&victim, folder.join(WRITE_CHECK)).unwrap();
+        choose_output_folder(app.handle(), &folder).unwrap();
+        assert!(
+            std::fs::symlink_metadata(&victim).is_err(),
+            "nothing made through the link"
+        );
+        assert_eq!(
+            std::fs::read_dir(&*folder).unwrap().count(),
+            1,
+            "only the link is left"
+        );
     }
 
     #[test]

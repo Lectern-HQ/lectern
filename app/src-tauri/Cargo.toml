@@ -38,9 +38,10 @@ ring = { version = "0.17", default-features = false }
 tokio = { version = "1", default-features = false, features = ["macros", "time"] }
 zeroize = "1"
 
-# Starts each tool at a lower priority (system/priority.rs); already in the tree through fs4.
+# Starts each tool at a lower priority (system/priority.rs) and opens new files without
+# following a link (system/new_file.rs); already in the tree through fs4.
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", default-features = false, features = ["process", "std"] }
+rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 
 # Keeps the licence's record in the user's Keychain (licence/vault.rs); already in the tree
 # through lectern-cookie-reader.
@@ -49,3 +50,8 @@ security-framework = { version = "3", default-features = false }
 
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }
+
+# The speech models are checked by SHA-256 (system/hashed.rs); unoptimised, hashing 1.6 GB
+# would take minutes in development builds.
+[profile.dev.package.sha2]
+opt-level = 3
