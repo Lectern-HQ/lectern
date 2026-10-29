@@ -36,9 +36,11 @@ async function sha256Of(path) {
   return hash.digest("hex");
 }
 
-/** The SHA-256 of the DMG at `path`; stops with its path if it is missing or cannot be read. */
+/** The SHA-256 of the DMG at `path`; stops with its path if it is missing, not a file, or cannot be read. */
 async function dmgSha256(path) {
-  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) fail(`the DMG ${path} is missing`);
+  const stats = statSync(path, { throwIfNoEntry: false });
+  if (!stats) fail(`the DMG ${path} is missing`);
+  if (!stats.isFile()) fail(`the DMG ${path} is not a file`);
   try {
     return await sha256Of(path);
   } catch (error) {

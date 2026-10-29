@@ -5,7 +5,8 @@
 # archive and the DMG, the changelog's section as notes. Then latest.json goes into the
 # website's folder (LECTERN_SITE_DIR) as public/updates/latest.json, committed with a copy of
 # CHANGELOG.md once the site builds with them, and pushed to main, which deploys the site.
-# Last, it waits until the feed the app reads names the version. The release comes first because latest.json links to the archive in it.
+# Last, it waits until the feed the app reads names the version. The release comes first
+# because latest.json links to the archive in it.
 set -e
 root=${0:A:h:h}
 bundle=$root/app/src-tauri/target/release/bundle
@@ -20,6 +21,9 @@ wait_seconds=15
 
 fail() { print -u2 "publish: $1"; exit 1; }
 
+# Prints the SHA-256 of the file $1, in lower-case hex.
+sha256_of() { print -r -- ${${(z)"$(shasum -a 256 $1)"}[1]}; }
+
 # Checks that the files of version $1 are built, that latest.json names it, and that the
 # DMG's SHA-256 in latest.json is that of the DMG to upload.
 check_built() {
@@ -27,9 +31,9 @@ check_built() {
     [[ -f $file ]] || fail "$file is missing: run scripts/release-macos.sh first"
   done
   [[ $(node -p "require('$feed').version") == $1 ]] || fail "$feed is for another version"
-  local want=$(node -p "require('$feed').platforms['darwin-aarch64'].dmg_sha256")
-  local got=${${(z)"$(shasum -a 256 $dmg)"}[1]}
-  [[ $want == $got ]] || fail "$feed gives the DMG's SHA-256 as $want, but $dmg has $got:
+  local want=$(node -p "require('$feed').platforms?.['darwin-aarch64']?.dmg_sha256 ?? ''" 2>/dev/null)
+  local got=$(sha256_of $dmg)
+  [[ $want == $got ]] || fail "$feed gives the DMG's SHA-256 as ${want:-nothing}, but $dmg has $got:
   run scripts/release-macos.sh again"
 }
 
@@ -41,10 +45,28 @@ check_site() {
   git -C $site_dir pull --ff-only -q
 }
 
-# Makes the release v$1 with the archive and the DMG, unless an earlier run made it.
+# Prints the SHA-256 of the DMG in release v$1: GitHub's digest of the asset, or, when it
+# gives none, the SHA-256 of a download of it. Prints nothing if the release has no such DMG.
+release_dmg_sha256() {
+  local name=${dmg:t}
+  local digest=$(gh release view v$1 -R $site_repo --json assets \
+    --jq ".assets[] | select(.name == \"$name\") | .digest // \"\"")
+  if [[ $digest == sha256:* ]]; then print -r -- ${digest#sha256:}; return; fi
+  local folder=$(mktemp -d)
+  if gh release download v$1 -R $site_repo --pattern $name --dir $folder 2>/dev/null; then
+    sha256_of $folder/$name
+  fi
+  rm -f $folder/$name && rmdir $folder
+}
+
+# Makes the release v$1 with the archive and the DMG, unless an earlier run made it. A
+# release already made is kept only if its DMG is the one built here.
 release() {
   if gh release view v$1 -R $site_repo >/dev/null 2>&1; then
-    print "Release v$1 already exists: kept as it is."
+    local published=$(release_dmg_sha256 $1)
+    [[ $published == $(sha256_of $dmg) ]] || fail "release v$1 already exists, but its ${dmg:t}
+  (SHA-256 ${published:-not found}) is not $dmg: delete the release or upload this DMG to it"
+    print "Release v$1 already exists, with this DMG: kept as it is."
     return
   fi
   local notes=$(mktemp)
@@ -53,14 +75,26 @@ release() {
   rm $notes
 }
 
+# Puts each of site_files back as it is in the website's last commit, or removes it if
+# that commit does not have it.
+restore_site() {
+  for file in $site_files; do
+    if git -C $site_dir cat-file -e HEAD:$file 2>/dev/null; then
+      git -C $site_dir checkout -q HEAD -- $file
+    else
+      rm -f $site_dir/$file
+    fi
+  done
+}
+
 # Builds the website with the files just copied in (its locked dependencies first), so a
-# feed its build rejects never reaches main. If the build fails, the website's copies of
-# site_files are put back as they were and the script stops before committing.
+# feed its build rejects never reaches main. If either step fails, site_files are put back
+# and the script stops before committing.
 build_site() {
-  if (cd $site_dir && npm ci --silent && npm run build); then return; fi
-  git -C $site_dir checkout -q HEAD -- $site_files ||
-    print -u2 "publish: could not put back $site_files in $site_dir"
-  fail "the website does not build with this latest.json: nothing was committed or pushed"
+  (cd $site_dir && npm ci --silent) ||
+    { restore_site; fail "npm ci failed in $site_dir: nothing was committed or pushed"; }
+  (cd $site_dir && npm run build) ||
+    { restore_site; fail "the website does not build with this latest.json: nothing was committed or pushed"; }
 }
 
 # Commits latest.json and the changelog for version $1 to the website, once it builds with

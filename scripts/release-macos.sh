@@ -76,7 +76,10 @@ make_feed() {
   local name=Lectern_$1_aarch64.app.tar.gz
   local url=https://github.com/$site_repo/releases/download/v$1/$name
   mkdir -p $out && cp $archive $out/$name
-  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md $3 >$out/latest.json
+  # Written beside latest.json and moved over it once complete, so a failed run never
+  # leaves an empty or partial feed.
+  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md $3 >$out/latest.json.new
+  mv $out/latest.json.new $out/latest.json
   local unpacked=$(mktemp -d)
   tar -xzf $out/$name -C $unpacked
   check_app $unpacked/Lectern.app $2
