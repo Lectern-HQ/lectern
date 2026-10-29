@@ -12,7 +12,8 @@
 //
 // Tauri signs the app and each single-file tool. A folder tool (yt-dlp) is signed here,
 // every program and library in it, and bundled so that Tauri leaves those signatures as
-// they are. Nothing is signed with library validation off.
+// they are. With a Developer ID, nothing is signed with library validation off; an ad hoc
+// build turns it off for the folder tool's program alone (see AD_HOC_ENTITLEMENTS).
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -55,6 +56,20 @@ const FRAMEWORK_VERSION = /^.*\.framework\/Versions\/[^/]+(?=\/)/;
 const MACH_O = new Set(["cefaedfe", "cffaedfe", "cafebabe", "cafebabf"]);
 /** How many bytes `MACH_O` looks at. */
 const MAGIC_LENGTH = 4;
+/** One entry of `zipinfo`'s listing: its mode, its unpacked size and its name. */
+const ZIP_ENTRY = /^(\S{10})\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\S+\s+\S+\s+\S+\s(.+)$/;
+/** The line of `zipinfo`'s listing that counts the entries. */
+const ZIP_COUNT = /number of entries: (\d+)/;
+/**
+ * Entitlements for the program of a folder tool in an ad hoc build only: library validation
+ * off. An ad hoc signature carries no team, so with validation on macOS refuses the tool's
+ * own libraries ("different Team IDs") and the tool cannot start. A build signed with a
+ * Developer ID never gets them: there the tool and its libraries share the team.
+ */
+const AD_HOC_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>
+`;
 
 /** Runs `program` with `args`, showing its output, and stops on failure. */
 function run(program, args, options = {}) {
@@ -202,8 +217,35 @@ function relink(path, link) {
   symlinkSync(link, path);
 }
 
+/**
+ * Fails unless `archive` is still the pinned file and unpacks only inside its folder: no
+ * absolute name or `..`, nothing but plain files and folders (`relink` makes the links),
+ * and no more than the pinned size in all.
+ */
+function checkArchive(tool, archive) {
+  const actual = sha256(archive);
+  if (actual !== tool.sha256) throw new Error(`${tool.program}: SHA-256 ${actual}, pinned ${tool.sha256}`);
+  const listing = output("zipinfo", [archive]);
+  const listed = listing.split("\n").map((line) => line.match(ZIP_ENTRY)).filter(Boolean);
+  if (String(listed.length) !== listing.match(ZIP_COUNT)?.[1]) {
+    throw new Error(`${tool.program}: could not read every entry of the archive`);
+  }
+  let total = 0;
+  for (const [, mode, size, name] of listed) {
+    if (name.startsWith("/") || name.split("/").includes("..")) {
+      throw new Error(`${tool.program}: ${name} would unpack outside its folder`);
+    }
+    if (!/^[-d]/.test(mode)) throw new Error(`${tool.program}: ${name} is not a plain file or folder`);
+    total += Number(size);
+  }
+  if (total > tool.unpackedSize) {
+    throw new Error(`${tool.program}: unpacks to ${total} bytes, pinned ${tool.unpackedSize}`);
+  }
+}
+
 /** Unpacks the folder tool `archive` into `folder`, its program named after the tool. */
 function unpack(tool, archive, folder) {
+  checkArchive(tool, archive);
   rmSync(folder, { recursive: true, force: true });
   run("ditto", ["-x", "-k", archive, folder]);
   renameSync(join(folder, tool.executable), join(folder, tool.program));
@@ -220,8 +262,22 @@ function signFolder(tool, folder) {
   const versions = new Set(machO.map((file) => file.match(FRAMEWORK_VERSION)?.[0]).filter(Boolean));
   for (const file of machO.filter((f) => !FRAMEWORK_VERSION.test(f))) sign(join(folder, file));
   for (const version of versions) sign(join(folder, version));
-  sign(join(folder, tool.program), ["--identifier", tool.program]);
+  signProgram(tool, folder);
   for (const file of [...machO, tool.program]) run("codesign", ["--verify", "--strict", join(folder, file)]);
+}
+
+/** Signs the program of the folder tool at `folder`; ad hoc, with AD_HOC_ENTITLEMENTS. */
+function signProgram(tool, folder) {
+  const options = ["--identifier", tool.program];
+  if (IDENTITY !== AD_HOC) return sign(join(folder, tool.program), options);
+  const dir = mkdtempSync(join(tmpdir(), "lectern-entitlements-"));
+  try {
+    const entitlements = join(dir, "ad-hoc.plist");
+    writeFileSync(entitlements, AD_HOC_ENTITLEMENTS);
+    sign(join(folder, tool.program), [...options, "--entitlements", entitlements]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** How each kind of tool in tools.json is made. */
