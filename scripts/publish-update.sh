@@ -3,8 +3,9 @@
 #   zsh scripts/publish-update.sh <version>
 # First a release v<version> of the website's repository (LECTERN_SITE_REPO) with the update
 # archive and the DMG, the changelog's section as notes. Then latest.json goes into the
-# website's folder (LECTERN_SITE_DIR) as public/updates/latest.json, committed with a copy of
-# CHANGELOG.md once the site builds with them, and pushed to main, which deploys the site.
+# website's folder (LECTERN_SITE_DIR) as public/updates/latest.json, committed with copies of
+# CHANGELOG.md, app/shared/plans.json (without its payment links) and app/shared/languages.json
+# once the site builds with them, and pushed to main, which deploys the site.
 # Last, it waits until the feed the app reads names the version. The release comes first
 # because latest.json links to the archive in it.
 set -e
@@ -13,7 +14,8 @@ bundle=$root/app/src-tauri/target/release/bundle
 site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
 site_dir=${LECTERN_SITE_DIR:-$root/../Lectern_web}
 # The website's files this script writes, relative to site_dir.
-site_files=(public/updates/latest.json src/content/CHANGELOG.md)
+site_files=(public/updates/latest.json src/content/CHANGELOG.md src/content/app-plans.json
+  src/content/app-languages.json)
 feed_url=$(node -p "require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]")
 # GitHub Pages deploys in a minute or two and caches for ten.
 wait_tries=60
@@ -24,17 +26,29 @@ fail() { print -u2 "publish: $1"; exit 1; }
 # Prints the SHA-256 of the file $1, in lower-case hex.
 sha256_of() { print -r -- ${${(z)"$(shasum -a 256 $1)"}[1]}; }
 
-# Checks that the files of version $1 are built, that latest.json names it, and that the
-# DMG's SHA-256 in latest.json is that of the DMG to upload.
+# Checks that the files of version $1 are built, that latest.json names it and the DMG's
+# link, and that the DMG's SHA-256 in latest.json is that of the DMG to upload.
 check_built() {
   for file in $archive $feed $dmg; do
     [[ -f $file ]] || fail "$file is missing: run scripts/release-macos.sh first"
   done
   [[ $(node -p "require('$feed').version") == $1 ]] || fail "$feed is for another version"
-  local want=$(node -p "require('$feed').platforms?.['darwin-aarch64']?.dmg_sha256 ?? ''" 2>/dev/null)
+  [[ -n $(feed_field dmg_url) ]] || fail "$feed has no dmg_url: run scripts/release-macos.sh again"
+  local want=$(feed_field dmg_sha256)
   local got=$(sha256_of $dmg)
   [[ $want == $got ]] || fail "$feed gives the DMG's SHA-256 as ${want:-nothing}, but $dmg has $got:
   run scripts/release-macos.sh again"
+}
+
+# Prints the field $1 of latest.json's darwin-aarch64 platform, or nothing if it has none.
+feed_field() {
+  node -p "require('$feed').platforms?.['darwin-aarch64']?.$1 ?? ''" 2>/dev/null
+}
+
+# Checks that the archive and the DMG answer at the links latest.json gives.
+check_links() {
+  curl -sfIL -o /dev/null "$(feed_field url)" || fail "the archive is not at the link latest.json gives"
+  curl -sfIL -o /dev/null "$(feed_field dmg_url)" || fail "the DMG is not at the link latest.json gives"
 }
 
 # Checks that the website's folder is clean and on main, then brings it up to date.
@@ -97,14 +111,18 @@ build_site() {
     { restore_site; fail "the website does not build with this latest.json: nothing was committed or pushed"; }
 }
 
-# Commits latest.json and the changelog for version $1 to the website, once it builds with
-# them, and pushes them. The site's /changelog page shows its copy of the changelog, as its
-# build cannot read this repo.
+# Commits latest.json, the changelog, the plans and the languages for version $1 to the
+# website, once it builds with them, and pushes them. The site shows its copies (the
+# /changelog page, the prices, the plans' notes, the languages), as its build cannot read
+# this repo. The plans go without their payment links: the site keeps its own.
 publish_feed() {
   local target=$site_dir/public/updates/latest.json
   mkdir -p ${target:h}
   cp $feed $target
   cp $root/CHANGELOG.md $site_dir/src/content/CHANGELOG.md
+  node $root/scripts/site-plans.mjs $root/app/shared/plans.json >$site_dir/src/content/app-plans.json &&
+    cp $root/app/shared/languages.json $site_dir/src/content/app-languages.json ||
+    { restore_site; fail "could not copy the plans and the languages into $site_dir: nothing was committed or pushed"; }
   build_site
   git -C $site_dir add $site_files
   git -C $site_dir commit -q -m "chore: publish the update to Lectern $1"
@@ -131,7 +149,6 @@ dmg=$bundle/dmg/Lectern_${version}_aarch64.dmg
 check_built $version
 check_site
 release $version
-curl -sfIL -o /dev/null "$(node -p "require('$feed').platforms['darwin-aarch64'].url")" ||
-  fail "the archive is not at the link latest.json gives"
+check_links
 publish_feed $version
 wait_live $version

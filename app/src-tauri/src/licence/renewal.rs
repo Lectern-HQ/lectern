@@ -15,8 +15,8 @@ use crate::system::http::{Answer, Client};
 /// Where the licence service renews keys.
 pub const RENEW_URL: &str = "https://licence.lecternstudy.com/renew";
 /// How long before its end date a key is renewed: the days the licence service adds after
-/// the paid period.
-const RENEW_BEFORE: TimeDelta = TimeDelta::days(7);
+/// the paid period (`graceDays` in `contract.json`, which a test ties it to).
+pub(super) const RENEW_BEFORE: TimeDelta = TimeDelta::days(7);
 /// How long before its end date the window asks the user to go online, when renewing
 /// could not reach the licence service.
 pub const WARN_BEFORE: TimeDelta = TimeDelta::days(3);

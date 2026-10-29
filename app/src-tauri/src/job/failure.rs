@@ -414,6 +414,10 @@ mod tests {
                 tool: Tool::FFMPEG.file_name()
             }
         );
+        assert_eq!(
+            serde_json::to_value(missing).unwrap(),
+            json!({"kind": "toolMissing", "tool": Tool::FFMPEG.file_name()})
+        );
     }
 
     #[test]

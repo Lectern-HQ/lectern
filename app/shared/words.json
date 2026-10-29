@@ -3,5 +3,6 @@
   "breakSkipped": "Break skipped, {minutes} min",
   "noBreak": "No break found",
   "stopDiscards": "{app} will stop now and delete the files it made so far.",
-  "keepsDownload": "What was downloaded is kept, and the download continues where it stopped next time."
+  "keepsDownload": "What was downloaded is kept, and the download continues where it stopped next time.",
+  "keepsTranscripts": "Everything you have already transcribed stays here, and you can open it any time."
 }

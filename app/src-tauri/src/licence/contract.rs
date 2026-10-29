@@ -12,7 +12,7 @@ use serde::Deserialize;
 
 use super::key::tests::at;
 use super::key::{self, Licence, NotAKey, Plan};
-use super::renewal::{self, Outcome, RENEW_URL};
+use super::renewal::{self, Outcome, RENEW_BEFORE, RENEW_URL};
 use crate::system::http::Client;
 use crate::testing::server::{Behaviour, Server};
 
@@ -213,6 +213,11 @@ fn a_subscription_key_renews_from_the_end_of_its_paid_period_and_ends_after_the_
         assert!(renewal::is_due(&licence, period_end), "{}", issued.case);
         assert!(!licence.has_ended(end - second) && licence.has_ended(end));
     }
+}
+
+#[test]
+fn the_app_starts_renewing_as_many_days_before_the_end_as_the_service_adds() {
+    assert_eq!(RENEW_BEFORE, TimeDelta::days(contract().grace_days));
 }
 
 #[test]

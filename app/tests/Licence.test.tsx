@@ -13,6 +13,12 @@ vi.mock("@tauri-apps/api/core", async () => {
 
 const LINK = "https://mediaserver.unige.ch/play/311754";
 
+/** The design's words under a needs-a-plan title, with `choice` (`pick`, or `renew or buy`). */
+const KEEPS_TRANSCRIPTS = (choice: string) =>
+  new RegExp(
+    `To transcribe this lecture, ${choice} a plan\\. Everything you have already transcribed stays here, and you can open it any time\\.`,
+  );
+
 /** What the fake Rust side says about the licence; each test starts with 2 free lectures left. */
 let licence: LicenceView;
 
@@ -292,6 +298,7 @@ describe("Main screen", () => {
     await within(main).findByText(/0 of 3 free lectures left/);
     fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
     expect(within(main).getByText("Your 3 free lectures are used")).toBeTruthy();
+    expect(within(main).getByText(KEEPS_TRANSCRIPTS("pick"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: "It is allowed" })).toBeNull();
     expect((within(main).getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
     fireEvent.click(within(main).getByRole("button", { name: "I have a key" }));
@@ -304,7 +311,7 @@ describe("Main screen", () => {
     await within(main).findByText(/0 of 3 free lectures left/);
     fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
     expect(within(main).getByText("Your plan ended on 19 Mar 2027")).toBeTruthy();
-    expect(within(main).getByText(/renew or buy a plan/)).toBeTruthy();
+    expect(within(main).getByText(KEEPS_TRANSCRIPTS("renew or buy"))).toBeTruthy();
     fireEvent.click(within(main).getByRole("button", { name: "See plans" }));
     expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));

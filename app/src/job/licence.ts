@@ -4,7 +4,8 @@
  */
 
 import type { LicenceView, PlanView } from "../api/tauri";
-import { APP_NAME } from "./messages";
+import { failureMessage } from "./failures";
+import { APP_NAME, phrase } from "./messages";
 import { planName, SUPPORT_EMAIL } from "./plans";
 import { formatDay } from "./units";
 
@@ -75,9 +76,13 @@ export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean
 export function needsPlanWords(licence: LicenceView): Words {
   if (licence.keychainUnreadable) return NO_KEYCHAIN;
   const ended = licence.plan?.ended && licence.plan.expires;
+  if (!ended) {
+    // The same words as the banner for Rust's noPlan, from the shared list.
+    return { title: `Your ${licence.freeTotal} free lectures are used`, body: failureMessage({ kind: "noPlan" }).body };
+  }
   return {
-    title: ended ? `Your plan ended on ${formatDay(ended)}` : `Your ${licence.freeTotal} free lectures are used`,
-    body: `To transcribe this lecture, ${ended ? "renew or buy" : "pick"} a plan. Everything you have already transcribed stays here, and you can open it any time.`,
+    title: `Your plan ended on ${formatDay(ended)}`,
+    body: `To transcribe this lecture, renew or buy a plan. ${phrase("keepsTranscripts")}`,
   };
 }
 

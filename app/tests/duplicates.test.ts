@@ -27,10 +27,19 @@ interface Line {
   readonly at: string;
 }
 
-/** The meaningful lines of `text`; a Rust file's test module is left out. */
+/** The line that opens a Rust file's tests module, after its `#[cfg(test)]`. */
+const TESTS_MODULE = /^(pub(\([\w:]+\))?\s+)?mod tests\b/;
+
+/** Where a Rust file's tests module starts: a `#[cfg(test)]` line followed by `mod tests`, not
+ *  any earlier test-only line such as one before `mod contract;`. -1 if there is none. */
+function testsStart(lines: readonly string[]): number {
+  return lines.findIndex((line, i) => line.trim() === "#[cfg(test)]" && TESTS_MODULE.test(lines[i + 1]?.trim() ?? ""));
+}
+
+/** The meaningful lines of `text`; a Rust file's tests module is left out. */
 export function meaningful(file: string, text: string): Line[] {
   const all = text.split("\n");
-  const end = file.endsWith(".rs") ? all.findIndex((l) => l.trim() === "#[cfg(test)]") : -1;
+  const end = file.endsWith(".rs") ? testsStart(all) : -1;
   return all
     .slice(0, end < 0 ? all.length : end)
     .map((line, index) => ({ text: line.trim(), at: `${file}:${index + 1}` }))
@@ -59,6 +68,22 @@ describe("duplicated code", () => {
   it("is not in src/ or the Rust app", () => {
     expect(Object.keys(SOURCES).length).toBeGreaterThan(40);
     expect(repeats(SOURCES)).toEqual([]);
+  });
+
+  it("reads a Rust file up to its tests module, past an earlier test-only line", () => {
+    const rust = [
+      "#[cfg(test)]",
+      "mod contract;",
+      "pub fn checked() -> u8 {",
+      "    1",
+      "}",
+      "#[cfg(test)]",
+      "pub(crate) mod tests {",
+      "    fn skipped() {}",
+      "}",
+    ].join("\n");
+    expect(meaningful("a.rs", rust).map((line) => line.text)).toEqual(["pub fn checked() -> u8 {", "1"]);
+    expect(meaningful("b.rs", "#[cfg(test)]\nmod tests {\n    fn skipped() {}\n}").map((l) => l.text)).toEqual([]);
   });
 
   it("is found across files, without counting comments or brackets", () => {

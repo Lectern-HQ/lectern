@@ -155,11 +155,71 @@ mod tests {
         id: String,
     }
 
-    /// One entry of `app/shared/failures.json`; only the kind matters here.
+    /// One entry of `app/shared/failures.json`: its kind and the texts that name fields.
     #[derive(Deserialize)]
     struct Failure {
         /// The kind, as `JobFailure` is tagged in JSON.
         kind: String,
+        /// The banner's first line.
+        title: String,
+        /// The explanation.
+        body: String,
+        /// The failed step's short reason, if the entry has one.
+        step: Option<String>,
+    }
+
+    impl Failure {
+        /// The `{field}` names in the title, the body and the step, in that order.
+        fn fields(&self) -> Vec<&str> {
+            [Some(&self.title), Some(&self.body), self.step.as_ref()]
+                .into_iter()
+                .flatten()
+                .flat_map(|text| placeholders(text))
+                .collect()
+        }
+    }
+
+    /// The `{field}` names in `text`, in order.
+    fn placeholders(text: &str) -> Vec<&str> {
+        text.split('{')
+            .skip(1)
+            .filter_map(|rest| rest.split_once('}').map(|(name, _)| name))
+            .filter(|name| {
+                !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+            .collect()
+    }
+
+    /// The fields any text may name without the failure sending them: the shared phrases of
+    /// `app/shared/words.json` and the app's name, as `PHRASES` in `src/job/messages.ts` fills
+    /// them.
+    fn global_fields() -> Vec<String> {
+        let words: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../../shared/words.json")).unwrap();
+        words
+            .into_iter()
+            .map(|(name, _)| name)
+            .chain(["app".to_owned()])
+            .collect()
+    }
+
+    /// `kind.field` for each field `text` names that `failure` sends; fails if it names one
+    /// that is neither sent nor global.
+    fn sent_fields(failure: &JobFailure, text: &Failure, globals: &[String]) -> Vec<String> {
+        let sent = serde_json::to_value(failure).unwrap();
+        assert_eq!(sent["kind"], text.kind.as_str());
+        text.fields()
+            .into_iter()
+            .filter(|field| !globals.iter().any(|global| global == field))
+            .map(|field| {
+                assert!(
+                    sent.get(field).is_some(),
+                    "failures.json {}: {{{field}}} is not a field Rust sends in {sent}",
+                    text.kind
+                );
+                format!("{}.{field}", text.kind)
+            })
+            .collect()
     }
 
     /// One `JobFailure` of each kind, in the order of the shared list.
@@ -257,6 +317,34 @@ mod tests {
                 | JobFailure::Cancelled
                 | JobFailure::Other { .. } => {}
             }
+        }
+    }
+
+    #[test]
+    fn every_field_a_failure_text_names_is_one_rust_sends() {
+        let texts: Vec<Failure> =
+            serde_json::from_str(include_str!("../../shared/failures.json")).unwrap();
+        let globals = global_fields();
+        let failures = every_failure();
+        assert_eq!(failures.len(), texts.len());
+        let checked: Vec<String> = failures
+            .iter()
+            .zip(&texts)
+            .flat_map(|(failure, text)| sent_fields(failure, text, &globals))
+            .collect();
+        for field in [
+            "notLoggedIn.host",
+            "tooBig.maxBytes",
+            "tooLong.maxHours",
+            "notEnoughSpace.neededBytes",
+            "notEnoughSpace.freeBytes",
+            "toolMissing.tool",
+            "modelDownloadFailed.detail",
+        ] {
+            assert!(
+                checked.iter().any(|c| c == field),
+                "{field} was not checked"
+            );
         }
     }
 
