@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { BrowserChoice, GeneralSettings } from "../src/api/tauri";
+import { APP_VERSION } from "../src/job/messages";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -205,18 +206,28 @@ describe("Settings", () => {
     expect(screen.queryByRole("region", { name: "Updates" })).toBeNull();
   });
 
-  it("checks for updates again when asked, and says what it found", async () => {
+  it("names the version, shows the check while it runs, and says what it found", async () => {
     let answer: () => unknown = () => ({ kind: "upToDate" });
     fake.handlers.set("check_update", () => answer());
     await openSettings();
     const card = await screen.findByRole("region", { name: "Updates" });
-    expect(await within(card).findByText("Lectern is up to date.")).toBeTruthy();
-    answer = () => Promise.reject(new Error("offline"));
+    expect(await within(card).findByText(`Lectern ${APP_VERSION} is up to date.`)).toBeTruthy();
+    expect(within(card).getByText(/^Last checked today at \d\d:\d\d\.$/)).toBeTruthy();
+    let fail: ((reason: unknown) => void) | undefined;
+    answer = () => new Promise((_, reject) => (fail = reject));
     fireEvent.click(within(card).getByRole("button", { name: "Check for updates" }));
-    expect(await within(card).findByText("The check did not work. Try again later.")).toBeTruthy();
-    answer = () => ({ kind: "available", version: "0.2.0" });
-    fireEvent.click(within(card).getByRole("button", { name: "Check for updates" }));
-    expect(await within(card).findByText(/Lectern 0\.2\.0 is available\./)).toBeTruthy();
+    expect(within(card).getByRole("status").textContent).toBe("Checking for updates...");
+    expect(within(card).getByRole("button", { name: "Check for updates" }).hasAttribute("disabled")).toBe(true);
+    await waitFor(() => expect(fail).toBeDefined());
+    fail?.(new Error("offline"));
+    const failed = "Lectern could not check for updates. Check your internet connection, then try again.";
+    expect(await within(card).findByText(failed)).toBeTruthy();
+    expect(within(card).queryByText(/Last checked/)).toBeNull();
+    answer = () => ({ kind: "available", version: "9.0.0" });
+    fireEvent.click(within(card).getByRole("button", { name: "Retry" }));
+    expect(await within(card).findByText(/Lectern 9\.0\.0 is available\./)).toBeTruthy();
+    expect(within(card).getByText(`Lectern ${APP_VERSION}`)).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Check again" })).toBeTruthy();
     fake.handlers.set("install_update", () => new Promise(() => undefined));
     fireEvent.click(within(card).getByRole("button", { name: "Install and restart" }));
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());

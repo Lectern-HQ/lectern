@@ -73,6 +73,13 @@ describe("the History screen", () => {
     expect(within(row("Droit des obligations, cours 5")).getByText("French")).toBeTruthy();
   });
 
+  it("gives each row's icon buttons a tooltip with the short word of their label", async () => {
+    render(<Area />);
+    await screen.findByRole("button", { name: "Macroeconomics II, Lecture 7" });
+    const icons = within(row("Macroeconomics II, Lecture 7")).getAllByRole("button").slice(1);
+    expect(icons.map((icon) => icon.getAttribute("title"))).toEqual(["Open", "Copy", "Download", "Delete"]);
+  });
+
   it("finds a transcript by its title and says when none matches", async () => {
     render(<Area />);
     const search = await screen.findByLabelText("Search transcripts");

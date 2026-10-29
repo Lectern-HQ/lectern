@@ -244,6 +244,17 @@ describe("Settings, Licence", () => {
   });
 });
 
+/** Opens the app on the Plans screen, once the licence is loaded. */
+async function openPlans() {
+  render(<App />);
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("licence_status"));
+  fireEvent.click(await screen.findByRole("button", { name: "Plans" }));
+  return screen.getByRole("region", { name: "Choose a plan" });
+}
+
+/** The card of the plan `name` on the Plans screen. */
+const planCard = (name: string) => screen.getByRole("heading", { name }).closest("li")!;
+
 describe("Plans", () => {
   it("lists Plans in the sidebar between History and Settings, and shows the plans there", async () => {
     render(<App />);
@@ -281,6 +292,40 @@ describe("Plans", () => {
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
     fireEvent.click(screen.getByRole("button", { name: "Enter your key" }));
     expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("with a Lifetime plan, says it is active, marks its card and offers nothing to buy", async () => {
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
+    const plans = await openPlans();
+    expect(await within(plans).findByText(/Your Lifetime plan is active\. Never expires\./)).toBeTruthy();
+    expect(within(plans).queryByText(/free lectures/)).toBeNull();
+    expect(within(planCard("Lifetime")).getByText("Your plan")).toBeTruthy();
+    expect(within(plans).queryAllByRole("button", { name: /^Buy/ })).toEqual([]);
+    expect(within(plans).queryByText(/Buy opens your browser/)).toBeNull();
+    expect(within(plans).queryByRole("button", { name: "Enter your key" })).toBeNull();
+  });
+
+  it("with a Monthly or Yearly plan, marks its card without Buy and offers the others", async () => {
+    licence = { ...licence, plan: plan({ plan: "monthly" }) };
+    const plans = await openPlans();
+    expect(await within(plans).findByText(/Your Monthly plan is active\. Renews automatically\. Valid until 19 Mar 2027\./)).toBeTruthy();
+    expect(within(planCard("Monthly")).getByText("Your plan")).toBeTruthy();
+    expect(within(planCard("Monthly")).queryByRole("button")).toBeNull();
+    expect(within(plans).getAllByRole("button", { name: /^Buy/ }).map((buy) => buy.textContent)).toEqual([
+      "Buy yearly",
+      "Buy lifetime",
+    ]);
+    expect(within(planCard("Yearly")).queryByText("Your plan")).toBeNull();
+    expect(within(plans).queryByRole("button", { name: "Enter your key" })).toBeNull();
+  });
+
+  it("after a plan ended, offers every plan and the key field as without a plan", async () => {
+    licence = { ...licence, freeLeft: 0, mayTranscribe: false, plan: plan({ ended: true }) };
+    const plans = await openPlans();
+    expect(await within(plans).findByText(/Your 3 free lectures are used\./)).toBeTruthy();
+    expect(within(plans).queryByText("Your plan")).toBeNull();
+    expect(within(plans).getAllByRole("button", { name: /^Buy/ })).toHaveLength(3);
+    expect(within(plans).getByRole("button", { name: "Enter your key" })).toBeTruthy();
   });
 });
 

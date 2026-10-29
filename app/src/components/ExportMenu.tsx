@@ -10,10 +10,12 @@ interface Props {
   onExport: (format: ExportFormat) => void;
   /** Draws the button as an icon only, with this as its accessible name (for a row). */
   iconLabel?: string;
+  /** The icon button's tooltip, a short word beside its longer accessible name. */
+  iconTitle?: string;
 }
 
 /** The Export button and its menu of formats. */
-export function ExportMenu({ onExport, iconLabel }: Props) {
+export function ExportMenu({ onExport, iconLabel, iconTitle }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <div className="menu-anchor">
@@ -21,6 +23,7 @@ export function ExportMenu({ onExport, iconLabel }: Props) {
         className={iconLabel ? "ib" : "btn"}
         type="button"
         aria-label={iconLabel}
+        title={iconTitle}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
