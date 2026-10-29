@@ -11,6 +11,7 @@ pub mod licence;
 pub mod models;
 pub mod quit;
 pub mod settings;
+pub mod system_settings;
 pub mod transcript;
 pub mod updates;
 

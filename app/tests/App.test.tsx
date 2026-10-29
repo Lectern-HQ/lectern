@@ -148,6 +148,20 @@ describe("transcribing a lecture", () => {
     expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("opens Full Disk Access in System Settings from the failure that needs it", async () => {
+    fake.handlers.set("open_full_disk_access_settings", () => undefined);
+    await startTranscribing();
+    await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
+    expect(invoke).toHaveBeenCalledWith("open_full_disk_access_settings");
+  });
+
+  it("offers System Settings only when the failure is about Full Disk Access", async () => {
+    await startTranscribing();
+    await act(async () => failJob({ kind: "browserOpen", browser: "Safari" }));
+    expect(screen.queryByRole("button", { name: "Open System Settings" })).toBeNull();
+  });
+
   it("offers no Retry when trying again cannot help", async () => {
     await startTranscribing();
     await act(async () => failJob({ kind: "protectedStream" }));

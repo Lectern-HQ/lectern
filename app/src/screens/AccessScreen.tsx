@@ -1,6 +1,7 @@
 import type { BrowserOption } from "../api/tauri";
 import { Icon } from "../components/Icons";
 import { NumberedSteps } from "../components/NumberedSteps";
+import { OpenAccessSettings } from "../components/OpenAccessSettings";
 import { StepCount } from "../components/StepCount";
 import { APP_NAME, PHRASES } from "../job/messages";
 
@@ -68,11 +69,17 @@ function FullDiskAccessText({ browser }: { browser: string }) {
       </p>
       <NumberedSteps
         steps={[
-          "Open System Settings, then Privacy & Security, then Full Disk Access.",
+          "Click Open System Settings, or open System Settings, then Privacy & Security, then Full Disk Access.",
           `Turn on ${APP_NAME}.`,
           `Quit ${APP_NAME} and open it again.`,
         ]}
       />
+      <p className="t-small text2 access-list-note">
+        {`If ${APP_NAME} is not in the list, click + and choose ${APP_NAME} in Applications.`}
+      </p>
+      <div className="access-settings">
+        <OpenAccessSettings />
+      </div>
     </>
   );
 }
