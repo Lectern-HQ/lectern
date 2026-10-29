@@ -71,6 +71,11 @@ function press(button: HTMLElement) {
   fireEvent.click(button);
 }
 
+/** The sidebar's entry `name`. */
+function sidebar(name: string) {
+  return within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name });
+}
+
 /** Opens the app on Settings' Licence tab. */
 async function openLicenceTab() {
   render(<App />);
@@ -240,9 +245,6 @@ describe("Settings, Licence", () => {
 });
 
 describe("Plans", () => {
-  /** The sidebar's entry `name`. */
-  const sidebar = (name: string) => within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name });
-
   it("lists Plans in the sidebar between History and Settings, and shows the plans there", async () => {
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
@@ -336,7 +338,7 @@ describe("Main screen", () => {
     expect(within(main).getByText(KEEPS_TRANSCRIPTS("renew or buy"))).toBeTruthy();
     fireEvent.click(within(main).getByRole("button", { name: "See plans" }));
     expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(sidebar("Transcribe"));
     fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: `${LINK}/2` } });
     expect(screen.queryByText("Your plan ended on 19 Mar 2027")).toBeNull();
   });

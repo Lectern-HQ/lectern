@@ -153,14 +153,13 @@ function settingsScreen({ choice, choose, settings, updates, licence, views, mod
   );
 }
 
-/** The Plans screen, opened from the licence lines; Back returns to where it was opened. */
+/** The Plans screen, opened from the sidebar or the licence lines. */
 function plansScreen(licence: Licence, views: ViewState) {
   return (
     <PlansScreen
       licence={licence.licence}
       onBuy={licence.open}
       onEnterKey={views.openLicenceSettings}
-      onBack={views.back}
       onTryAgain={licence.refresh}
       refreshing={licence.refreshing}
     />
