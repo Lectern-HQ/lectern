@@ -49,40 +49,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // Rust checks for and installs updates; the window has no updater permission.
         .plugin(tauri_plugin_updater::Builder::new().build());
-    let builder = with_state(builder)
+    let builder = with_commands(with_state(builder))
         .on_window_event(window::on_window_event)
-        .invoke_handler(tauri::generate_handler![
-            commands::job::start_job,
-            commands::job::cancel_job,
-            commands::browsers::check_link,
-            commands::browsers::browsers,
-            commands::browsers::choose_browser,
-            commands::settings::general_settings,
-            commands::settings::choose_language,
-            commands::settings::choose_output_folder,
-            commands::browsers::site_logins,
-            commands::settings::choose_keep_media,
-            commands::transcript::export_transcript,
-            commands::transcript::show_transcript,
-            commands::history::history_rows,
-            commands::history::open_history,
-            commands::history::delete_history,
-            commands::drops::watch_drops,
-            commands::drops::dropped_cookies,
-            commands::drops::forget_dropped,
-            commands::settings::choose_delete_dropped,
-            commands::models::model_status,
-            commands::models::install_models,
-            commands::quit::watch_quit,
-            commands::quit::quit_app,
-            commands::updates::check_update,
-            commands::updates::install_update,
-            commands::licence::licence_status,
-            commands::licence::activate_licence,
-            commands::licence::remove_licence,
-            commands::licence::renew_licence,
-            commands::licence::open_plan_page
-        ])
         .setup(setup);
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -92,6 +60,43 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("the app window could not be opened")
         .run(on_run_event);
+}
+
+/// The commands the window may call, each named by its file in `commands`.
+fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder.invoke_handler(tauri::generate_handler![
+        commands::job::start_job,
+        commands::job::cancel_job,
+        commands::browsers::check_link,
+        commands::browsers::browsers,
+        commands::browsers::choose_browser,
+        commands::settings::general_settings,
+        commands::settings::choose_language,
+        commands::settings::choose_output_folder,
+        commands::browsers::site_logins,
+        commands::settings::choose_keep_media,
+        commands::transcript::export_transcript,
+        commands::transcript::show_transcript,
+        commands::history::history_rows,
+        commands::history::open_history,
+        commands::history::delete_history,
+        commands::drops::watch_drops,
+        commands::drops::dropped_cookies,
+        commands::drops::forget_dropped,
+        commands::settings::choose_delete_dropped,
+        commands::models::model_status,
+        commands::models::install_models,
+        commands::quit::watch_quit,
+        commands::quit::quit_app,
+        commands::updates::check_update,
+        commands::updates::install_update,
+        commands::licence::licence_status,
+        commands::licence::activate_licence,
+        commands::licence::remove_licence,
+        commands::licence::renew_licence,
+        commands::licence::open_plan_page,
+        commands::system_settings::open_full_disk_access_settings
+    ])
 }
 
 /// The state the commands share: the one job, the dropped file, the quit question and the

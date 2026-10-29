@@ -1,5 +1,6 @@
 import { failureMessage, type FailureAction, type JobFailure } from "../job/failures";
 import { Banner } from "./Banner";
+import { OpenAccessSettings } from "./OpenAccessSettings";
 
 /** Props of {@link FailureBanner}. */
 interface Props {
@@ -18,16 +19,17 @@ const ACTION_LABELS: Readonly<Record<FailureAction, string>> = {
 };
 
 /** Why a job stopped and what to do about it, in the words of `app/shared/failures.json`, as
- *  an error when the user cannot fix it inside the app, else as a warning, with Retry and
- *  the failure's other way out. */
+ *  an error when the user cannot fix it inside the app, else as a warning, with Retry, the
+ *  failure's other way out and, when it needs Full Disk Access, Open System Settings. */
 export function FailureBanner({ failure, onRetry, onAction }: Props) {
   const message = failureMessage(failure);
   const retry = message.retry ? onRetry : undefined;
   const action = onAction ? message.action : undefined;
+  const settings = failure.kind === "needsAccess";
   return (
     <Banner tone={message.error ? "err" : "warn"} icon={message.error ? "stop" : "warning"} title={message.title}>
       {message.body}
-      {(retry || action) && (
+      {(retry || action || settings) && (
         <div className="banner-actions">
           {retry && (
             <button className="btn btn-sm btn-primary" type="button" onClick={retry}>
@@ -39,6 +41,7 @@ export function FailureBanner({ failure, onRetry, onAction }: Props) {
               {ACTION_LABELS[action]}
             </button>
           )}
+          {settings && <OpenAccessSettings small />}
         </div>
       )}
     </Banner>

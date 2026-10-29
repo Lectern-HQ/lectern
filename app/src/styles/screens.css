@@ -55,6 +55,10 @@
 .access { display: flex; gap: 40px; align-items: center; }
 .access-text { width: 420px; gap: 16px; }
 .access-text .foot { margin-top: 6px; }
+.access-list-note { margin: 0; }
+.access-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.open-settings-failed { margin: 0; }
+.banner-actions .open-settings-failed { flex-basis: 100%; }
 .access-drawing { flex: 1; margin: 0; padding-left: 36px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .macdlg-message { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
 .macdlg-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }

@@ -414,3 +414,9 @@ export function renewLicence(onAsking: () => void): Promise<LicenceView> {
 export function openPlanPage(page: PlanPage): Promise<void> {
   return invoke("open_plan_page", { page });
 }
+
+/** Has Rust open System Settings on Privacy & Security, Full Disk Access; the window never
+ *  passes a link. Rejects with the reason when it cannot, for example on another system. */
+export function openFullDiskAccessSettings(): Promise<void> {
+  return invoke("open_full_disk_access_settings");
+}

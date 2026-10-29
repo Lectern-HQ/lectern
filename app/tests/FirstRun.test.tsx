@@ -70,10 +70,35 @@ describe("the first run", () => {
     expect(await screen.findByRole("heading", { name: "Safari needs Full Disk Access" })).toBeTruthy();
     expect(screen.getByText(/all your files, Mail and Messages included/)).toBeTruthy();
     expect(screen.queryByRole("img", { name: /Drawing/ })).toBeNull();
+    expect(
+      screen.getByText("Click Open System Settings, or open System Settings, then Privacy & Security, then Full Disk Access."),
+    ).toBeTruthy();
+    expect(screen.getByText(/If Lectern is not in the list, click \+ and choose Lectern in Applications\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
     expect(radio("Safari").checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByText("Everything stays on your computer.")).toBeTruthy();
+  });
+
+  it("opens Full Disk Access in System Settings through Rust, never with a link", async () => {
+    fake.handlers.set("open_full_disk_access_settings", () => undefined);
+    await toTheBrowserList();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open System Settings" }));
+    expect(invoke).toHaveBeenCalledWith("open_full_disk_access_settings");
+    expect(screen.queryByText(/System Settings did not open/)).toBeNull();
+  });
+
+  it("says so in a short line when System Settings cannot be opened", async () => {
+    fake.handlers.set("open_full_disk_access_settings", () => {
+      throw "System Settings can be opened only on macOS";
+    });
+    await toTheBrowserList();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open System Settings" }));
+    expect(
+      await screen.findByText("System Settings did not open. Open it from the Apple menu, then follow the steps above."),
+    ).toBeTruthy();
   });
 
   it("explains both for a browser that needs Full Disk Access and the Keychain", async () => {
