@@ -1,10 +1,29 @@
 import type { UpdateView } from "../job/updateView";
 import { ProgressBar } from "./ProgressBar";
 
-/** Under an update's message: the download's bar while installing, else its button. */
-export function UpdateInstall({ view, onInstall }: { view: UpdateView; onInstall: () => void }) {
+/** What `UpdateInstall` shows and does. */
+interface UpdateInstallProps {
+  /** The update as the banner words it. */
+  view: UpdateView;
+  /** Starts the install. */
+  onInstall: () => void;
+  /** Stops the download. */
+  onCancel: () => void;
+}
+
+/** Under an update's message: the download's bar and Cancel while installing, else its button. */
+export function UpdateInstall({ view, onInstall, onCancel }: UpdateInstallProps) {
   if (view.share !== undefined)
-    return <ProgressBar share={view.share} label="Update download" className="update-bar" />;
+    return (
+      <>
+        <ProgressBar share={view.share} label="Update download" className="update-bar" />
+        <div className="banner-actions">
+          <button className="btn btn-sm" type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </>
+    );
   return (
     <div className="banner-actions">
       <button className="btn btn-primary btn-sm" type="button" onClick={onInstall}>

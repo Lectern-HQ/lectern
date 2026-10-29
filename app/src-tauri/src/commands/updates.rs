@@ -102,6 +102,10 @@ pub async fn install_update<R: Runtime>(
     exclusive(&app, &jobs, move |_, cancel| {
         let send = |p| drop(on_progress.send(p));
         let archive = tauri::async_runtime::block_on(download(&update, &cancel, send))?;
+        // A Cancel pressed as the download ended still counts: nothing is installed.
+        if cancel.is_cancelled() {
+            return Err(UpdateError::Cancelled.into());
+        }
         update
             .install(archive)
             .map_err(|e| JobFailure::other(format!("the update could not be installed: {e}")))

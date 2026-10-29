@@ -51,6 +51,18 @@ describe("the update banner", () => {
     expect(screen.getByRole("progressbar", { name: "Update download" }).getAttribute("aria-valuenow")).toBe("0");
   });
 
+  it("stops the download with Cancel and offers the version again, with no failure", async () => {
+    fake.handlers.set("cancel_job", () => failInstall({ kind: "cancelled" }));
+    render(<Area />);
+    fireEvent.click(await screen.findByRole("button", { name: "Install and restart" }));
+    act(() => fake.sendProgress({ done: 12e6, total: 40e6, minutesLeft: null }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    expect(invoke).toHaveBeenCalledWith("cancel_job");
+    expect(screen.getByText("Lectern 0.2.0 is available")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
   it("shows nothing when updates are not set up, the app is up to date, or the check failed", async () => {
     const answers = [() => ({ kind: "notSetUp" }), () => ({ kind: "upToDate" }), () => Promise.reject("offline")];
     for (const answer of answers) {
