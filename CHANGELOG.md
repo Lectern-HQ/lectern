@@ -6,6 +6,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ### Added
 - Open System Settings: where Lectern says it needs Full Disk Access (the first run's access step and the failure for a protected browser), a button opens System Settings on Privacy & Security, Full Disk Access. The steps also say what to do when Lectern is not in the list.
+- After you stop a transcription, a banner says so: "Transcription cancelled. You stopped the transcription."
 
 ### Changed
 - When no plan covers a lecture, Lectern says the same thing before and after it has read the licence: "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here, and you can open it any time."
