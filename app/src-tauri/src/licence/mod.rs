@@ -360,6 +360,7 @@ pub fn use_up_free_lectures<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use super::*;
     use crate::licence::key::tests::{FROM_SERVICE_LIFETIME, at, issued, subscription};
+    use crate::licence::renewal::tests::refusal;
     use crate::testing::server::{Behaviour, Server};
 
     /// A Yearly key for `sub_1` that ends at `expires`.
@@ -686,7 +687,7 @@ mod tests {
         let app = settings::tests::app();
         let handle = app.handle();
         activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
-        let server = Server::new(Vec::new(), Behaviour::Status(409));
+        let server = Server::new(refusal(409).body, Behaviour::Answer(409));
         let renewals = Renewals::default();
         renew_at(handle, &renewals, &server.url(), "2027-03-13T00:00:00Z");
         let shown = view(handle, &renewals, at("2027-03-13T00:00:00Z"));
@@ -771,7 +772,7 @@ mod tests {
         let app = settings::tests::app();
         let handle = app.handle();
         activate(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
-        let server = Server::new(Vec::new(), Behaviour::Status(422));
+        let server = Server::new(refusal(422).body, Behaviour::Answer(422));
         let renewals = Renewals::default();
         renew_at(handle, &renewals, &server.url(), "2027-03-13T00:00:00Z");
         let shown = view(handle, &renewals, at("2027-03-13T00:00:00Z"));

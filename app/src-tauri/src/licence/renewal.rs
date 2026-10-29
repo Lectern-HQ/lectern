@@ -25,6 +25,9 @@ const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 /// What the licence service answers when the purchase behind a key lacks what a key needs
 /// (its email address, or a plan it knows): only support can put that right.
 const UNPROCESSABLE: u16 = 422;
+/// What a network in front of the licence service answers when it blocks a request; the
+/// service itself never does, so it says nothing about the subscription.
+const FORBIDDEN: u16 = 403;
 
 /// What the licence service said about renewing a key.
 #[derive(Debug, PartialEq, Eq)]
@@ -99,17 +102,26 @@ struct Reply {
     key: String,
 }
 
-/// What `answer` means for `licence`. Too many requests and server errors pass; a purchase
-/// the service cannot process needs support; any other refusal (cancelled, unknown) says
-/// the plan was not renewed.
+/// What `answer` means for `licence`. Too many requests, server errors, a 403 and a
+/// refusal whose body is not the service's JSON error (a page from a network in between)
+/// pass; a purchase the service cannot process needs support; any other refusal
+/// (cancelled, unknown) says the plan was not renewed.
 fn outcome(licence: &Licence, answer: &Answer, public_key: &[u8]) -> Outcome {
     match answer.status {
         200 => renewed(licence, &answer.body, public_key),
-        429 => Outcome::Unreachable,
+        429 | FORBIDDEN => Outcome::Unreachable,
+        400..=499 if !is_service_error(&answer.body) => Outcome::Unreachable,
         UNPROCESSABLE => Outcome::NeedsSupport,
         400..=499 => Outcome::Refused,
         _ => Outcome::Unreachable,
     }
+}
+
+/// Whether `body` is the licence service's own refusal, `{"error": "<what went wrong>"}`,
+/// not some other server's page.
+fn is_service_error(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .is_ok_and(|reply| reply.get("error").is_some_and(serde_json::Value::is_string))
 }
 
 /// The new key in `body`, if it is for the same licence and ends later. A key that does
@@ -167,7 +179,7 @@ impl Renewals {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::licence::key::tests::{at, public_key, subscription};
     use crate::testing::server::{Behaviour, Server};
@@ -175,6 +187,14 @@ mod tests {
     /// The Monthly test licence `sub_1`, ending at `expires`.
     fn monthly(expires: &str) -> Licence {
         key::read(&subscription("monthly", "sub_1", expires), &public_key()).unwrap()
+    }
+
+    /// A refusal as the licence service sends it: `status` with its JSON error body.
+    pub(crate) fn refusal(status: u16) -> Answer {
+        Answer {
+            status,
+            body: br#"{"error":"subscription_inactive"}"#.to_vec(),
+        }
     }
 
     /// A 200 reply carrying `key`.
@@ -240,20 +260,40 @@ mod tests {
     #[test]
     fn refusals_say_not_renewed_and_busy_or_broken_servers_are_asked_again() {
         let licence = monthly("2027-03-19T10:00:00Z");
-        let with = |status| Answer {
-            status,
-            body: Vec::new(),
-        };
         for status in [400, 404, 409] {
             assert_eq!(
-                outcome(&licence, &with(status), &public_key()),
+                outcome(&licence, &refusal(status), &public_key()),
                 Outcome::Refused
             );
         }
         for status in [202, 429, 500, 502] {
             assert_eq!(
-                outcome(&licence, &with(status), &public_key()),
+                outcome(&licence, &refusal(status), &public_key()),
                 Outcome::Unreachable
+            );
+        }
+    }
+
+    #[test]
+    fn a_403_or_a_refusal_that_is_not_the_services_json_is_asked_again() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let with = |status, body: &[u8]| Answer {
+            status,
+            body: body.to_vec(),
+        };
+        for answer in [
+            refusal(403),
+            with(403, b"<html>Access denied</html>"),
+            with(409, b"<html>Blocked</html>"),
+            with(404, b""),
+            with(400, b"[]"),
+            with(422, b"<html>Error</html>"),
+        ] {
+            assert_eq!(
+                outcome(&licence, &answer, &public_key()),
+                Outcome::Unreachable,
+                "status {}",
+                answer.status
             );
         }
     }
@@ -289,7 +329,7 @@ mod tests {
     #[test]
     fn asking_sends_only_the_licence_id() {
         let licence = monthly("2027-03-19T10:00:00Z");
-        let server = Server::new(Vec::new(), Behaviour::Status(409));
+        let server = Server::new(refusal(409).body, Behaviour::Answer(409));
         let asked = |url: &str| {
             let key = public_key();
             tauri::async_runtime::block_on(ask(&Client::plain(), url, &licence, &key))

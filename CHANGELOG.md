@@ -10,6 +10,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ### Fixed
 - A licence record in the Keychain that cannot be read counts every free lecture as used, instead of none.
+- A renewal answered with a 403, or with a refusal that is not the licence service's own (such as a page from a network in between), is asked again later instead of saying the plan was not renewed.
 - Export saves straight into Downloads, with a name not taken there. Before, saving over the transcript itself emptied it; the copy is now written to a new file first, so the transcript stays as it was.
 - The bundled yt-dlp comes with the GPLv3 text and a link to its source. Its macOS build includes GPLv3+ code, so it is under that licence as a whole, not only yt-dlp's own Unlicense.
 - Cookie files that a crash left behind are removed as soon as Lectern starts, not at the next download, and they are also removed when the system ends Lectern.
