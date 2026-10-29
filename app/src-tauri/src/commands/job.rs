@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use super::exclusive;
+use super::{exclusive, in_background};
 use crate::drops::Drops;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
@@ -103,8 +103,11 @@ async fn run_in_slot<R: Runtime, F: Sink>(
         job::settle(result, &cancel, &mut events)
     })
     .await;
-    count.again_if_failed(|| licence::count_lecture(app, cover));
-    result
+    // Off the async runtime: counting reads and writes the Keychain.
+    let recounted = app.clone();
+    let retry = move || count.again_if_failed(|| licence::count_lecture(&recounted, cover));
+    let uncounted = in_background(retry).await.unwrap_or_else(Some);
+    result.map(|transcript| transcript.warned(uncounted))
 }
 
 /// A lecture's count: tried as soon as its transcript is saved and, if that failed, once
@@ -125,14 +128,17 @@ impl Count {
         }
     }
 
-    /// Counts with `count` once more if the first try failed.
-    fn again_if_failed(&self, count: impl FnOnce() -> Result<(), String>) {
+    /// Counts with `count` once more if the first try failed. Returns a warning for the
+    /// window if it failed again.
+    fn again_if_failed(&self, count: impl FnOnce() -> Result<(), String>) -> Option<String> {
         if !self.failed.load(Ordering::Relaxed) {
-            return;
+            return None;
         }
-        if let Err(reason) = count() {
-            eprintln!("The lecture could not be counted: {reason}");
-        }
+        let reason = count().err()?;
+        eprintln!("The lecture could not be counted: {reason}");
+        Some(format!(
+            "The free lectures left could not be updated: {reason}"
+        ))
     }
 }
 
@@ -298,15 +304,20 @@ mod tests {
         };
         let count = Count::default();
         count.now(failing);
-        count.again_if_failed(failing);
+        let warning = count.again_if_failed(failing).unwrap();
         assert_eq!(
             tries.get(),
             2,
             "tried after saving, then once after the job"
         );
+        assert!(warning.ends_with("the Keychain is locked"));
+        let late = Count::default();
+        late.now(failing);
+        assert_eq!(late.again_if_failed(|| Ok(())), None);
         let counted = Count::default();
         counted.now(|| Ok(()));
-        counted.again_if_failed(|| panic!("a saved count is not tried again"));
+        let untried = counted.again_if_failed(|| panic!("a saved count is not tried again"));
+        assert_eq!(untried, None);
     }
 
     #[test]

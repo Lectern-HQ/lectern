@@ -152,11 +152,6 @@ pub fn cover<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Option<Cover
     (free_used(app) < FREE_LECTURES).then_some(Cover::Free)
 }
 
-/// Whether a lecture may be transcribed at `now`: a plan covers it, or a free one is left.
-pub fn may_transcribe<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> bool {
-    cover(app, now).is_some()
-}
-
 /// Counts a lecture whose transcript was saved as free, unless a plan covered it when its
 /// job started (`cover`).
 pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, cover: Cover) -> Result<(), String> {

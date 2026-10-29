@@ -73,8 +73,8 @@ impl SavedFiles {
 }
 
 /// Writes the four files into `out_dir` (created if needed), the `.json` with `about`. If
-/// one cannot be written, those already written are removed: a transcript is saved whole
-/// or not at all. `stem` is a free name ([`file_stem`]), so nothing else is removed.
+/// one cannot be written, the ones this call already wrote are removed, so a transcript is
+/// saved whole or not at all; the file that could not be written, and any other, is left.
 pub fn write(
     out_dir: &Path,
     stem: &str,
@@ -84,26 +84,40 @@ pub fn write(
 ) -> std::io::Result<SavedFiles> {
     std::fs::create_dir_all(out_dir)?;
     let files = SavedFiles::at(out_dir, stem);
-    let written = write_each(&files, about, segments, silences);
-    if written.is_err() {
-        // The write's own error is the one to report.
-        drop(remove(&files));
+    if let Err((error, written)) = write_each(&files, about, segments, silences) {
+        for path in written {
+            // The write's own error is the one to report.
+            drop(std::fs::remove_file(path));
+        }
+        return Err(error);
     }
-    written.map(|()| files)
+    Ok(files)
 }
 
-/// Writes each of `files`, in the order [`remove`] deletes them, stopping at the first that
-/// cannot be written.
-fn write_each(
-    files: &SavedFiles,
+/// Writes each of `files` in turn, stopping at the first that cannot be written. Then
+/// returns its error with the files written before it, the only ones this call made.
+fn write_each<'f>(
+    files: &'f SavedFiles,
     about: &About,
     segments: &[Segment],
     silences: &[Silence],
-) -> std::io::Result<()> {
-    std::fs::write(&files.txt, to_txt(segments, silences))?;
-    std::fs::write(&files.srt, to_srt(segments))?;
-    std::fs::write(&files.vtt, to_vtt(segments))?;
-    stored::write_json(files, about, segments, silences)
+) -> Result<(), (std::io::Error, Vec<&'f Path>)> {
+    let each: [(&Path, &dyn Fn() -> std::io::Result<()>); 4] = [
+        (&files.txt, &|| {
+            std::fs::write(&files.txt, to_txt(segments, silences))
+        }),
+        (&files.srt, &|| std::fs::write(&files.srt, to_srt(segments))),
+        (&files.vtt, &|| std::fs::write(&files.vtt, to_vtt(segments))),
+        (&files.json, &|| {
+            stored::write_json(files, about, segments, silences)
+        }),
+    ];
+    let mut written = Vec::new();
+    for (path, write) in each {
+        write().map_err(|error| (error, written.clone()))?;
+        written.push(path);
+    }
+    Ok(())
 }
 
 /// The name to suggest for exporting `source` into `dir`: its own, or with ` (2)`, ` (3)`...
@@ -251,6 +265,40 @@ mod tests {
         let files = SavedFiles::at(&dir, "s");
         assert!(!files.txt.exists() && !files.srt.exists() && !files.json.exists());
         assert!(files.vtt.is_dir(), "what was there before is left");
+    }
+
+    /// Makes `path` a file with `text` that cannot be written to.
+    #[cfg(unix)]
+    fn read_only(path: &Path, text: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(path, text).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o444)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_write_removes_only_the_files_it_wrote() {
+        let dir = TempFolder::new("save-partial-own");
+        let files = SavedFiles::at(&dir, "s");
+        std::fs::write(&files.json, "the user's").unwrap();
+        read_only(&files.vtt, "the user's too");
+        assert!(write(&dir, "s", &about_of(1, "Hi"), &[], &[]).is_err());
+        assert!(!files.txt.exists() && !files.srt.exists());
+        assert_eq!(
+            std::fs::read_to_string(&files.vtt).unwrap(),
+            "the user's too"
+        );
+        assert_eq!(std::fs::read_to_string(&files.json).unwrap(), "the user's");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_written_is_never_removed() {
+        let dir = TempFolder::new("save-partial-first");
+        let files = SavedFiles::at(&dir, "s");
+        read_only(&files.txt, "the user's");
+        assert!(write(&dir, "s", &about_of(1, "Hi"), &[], &[]).is_err());
+        assert_eq!(std::fs::read_to_string(&files.txt).unwrap(), "the user's");
     }
 
     #[test]
