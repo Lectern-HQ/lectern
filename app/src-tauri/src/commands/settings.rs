@@ -3,18 +3,24 @@
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
 
-use super::in_background;
+use super::{in_background, off_main};
 use crate::places;
 use crate::settings;
 
-/// The settings the Settings screen's General tab shows. Shows no permission dialog.
+/// The settings the Settings screen's General tab shows, read on a worker thread so the
+/// window's first screen is never held up. Shows no permission dialog.
 #[tauri::command]
-pub fn general_settings<R: Runtime>(app: AppHandle<R>) -> Result<GeneralSettings, String> {
+pub async fn general_settings<R: Runtime>(app: AppHandle<R>) -> Result<GeneralSettings, String> {
+    off_main(&app, |app| current(app)).await?
+}
+
+/// The settings as they now stand, as [`general_settings`] sends them.
+fn current<R: Runtime>(app: &AppHandle<R>) -> Result<GeneralSettings, String> {
     Ok(GeneralSettings {
-        language: settings::default_language(&app),
-        output_folder: places::output_shown(&app)?,
-        keep_media: settings::keep_media(&app),
-        delete_dropped: settings::delete_dropped(&app),
+        language: settings::default_language(app),
+        output_folder: places::output_shown(app)?,
+        keep_media: settings::keep_media(app),
+        delete_dropped: settings::delete_dropped(app),
     })
 }
 
@@ -26,7 +32,7 @@ pub fn choose_language<R: Runtime>(
     code: String,
 ) -> Result<GeneralSettings, String> {
     settings::choose_language(&app, &code)?;
-    general_settings(app)
+    current(&app)
 }
 
 /// Saves whether the downloaded recording is kept next to the transcript, and returns the
@@ -37,7 +43,7 @@ pub fn choose_keep_media<R: Runtime>(
     keep: bool,
 ) -> Result<GeneralSettings, String> {
     settings::choose_keep_media(&app, keep)?;
-    general_settings(app)
+    current(&app)
 }
 
 /// Saves whether a dropped `cookies.txt` is deleted for good after use, and returns the
@@ -48,7 +54,7 @@ pub fn choose_delete_dropped<R: Runtime>(
     delete: bool,
 ) -> Result<GeneralSettings, String> {
     settings::choose_delete_dropped(&app, delete)?;
-    general_settings(app)
+    current(&app)
 }
 
 /// Asks the user for a folder for transcripts with the system's folder dialog, opened by
@@ -76,7 +82,7 @@ pub async fn choose_output_folder<R: Runtime>(
             .map_err(|e| format!("the folder could not be used: {e}"))?;
         settings::choose_output_folder(&app, &folder)?;
     }
-    general_settings(app)
+    current(&app)
 }
 
 /// What [`general_settings`] sends.
@@ -102,7 +108,10 @@ mod tests {
         let app = crate::settings::tests::app();
         let handle = app.handle().clone();
         let saved = choose_language(handle.clone(), "de".into()).unwrap();
-        assert_eq!(saved, general_settings(handle.clone()).unwrap());
+        assert_eq!(
+            saved,
+            tauri::async_runtime::block_on(general_settings(handle.clone())).unwrap()
+        );
         let sent = serde_json::to_value(saved).unwrap();
         assert_eq!(sent["language"], "de");
         assert!(

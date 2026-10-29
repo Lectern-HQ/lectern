@@ -142,7 +142,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
 | The plans: names, prices, notes, payment pages, the manage page, the support address and the VAT note | `app/shared/plans.json` | the Plans screen and Settings (`job/plans.ts`); the pages Buy and Manage open (`plan_page` in `shared.rs`), so the window never holds a link |
 | How many lectures are free, and when a plan covers a lecture | `FREE_LECTURES` and `may_transcribe` in `licence/mod.rs` | the job command, which refuses a job otherwise, and the window, which shows the way to a plan instead |
-| Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
+| Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`, with `ring` in `system/sha256.rs`; at start only by size, the SHA-256 then in the background), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.
 

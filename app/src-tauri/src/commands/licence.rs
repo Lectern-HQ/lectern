@@ -74,24 +74,11 @@ fn status<R: Runtime>(app: &AppHandle<R>, renewals: &Renewals, now: DateTime<Utc
 
 /// Runs `work` with the app and its renewals on a thread of its own, not the window's: a
 /// read of the Keychain waits there while the user answers its question.
-#[cfg(not(test))]
 async fn off_main<R: Runtime, T: Send + 'static>(
     app: &AppHandle<R>,
     work: impl FnOnce(&AppHandle<R>, &Renewals) -> T + Send + 'static,
 ) -> Result<T, String> {
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || work(&app, &app.state::<Renewals>()))
-        .await
-        .map_err(|e| format!("the licence could not be read: {e}"))
-}
-
-/// Runs `work` on the test's own thread, whose settings file it reads (`settings::file`).
-#[cfg(test)]
-async fn off_main<R: Runtime, T>(
-    app: &AppHandle<R>,
-    work: impl FnOnce(&AppHandle<R>, &Renewals) -> T,
-) -> Result<T, String> {
-    Ok(work(app, &app.state::<Renewals>()))
+    super::off_main(app, move |app| work(app, &app.state::<Renewals>())).await
 }
 
 /// Opens `page` in the user's browser: a plan's payment page by its id, or `manage` for the
