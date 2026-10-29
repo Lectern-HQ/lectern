@@ -18,7 +18,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Each speech model is checked by its SHA-256, not only its size, before it is used or counted as installed; a model that does not match, or anything other than a plain file in its place, is downloaded again. The check reads the file once per run.
 - A recording that says it lasts more than 6 hours, or whose audio would not fit on the disk, is refused before its audio is converted, and the converted audio never grows past that length or the free space. A download larger than 12 GB is refused, and so is a recording the site sends in a form only ffmpeg could download. Each refusal has its own message: too long, too large, or not supported.
 - A job keeps its work folder to itself until it ends: if a second copy of Lectern starts while a lecture is being transcribed, it leaves the files of that job alone and does not start a job of its own.
-- Lectern, ffmpeg and whisper-cli load only libraries signed by Apple or by Lectern's own developer. Only yt-dlp may still load others, because its one-file build unpacks its own Python each time it runs.
+- Lectern and every tool it bundles load only libraries signed by Apple or by Lectern's own developer. yt-dlp now ships as a folder of signed files, so it no longer unpacks a copy of Python each time it runs.
 
 ## [0.1.0] - 2026-10-22
 

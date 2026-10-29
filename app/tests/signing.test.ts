@@ -1,8 +1,8 @@
 /**
  * Library validation (macOS loading only libraries signed by Apple or by the app's own team)
- * stays on for the app and every bundled tool, except a tool that names its own
- * entitlements file in sidecars/tools.json. Only yt-dlp does: its one-file build loads a
- * Python it unpacks at run time. This test fails if the exception spreads.
+ * stays on for the app and every bundled tool. yt-dlp, which once needed it off for the
+ * Python its one-file build unpacked at run time, is now a folder build signed with the
+ * app's own identity. This test fails if a tool's entitlements turn it off again.
  */
 
 import { describe, expect, it } from "vitest";
@@ -46,10 +46,10 @@ describe("signing entitlements", () => {
     expect(granted(APP_ENTITLEMENTS)).not.toContain(NO_LIBRARY_VALIDATION);
   });
 
-  it("turn library validation off for yt-dlp only", () => {
+  it("turn library validation off for no tool", () => {
     const withoutValidation = Object.entries(entitlementsByTool())
       .filter(([, file]) => granted(file).includes(NO_LIBRARY_VALIDATION))
       .map(([program]) => program);
-    expect(withoutValidation).toEqual(["yt-dlp"]);
+    expect(withoutValidation).toEqual([]);
   });
 });

@@ -4,7 +4,8 @@
   Entitlements for the app, ffmpeg and whisper-cli, which Tauri signs with the hardened
   runtime. None: library validation stays on, so these programs load only libraries signed
   by Apple or by the app's own team, never one a setting or a folder points them to.
-  yt-dlp is signed with Entitlements-yt-dlp.plist instead (see that file for why).
+  yt-dlp, a folder of programs and libraries, is signed by app/sidecars/build.mjs the same
+  way, also with no entitlements.
 -->
 <plist version="1.0">
 <dict/>
