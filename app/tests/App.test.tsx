@@ -193,6 +193,19 @@ describe("transcribing a lecture", () => {
     expect(screen.getByText("Stopped")).toBeTruthy();
   });
 
+  it.each(["the result", "the state"])("says in a banner that the user stopped the job, with no Retry, when %s comes first", async (first) => {
+    await startTranscribing();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop and discard" }));
+    if (first === "the state") send(viewAt("transcribe", "cancelled"));
+    else await act(async () => failJob({ kind: "cancelled" }));
+    const banner = screen.getByRole("status");
+    expect(within(banner).getByText("Transcription cancelled")).toBeTruthy();
+    expect(within(banner).getByText("You stopped the transcription.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   it("shows the end whichever comes first, Rust's last state or the result", async () => {
     await startTranscribing();
     await act(async () => failJob({ kind: "diskFull" }));

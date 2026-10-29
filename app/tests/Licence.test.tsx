@@ -240,10 +240,32 @@ describe("Settings, Licence", () => {
 });
 
 describe("Plans", () => {
-  it("opens each plan's payment page through Rust, goes back, and leads to the key field", async () => {
+  /** The sidebar's entry `name`. */
+  const sidebar = (name: string) => within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name });
+
+  it("lists Plans in the sidebar between History and Settings, and shows the plans there", async () => {
+    render(<App />);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await within(nav).findByRole("button", { name: "Plans" });
+    expect(within(nav).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
+      "Transcribe",
+      "History",
+      "Plans",
+      "Settings",
+    ]);
+    fireEvent.click(sidebar("Plans"));
+    const plans = screen.getByRole("region", { name: "Choose a plan" });
+    expect(sidebar("Plans").getAttribute("aria-current")).toBe("page");
+    expect(within(plans).queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.click(within(plans).getByRole("button", { name: "Buy yearly" }));
+    expect(calls("open_plan_page")).toEqual([{ page: "yearly" }]);
+  });
+
+  it("opens each plan's payment page through Rust, marks Plans in the sidebar, and leads to the key field", async () => {
     const panel = await openLicenceTab();
     fireEvent.click(within(panel).getByRole("button", { name: "See plans" }));
     const plans = screen.getByRole("region", { name: "Choose a plan" });
+    expect(sidebar("Plans").getAttribute("aria-current")).toBe("page");
     expect(within(plans).getByText(/2 of 3 free lectures left\./)).toBeTruthy();
     expect(within(plans).getByText("Best value")).toBeTruthy();
     expect(within(plans).getByText(/No VAT is charged/)).toBeTruthy();
@@ -251,7 +273,7 @@ describe("Plans", () => {
       fireEvent.click(within(plans).getByRole("button", { name }));
     }
     expect(calls("open_plan_page")).toEqual([{ page: "monthly" }, { page: "yearly" }, { page: "lifetime" }]);
-    fireEvent.click(within(plans).getByRole("button", { name: "Back" }));
+    fireEvent.click(sidebar("Settings"));
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
