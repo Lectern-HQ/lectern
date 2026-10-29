@@ -9,7 +9,12 @@
 //! installed app in one step. On any failure the installed app stays as it was. When this
 //! account cannot replace the app by itself, Lectern asks for the DMG and never asks for a
 //! password.
+//!
+//! An accepted limit: the staging folder is reached by its path, so an administrator's
+//! program changing `/Applications` at the same moment could race it. Such a program can
+//! change the installed app anyway.
 
+use std::io::Read;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -21,6 +26,13 @@ use crate::system::signature;
 const REINSTALL: &str = "download Lectern from lecternstudy.com and drag it to Applications";
 /// Only this account may open the staging folder while the update is unpacked there.
 const STAGING_MODE: u32 = 0o700;
+/// The most an update may unpack to, well above the app's real size (a few hundred MB); the
+/// archive itself is capped at download, but it could expand far more.
+const MAX_UNPACKED_BYTES: u64 = if cfg!(test) {
+    1024 * 1024
+} else {
+    2 * 1024 * 1024 * 1024
+};
 
 /// The installed app and what an update must be signed as to replace it.
 pub struct Installed {
@@ -73,8 +85,14 @@ impl Installed {
         self.check_replaceable()?;
         let staging = self.staging_folder()?;
         let result = self.install_from(&staging, archive);
-        // After the swap, the staging folder holds the old app.
-        let _ = std::fs::remove_dir_all(&staging);
+        // After the swap, the staging folder holds the old app. Its removal failing does not
+        // undo the install.
+        if let Err(reason) = std::fs::remove_dir_all(&staging) {
+            eprintln!(
+                "The update's staging folder {} stays: {reason}",
+                staging.display()
+            );
+        }
         result
     }
 
@@ -95,7 +113,15 @@ impl Installed {
     fn staging_folder(&self) -> Result<PathBuf, String> {
         let name = self.path.file_name().unwrap_or_default().to_string_lossy();
         let staging = self.folder().join(format!(".{name}.update"));
-        let _ = std::fs::remove_dir_all(&staging);
+        match std::fs::remove_dir_all(&staging) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!(
+                    "an earlier update left {} and it cannot be removed ({e}), so {REINSTALL}",
+                    staging.display()
+                ));
+            }
+            _ => {}
+        }
         std::fs::DirBuilder::new()
             .mode(STAGING_MODE)
             .create(&staging)
@@ -112,8 +138,26 @@ fn bad_archive(why: String) -> std::io::Error {
 /// Unpacks the gzipped tar `archive` into `folder`, refusing any entry that is absolute or
 /// goes up a folder, or that the tar library would not place inside `folder`.
 fn unpack(archive: &[u8], folder: &Path) -> std::io::Result<()> {
-    let mut entries = tar::Archive::new(flate2::read::GzDecoder::new(archive));
-    for entry in entries.entries()? {
+    let unpacked = Capped {
+        inner: flate2::read::GzDecoder::new(archive),
+        left: MAX_UNPACKED_BYTES,
+        exceeded: false,
+    };
+    let mut entries = tar::Archive::new(unpacked);
+    let result = unpack_entries(&mut entries, folder);
+    // The tar library wraps the reader's error in its own, so the limit is reported here.
+    if entries.into_inner().exceeded {
+        let most = MAX_UNPACKED_BYTES / 1_000_000;
+        return Err(bad_archive(format!(
+            "the update unpacks to more than {most} MB"
+        )));
+    }
+    result
+}
+
+/// Unpacks each entry of `archive` into `folder`, as [`unpack`] says.
+fn unpack_entries(archive: &mut tar::Archive<impl Read>, folder: &Path) -> std::io::Result<()> {
+    for entry in archive.entries()? {
         let mut entry = entry?;
         let path = entry.path()?.into_owned();
         let inside = path
@@ -129,15 +173,42 @@ fn unpack(archive: &[u8], folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The one app `folder` holds, as the archive's single top folder `<name>.app`.
-fn only_app_in(folder: &Path) -> std::io::Result<PathBuf> {
-    let found: Vec<PathBuf> = std::fs::read_dir(folder)?
-        .map(|entry| entry.map(|e| e.path()))
-        .collect::<Result<_, _>>()?;
-    match found.as_slice() {
-        [app] if app.is_dir() && app.extension().is_some_and(|e| e == "app") => Ok(app.clone()),
-        _ => Err(bad_archive("the archive does not hold one app".into())),
+/// A reader that fails once more than `left` bytes come out of `inner`: the unpacked
+/// archive's size limit.
+struct Capped<R> {
+    /// The decompressed archive.
+    inner: R,
+    /// How many more bytes may come out.
+    left: u64,
+    /// Whether more than the limit came out.
+    exceeded: bool,
+}
+
+impl<R: Read> Read for Capped<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.inner.read(buf)?;
+        let Some(left) = self.left.checked_sub(read as u64) else {
+            self.exceeded = true;
+            return Err(bad_archive("the update unpacks to too much".into()));
+        };
+        self.left = left;
+        Ok(read)
     }
+}
+
+/// The one app `folder` holds: the archive's single top entry, a real folder (not a link)
+/// named `<name>.app`.
+fn only_app_in(folder: &Path) -> std::io::Result<PathBuf> {
+    let found: Vec<std::fs::DirEntry> = std::fs::read_dir(folder)?.collect::<Result<_, _>>()?;
+    let [entry] = found.as_slice() else {
+        return Err(bad_archive("the archive does not hold one app".into()));
+    };
+    let app = entry.path();
+    // `file_type` does not follow a link, unlike `Path::is_dir`.
+    if entry.file_type()?.is_dir() && app.extension().is_some_and(|e| e == "app") {
+        return Ok(app);
+    }
+    Err(bad_archive("the archive does not hold one app".into()))
 }
 
 /// The code requirement for the update: the app `identifier` signed with a Developer ID of
@@ -169,6 +240,7 @@ mod tests {
     use crate::system::signature::tests::{TEST_ID, signed_app};
     use crate::testing::TempFolder;
     use flate2::{Compression, write::GzEncoder};
+    use std::io::Read;
     use std::os::unix::fs::PermissionsExt;
 
     /// The requirement the test app meets.
@@ -288,6 +360,91 @@ mod tests {
         );
         assert_eq!(version_of(&installed).as_deref(), Some("old"));
         assert_eq!(names_in(&folder), ["Lectern.app"]);
+    }
+
+    /// An archive whose only entry is a link `Lectern.app` to `target`.
+    fn archive_with_link_to(target: &Path) -> Vec<u8> {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+        tar.append_link(&mut header, "Lectern.app", target).unwrap();
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    /// An archive of the files `names` (each holding `size` zero bytes).
+    fn archive_of_files(names: &[&str], size: usize) -> Vec<u8> {
+        let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+        for name in names {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(size as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tar.append_data(&mut header, name, std::io::repeat(0).take(size as u64))
+                .unwrap();
+        }
+        tar.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn a_link_in_place_of_the_app_is_refused() {
+        let folder = TempFolder::new("bundle-link");
+        let installed = installed_in(&folder);
+        let source = TempFolder::new("bundle-link-source");
+        let app = signed_app(&source);
+        let refused = installed.install(&archive_with_link_to(&app)).unwrap_err();
+        assert!(refused.contains("does not hold one app"), "{refused}");
+        assert_eq!(version_of(&installed).as_deref(), Some("old"));
+        assert!(
+            !std::fs::symlink_metadata(&installed.path)
+                .unwrap()
+                .is_symlink()
+        );
+        assert_eq!(names_in(&folder), ["Lectern.app"]);
+    }
+
+    #[test]
+    fn an_archive_without_exactly_one_app_is_refused() {
+        let folder = TempFolder::new("bundle-shape");
+        let installed = installed_in(&folder);
+        let two = archive_of_files(&["Lectern.app/a", "Other.app/b"], 1);
+        for archive in [
+            two,
+            archive_of_files(&["Lectern/a"], 1),
+            archive_of_files(&[], 0),
+        ] {
+            let refused = installed.install(&archive).unwrap_err();
+            assert!(refused.contains("does not hold one app"), "{refused}");
+        }
+        assert_eq!(version_of(&installed).as_deref(), Some("old"));
+        assert_eq!(names_in(&folder), ["Lectern.app"]);
+    }
+
+    #[test]
+    fn an_archive_that_unpacks_too_large_is_refused() {
+        let folder = TempFolder::new("bundle-large");
+        let installed = installed_in(&folder);
+        let size = usize::try_from(MAX_UNPACKED_BYTES).unwrap() + 1;
+        let refused = installed.install(&archive_of_files(&["Lectern.app/big"], size));
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("unpacks to more than"), "{refused}");
+        assert_eq!(names_in(&folder), ["Lectern.app"]);
+    }
+
+    #[test]
+    fn a_staging_folder_that_cannot_be_removed_is_reported() {
+        let folder = TempFolder::new("bundle-leftover");
+        let installed = installed_in(&folder);
+        let locked = folder.join(".Lectern.app.update/locked");
+        std::fs::create_dir_all(&locked).unwrap();
+        std::fs::write(locked.join("file"), "x").unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let refused = installed.install(b"");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("an earlier update left"), "{refused}");
+        assert!(refused.contains(REINSTALL), "{refused}");
+        assert_eq!(version_of(&installed).as_deref(), Some("old"));
     }
 
     #[test]
