@@ -44,7 +44,13 @@ export function useLicence(): Licence {
   const [renewing, setRenewing] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const renew = useCallback(() => {
-    void save(renewLicence(() => setRenewing(true))).finally(() => setRenewing(false));
+    // Rust's word that it asks may come after its answer; then it is not renewing any more.
+    let answered = false;
+    const asking = () => setRenewing(!answered);
+    void save(renewLicence(asking)).finally(() => {
+      answered = true;
+      setRenewing(false);
+    });
   }, [save]);
   useEffect(() => {
     renew();

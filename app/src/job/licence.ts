@@ -40,6 +40,13 @@ export function freeSummary(licence: LicenceView): string {
   return `${licence.freeLeft} of ${licence.freeTotal} free lectures left.`;
 }
 
+/** The sentences under the free lectures in Settings: what comes after them, or how to give
+ *  access to the Keychain that counts them. */
+export function freeNote(licence: LicenceView): string {
+  if (licence.keychainUnreadable) return NO_KEYCHAIN.body;
+  return `After the free lectures, ${APP_NAME} needs a plan. Your transcripts stay yours.`;
+}
+
 /** How many free lectures are left, as Settings shows it beside "Free lectures". */
 export function freeCount(licence: LicenceView): string {
   if (licence.keychainUnreadable) return "Needs Keychain access";

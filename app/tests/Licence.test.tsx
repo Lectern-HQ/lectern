@@ -127,6 +127,18 @@ describe("Settings, Licence", () => {
     expect(within(panel).queryByText(/Renewing your plan/)).toBeNull();
   });
 
+  it("does not stay on renewing when Rust's word that it asks comes after its answer", async () => {
+    licence = { ...licence, plan: plan() };
+    fake.handlers.set("renew_licence", (args) => {
+      setTimeout(() => (args.onAsking as FakeChannel<null>).onmessage(null), 0);
+      return licence;
+    });
+    const panel = await openLicenceTab();
+    expect(await within(panel).findByText("Renews automatically. Valid until 19 Mar 2027.")).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(within(panel).queryByText(/Renewing your plan/)).toBeNull();
+  });
+
   it("says to write to support when the licence service could not renew the plan", async () => {
     licence = { ...licence, plan: plan(), notice: "needsSupport" };
     const panel = await openLicenceTab();
@@ -140,6 +152,9 @@ describe("Settings, Licence", () => {
     const panel = await openLicenceTab();
     expect(within(panel).getByText("Needs Keychain access")).toBeTruthy();
     expect(within(panel).queryByText("0 of 3 left")).toBeNull();
+    expect(within(panel).getByText(/choose Always Allow when your Mac asks/)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(calls("licence_status")).toHaveLength(2));
     fireEvent.click(within(panel).getByRole("button", { name: "See plans" }));
     const plans = screen.getByRole("region", { name: "Choose a plan" });
     expect(within(plans).getByText(/Lectern needs access to the Keychain to count your free lectures\./)).toBeTruthy();
