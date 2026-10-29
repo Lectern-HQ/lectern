@@ -43,6 +43,8 @@ struct Contract {
 struct Issued {
     /// Which checkout, for messages.
     case: String,
+    /// The Checkout Session id the thank-you page asked with.
+    session_id: String,
     /// When the subscription's paid period ends; none for Lifetime.
     period_end: Option<String>,
     /// The JSON the thank-you page receives.
@@ -73,6 +75,10 @@ struct Payload {
     plan: Plan,
     /// When it ends; none for Lifetime.
     expires: Option<String>,
+    /// Whether it was bought in Stripe's live mode.
+    livemode: bool,
+    /// When it was issued, in seconds since 1970.
+    issued: i64,
 }
 
 /// How `/renew` is asked and what it answered.
@@ -111,6 +117,8 @@ enum Meaning {
     Later,
     /// Cancelled, unpaid or unknown: the key runs out.
     Refused,
+    /// The purchase lacks what a key needs: only support can help.
+    Support,
     /// Busy or broken: asked again later.
     Retry,
 }
@@ -150,9 +158,10 @@ fn monthly(contract: &Contract) -> Licence {
 fn means(outcome: &Outcome, meaning: &Meaning) -> bool {
     matches!(
         (outcome, meaning),
-        (Outcome::NotYet, Meaning::Same)
+        (Outcome::NotYet(_), Meaning::Same)
             | (Outcome::Renewed(_), Meaning::Later)
             | (Outcome::Refused, Meaning::Refused)
+            | (Outcome::NeedsSupport, Meaning::Support)
             | (Outcome::Unreachable, Meaning::Retry)
     )
 }
@@ -173,6 +182,13 @@ fn every_key_the_service_issues_is_read_as_it_was_signed() {
         assert_eq!((licence.plan, issued.body.plan), (signed.plan, signed.plan));
         assert_eq!(licence.expires, signed.expires.as_deref().map(at));
         assert_eq!(issued.body.expires, signed.expires, "{}", issued.case);
+        assert_eq!(licence.issued.timestamp(), signed.issued, "{}", issued.case);
+        let live = issued.session_id.starts_with("cs_live_");
+        assert_eq!(
+            signed.livemode, live,
+            "{}: livemode follows the checkout",
+            issued.case
+        );
     }
 }
 
