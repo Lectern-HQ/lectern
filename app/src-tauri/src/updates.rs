@@ -1,8 +1,8 @@
 //! Updates of the app itself. The feed's address and the key its updates are signed with
 //! are in `tauri.conf.json` (`plugins.updater`); while either is empty, updates are not set
 //! up and nothing is asked online. A check sends no identifier: only what the feed's address
-//! itself holds (#15). On macOS, `bundle` checks the installed app before and after an
-//! update (#212).
+//! itself holds (#15). On macOS, `bundle` installs a downloaded update
+//! only after checking its code signature (#212).
 
 #[cfg(target_os = "macos")]
 pub mod bundle;
