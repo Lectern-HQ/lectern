@@ -4,19 +4,6 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
-### Added
-- Open System Settings: where Lectern says it needs Full Disk Access (the first run's access step and the failure for a protected browser), a button opens System Settings on Privacy & Security, Full Disk Access. The steps also say what to do when Lectern is not in the list.
-- Plans in the sidebar, between History and Settings: it opens the Plans screen, which the free lectures line and Settings, Licence still lead to.
-- After you stop a transcription, a banner says so: "Transcription cancelled. You stopped the transcription."
-
-### Changed
-- The Plans screen looks as the design draws it: a larger title, the plans side by side under a line, the best value marked in the accent, and Buy marked as opening the browser. It has no Back link now that the sidebar leads to it.
-- When no plan covers a lecture, Lectern says the same thing before and after it has read the licence: "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here, and you can open it any time."
-- The app opens on its main screen at once, instead of after about five seconds: the speech model's size is checked at start, and its SHA-256 in the background, with the processor's SHA instructions (under a second instead of five). A job still checks the model in full before using it, and a model found damaged is offered for download again. History and the General settings are read off the window's thread.
-
-### Security
-- Browser logins: Lectern reads only the lecture site's own cookies from Chromium browsers, not cookies the site set while embedded in another site's page, and only the newest copy of each cookie (lectern-cookie-reader 0.5.1).
-
 ## [0.2.0] - 2026-10-29
 
 The first paid version for macOS (Apple Silicon, macOS 13 or later). The first 3 lectures are free; after that, a plan: Monthly (€15 a month), Yearly (€100 a year) or Lifetime (€200 once).
@@ -27,10 +14,16 @@ The first paid version for macOS (Apple Silicon, macOS 13 or later). The first 3
 - Settings, Licence: paste the licence key from the thank-you page, see the plan, its end date and the email it was bought with, open Manage or cancel, and remove the key (asks first).
 - Licence keys are checked on the computer, with no account and no sign-in. Monthly and Yearly plans renew by themselves: from 7 days before the end date, Lectern sends the licence number, and nothing else, to the licence service. The main screen says when a plan was not renewed, or when Lectern needs to go online once to renew it.
 - Free lectures stay counted after the settings are deleted or the app is reinstalled.
+- Open System Settings: where Lectern says it needs Full Disk Access (the first run's access step and the failure for a protected browser), a button opens System Settings on Privacy & Security, Full Disk Access. The steps also say what to do when Lectern is not in the list.
+- Plans in the sidebar, between History and Settings: it opens the Plans screen, which the free lectures line and Settings, Licence still lead to.
+- After you stop a transcription, a banner says so: "Transcription cancelled. You stopped the transcription."
 
 ### Changed
 - Licence keys are version 2: they say whether they were bought in Stripe's live mode and when they were issued. Release builds refuse test-mode keys and version 1 keys; debug builds still read both.
 - The licence record in the Keychain also keeps the newest key used. A key issued before it is refused, unless it is for the same licence and ends no earlier. A key just sent by the licence service also corrects the time, so a clock once set ahead no longer ends a paid plan.
+- The Plans screen looks as the design draws it: a larger title, the plans side by side under a line, the best value marked in the accent, and Buy marked as opening the browser. It has no Back link now that the sidebar leads to it.
+- When no plan covers a lecture, Lectern says the same thing before and after it has read the licence: "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here, and you can open it any time."
+- The app opens on its main screen at once, instead of after about five seconds: the speech model's size is checked at start, and its SHA-256 in the background, with the processor's SHA instructions (under a second instead of five). A job still checks the model in full before using it, and a model found damaged is offered for download again. History and the General settings are read off the window's thread.
 
 ### Fixed
 - A licence record in the Keychain that cannot be read counts every free lecture as used, instead of none.
@@ -53,6 +46,7 @@ These come from a security review of the app in October 2026.
 - A recording that says it lasts more than 6 hours, or whose audio would not fit on the disk, is refused before its audio is converted, and the converted audio never grows past that length or the free space. A download larger than 12 GB is refused, and so is a recording the site sends in a form only ffmpeg could download. Each refusal has its own message: too long, too large, or not supported.
 - A job keeps its work folder to itself until it ends: if a second copy of Lectern starts while a lecture is being transcribed, it leaves the files of that job alone and does not start a job of its own.
 - Lectern and every tool it bundles load only libraries signed by Apple or by Lectern's own developer. yt-dlp now ships as a folder of signed files, so it no longer unpacks a copy of Python each time it runs.
+- Browser logins: Lectern reads only the lecture site's own cookies from Chromium browsers, not cookies the site set while embedded in another site's page, and only the newest copy of each cookie (lectern-cookie-reader 0.5.1).
 
 ## [0.1.0] - 2026-10-22
 
