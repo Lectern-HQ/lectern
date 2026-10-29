@@ -2,12 +2,15 @@
 //   node scripts/latest-json.mjs <version> <archive url> <archive .sig file> <CHANGELOG.md> <DMG>
 // The notes are the changelog's section for that version, or empty if it has none yet
 // (a test build from dev). The DMG's SHA-256 goes in as dmg_sha256, for the website's
-// download page; it must be taken from the DMG as published, after stapling. It refuses a
+// download page; it must be taken from the DMG as published, after stapling. Its link goes in
+// as dmg_url: the DMG's file name in the release the archive is in, where
+// scripts/publish-update.sh uploads both, so the website never guesses it. It refuses a
 // signature that is not bound to <version>, since the app would refuse that update
 // (requireSignedVersion). Run by scripts/release-macos.sh; tested by
 // scripts/latest-json.test.mjs.
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
+import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 
 /** How to run this script. */
@@ -52,6 +55,11 @@ async function sha256Of(path) {
   return hash.digest("hex");
 }
 
+/** The DMG's link: its file name next to the archive at `archiveUrl`, in the same release. */
+function dmgUrlNextTo(archiveUrl, dmgPath) {
+  return new URL(encodeURIComponent(basename(dmgPath)), archiveUrl).href;
+}
+
 /** The SHA-256 of the DMG at `path`; stops with its path if it is missing, not a file, or cannot be read. */
 async function dmgSha256(path) {
   const stats = statSync(path, { throwIfNoEntry: false });
@@ -80,7 +88,7 @@ const feed = {
   notes,
   pub_date: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
   platforms: {
-    [PLATFORM]: { url, signature, dmg_sha256: await dmgSha256(dmgFile) },
+    [PLATFORM]: { url, signature, dmg_sha256: await dmgSha256(dmgFile), dmg_url: dmgUrlNextTo(url, dmgFile) },
   },
 };
 console.log(JSON.stringify(feed, null, 2));

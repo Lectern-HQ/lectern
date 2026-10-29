@@ -13,8 +13,8 @@ import assert from "node:assert/strict";
 const SCRIPT = join(import.meta.dirname, "latest-json.mjs");
 /** The version the feed is made for. */
 const VERSION = "0.2.0";
-/** The update archive's address in the feed. */
-const ARCHIVE_URL = "https://example.com/Lectern_0.2.0_aarch64.app.tar.gz";
+/** The update archive's address in the feed, in the release the DMG is uploaded to. */
+const ARCHIVE_URL = "https://example.com/releases/download/v0.2.0/Lectern_0.2.0_aarch64.app.tar.gz";
 /** What the fake DMG holds. */
 const DMG_BYTES = "not a real disk image, only bytes to hash\n";
 /** What the website accepts as a SHA-256. */
@@ -73,6 +73,16 @@ test("writes the DMG's SHA-256 into the darwin-aarch64 platform", () => {
   assert.match(platform.dmg_sha256, SHA256_HEX);
   assert.equal(platform.url, ARCHIVE_URL);
   assert.equal(platform.signature, signatureFor(VERSION));
+});
+
+test("writes the DMG's link: its file name in the release the archive is in", () => {
+  const files = fixtures();
+  const dmg = join(files.dir, "Lectern_0.2.0_aarch64.dmg");
+  writeFileSync(dmg, DMG_BYTES);
+  const result = run(files, dmg);
+  assert.equal(result.status, 0, result.stderr);
+  const platform = JSON.parse(result.stdout).platforms["darwin-aarch64"];
+  assert.equal(platform.dmg_url, "https://example.com/releases/download/v0.2.0/Lectern_0.2.0_aarch64.dmg");
 });
 
 test("stops, and writes no feed, when the archive is signed for another version", () => {
