@@ -1,0 +1,282 @@
+//! The licence service's own answers, checked against this app. `contract.json` is written by
+//! `scripts/contract-check.mjs` in Lectern-HQ/lectern-licence-worker: it runs the service's code
+//! against mocked Stripe checkouts and keeps the keys and replies it gave, signed with a
+//! throwaway key pair whose public half is in the file. When the service changes what it
+//! answers, the file is written again there and copied here, and these tests say whether the
+//! app still reads every key and reply the way the service means them.
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use chrono::TimeDelta;
+use serde::Deserialize;
+
+use super::key::tests::at;
+use super::key::{self, Licence, NotAKey, Plan};
+use super::renewal::{self, Outcome, RENEW_URL};
+use crate::system::http::Client;
+use crate::testing::server::{Behaviour, Server};
+
+/// The file, as the licence service wrote it.
+const CONTRACT: &str = include_str!("contract.json");
+
+/// What the licence service answered, as the file keeps it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Contract {
+    /// Where the service is, for example `https://licence.lecternstudy.com`.
+    service: String,
+    /// The throwaway public key the file's keys are signed with, 32 bytes in standard base64.
+    public_key: String,
+    /// The days the service adds after a paid period before a key ends.
+    grace_days: i64,
+    /// The keys `/key` gave for a monthly, a yearly and a lifetime checkout.
+    keys: Vec<Issued>,
+    /// How `/renew` is asked and what it answered.
+    renew: Renew,
+    /// Keys that must be refused.
+    tampered: Vec<Tampered>,
+}
+
+/// One checkout's answer from `/key`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Issued {
+    /// Which checkout, for messages.
+    case: String,
+    /// The Checkout Session id the thank-you page asked with.
+    session_id: String,
+    /// When the subscription's paid period ends; none for Lifetime.
+    period_end: Option<String>,
+    /// The JSON the thank-you page receives.
+    body: KeyReply,
+    /// What the service signed into the key.
+    payload: Payload,
+}
+
+/// The JSON `/key` and `/renew` send with a key.
+#[derive(Deserialize)]
+struct KeyReply {
+    /// The licence key.
+    key: String,
+    /// Its plan.
+    plan: Plan,
+    /// When it ends; none for Lifetime.
+    expires: Option<String>,
+}
+
+/// What a key says, as the service signed it.
+#[derive(Deserialize)]
+struct Payload {
+    /// The subscription or the checkout.
+    id: String,
+    /// The buyer's email address.
+    email: String,
+    /// The plan.
+    plan: Plan,
+    /// When it ends; none for Lifetime.
+    expires: Option<String>,
+    /// Whether it was bought in Stripe's live mode.
+    livemode: bool,
+    /// When it was issued, in seconds since 1970.
+    issued: i64,
+}
+
+/// How `/renew` is asked and what it answered.
+#[derive(Deserialize)]
+struct Renew {
+    /// The HTTP method it takes.
+    method: String,
+    /// Its path on the service.
+    path: String,
+    /// Its answers, from a paid period not over yet to a busy service.
+    answers: Vec<RenewAnswer>,
+}
+
+/// One answer from `/renew`.
+#[derive(Deserialize)]
+struct RenewAnswer {
+    /// What happened to the subscription, for messages.
+    case: String,
+    /// The JSON body it was asked with.
+    sent: serde_json::Value,
+    /// The HTTP status it answered.
+    status: u16,
+    /// The JSON body it answered.
+    body: serde_json::Value,
+    /// What the answer means for the saved key.
+    meaning: Meaning,
+}
+
+/// What a `/renew` answer means for the saved key, in the service's words.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Meaning {
+    /// The same key: the next payment is not taken yet.
+    Same,
+    /// A key for the same licence that ends later.
+    Later,
+    /// Cancelled, unpaid or unknown: the key runs out.
+    Refused,
+    /// The purchase lacks what a key needs: only support can help.
+    Support,
+    /// Busy or broken: asked again later.
+    Retry,
+}
+
+/// A key that must be refused, and why.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Tampered {
+    /// How it was changed, for messages.
+    case: String,
+    /// The key.
+    key: String,
+    /// `signature` or `shape`.
+    refused_for: String,
+}
+
+/// The file, read.
+fn contract() -> Contract {
+    serde_json::from_str(CONTRACT).expect("contract.json is the service's contract")
+}
+
+/// The file's throwaway public key.
+fn public_key(contract: &Contract) -> Vec<u8> {
+    STANDARD.decode(&contract.public_key).unwrap()
+}
+
+/// The Monthly key from `/key`, read: the one the renewal answers are about.
+fn monthly(contract: &Contract) -> Licence {
+    let issued = contract
+        .keys
+        .iter()
+        .find(|k| k.payload.plan == Plan::Monthly);
+    key::read(&issued.unwrap().body.key, &public_key(contract)).unwrap()
+}
+
+/// Whether `outcome` is what the service `meaning` says.
+fn means(outcome: &Outcome, meaning: &Meaning) -> bool {
+    matches!(
+        (outcome, meaning),
+        (Outcome::NotYet(_), Meaning::Same)
+            | (Outcome::Renewed(_), Meaning::Later)
+            | (Outcome::Refused, Meaning::Refused)
+            | (Outcome::NeedsSupport, Meaning::Support)
+            | (Outcome::Unreachable, Meaning::Retry)
+    )
+}
+
+#[test]
+fn every_key_the_service_issues_is_read_as_it_was_signed() {
+    let contract = contract();
+    assert_eq!(
+        contract.keys.len(),
+        3,
+        "a monthly, a yearly and a lifetime key"
+    );
+    for issued in &contract.keys {
+        let licence = key::read(&issued.body.key, &public_key(&contract)).unwrap();
+        let signed = &issued.payload;
+        assert_eq!(licence.id, signed.id, "{}", issued.case);
+        assert_eq!(licence.email, signed.email, "{}", issued.case);
+        assert_eq!((licence.plan, issued.body.plan), (signed.plan, signed.plan));
+        assert_eq!(licence.expires, signed.expires.as_deref().map(at));
+        assert_eq!(issued.body.expires, signed.expires, "{}", issued.case);
+        assert_eq!(licence.issued.timestamp(), signed.issued, "{}", issued.case);
+        let live = issued.session_id.starts_with("cs_live_");
+        assert_eq!(
+            signed.livemode, live,
+            "{}: livemode follows the checkout",
+            issued.case
+        );
+    }
+}
+
+#[test]
+fn a_subscription_key_renews_from_the_end_of_its_paid_period_and_ends_after_the_grace_days() {
+    let contract = contract();
+    let second = TimeDelta::seconds(1);
+    for issued in &contract.keys {
+        let licence = key::read(&issued.body.key, &public_key(&contract)).unwrap();
+        let Some(period_end) = issued.period_end.as_deref().map(at) else {
+            assert_eq!((licence.plan, licence.expires), (Plan::Lifetime, None));
+            assert!(!renewal::is_due(&licence, at("2127-01-01T00:00:00Z")));
+            continue;
+        };
+        let end = licence.expires.unwrap();
+        assert_eq!(end - period_end, TimeDelta::days(contract.grace_days));
+        assert!(
+            !renewal::is_due(&licence, period_end - second),
+            "{}",
+            issued.case
+        );
+        assert!(renewal::is_due(&licence, period_end), "{}", issued.case);
+        assert!(!licence.has_ended(end - second) && licence.has_ended(end));
+    }
+}
+
+#[test]
+fn every_tampered_key_is_refused() {
+    let contract = contract();
+    assert!(!contract.tampered.is_empty());
+    for tampered in &contract.tampered {
+        let why = match tampered.refused_for.as_str() {
+            "signature" => NotAKey::Signature,
+            "shape" => NotAKey::Shape,
+            other => panic!("{}: unknown reason {other}", tampered.case),
+        };
+        let read = key::read(&tampered.key, &public_key(&contract));
+        assert_eq!(read, Err(why), "{}", tampered.case);
+    }
+}
+
+#[test]
+fn the_app_asks_renew_where_and_with_what_the_service_reads() {
+    let contract = contract();
+    assert_eq!(
+        RENEW_URL,
+        format!("{}{}", contract.service, contract.renew.path)
+    );
+    assert_eq!(contract.renew.method, "POST", "the app posts JSON");
+    let licence = monthly(&contract);
+    let server = Server::new(Vec::new(), Behaviour::Status(409));
+    let key = public_key(&contract);
+    tauri::async_runtime::block_on(renewal::ask(
+        &Client::plain(),
+        &server.url(),
+        &licence,
+        &key,
+    ));
+    let sent: serde_json::Value = serde_json::from_str(&server.bodies()[0]).unwrap();
+    let with_a_key = contract.renew.answers.iter().filter(|a| a.status == 200);
+    for answer in with_a_key {
+        assert_eq!(
+            answer.sent, sent,
+            "{}: the service gave a key for this body",
+            answer.case
+        );
+    }
+}
+
+#[test]
+fn each_renew_answer_means_to_the_app_what_the_service_means_by_it() {
+    let contract = contract();
+    let licence = monthly(&contract);
+    let key = public_key(&contract);
+    for answer in &contract.renew.answers {
+        let body = serde_json::to_vec(&answer.body).unwrap();
+        let server = Server::new(body, Behaviour::Answer(answer.status));
+        let outcome = tauri::async_runtime::block_on(renewal::ask(
+            &Client::plain(),
+            &server.url(),
+            &licence,
+            &key,
+        ));
+        let meant = &answer.meaning;
+        assert!(
+            means(&outcome, meant),
+            "{}: {outcome:?}, not {meant:?}",
+            answer.case
+        );
+    }
+}
