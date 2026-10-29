@@ -79,14 +79,29 @@ fn used_in(record: &Result<vault::Record, String>) -> u32 {
 /// A record that cannot be read refuses no saved key, so a paid plan keeps working while the
 /// Keychain is locked, as the time does (`vault::now`); a new key is not taken then.
 pub fn saved<R: Runtime>(app: &AppHandle<R>) -> Option<Licence> {
+    saved_given(app, &vault::read(app))
+}
+
+/// [`saved`], given the `record` as just read.
+fn saved_given<R: Runtime>(
+    app: &AppHandle<R>,
+    record: &Result<vault::Record, String>,
+) -> Option<Licence> {
     let licence = key::read(&settings::licence_key(app)?, &public_key()).ok()?;
-    admitted(app, &licence).unwrap_or(true).then_some(licence)
+    admitted_by(record, &licence)
+        .unwrap_or(true)
+        .then_some(licence)
 }
 
 /// Whether `licence` is not older than the newest key taken (`newest.rs`). Fails when the
 /// record cannot be read.
 fn admitted<R: Runtime>(app: &AppHandle<R>, licence: &Licence) -> Result<bool, String> {
-    let record = vault::read(app)?;
+    admitted_by(&vault::read(app), licence)
+}
+
+/// [`admitted`], given the `record` as just read.
+fn admitted_by(record: &Result<vault::Record, String>, licence: &Licence) -> Result<bool, String> {
+    let record = record.as_ref().map_err(Clone::clone)?;
     Ok(newest::admits(record.newest.as_ref(), licence))
 }
 
@@ -259,7 +274,8 @@ pub fn view<R: Runtime>(
     renewals: &Renewals,
     now: DateTime<Utc>,
 ) -> LicenceView {
-    view_of(saved(app), vault::read(app), renewals, now)
+    let record = vault::read(app);
+    view_of(saved_given(app, &record), record, renewals, now)
 }
 
 /// The view of `licence`, the saved key if it checks out, with the free lectures as kept in
