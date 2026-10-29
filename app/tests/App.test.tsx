@@ -100,13 +100,13 @@ describe("transcribing a lecture", () => {
         folder: "~/Documents/Lectern Transcripts",
         historyId: 1,
         historyError: "the settings could not be saved",
-        warnings: ["The recording could not be kept: the disk is full"],
+        warnings: ["The recording could not be kept: the disk is full", "The work folder could not be emptied: busy."],
       }),
     );
     expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();
     expect(screen.getByText(/History may not find it after you change the output folder: the settings could not be saved\./)).toBeTruthy();
     expect(screen.getByText(/The recording is kept as 2026-10-14 Politics\.mp4\./)).toBeTruthy();
-    expect(screen.getByText(/The recording could not be kept: the disk is full\./)).toBeTruthy();
+    expect(screen.getByText(/The recording could not be kept: the disk is full\. The work folder could not be emptied: busy\.$/)).toBeTruthy();
     expect(screen.getByText(/Saved as 2026-10-14 Politics\.txt and as subtitles \(\.srt, \.vtt\)/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));

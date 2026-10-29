@@ -1,6 +1,8 @@
 //! Running a transcription job and stopping it.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -80,11 +82,10 @@ async fn run_in_slot<R: Runtime, F: Sink>(
     // Only for the login line in Settings: a site that cannot be remembered changes nothing
     // for the job, which checks the link itself.
     drop(settings::remember_site(app, &asked.link));
-    let counted = app.clone();
-    exclusive(app, jobs, move |places, cancel| {
-        // The transcript is saved either way; a count that cannot be saved costs the user
-        // nothing.
-        let count = || drop(licence::count_lecture(&counted, cover));
+    let (counted, count) = (app.clone(), Arc::new(Count::default()));
+    let tried = count.clone();
+    let result = exclusive(app, jobs, move |places, cancel| {
+        let count = || tried.now(|| licence::count_lecture(&counted, cover));
         let request = JobRequest {
             link: &asked.link,
             language: &asked.language,
@@ -101,7 +102,38 @@ async fn run_in_slot<R: Runtime, F: Sink>(
         let result = result.map(|transcript| transcript.warned(cleaned.err()));
         job::settle(result, &cancel, &mut events)
     })
-    .await
+    .await;
+    count.again_if_failed(|| licence::count_lecture(app, cover));
+    result
+}
+
+/// A lecture's count: tried as soon as its transcript is saved and, if that failed, once
+/// more after the job. A count that cannot be saved never fails the job (the transcript is
+/// saved either way); why is printed.
+#[derive(Default)]
+struct Count {
+    /// Whether the try after saving failed.
+    failed: AtomicBool,
+}
+
+impl Count {
+    /// Counts with `count`, remembering a failure.
+    fn now(&self, count: impl FnOnce() -> Result<(), String>) {
+        if let Err(reason) = count() {
+            eprintln!("The lecture could not be counted, trying again after the job: {reason}");
+            self.failed.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Counts with `count` once more if the first try failed.
+    fn again_if_failed(&self, count: impl FnOnce() -> Result<(), String>) {
+        if !self.failed.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Err(reason) = count() {
+            eprintln!("The lecture could not be counted: {reason}");
+        }
+    }
 }
 
 /// Remembers the folder a finished transcript was saved in, so History still finds it after
@@ -255,6 +287,26 @@ mod tests {
             None,
             "nothing was remembered"
         );
+    }
+
+    #[test]
+    fn a_count_that_failed_is_tried_once_more_after_the_job() {
+        let tries = std::cell::Cell::new(0);
+        let failing = || {
+            tries.set(tries.get() + 1);
+            Err("the Keychain is locked".to_owned())
+        };
+        let count = Count::default();
+        count.now(failing);
+        count.again_if_failed(failing);
+        assert_eq!(
+            tries.get(),
+            2,
+            "tried after saving, then once after the job"
+        );
+        let counted = Count::default();
+        counted.now(|| Ok(()));
+        counted.again_if_failed(|| panic!("a saved count is not tried again"));
     }
 
     #[test]

@@ -72,7 +72,9 @@ impl SavedFiles {
     }
 }
 
-/// Writes the four files into `out_dir` (created if needed), the `.json` with `about`.
+/// Writes the four files into `out_dir` (created if needed), the `.json` with `about`. If
+/// one cannot be written, those already written are removed: a transcript is saved whole
+/// or not at all. `stem` is a free name ([`file_stem`]), so nothing else is removed.
 pub fn write(
     out_dir: &Path,
     stem: &str,
@@ -82,11 +84,26 @@ pub fn write(
 ) -> std::io::Result<SavedFiles> {
     std::fs::create_dir_all(out_dir)?;
     let files = SavedFiles::at(out_dir, stem);
+    let written = write_each(&files, about, segments, silences);
+    if written.is_err() {
+        // The write's own error is the one to report.
+        drop(remove(&files));
+    }
+    written.map(|()| files)
+}
+
+/// Writes each of `files`, in the order [`remove`] deletes them, stopping at the first that
+/// cannot be written.
+fn write_each(
+    files: &SavedFiles,
+    about: &About,
+    segments: &[Segment],
+    silences: &[Silence],
+) -> std::io::Result<()> {
     std::fs::write(&files.txt, to_txt(segments, silences))?;
     std::fs::write(&files.srt, to_srt(segments))?;
     std::fs::write(&files.vtt, to_vtt(segments))?;
-    stored::write_json(&files, about, segments, silences)?;
-    Ok(files)
+    stored::write_json(files, about, segments, silences)
 }
 
 /// The name to suggest for exporting `source` into `dir`: its own, or with ` (2)`, ` (3)`...
@@ -223,6 +240,17 @@ mod tests {
             file_stem(&dir, "2026-10-14", "Macro (1)", None),
             "2026-10-14 Macro (1) (2)"
         );
+    }
+
+    #[test]
+    fn a_transcript_that_cannot_be_written_whole_leaves_none_of_its_files() {
+        let dir = TempFolder::new("save-partial");
+        std::fs::create_dir(dir.join("s.vtt")).unwrap();
+        let written = write(&dir, "s", &about_of(1, "Hi"), &[seg(1.0, 2.0, "Hi.")], &[]);
+        assert!(written.is_err());
+        let files = SavedFiles::at(&dir, "s");
+        assert!(!files.txt.exists() && !files.srt.exists() && !files.json.exists());
+        assert!(files.vtt.is_dir(), "what was there before is left");
     }
 
     #[test]

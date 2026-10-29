@@ -85,9 +85,9 @@ impl Transcript {
         }
     }
 
-    /// This transcript with `warning`, if there is one, added to its warnings.
-    pub fn warned(self, warning: Option<String>) -> Self {
-        let warnings = self.warnings.into_iter().chain(warning).collect();
+    /// This transcript with `warnings` (none, one or several) added to its warnings.
+    pub fn warned(self, warnings: impl IntoIterator<Item = String>) -> Self {
+        let warnings = self.warnings.into_iter().chain(warnings).collect();
         Self { warnings, ..self }
     }
 }

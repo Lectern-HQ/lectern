@@ -133,7 +133,8 @@ pub enum Cover {
     /// A plan that had not ended: the lecture is not counted, even if the plan ends while
     /// the job runs.
     Plan,
-    /// One of the free lectures, counted once the transcript is saved.
+    /// One of the free lectures, counted once the transcript is saved, even if a key is
+    /// activated meanwhile.
     Free,
 }
 
