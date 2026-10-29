@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { checkUpdate, installUpdate, type ModelProgress, type UpdateStatus } from "../api/tauri";
+import { cancelJob, checkUpdate, installUpdate, type ModelProgress, type UpdateStatus } from "../api/tauri";
 import { toFailure, failureMessage } from "../job/failures";
 import { useLoaded } from "./useLoaded";
 
@@ -14,6 +14,8 @@ export interface Updates {
   problem?: string;
   /** Has Rust install the newer version; the app restarts when it is done. */
   install: () => void;
+  /** Stops the download; the version is offered again, with no failure. */
+  cancel: () => void;
   /** Asks Rust again whether a newer version is published. */
   check: () => void;
 }
@@ -32,9 +34,11 @@ export function useUpdate(): Updates {
     setProgress({ done: 0, total: 0, minutesLeft: null });
     installUpdate(setProgress).catch((reason: unknown) => {
       setProgress(undefined);
-      setProblem(failureMessage(toFailure(reason)).body);
+      const failure = toFailure(reason);
+      if (failure.kind !== "cancelled") setProblem(failureMessage(failure).body);
     });
   };
+  const cancel = () => void cancelJob();
   const check = () => setRound((r) => r + 1);
-  return { status, progress, problem, install, check };
+  return { status, progress, problem, install, cancel, check };
 }

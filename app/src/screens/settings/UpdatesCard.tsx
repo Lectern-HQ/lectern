@@ -33,7 +33,7 @@ function AvailableVersion({ updates, version }: { updates: Updates; version: str
   return (
     <div className="t-cap" role={view.tone === "warn" ? "alert" : undefined}>
       <span className="strong">{view.title}.</span> {view.body}
-      <UpdateInstall view={view} onInstall={updates.install} />
+      <UpdateInstall view={view} onInstall={updates.install} onCancel={updates.cancel} />
     </div>
   );
 }

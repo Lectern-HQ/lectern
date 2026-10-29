@@ -1,14 +1,75 @@
 //! Updates of the app: checking the feed, and installing a newer version, then restarting.
+//! Every request has time limits, the archive has a maximum size, and Cancel (or Quit) stops
+//! its download (#247).
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
 
 use super::exclusive;
 use crate::job::JobFailure;
 use crate::jobs::Jobs;
 use crate::system::install::{Progress, Reporter};
+use crate::system::process::Cancel;
 use crate::updates::{self, UpdateStatus};
+
+/// A feed check that has not ended after this long has failed.
+const FEED_TIME_LIMIT: Duration = if cfg!(test) {
+    Duration::from_secs(1)
+} else {
+    Duration::from_secs(30)
+};
+/// Connecting to the feed's or the archive's server takes at most this long.
+const CONNECT_LIMIT: Duration = FEED_TIME_LIMIT;
+/// A request that receives nothing for this long has stalled. There is no total limit for the
+/// archive, so a slow but working connection still finishes.
+const IDLE_LIMIT: Duration = if cfg!(test) {
+    Duration::from_secs(1)
+} else {
+    Duration::from_secs(60)
+};
+/// The largest update archive Lectern downloads, well above the app's real size (about a
+/// hundred MB); the plugin keeps the whole archive in memory.
+const MAX_ARCHIVE_BYTES: u64 = if cfg!(test) { 1024 } else { 512 * 1024 * 1024 };
+/// How often a download checks whether its archive grew too large.
+const SIZE_CHECK: Duration = Duration::from_millis(100);
+
+/// Why an update was not downloaded.
+#[derive(Debug, PartialEq, Eq)]
+enum UpdateError {
+    /// The user pressed Cancel, or the app is quitting.
+    Cancelled,
+    /// The archive is larger than [`MAX_ARCHIVE_BYTES`].
+    TooLarge,
+    /// The plugin's own error (network, time limit, signature), in words.
+    Failed(String),
+}
+
+impl std::fmt::Display for UpdateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UpdateError::Cancelled => write!(f, "the update was cancelled"),
+            UpdateError::TooLarge => write!(
+                f,
+                "the update is larger than {} MB",
+                MAX_ARCHIVE_BYTES / 1_000_000
+            ),
+            UpdateError::Failed(why) => write!(f, "{why}"),
+        }
+    }
+}
+
+impl From<UpdateError> for JobFailure {
+    fn from(error: UpdateError) -> Self {
+        match error {
+            UpdateError::Cancelled => JobFailure::Cancelled,
+            other => JobFailure::other(format!("the update could not be installed: {other}")),
+        }
+    }
+}
 
 /// Whether a newer version is published. Asks nothing online while updates are not set up.
 #[tauri::command]
@@ -26,7 +87,8 @@ pub async fn check_update<R: Runtime>(app: AppHandle<R>) -> Result<UpdateStatus,
 
 /// Downloads the newer version, checks its signature, installs it and restarts the app,
 /// sending the download's progress to `on_progress`. It takes the job's place, so it never
-/// runs during a transcription or the model download.
+/// runs during a transcription or the model download, and `cancel_job` stops the download.
+/// Once downloaded, the install itself is not interrupted.
 #[tauri::command]
 pub async fn install_update<R: Runtime>(
     app: AppHandle<R>,
@@ -37,8 +99,15 @@ pub async fn install_update<R: Runtime>(
         .await
         .map_err(JobFailure::other)?
         .ok_or_else(|| JobFailure::other("no newer version is available"))?;
-    exclusive(&app, &jobs, move |_, _| {
-        tauri::async_runtime::block_on(download(&update, &on_progress))
+    exclusive(&app, &jobs, move |_, cancel| {
+        let send = |p| drop(on_progress.send(p));
+        let archive = tauri::async_runtime::block_on(download(&update, &cancel, send))?;
+        // A Cancel pressed as the download ended still counts: nothing is installed.
+        if cancel.is_cancelled() {
+            return Err(UpdateError::Cancelled.into());
+        }
+        update
+            .install(archive)
             .map_err(|e| JobFailure::other(format!("the update could not be installed: {e}")))
     })
     .await?;
@@ -47,8 +116,8 @@ pub async fn install_update<R: Runtime>(
 
 /// The newer version the feed publishes, if any.
 async fn newer<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update>, String> {
-    let updater = app
-        .updater()
+    let updater = limited(app.updater_builder())
+        .build()
         .map_err(|e| format!("updates are not available: {e}"))?;
     updater
         .check()
@@ -56,33 +125,64 @@ async fn newer<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update>, String>
         .map_err(|e| format!("the update check failed: {e}"))
 }
 
-/// Downloads and installs `update`, reporting the bytes so far.
+/// `builder` with the time limits: in total for the feed, and for connecting and for each
+/// wait for data for both the feed and the archive.
+fn limited(builder: UpdaterBuilder) -> UpdaterBuilder {
+    builder.timeout(FEED_TIME_LIMIT).configure_client(|client| {
+        client
+            .connect_timeout(CONNECT_LIMIT)
+            .read_timeout(IDLE_LIMIT)
+    })
+}
+
+/// Downloads `update` and checks its signature, reporting the bytes so far to `on_progress`.
+/// Stops as soon as `cancel` is pressed, or once the archive is larger than
+/// [`MAX_ARCHIVE_BYTES`] (by its announced size or by what has arrived).
 async fn download(
     update: &Update,
-    on_progress: &Channel<Progress>,
-) -> Result<(), tauri_plugin_updater::Error> {
+    cancel: &Cancel,
+    on_progress: impl Fn(Progress),
+) -> Result<Vec<u8>, UpdateError> {
+    let too_large = AtomicBool::new(false);
     let mut done = 0u64;
     let mut reporter = None;
-    update
-        .download_and_install(
-            |chunk, total| {
-                done += chunk as u64;
-                reporter
-                    .get_or_insert_with(|| {
-                        Reporter::new(total.unwrap_or(0), |p| drop(on_progress.send(p)))
-                    })
-                    .report(done);
-            },
-            || {},
-        )
-        .await
+    let fetch = update.download(
+        |chunk, total| {
+            done += chunk as u64;
+            if done.max(total.unwrap_or(0)) > MAX_ARCHIVE_BYTES {
+                too_large.store(true, Ordering::Relaxed);
+            }
+            reporter
+                .get_or_insert_with(|| Reporter::new(total.unwrap_or(0), &on_progress))
+                .report(done);
+        },
+        || {},
+    );
+    let refused = async {
+        while !too_large.load(Ordering::Relaxed) {
+            tokio::time::sleep(SIZE_CHECK).await;
+        }
+    };
+    let limited = async {
+        tokio::select! {
+            archive = fetch => archive.map_err(|e| UpdateError::Failed(e.to_string())),
+            () = refused => Err(UpdateError::TooLarge),
+        }
+    };
+    let result = cancel.or(limited).await;
+    // A small archive can arrive whole between two checks.
+    if too_large.load(Ordering::Relaxed) {
+        return Err(UpdateError::TooLarge);
+    }
+    result.unwrap_or(Err(UpdateError::Cancelled))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::server::Server;
+    use crate::testing::server::{Behaviour, Server};
     use serde_json::json;
+    use std::time::Instant;
     use tauri::test::MockRuntime;
     use tauri_plugin_updater::Error;
 
@@ -125,24 +225,115 @@ mod tests {
             .unwrap()
     }
 
-    /// Runs the plugin's own check and download (which verifies the signature) for a feed
-    /// that announces `version` with the test archive and `signature`.
-    fn download_offered(version: &str, signature: &str) -> Result<(), Error> {
-        let archive = Server::serving(ARCHIVE.to_vec());
+    /// A feed announcing `version` with the archive `archive` serves and `signature`, answering
+    /// as `behaviour` says.
+    fn feed_for(version: &str, signature: &str, archive: &Server, behaviour: Behaviour) -> Server {
         let feed = json!({
             "version": version,
             "platforms": {"test": {"url": archive.url(), "signature": signature.trim()}}
         });
-        let feed = Server::serving(serde_json::to_vec(&feed).unwrap());
-        let app = app_reading(&feed);
-        tauri::async_runtime::block_on(async {
-            let updater = app.updater_builder().target("test").build()?;
-            let update = updater
+        Server::new(serde_json::to_vec(&feed).unwrap(), behaviour)
+    }
+
+    /// Checks `feed` with the app's time limits, as `newer` does; returns the app too, which
+    /// the update belongs to.
+    fn check(feed: &Server) -> (tauri::App<MockRuntime>, Result<Option<Update>, Error>) {
+        let app = app_reading(feed);
+        let checked = tauri::async_runtime::block_on(async {
+            limited(app.updater_builder().target("test"))
+                .build()?
                 .check()
-                .await?
-                .expect("the feed offers a newer version");
-            update.download(|_, _| {}, || {}).await.map(drop)
-        })
+                .await
+        });
+        (app, checked)
+    }
+
+    /// The update a feed offers for the test archive signed for `99.0.0`, served by `archive`.
+    fn offered_from(archive: &Server) -> (tauri::App<MockRuntime>, Update) {
+        let feed = feed_for("99.0.0", SIGNED_FOR_99, archive, Behaviour::Normal);
+        let (app, checked) = check(&feed);
+        (
+            app,
+            checked.unwrap().expect("the feed offers a newer version"),
+        )
+    }
+
+    /// Runs the plugin's own check and download (which verifies the signature) for a feed
+    /// that announces `version` with the test archive and `signature`.
+    fn download_offered(version: &str, signature: &str) -> Result<(), Error> {
+        let archive = Server::serving(ARCHIVE.to_vec());
+        let (_app, checked) = check(&feed_for(version, signature, &archive, Behaviour::Normal));
+        let update = checked?.expect("the feed offers a newer version");
+        tauri::async_runtime::block_on(update.download(|_, _| {}, || {})).map(drop)
+    }
+
+    /// Runs `download` for `update` with `cancel`; returns its result and how long it took.
+    fn timed_download(
+        update: &Update,
+        cancel: &Cancel,
+    ) -> (Result<Vec<u8>, UpdateError>, Duration) {
+        let start = Instant::now();
+        let result = tauri::async_runtime::block_on(download(update, cancel, |_| {}));
+        (result, start.elapsed())
+    }
+
+    #[test]
+    fn a_feed_that_sends_nothing_fails_within_its_time_limit() {
+        let archive = Server::serving(ARCHIVE.to_vec());
+        let start = Instant::now();
+        let stalled = feed_for("99.0.0", SIGNED_FOR_99, &archive, Behaviour::StallAfter(0));
+        let (_app, checked) = check(&stalled);
+        assert!(checked.is_err());
+        assert!(
+            start.elapsed() < FEED_TIME_LIMIT * 3,
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
+    #[test]
+    fn an_archive_download_that_stalls_stops() {
+        let archive = Server::new(ARCHIVE.to_vec(), Behaviour::StallAfter(4));
+        let (_app, update) = offered_from(&archive);
+        let (result, took) = timed_download(&update, &Cancel::default());
+        assert!(matches!(result, Err(UpdateError::Failed(_))), "{result:?}");
+        assert!(took < IDLE_LIMIT * 3, "{took:?}");
+    }
+
+    #[test]
+    fn an_archive_larger_than_the_maximum_is_refused() {
+        let too_large = vec![0; usize::try_from(MAX_ARCHIVE_BYTES).unwrap() * 2];
+        let (_app, update) = offered_from(&Server::serving(too_large));
+        let (result, _) = timed_download(&update, &Cancel::default());
+        assert_eq!(result, Err(UpdateError::TooLarge));
+        assert!(UpdateError::TooLarge.to_string().contains("larger than"));
+        let (_app, update) = offered_from(&Server::serving(ARCHIVE.to_vec()));
+        assert_eq!(
+            timed_download(&update, &Cancel::default()).0,
+            Ok(ARCHIVE.to_vec())
+        );
+    }
+
+    #[test]
+    fn cancel_stops_the_download_at_once() {
+        let archive = Server::new(ARCHIVE.to_vec(), Behaviour::StallAfter(4));
+        let (_app, update) = offered_from(&archive);
+        let cancel = Cancel::default();
+        let pressing = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(SIZE_CHECK);
+            pressing.cancel();
+        });
+        let (result, took) = timed_download(&update, &cancel);
+        assert_eq!(result, Err(UpdateError::Cancelled));
+        assert!(
+            took < IDLE_LIMIT,
+            "stopped by Cancel, not by the idle limit: {took:?}"
+        );
+        assert!(matches!(
+            JobFailure::from(UpdateError::Cancelled),
+            JobFailure::Cancelled
+        ));
     }
 
     #[test]
