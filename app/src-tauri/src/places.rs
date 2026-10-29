@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::settings;
-use crate::system::{models, work};
+use crate::system::{models, work, work_lock};
 
 /// The end of the folder's name in the user's Documents folder where transcripts are
 /// saved, after the app's name: `Lectern Transcripts`.
@@ -76,8 +76,18 @@ pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) {
 
 /// Makes the work folder an empty private folder (see `work::reset`).
 fn reset_work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let dir = work_path(app)?;
-    work::reset(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
+    reset_unless_in_use(&work_path(app)?)
+}
+
+/// Makes `dir` an empty private folder unless a job holds its lock: that job belongs to
+/// another copy of the app, and its files stay until it empties the folder itself.
+fn reset_unless_in_use(dir: &Path) -> Result<(), String> {
+    let held =
+        work_lock::try_hold(dir).map_err(|e| format!("cannot lock {}: {e}", dir.display()))?;
+    if held.is_none() {
+        return Ok(());
+    }
+    work::reset(dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
 
 /// Today's date in the user's time zone as `YYYY-MM-DD`.
@@ -180,6 +190,23 @@ mod tests {
         let dir = work_dir(app.handle()).unwrap();
         assert!(dir.ends_with("work"));
         assert!(dir.is_dir());
+    }
+
+    #[test]
+    fn a_work_folder_a_job_holds_is_left_alone() {
+        let dir = crate::testing::TempFolder::new("places-held");
+        let work = dir.join("work");
+        std::fs::create_dir(&work).unwrap();
+        std::fs::write(work.join("media.mp4"), "x").unwrap();
+        let held = crate::system::work_lock::try_hold(&work).unwrap();
+        reset_unless_in_use(&work).unwrap();
+        assert!(
+            work.join("media.mp4").is_file(),
+            "a running job keeps its files"
+        );
+        drop(held);
+        reset_unless_in_use(&work).unwrap();
+        assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
     }
 
     #[test]

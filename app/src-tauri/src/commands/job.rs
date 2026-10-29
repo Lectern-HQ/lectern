@@ -20,6 +20,12 @@ use crate::system::models;
 use crate::system::process::Cancel;
 use crate::system::tools::{self, Tool};
 use crate::system::work;
+use crate::system::work_lock::{self, WorkLock};
+
+/// Why a job cannot start while another copy of the app uses the work folder: for its own
+/// job, or for a moment while it empties the folder at start.
+const ANOTHER_COPY_RUNS_A_JOB: &str =
+    "another copy of Lectern is using the work folder; try again once it is done";
 
 /// Runs the job for the lecture at `link`, transcribed in `language` (a code from
 /// `app/shared/languages.json`). The job's whole state goes to `on_event` each time it
@@ -85,6 +91,8 @@ async fn run_in_slot<R: Runtime, F: Sink>(
     let (counted, count) = (app.clone(), Arc::new(Count::default()));
     let tried = count.clone();
     let result = exclusive(app, jobs, move |places, cancel| {
+        // Held until the work folder is emptied below, so no other copy empties it first.
+        let _held = hold_work_folder(&places.work)?;
         let count = || tried.now(|| licence::count_lecture(&counted, cover));
         let request = JobRequest {
             link: &asked.link,
@@ -108,6 +116,14 @@ async fn run_in_slot<R: Runtime, F: Sink>(
     let retry = move || count.again_if_failed(|| licence::count_lecture(&recounted, cover));
     let uncounted = in_background(retry).await.unwrap_or_else(Some);
     result.map(|transcript| transcript.warned(uncounted))
+}
+
+/// Takes the work folder's lock for a job, or says that another copy of the app is using
+/// that folder: it is the same for every copy.
+fn hold_work_folder(dir: &Path) -> Result<WorkLock, JobFailure> {
+    work_lock::try_hold(dir)
+        .map_err(|e| JobFailure::other(format!("the work folder could not be locked: {e}")))?
+        .ok_or_else(|| JobFailure::other(ANOTHER_COPY_RUNS_A_JOB))
 }
 
 /// A lecture's count: tried as soon as its transcript is saved and, if that failed, once
@@ -219,6 +235,7 @@ mod tests {
 
     #[test]
     fn the_job_command_refuses_a_second_job_and_frees_the_slot_after_a_failure() {
+        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
         let app = crate::settings::tests::app();
         app.manage(Jobs::default());
         app.manage(Drops::default());
@@ -267,6 +284,19 @@ mod tests {
             jobs.begin().is_ok(),
             "the slot is free again after a failure"
         );
+    }
+
+    #[test]
+    fn a_job_is_refused_while_another_copy_of_the_app_runs_one() {
+        let dir = crate::testing::TempFolder::new("job-held");
+        let work = dir.join("work");
+        let held = hold_work_folder(&work).unwrap();
+        assert_eq!(
+            hold_work_folder(&work).unwrap_err(),
+            JobFailure::other(ANOTHER_COPY_RUNS_A_JOB)
+        );
+        drop(held);
+        assert!(hold_work_folder(&work).is_ok());
     }
 
     #[test]
