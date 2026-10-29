@@ -31,8 +31,9 @@ const UNPROCESSABLE: u16 = 422;
 pub enum Outcome {
     /// A key for the same licence with a later end date, checked and ready to save.
     Renewed(Licence),
-    /// The same end date: the next payment is not taken yet.
-    NotYet,
+    /// The same end date: the next payment is not taken yet. The key, checked, still says
+    /// when it was issued, which keeps the licence's time right.
+    NotYet(Licence),
     /// The subscription is cancelled, unpaid or unknown.
     Refused,
     /// The purchase lacks what a key needs; asked again later, but support has to help.
@@ -61,7 +62,7 @@ impl Outcome {
     pub fn heard(&self) -> Heard {
         match self {
             Self::Renewed(_) => Heard::Renewed,
-            Self::NotYet => Heard::NotYet,
+            Self::NotYet(_) => Heard::NotYet,
             Self::Refused => Heard::Refused,
             Self::NeedsSupport => Heard::NeedsSupport,
             Self::Unreachable => Heard::Unreachable,
@@ -120,7 +121,7 @@ fn renewed(licence: &Licence, body: &[u8], public_key: &[u8]) -> Outcome {
     match key::read(&key, public_key) {
         Ok(new) if new.id != licence.id => Outcome::Unreachable,
         Ok(new) if new.expires > licence.expires => Outcome::Renewed(new),
-        Ok(_) => Outcome::NotYet,
+        Ok(new) => Outcome::NotYet(new),
         Err(_) => Outcome::Unreachable,
     }
 }
@@ -211,7 +212,10 @@ mod tests {
     fn the_same_end_date_means_the_payment_is_not_taken_yet() {
         let licence = monthly("2027-03-19T10:00:00Z");
         let same = reply_with(&licence.text);
-        assert_eq!(outcome(&licence, &same, &public_key()), Outcome::NotYet);
+        assert_eq!(
+            outcome(&licence, &same, &public_key()),
+            Outcome::NotYet(licence.clone())
+        );
     }
 
     #[test]
@@ -308,6 +312,7 @@ mod tests {
         assert_eq!(renewals.last("sub_1"), Some(Heard::Unreachable));
         assert_eq!(renewals.last("sub_2"), None);
         assert_eq!(Outcome::Refused.heard(), Heard::Refused);
-        assert_eq!(Outcome::NotYet.heard(), Heard::NotYet);
+        let licence = monthly("2027-03-19T10:00:00Z");
+        assert_eq!(Outcome::NotYet(licence).heard(), Heard::NotYet);
     }
 }

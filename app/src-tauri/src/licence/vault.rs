@@ -1,14 +1,22 @@
 //! What the licence keeps outside the settings file, so deleting that file or reinstalling
 //! the app gives no new free lectures and setting the clock back does not bring an ended
-//! plan back: the free lectures used and the latest time Lectern has seen. On macOS it is
-//! one item in the user's Keychain, read and written through Apple's Security framework.
-//! Elsewhere, until Windows has its own store, it is kept in the settings file.
+//! plan back: the free lectures used, the latest time Lectern has seen and the newest key
+//! taken. On macOS it is one item in the user's Keychain, read and written through Apple's
+//! Security framework. Elsewhere, until Windows has its own store, it is kept in the settings
+//! file.
+//!
+//! It is not protected against the user: whoever owns the Keychain can rewrite or delete the
+//! item. Spoiled bytes count every free lecture as used, but a record reset to valid empty
+//! JSON, or deleted, also forgets the latest time seen and the newest key.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, Once, PoisonError};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
+
+use super::FREE_LECTURES;
+use super::newest::Newest;
 
 /// The Keychain item's service: the app's bundle id, so the user can find it by name.
 #[cfg(all(target_os = "macos", not(test)))]
@@ -23,24 +31,39 @@ const SAVE_EVERY: TimeDelta = TimeDelta::hours(1);
 /// Held while the record is read and written back, so a lecture counted while the time is
 /// saved is never lost to the other's older copy.
 static CHANGING: Mutex<()> = Mutex::new(());
+/// Done once a spoiled record has been logged, so it is said once a run, not on every read.
+static SPOILED_SAID: Once = Once::new();
 
-/// What is kept: the free lectures used and the latest time seen.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What is kept: the free lectures used, the latest time seen and the newest key taken.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
     /// How many lectures were transcribed free.
     pub free_used: u32,
     /// The latest time Lectern has seen, in seconds since 1970.
     pub latest_seen: i64,
+    /// The newest key taken (`newest.rs`); none in a record from before keys were compared.
+    #[serde(default)]
+    pub newest: Option<Newest>,
 }
 
 /// The record as kept; none before the first lecture or look at the clock. Fails when the
-/// store cannot be read, for example when the user refused the Keychain's question.
+/// store cannot be read, for example when the user refused the Keychain's question. A record
+/// whose bytes cannot be read counts every free lecture as used, so spoiling it gives none
+/// back; the next change writes it whole again.
 pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Record, String> {
-    match backend::read(app)? {
-        Some(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
-        None => Ok(Record::default()),
-    }
+    let Some(bytes) = backend::read(app)? else {
+        return Ok(Record::default());
+    };
+    Ok(serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        SPOILED_SAID.call_once(|| {
+            eprintln!("The licence record could not be read, so no free lecture is left: {e}");
+        });
+        Record {
+            free_used: FREE_LECTURES,
+            ..Record::default()
+        }
+    }))
 }
 
 /// Reads the record, hands it to `edit` and keeps what `edit` returns, if anything, with no
@@ -51,15 +74,15 @@ pub fn change<R: Runtime>(
 ) -> Result<Record, String> {
     let _held = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     let record = read(app)?;
-    match edit(record) {
-        Some(changed) => write(app, changed).map(|()| changed),
+    match edit(record.clone()) {
+        Some(changed) => write(app, &changed).map(|()| changed),
         None => Ok(record),
     }
 }
 
 /// Keeps `record` in place of the earlier one.
-fn write<R: Runtime>(app: &AppHandle<R>, record: Record) -> Result<(), String> {
-    let bytes = serde_json::to_vec(&record).map_err(|e| e.to_string())?;
+fn write<R: Runtime>(app: &AppHandle<R>, record: &Record) -> Result<(), String> {
+    let bytes = serde_json::to_vec(record).map_err(|e| e.to_string())?;
     backend::write(app, &bytes)
 }
 
@@ -101,8 +124,19 @@ mod backend {
 mod backend {
     use tauri::{AppHandle, Runtime};
 
+    #[cfg(test)]
+    thread_local! {
+        /// Whether reads fail on this test thread, as when the user refuses the Keychain's
+        /// question.
+        pub static REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
     /// The record's bytes, if any were saved.
     pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
+        #[cfg(test)]
+        if REFUSED.get() {
+            return Err("the Keychain could not be read: refused".into());
+        }
         Ok(crate::settings::licence_record(app).map(String::into_bytes))
     }
 
@@ -158,6 +192,12 @@ mod keychain {
     }
 }
 
+/// Makes reads of the record fail, or work again, on this test thread.
+#[cfg(test)]
+pub fn refuse_reads(refused: bool) {
+    backend::REFUSED.set(refused);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,8 +207,29 @@ mod tests {
     fn nothing_kept_reads_as_no_free_lecture_used() {
         let app = crate::settings::tests::app();
         assert_eq!(read(app.handle()), Ok(Record::default()));
-        backend::write(app.handle(), b"not json").unwrap();
-        assert_eq!(read(app.handle()), Ok(Record::default()));
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_read_counts_every_free_lecture_as_used() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle();
+        backend::write(handle, b"not json").unwrap();
+        assert_eq!(read(handle).unwrap().free_used, FREE_LECTURES);
+        change(handle, Some).unwrap();
+        let mended = backend::read(handle).unwrap().unwrap();
+        let mended: Record = serde_json::from_slice(&mended).unwrap();
+        assert_eq!(mended.free_used, FREE_LECTURES, "written back whole");
+    }
+
+    #[test]
+    fn a_record_from_before_keys_were_compared_keeps_its_count_and_time() {
+        let app = crate::settings::tests::app();
+        backend::write(app.handle(), br#"{"freeUsed":2,"latestSeen":5}"#).unwrap();
+        let kept = read(app.handle()).unwrap();
+        assert_eq!(
+            (kept.free_used, kept.latest_seen, kept.newest),
+            (2, 5, None)
+        );
     }
 
     #[test]
@@ -187,9 +248,9 @@ mod tests {
         let handle = app.handle();
         let record = Record {
             free_used: 2,
-            latest_seen: 0,
+            ..Record::default()
         };
-        write(handle, record).unwrap();
+        write(handle, &record).unwrap();
         now(handle, at("2027-03-20T00:00:00Z"));
         now(handle, at("2027-03-20T00:30:00Z"));
         let kept = read(handle).unwrap();
