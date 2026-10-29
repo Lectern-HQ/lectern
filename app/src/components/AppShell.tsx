@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 
 import { Icon, type IconName } from "./Icons";
 
-/** The screens the sidebar leads to. */
-export type View = "transcribe" | "history" | "settings";
+/** The screens: those the sidebar leads to, and Plans, reached from the licence lines. */
+export type View = "transcribe" | "history" | "settings" | "plans";
 
 /** The sidebar's entries, in order. */
-const ENTRIES: readonly { view: View; label: string; icon: IconName }[] = [
+const ENTRIES: readonly { view: Exclude<View, "plans">; label: string; icon: IconName }[] = [
   { view: "transcribe", label: "Transcribe", icon: "transcribe" },
   { view: "history", label: "History", icon: "clock" },
   { view: "settings", label: "Settings", icon: "settings" },

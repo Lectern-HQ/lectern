@@ -1,14 +1,17 @@
 //! Running a transcription job and stopping it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use super::exclusive;
+use super::{exclusive, in_background};
 use crate::drops::Drops;
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
+use crate::licence::{self, Cover};
 use crate::places::{self, Places};
 use crate::settings;
 use crate::steps::transcribe::Whisper;
@@ -21,7 +24,8 @@ use crate::system::work;
 /// Runs the job for the lecture at `link`, transcribed in `language` (a code from
 /// `app/shared/languages.json`). The job's whole state goes to `on_event` each time it
 /// changes, ending failed or cancelled if the job did; `cancel_job` stops it. The window
-/// never passes file paths: every file stays in the work folder.
+/// never passes file paths: every file stays in the work folder. Refused when no plan
+/// covers the lecture and the free lectures are used.
 #[tauri::command]
 pub async fn start_job<R: Runtime>(
     app: AppHandle<R>,
@@ -30,41 +34,112 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
-    let chosen = settings::chosen_browser(&app);
-    let keep_media = settings::keep_media(&app);
     let dropped = app.state::<Drops>().file();
-    let job_dropped = dropped.clone();
-    // Only for the login line in Settings: a site that cannot be remembered changes nothing
-    // for the job, which checks the link itself.
-    drop(settings::remember_site(&app, &link));
+    let asked = Asked {
+        link,
+        language,
+        dropped: dropped.clone(),
+    };
     // The window may have closed; the job goes on until it ends or is cancelled.
     let mut events = Events::new(move |view| drop(on_event.send(view)));
-    let in_job = events.clone();
-    let result = exclusive(&app, &jobs, move |places, cancel| {
-        let mut events = in_job;
-        let request = JobRequest {
-            link: &link,
-            language: &language,
-            chosen,
-            keep_media,
-            dropped: job_dropped.as_deref(),
-        };
-        let result = run_job(&places, &request, &cancel, &mut events);
-        // The transcript is saved elsewhere; nothing in the work folder is kept.
-        let cleaned = work::empty(&places.work)
-            .map_err(|e| JobFailure::other(format!("the work folder could not be emptied: {e}")));
-        let result = result.and_then(|transcript| cleaned.map(|()| transcript));
-        job::settle(result, &cancel, &mut events)
-    })
-    .await;
-    // A job that could not start (another one runs, a folder is missing) ends its state
-    // here; one that ran has ended it already, and this changes nothing.
+    // Decided once here: a plan that ends while the job runs still covers this lecture.
+    let result = match licence::cover(&app, licence::now(&app)) {
+        Some(cover) => run_in_slot(&app, &jobs, asked, cover, events.clone()).await,
+        None => Err(JobFailure::NoPlan),
+    };
+    // A job that could not start (no plan, another one runs, a folder is missing) ends its
+    // state here; one that ran has ended it already, and this changes nothing.
     events.end(&result);
     let transcript = remember(&app, result?);
     if let Some(file) = dropped {
         super::drops::delete_dropped_if_asked(&app, &file);
     }
     Ok(transcript)
+}
+
+/// What the window asked a job to do, kept until the job's thread takes it.
+struct Asked {
+    /// The lecture's link.
+    link: String,
+    /// The transcript's language code.
+    language: String,
+    /// The `cookies.txt` the user dropped, if any.
+    dropped: Option<PathBuf>,
+}
+
+/// Runs the job in the one job slot with the user's settings, sending its state to `events`,
+/// counts the lecture as `cover` says once its transcript is saved, and empties the work
+/// folder after it.
+async fn run_in_slot<R: Runtime, F: Sink>(
+    app: &AppHandle<R>,
+    jobs: &Jobs,
+    asked: Asked,
+    cover: Cover,
+    mut events: Events<F>,
+) -> Result<Transcript, JobFailure> {
+    let chosen = settings::chosen_browser(app);
+    let keep_media = settings::keep_media(app);
+    // Only for the login line in Settings: a site that cannot be remembered changes nothing
+    // for the job, which checks the link itself.
+    drop(settings::remember_site(app, &asked.link));
+    let (counted, count) = (app.clone(), Arc::new(Count::default()));
+    let tried = count.clone();
+    let result = exclusive(app, jobs, move |places, cancel| {
+        let count = || tried.now(|| licence::count_lecture(&counted, cover));
+        let request = JobRequest {
+            link: &asked.link,
+            language: &asked.language,
+            chosen,
+            keep_media,
+            dropped: asked.dropped.as_deref(),
+            on_saved: &count,
+        };
+        let result = run_job(&places, &request, &cancel, &mut events);
+        // The transcript is saved elsewhere; nothing in the work folder is kept. After a
+        // failure, the failure is what the user needs to know.
+        let cleaned = work::empty(&places.work)
+            .map_err(|e| format!("The work folder could not be emptied: {e}"));
+        let result = result.map(|transcript| transcript.warned(cleaned.err()));
+        job::settle(result, &cancel, &mut events)
+    })
+    .await;
+    // Off the async runtime: counting reads and writes the Keychain.
+    let recounted = app.clone();
+    let retry = move || count.again_if_failed(|| licence::count_lecture(&recounted, cover));
+    let uncounted = in_background(retry).await.unwrap_or_else(Some);
+    result.map(|transcript| transcript.warned(uncounted))
+}
+
+/// A lecture's count: tried as soon as its transcript is saved and, if that failed, once
+/// more after the job. A count that cannot be saved never fails the job (the transcript is
+/// saved either way); why is printed.
+#[derive(Default)]
+struct Count {
+    /// Whether the try after saving failed.
+    failed: AtomicBool,
+}
+
+impl Count {
+    /// Counts with `count`, remembering a failure.
+    fn now(&self, count: impl FnOnce() -> Result<(), String>) {
+        if let Err(reason) = count() {
+            eprintln!("The lecture could not be counted, trying again after the job: {reason}");
+            self.failed.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Counts with `count` once more if the first try failed. Returns a warning for the
+    /// window if it failed again.
+    fn again_if_failed(&self, count: impl FnOnce() -> Result<(), String>) -> Option<String> {
+        if !self.failed.load(Ordering::Relaxed) {
+            return None;
+        }
+        let reason = count().err()?;
+        eprintln!("The lecture could not be counted: {reason}");
+        Some(format!(
+            "The free lectures left could not be updated: {reason}"
+        ))
+    }
 }
 
 /// Remembers the folder a finished transcript was saved in, so History still finds it after
@@ -96,6 +171,8 @@ struct JobRequest<'a> {
     keep_media: bool,
     /// The `cookies.txt` the user dropped, used instead of a browser's login.
     dropped: Option<&'a Path>,
+    /// Counts the lecture, called once the transcript files are saved.
+    on_saved: &'a dyn Fn(),
 }
 
 /// Finds the bundled tools and the models, then runs the job's steps.
@@ -122,6 +199,7 @@ fn run_job<F: Sink>(
         output_shown: &places.output_shown,
         date: &date,
         keep_media: asked.keep_media,
+        on_saved: asked.on_saved,
     };
     let session = Session {
         login: |link: &str| match asked.dropped {
@@ -189,6 +267,57 @@ mod tests {
             jobs.begin().is_ok(),
             "the slot is free again after a failure"
         );
+    }
+
+    #[test]
+    fn a_job_is_refused_without_a_plan_once_the_free_lectures_are_used() {
+        let app = crate::settings::tests::app();
+        app.manage(Jobs::default());
+        app.manage(Drops::default());
+        licence::use_up_free_lectures(app.handle());
+        let channel = Channel::new(|_| Ok(()));
+        let refused = tauri::async_runtime::block_on(start_job(
+            app.handle().clone(),
+            app.state::<Jobs>(),
+            "https://mediaserver.unige.ch/play/1".into(),
+            "en".into(),
+            channel,
+        ));
+        assert_eq!(refused.unwrap_err(), JobFailure::NoPlan);
+        assert!(
+            app.state::<Jobs>().begin().is_ok(),
+            "the slot was never taken"
+        );
+        assert_eq!(
+            crate::settings::last_site(app.handle()),
+            None,
+            "nothing was remembered"
+        );
+    }
+
+    #[test]
+    fn a_count_that_failed_is_tried_once_more_after_the_job() {
+        let tries = std::cell::Cell::new(0);
+        let failing = || {
+            tries.set(tries.get() + 1);
+            Err("the Keychain is locked".to_owned())
+        };
+        let count = Count::default();
+        count.now(failing);
+        let warning = count.again_if_failed(failing).unwrap();
+        assert_eq!(
+            tries.get(),
+            2,
+            "tried after saving, then once after the job"
+        );
+        assert!(warning.ends_with("the Keychain is locked"));
+        let late = Count::default();
+        late.now(failing);
+        assert_eq!(late.again_if_failed(|| Ok(())), None);
+        let counted = Count::default();
+        counted.now(|| Ok(()));
+        let untried = counted.again_if_failed(|| panic!("a saved count is not tried again"));
+        assert_eq!(untried, None);
     }
 
     #[test]

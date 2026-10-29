@@ -143,6 +143,13 @@
     "retry": true
   },
   {
+    "kind": "noPlan",
+    "title": "No plan covers this lecture",
+    "body": "To transcribe this lecture, pick a plan or enter your key in Settings, Licence. Everything you have already transcribed stays yours.",
+    "step": "No plan",
+    "retry": false
+  },
+  {
     "kind": "cancelled",
     "title": "Transcription cancelled",
     "body": "You stopped the transcription.",

@@ -7,6 +7,7 @@ pub mod browsers;
 pub mod drops;
 pub mod history;
 pub mod job;
+pub mod licence;
 pub mod models;
 pub mod quit;
 pub mod settings;

@@ -28,6 +28,12 @@ const LAST_SITE: &str = "lastSite";
 const OUTPUT: &str = "outputFolder";
 /// The key of the folders Lectern saved transcripts in, as full paths, for History.
 const HISTORY_FOLDERS: &str = "historyFolders";
+/// The key of the licence key the user activated, as text; checked again each time it is read.
+const LICENCE_KEY: &str = "licenceKey";
+/// The key of the licence's record (free lectures used, latest time seen), as JSON text, on
+/// systems where it is not kept in a store of their own (`licence/vault.rs`).
+#[cfg(any(test, not(target_os = "macos")))]
+const LICENCE_RECORD: &str = "licenceRecord";
 /// The start of the file's name written and removed to check that Lectern can write in a
 /// chosen folder; the rest of the name is random (see [`new_file::unguessable`]).
 const WRITE_CHECK: &str = ".lectern-write-check";
@@ -139,6 +145,35 @@ pub fn remember_history_folder<R: Runtime>(
     save(app, HISTORY_FOLDERS, all)
 }
 
+/// The licence key the user activated, if any, as saved: not checked here.
+pub fn licence_key<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    text(app, LICENCE_KEY)
+}
+
+/// Saves `key` as the activated licence key. The caller has checked it.
+pub fn save_licence_key<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<(), String> {
+    save(app, LICENCE_KEY, key)
+}
+
+/// Removes the activated licence key.
+pub fn forget_licence_key<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    change(app, |store| {
+        store.delete(LICENCE_KEY);
+    })
+}
+
+/// The licence's record as saved, if any: not read here.
+#[cfg(any(test, not(target_os = "macos")))]
+pub fn licence_record<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    text(app, LICENCE_RECORD)
+}
+
+/// Saves `record` as the licence's record.
+#[cfg(any(test, not(target_os = "macos")))]
+pub fn save_licence_record<R: Runtime>(app: &AppHandle<R>, record: &str) -> Result<(), String> {
+    save(app, LICENCE_RECORD, record)
+}
+
 /// `folder` as the settings file keeps it: its full path as text. A relative path, or one
 /// that is not valid text, cannot be saved.
 fn path_text(folder: &Path) -> Result<&str, String> {
@@ -180,16 +215,24 @@ fn text<R: Runtime>(app: &AppHandle<R>, key: &str) -> Option<String> {
     get(app, key)?.as_str().map(str::to_owned)
 }
 
-/// Writes `value` under `key` and saves the file: the one way a setting is saved.
+/// Writes `value` under `key` and saves the file.
 fn save<R: Runtime>(
     app: &AppHandle<R>,
     key: &str,
     value: impl Into<serde_json::Value>,
 ) -> Result<(), String> {
+    change(app, |store| store.set(key, value))
+}
+
+/// Changes the settings with `edit` and saves the file: the one way settings are changed.
+fn change<R: Runtime>(
+    app: &AppHandle<R>,
+    edit: impl FnOnce(&tauri_plugin_store::Store<R>),
+) -> Result<(), String> {
     let store = app
         .store(file())
         .map_err(|e| format!("the settings could not be opened: {e}"))?;
-    store.set(key, value);
+    edit(&store);
     store
         .save()
         .map_err(|e| format!("the settings could not be saved: {e}"))
@@ -370,6 +413,26 @@ pub mod tests {
         assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
         assert!(remember_site(handle, "ftp://x").is_err());
         assert_eq!(last_site(handle).as_deref(), Some("mediaserver.unige.ch"));
+    }
+
+    #[test]
+    fn the_licence_key_is_saved_and_removed() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(licence_key(handle), None);
+        save_licence_key(handle, "a.b").unwrap();
+        assert_eq!(licence_key(handle).as_deref(), Some("a.b"));
+        forget_licence_key(handle).unwrap();
+        assert_eq!(licence_key(handle), None);
+    }
+
+    #[test]
+    fn the_licence_record_is_saved_as_text() {
+        let app = app();
+        let handle = app.handle();
+        assert_eq!(licence_record(handle), None);
+        save_licence_record(handle, "{\"freeUsed\":2}").unwrap();
+        assert_eq!(licence_record(handle).as_deref(), Some("{\"freeUsed\":2}"));
     }
 
     #[test]

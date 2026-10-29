@@ -79,6 +79,44 @@ pub fn break_skipped(minutes: u32) -> String {
         .replace("{minutes}", &minutes.to_string())
 }
 
+/// `app/shared/plans.json`: only the pages Rust opens; the window reads the rest.
+#[derive(Debug, Deserialize)]
+struct Plans {
+    /// The page where a buyer manages or cancels a Monthly or Yearly plan.
+    manage: String,
+    /// The plans, each with its payment page.
+    plans: Vec<PlanPage>,
+}
+
+/// One plan's payment page.
+#[derive(Debug, Deserialize)]
+struct PlanPage {
+    /// The plan's id, for example `yearly`.
+    id: String,
+    /// Its payment page.
+    link: String,
+}
+
+/// The plans and their pages, parsed once from the file built into the app.
+static PLANS: LazyLock<Plans> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/plans.json"),
+        "app/shared/plans.json",
+    )
+});
+
+/// The page `page` names: a plan's id (its payment page) or `manage`, if it is one.
+pub fn plan_page(page: &str) -> Option<&'static str> {
+    if page == "manage" {
+        return Some(&PLANS.manage);
+    }
+    PLANS
+        .plans
+        .iter()
+        .find(|p| p.id == page)
+        .map(|p| p.link.as_str())
+}
+
 /// Every language the app offers, in the picker's order.
 pub fn languages() -> &'static [Language] {
     &LANGUAGES.languages
@@ -91,6 +129,17 @@ pub fn is_offered_language(code: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_plan_page_is_https_on_a_known_host() {
+        for page in ["monthly", "yearly", "lifetime", "manage"] {
+            let link = super::plan_page(page).unwrap();
+            let ok = link.starts_with("https://buy.stripe.com/")
+                || link.starts_with("https://billing.stripe.com/");
+            assert!(ok, "{page}: {link}");
+        }
+        assert_eq!(super::plan_page("weekly"), None);
+    }
+
     #[test]
     fn the_break_line_comes_from_the_shared_words() {
         assert_eq!(super::break_skipped(17), "Break skipped, 17 min");
@@ -161,6 +210,7 @@ mod tests {
             JobFailure::ModelDownloadFailed {
                 detail: String::new(),
             },
+            JobFailure::NoPlan,
             JobFailure::Cancelled,
             JobFailure::other(""),
         ]
@@ -203,6 +253,7 @@ mod tests {
                 | JobFailure::ToolMissing { .. }
                 | JobFailure::ModelMissing
                 | JobFailure::ModelDownloadFailed { .. }
+                | JobFailure::NoPlan
                 | JobFailure::Cancelled
                 | JobFailure::Other { .. } => {}
             }

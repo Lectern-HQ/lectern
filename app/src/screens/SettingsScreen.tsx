@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { BrowserTab } from "./settings/BrowserTab";
 import { GeneralTab } from "./settings/GeneralTab";
+import { LicenceTab } from "./settings/LicenceTab";
 import { PrivacyTab } from "./settings/PrivacyTab";
 import type { SettingsProps, SettingsTab } from "./settings/props";
 
@@ -9,6 +10,7 @@ import type { SettingsProps, SettingsTab } from "./settings/props";
 const TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "browser", label: "Browser" },
+  { id: "licence", label: "Licence" },
   { id: "privacy", label: "Privacy" },
 ];
 
@@ -35,6 +37,7 @@ export function SettingsScreen(props: SettingsProps) {
       <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
         {tab === "general" && <GeneralTab {...props} />}
         {tab === "browser" && <BrowserTab choice={props.choice} onChoose={props.onChooseBrowser} />}
+        {tab === "licence" && <LicenceTab licence={props.licence} onSeePlans={props.onSeePlans} />}
         {tab === "privacy" && <PrivacyTab choice={props.choice} />}
       </div>
     </section>

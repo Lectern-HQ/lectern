@@ -16,7 +16,7 @@ flowchart LR
         out[("~/Documents/Lectern Transcripts<br/>.txt .srt .vtt .json")]
     end
     site["Lecture site<br/>(e.g. mediaserver.unige.ch)"]
-    updates["Update and licence server<br/>(planned)"]
+    updates["Update feed (planned)<br/>licence.lecternstudy.com"]
 
     ui -- "start job, cancel<br/>(named commands only)" --> rust
     rust -- "job state" --> ui
@@ -26,7 +26,7 @@ flowchart LR
     tools -- "download with the session" --> site
     tools --> work
     rust -- "saves" --> out
-    rust -. "licence key only" .-> updates
+    rust -. "licence id only,<br/>to renew a plan" .-> updates
     models["Model host<br/>(huggingface.co)"]
     rust -. "first run: speech models,<br/>pinned and checked" .-> models
 ```
@@ -34,7 +34,7 @@ flowchart LR
 ## What stays on the computer, and what is sent
 
 - **Stays on the computer:** cookies, the browser's key, recordings, audio, transcripts, word lists, history, settings. Cookies exist on disk only as a `cookies.txt` readable only by the user, for the length of one download.
-- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), the speech models on first run (HTTPS, pinned links, checked SHA-256; nothing is sent but the request), update checks, and the licence check, which sends only the licence key ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). There is no Lectern server that receives lectures, cookies or transcripts.
+- **Goes over the network:** the lecture download itself (from the lecture site, with the student's own session), the speech models on first run (HTTPS, pinned links, checked SHA-256; nothing is sent but the request), update checks, and renewing a Monthly or Yearly plan near its end, which sends only the licence id to licence.lecternstudy.com ([decision 6](decisions/0006-no-backend.md), [decision 8](decisions/0008-pricing.md)). A licence key is checked on the computer, against the public key built into the app; checking it sends nothing. There is no Lectern server that receives lectures, cookies or transcripts.
 
 ## One job, step by step
 
@@ -59,6 +59,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Quitting: ask first while work runs, stop the job, then remove the cookie files; at start, remove those an earlier run left | `quit.rs` |
 | The window as each system expects: close hides it on macOS (Dock brings it back), quits on Windows; the Mac menu's own Quit; one copy of the app | `window.rs`, the single-instance plugin in `lib.rs` |
 | The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
+| The licence: the 3 free lectures, the key checked on the computer (Ed25519, `licence-key.public.txt`), renewing a Monthly or Yearly key, and what the window shows | `licence/mod.rs`, `licence/key.rs`, `licence/renewal.rs`, `licence/vault.rs`; Buy and Manage open the pages in `app/shared/plans.json` |
 | The job: steps in order, its state as the window draws it, sending that state, and why a job stopped | `job/mod.rs`, `job/view.rs`, `job/events.rs`, `job/failure.rs` |
 | One module per step | `steps/session.rs`, `cookies_txt.rs` (a dropped `cookies.txt`, read for the lecture's site only), `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `reading.rs` for the reading view's paragraphs, `naming.rs`, `mod.rs` writes) |
 | What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `tool_env.rs` (every tool starts in the work folder with only a short list of settings), `priority.rs` (every tool starts at a lower priority), `tools.rs`, `models.rs`, `work.rs` (the private work folder), `own_dir.rs` (deleting inside the work or models folder only after checking, on the open folder, that it is a real one of the user's own), `new_file.rs` (files in the output folder and the export are created new, never through a link); `system/mod.rs` (where to look for tools and models) |
@@ -81,8 +82,8 @@ Each folder has one kind of code, so a file does one thing:
 | --- | --- | --- |
 | `job/` | Plain TypeScript: the shapes of the job and of the state Rust sends (`view.ts`, which also words each measure), languages, messages, paths. No job rules, no React, no calls to Rust. | nothing outside `job/`, and `app/shared` |
 | `api/` | The calls to the Rust side (`tauri.ts`), and their types. The only place that imports `@tauri-apps/api`. | `job/` types |
-| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useModels`, `useBrowsers`, `useGeneralSettings`; `useLoaded` is the one way to load a value and ignore late answers, `useSaved` the one way to change a setting). | `api/`, `job/` |
-| `components/` | Small pieces drawn from the design canvas (step list, progress bar, awake note, banner, failure banner, dialog, link field, language picker, browser list, switch, folder field, dropped cookies.txt line, drop notes, cookies.txt guide, delete question, export menu, search field, transcript header and text, saved banner, progress footer, download progress, step count, numbered steps, icons, the app frame and its sidebar). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
+| `hooks/` | React hooks that hold state or call `api/` (`useJob`, `useLinkCheck`, `useModels`, `useBrowsers`, `useGeneralSettings`, `useLicence`; `useLoaded` is the one way to load a value and ignore late answers, `useSaved` the one way to change a setting). | `api/`, `job/` |
+| `components/` | Small pieces drawn from the design canvas (step list, progress bar, awake note, banner, failure banner, dialog, link field, language picker, browser list, switch, folder field, dropped cookies.txt line, drop notes, cookies.txt guide, delete question, export menu, search field, transcript header and text, licence key field, plan summary, the panel shown when no plan covers a lecture, the licence notice, saved banner, progress footer, download progress, step count, numbered steps, icons, the app frame and its sidebar). They receive data as props and call no hooks that reach Rust. | `job/`, and types (only) from `api/` |
 | `screens/` | One file per screen, built from components and hooks, and the parts of a screen that load from Rust (`MainArea`, `LinkLogin`, `TeacherQuestion`; Settings' tabs in `screens/settings/`). No function over 50 lines. | all of the above |
 | `styles/` | `tokens.css` (values), `components.css` (the design's components), `screens.css` (layout only). No inline styles, except values that change while running, such as a progress bar's width. | |
 
@@ -98,12 +99,13 @@ Each folder has one kind of code, so a file does one thing:
 | `history/` | The transcripts made before: every `.json` with Lectern's block at the top of a folder transcripts were saved in (the output folder, then the folders in `settings.rs`). Nothing else is kept. Rows for the window without paths, one read back from its saved files as the same `Transcript` a job makes (`job/transcript.rs`), and deleting its four files (a kept recording stays). A transcript's id is when it was made; export and Show in Finder name it by that id. `migrate.rs` moves the old `history.json` into the transcripts once, at start, only for transcripts in folders History reads already. | `job`, `steps/save`, `places`, `settings` |
 | `updates.rs` | Whether updates are set up (`plugins.updater` in `tauri.conf.json` names a feed and its public key); the window's commands check the feed and install a signed update, then restart. The updater accepts an archive only if its signature names the version the feed announces (`requireSignedVersion`), so the feed cannot offer an older release under a newer number. Never checks while not set up. | nothing (the updater plugin) |
 | `browsers.rs` | The installed browsers, what reading each needs (Keychain, Full Disk Access or nothing) and the best guess. | nothing (the cookie library) |
-| `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language, the output folder, saved only if Lectern can write there, whether to keep the downloaded recording, the last lecture site's host name, never the link, and the folders transcripts were saved in, for History), in the store plugin's file. The folder dialog is opened by a Rust command through the dialog plugin; the window has no dialog permission. The window has no store permission. The write check creates its file through `system/new_file.rs`. | `system/new_file.rs` |
+| `licence/` | The first 3 lectures are free, then a key is needed. `key.rs` checks a key's Ed25519 signature with the public key built into the app (`licence-key.public.txt`, the licence service's) and reads its plan and end date. `renewal.rs` renews a Monthly or Yearly key from 7 days before it ends, sending only its id, at most once an hour. `mod.rs` keeps the key in the settings, checked again each time it is read, and builds what the window shows. `vault.rs` keeps the free lectures used and the latest time seen in one Keychain item (`com.lecternstudy.lectern`, account `licence`; the settings file on other systems), so deleting the settings or reinstalling gives no new free lectures, and the licence goes by the latest time seen when the clock is set back. A job is refused in `commands/job.rs` when no plan covers it and the free lectures are used. | `settings`, `system/http` |
+| `settings.rs` | What Lectern remembers between runs (the chosen browser, the default language, the output folder, saved only if Lectern can write there, whether to keep the downloaded recording, the last lecture site's host name, never the link, the folders transcripts were saved in, for History, the licence key and how many lectures were free), in the store plugin's file. The folder dialog is opened by a Rust command through the dialog plugin; the window has no dialog permission. The window has no store permission. The write check creates its file through `system/new_file.rs`. | `system/new_file.rs` |
 | `drops.rs` | Files dropped on the window, received from the window's own drop event (the window never handles a path): one `cookies.txt` is checked and its path kept until a job reads it; hover, take and refusal are sent to the window over a channel. | `steps/cookies_txt` |
 | `quit.rs` | Whether a quit asks the window first (work runs), and on quit, stops the running job and waits for it, then removes the cookie reader's work folders. At start, removes the folders an earlier run left and has the cookie reader remove this run's if a signal ends the app. | `jobs.rs`, `system/` |
 | `window.rs` | Closing, reopening and quitting as macOS and Windows expect, and the Mac menu's Quit item. | `quit.rs`, `jobs.rs` |
 | `shared.rs` | The lists read from `app/shared` (languages; steps and failure kinds in a test). | nothing |
-| `commands/` | The window's commands, kept thin, one file per area (job, models, browsers, settings, transcript, history, drops, quit, updates); `mod.rs` has the two helpers they share (one job at a time, work on a worker thread). | everything above |
+| `commands/` | The window's commands, kept thin, one file per area (job, models, browsers, settings, transcript, history, drops, quit, updates, licence); `mod.rs` has the two helpers they share (one job at a time, work on a worker thread). | everything above |
 | `testing.rs` | Test helpers only: scratch folders and stand-in tools. | nothing |
 
 Rules: one responsibility per file, no function longer than 50 lines or with more than 5 arguments (checked by `app/src-tauri/clippy.toml` for Rust and `app/tests/limits.test.ts` for the interface), no code written twice (`app/tests/duplicates.test.ts` checks both sides; the same behaviour written differently is checked in review with `scripts/functions.py`), no suppressed lint. `scripts/check.sh` runs every check.
@@ -138,6 +140,8 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | Parsing a list built into the app | `parse` in `system/built_in.rs` | `models.rs`, `shared.rs` |
 | How often a wait checks Cancel | `CANCEL_CHECK` in `system/process.rs` | `Cancel::wait`, the model download |
 | Browsers | the catalog in the cookie reader (`src/catalog.rs`) | everything that lists or names a browser |
+| The plans: names, prices, notes, payment pages, the manage page, the support address and the VAT note | `app/shared/plans.json` | the Plans screen and Settings (`job/plans.ts`); the pages Buy and Manage open (`plan_page` in `shared.rs`), so the window never holds a link |
+| How many lectures are free, and when a plan covers a lecture | `FREE_LECTURES` and `may_transcribe` in `licence/mod.rs` | the job command, which refuses a job otherwise, and the window, which shows the way to a plan instead |
 | Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.

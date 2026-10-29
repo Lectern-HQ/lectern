@@ -79,6 +79,8 @@ const FRESH_SUFFIX: &str = "new";
 
 /// Writes the four files into `out_dir` (created if needed), the `.json` with `about`. Each
 /// is a new file: a name already taken, by a link too, is an error, never written through.
+/// If one cannot be written, the ones this call already wrote are removed, so a transcript
+/// is saved whole or not at all; the file that could not be written, and any other, is left.
 pub fn write(
     out_dir: &Path,
     stem: &str,
@@ -88,11 +90,44 @@ pub fn write(
 ) -> std::io::Result<SavedFiles> {
     std::fs::create_dir_all(out_dir)?;
     let files = SavedFiles::at(out_dir, stem);
-    new_file::write(&files.txt, to_txt(segments, silences))?;
-    new_file::write(&files.srt, to_srt(segments))?;
-    new_file::write(&files.vtt, to_vtt(segments))?;
-    stored::write_json(&files, about, segments, silences)?;
+    if let Err((error, written)) = write_each(&files, about, segments, silences) {
+        for path in written {
+            // The write's own error is the one to report.
+            drop(std::fs::remove_file(path));
+        }
+        return Err(error);
+    }
     Ok(files)
+}
+
+/// Writes each of `files` in turn, stopping at the first that cannot be written. Then
+/// returns its error with the files written before it, the only ones this call made.
+fn write_each<'f>(
+    files: &'f SavedFiles,
+    about: &About,
+    segments: &[Segment],
+    silences: &[Silence],
+) -> Result<(), (std::io::Error, Vec<&'f Path>)> {
+    let each: [(&Path, &dyn Fn() -> std::io::Result<()>); 4] = [
+        (&files.txt, &|| {
+            new_file::write(&files.txt, to_txt(segments, silences))
+        }),
+        (&files.srt, &|| {
+            new_file::write(&files.srt, to_srt(segments))
+        }),
+        (&files.vtt, &|| {
+            new_file::write(&files.vtt, to_vtt(segments))
+        }),
+        (&files.json, &|| {
+            stored::write_json(files, about, segments, silences)
+        }),
+    ];
+    let mut written = Vec::new();
+    for (path, write) in each {
+        write().map_err(|error| (error, written.clone()))?;
+        written.push(path);
+    }
+    Ok(())
 }
 
 /// The name to suggest for exporting `source` into `dir`: its own, or with ` (2)`, ` (3)`...
@@ -239,7 +274,7 @@ mod tests {
     fn writing_creates_four_files_and_never_overwrites() {
         let dir = TempFolder::new("save");
         let segments = [seg(1.0, 2.0, "Hello.")];
-        let stem = file_stem(&dir, "2026-10-14", "Macro (1)");
+        let stem = file_stem(&dir, "2026-10-14", "Macro (1)", None);
         assert_eq!(stem, "2026-10-14 Macro (1)");
         let files = write(&dir, &stem, &about_of(1, "Macro"), &segments, &[]).unwrap();
         assert_eq!(
@@ -251,8 +286,62 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&files.json).unwrap()).unwrap();
         assert_eq!(json["segments"][0]["text"], "Hello.");
         assert_eq!(
-            file_stem(&dir, "2026-10-14", "Macro (1)"),
+            file_stem(&dir, "2026-10-14", "Macro (1)", None),
             "2026-10-14 Macro (1) (2)"
+        );
+    }
+
+    #[test]
+    fn a_transcript_that_cannot_be_written_whole_leaves_none_of_its_files() {
+        let dir = TempFolder::new("save-partial");
+        std::fs::create_dir(dir.join("s.vtt")).unwrap();
+        let written = write(&dir, "s", &about_of(1, "Hi"), &[seg(1.0, 2.0, "Hi.")], &[]);
+        assert!(written.is_err());
+        let files = SavedFiles::at(&dir, "s");
+        assert!(!files.txt.exists() && !files.srt.exists() && !files.json.exists());
+        assert!(files.vtt.is_dir(), "what was there before is left");
+    }
+
+    #[test]
+    fn a_failed_write_removes_only_the_files_it_wrote() {
+        let dir = TempFolder::new("save-partial-own");
+        let files = SavedFiles::at(&dir, "s");
+        std::fs::write(&files.vtt, "the user's").unwrap();
+        std::fs::write(&files.json, "the user's too").unwrap();
+        let err = write(&dir, "s", &about_of(1, "Hi"), &[], &[]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(!files.txt.exists() && !files.srt.exists());
+        assert_eq!(std::fs::read_to_string(&files.vtt).unwrap(), "the user's");
+        assert_eq!(
+            std::fs::read_to_string(&files.json).unwrap(),
+            "the user's too"
+        );
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_written_is_never_removed() {
+        let dir = TempFolder::new("save-partial-first");
+        let files = SavedFiles::at(&dir, "s");
+        std::fs::write(&files.txt, "the user's").unwrap();
+        let err = write(&dir, "s", &about_of(1, "Hi"), &[], &[]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&files.txt).unwrap(), "the user's");
+        assert!(!files.srt.exists() && !files.vtt.exists() && !files.json.exists());
+    }
+
+    #[test]
+    fn a_name_a_kept_recording_would_take_is_not_chosen() {
+        let dir = TempFolder::new("save-kept-name");
+        let media = Path::new("/work/media.mp4");
+        std::fs::write(dir.join("2026-10-14 Macro.mp4"), b"earlier").unwrap();
+        assert_eq!(
+            file_stem(&dir, "2026-10-14", "Macro", Some(media)),
+            "2026-10-14 Macro (2)"
+        );
+        assert_eq!(
+            file_stem(&dir, "2026-10-14", "Macro", None),
+            "2026-10-14 Macro",
+            "a recording that is not kept takes no name"
         );
     }
 
@@ -337,13 +426,19 @@ mod tests {
         let victim = outside.join("victim");
         plant_link(&dir.join("2026-10-14 Macro.srt"), &victim);
         assert_eq!(
-            file_stem(&dir, "2026-10-14", "Macro"),
+            file_stem(&dir, "2026-10-14", "Macro", None),
             "2026-10-14 Macro (2)"
         );
         let source = dir.join("2026-10-14 Macro.srt");
         assert_eq!(export_name(&source, &dir), "2026-10-14 Macro (2).srt");
         let err = write(&dir, "2026-10-14 Macro", &about_of(1, "Macro"), &[], &[]).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        let files = SavedFiles::at(&dir, "2026-10-14 Macro");
+        assert!(
+            !files.txt.exists(),
+            "the file written before the link is removed"
+        );
+        assert!(files.srt.is_symlink(), "the planted link is left alone");
         assert!(
             std::fs::symlink_metadata(&victim).is_err(),
             "nothing made through the link"

@@ -39,6 +39,7 @@ export type JobFailure =
         | "unsupportedStream"
         | "diskFull"
         | "modelMissing"
+        | "noPlan"
         | "cancelled"
         | "cookiesFileExpired";
     }

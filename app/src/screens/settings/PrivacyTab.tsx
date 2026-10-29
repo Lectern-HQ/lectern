@@ -18,6 +18,8 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
             "A dropped cookies.txt, only the lecture site's cookies.",
             "The name of the last lecture site.",
             "The folders your transcripts were saved in, to list them in History.",
+            "Your licence key, checked on this computer.",
+            "How many free lectures you used and the latest date it saw, kept in your Keychain.",
           ]}
         />
         <PrivacyList
@@ -26,6 +28,7 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
             "Your passwords.",
             "Your logins, to anyone but the lecture's own site.",
             "The recording, the audio or the transcript.",
+            "Anything about you, apart from a Monthly or Yearly plan's licence id, sent to renew the plan.",
           ]}
         />
       </div>

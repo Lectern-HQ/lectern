@@ -10,15 +10,17 @@ import { useDrops } from "./hooks/useDrops";
 import { useGeneralSettings, type General } from "./hooks/useGeneralSettings";
 import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
+import { useLicence, type Licence } from "./hooks/useLicence";
 import { useFirstRun, type FirstRun } from "./hooks/useFirstRun";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
 import { useUpdate, type Updates } from "./hooks/useUpdate";
-import { useView } from "./hooks/useView";
+import { useView, type ViewState } from "./hooks/useView";
 import { chosenBrowser } from "./job/browsers";
 import { FirstRunScreen } from "./screens/FirstRunScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
 import { MainArea } from "./screens/MainArea";
+import { PlansScreen } from "./screens/PlansScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { SetupScreen } from "./screens/SetupScreen";
 
@@ -32,40 +34,43 @@ export function App() {
   const settings = useGeneralSettings();
   const drops = useDrops();
   const updates = useUpdate();
-  const { view, settingsTab, navigate, openBrowserSettings } = useView();
+  const licence = useLicence();
+  const views = useView();
+  const { view, settingsTab } = views;
   const firstRun = useFirstRun(choice);
   const { setup } = models;
   const { asking, quit, keep, work } = useQuitWhileWorking(jobs.state, setup);
   const quitDialog = asking && work && <QuitDialog work={work} onQuit={quit} onKeep={keep} />;
-  const { general } = settings;
 
-  if (setup.phase === "checking" || choice === undefined || general === undefined) return <AppShell>{null}</AppShell>;
+  if (setup.phase === "checking" || choice === undefined || settings.general === undefined) return <AppShell>{null}</AppShell>;
   // Outside the app (`choice` is null) there is no browser to choose.
   if (choice && firstRun.showing) {
     return <FirstRunScreen choice={choice} start={firstRun.start} onChoose={choose} onDone={firstRun.finish} />;
   }
   if (setup.phase !== "ready") return <SetupFrame setup={setup} models={models} firstRun={firstRun} quitDialog={quitDialog} />;
-  // Leaving a finished job checks the models again, in case they went missing.
+  // Leaving a finished job checks again for the models (gone missing?) and the free lectures.
   const backToStart = () => {
     jobs.reset();
     void models.check();
+    licence.refresh();
   };
   return (
-    <AppShell view={view} onNavigate={navigate}>
+    <AppShell view={view} onNavigate={views.navigate}>
       {view === "settings" &&
-        settingsScreen({ choice, choose, settings, updates, modelBytes: models.status?.totalBytes, tab: settingsTab })}
+        settingsScreen({ choice, choose, settings, updates, licence, views, modelBytes: models.status?.totalBytes, tab: settingsTab })}
       {view === "history" && <HistoryArea />}
+      {view === "plans" && plansScreen(licence, views)}
       {view === "transcribe" && (
         <MainArea
           jobs={jobs}
-          general={general}
+          general={settings.general}
           drops={drops}
           onDeleteDropped={settings.chooseDeleteDropped}
           onBackToStart={backToStart}
           updates={updates}
-          onNavigate={navigate}
-          onChangeBrowser={openBrowserSettings}
+          views={views}
           browser={chosenBrowser(choice)}
+          licence={licence}
         />
       )}
       {quitDialog}
@@ -118,6 +123,10 @@ interface SettingsState {
   settings: General;
   /** The app's updates. */
   updates: Updates;
+  /** The licence and its calls. */
+  licence: Licence;
+  /** The screen shown, to open Plans from the Licence tab. */
+  views: ViewState;
   /** The speech model's size, once Rust has said. */
   modelBytes?: number;
   /** The tab shown first. */
@@ -125,7 +134,7 @@ interface SettingsState {
 }
 
 /** The Settings screen with Rust's settings and the calls that change them. */
-function settingsScreen({ choice, choose, settings, updates, modelBytes, tab }: SettingsState) {
+function settingsScreen({ choice, choose, settings, updates, licence, views, modelBytes, tab }: SettingsState) {
   return (
     <SettingsScreen
       choice={choice}
@@ -136,8 +145,24 @@ function settingsScreen({ choice, choose, settings, updates, modelBytes, tab }: 
       onKeepMedia={(keep) => void settings.chooseKeepMedia(keep)}
       onDeleteDropped={(remove) => void settings.chooseDeleteDropped(remove)}
       updates={updates}
+      licence={licence}
+      onSeePlans={views.openPlans}
       modelBytes={modelBytes}
       initialTab={tab}
+    />
+  );
+}
+
+/** The Plans screen, opened from the licence lines; Back returns to where it was opened. */
+function plansScreen(licence: Licence, views: ViewState) {
+  return (
+    <PlansScreen
+      licence={licence.licence}
+      onBuy={licence.open}
+      onEnterKey={views.openLicenceSettings}
+      onBack={views.back}
+      onTryAgain={licence.refresh}
+      refreshing={licence.refreshing}
     />
   );
 }

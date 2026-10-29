@@ -53,6 +53,9 @@ pub struct Request<'a> {
     pub date: &'a str,
     /// Whether to keep the downloaded recording next to the transcript.
     pub keep_media: bool,
+    /// Called once the transcript files are saved, before anything else that may fail, so
+    /// the lecture is counted as soon as the user has its transcript.
+    pub on_saved: &'a dyn Fn(),
 }
 
 /// The programs a job runs.
@@ -133,23 +136,27 @@ where
     let title = downloaded
         .title
         .unwrap_or_else(|| save::FALLBACK_TITLE.into());
-    let stem = save::file_stem(request.output_dir, request.date, &title);
+    let recording = &downloaded.file;
+    let keeping = request.keep_media.then_some(recording.as_path());
+    let stem = save::file_stem(request.output_dir, request.date, &title, keeping);
     let length = duration(&segments, &audio.silences);
-    let about = describe(request, title, &downloaded.file, &stem, length);
+    let about = describe(request, title, recording, &stem, length);
     let speech = Speech {
         segments: &segments,
         silences: &audio.silences,
     };
     let files = save_files(request, &stem, &about, speech, events)?;
-    keep_recording(request, &downloaded.file, &stem)?;
+    (request.on_saved)();
+    let (about, warnings) = keep_recording(request, recording, &stem, &files, about);
     events.done(StepId::Save);
-    Ok(Transcript::from_saved(Saved {
+    let saved = Saved {
         about,
         folder: request.output_shown.into(),
         files,
         segments,
         silences: audio.silences,
-    }))
+    };
+    Ok(Transcript::from_saved(saved).warned(warnings))
 }
 
 /// What a transcript says about itself, for its `.json` file and History. A kept recording is
@@ -371,20 +378,43 @@ fn save_files<F: Sink>(
 }
 
 /// The end of the save step: if the user keeps recordings, moves the downloaded `media`
-/// next to the transcript, under its name `stem`.
-fn keep_recording(request: &Request, media: &Path, stem: &str) -> Result<(), JobFailure> {
-    if !request.keep_media {
-        return Ok(());
-    }
-    save::keep_media(media, request.output_dir, stem)
-        .map(drop)
-        .map_err(|e| JobFailure::of_saving(e, request.output_dir))
+/// next to the transcript `files`, under their name `stem`. The transcript is saved by then, so a
+/// recording that cannot be kept is a warning, in words for the window, not a failure; the
+/// `.json` then stops naming it. Returns what the transcript says about itself now, from
+/// `about`, and the warnings.
+fn keep_recording(
+    request: &Request,
+    media: &Path,
+    stem: &str,
+    files: &SavedFiles,
+    about: About,
+) -> (About, Vec<String>) {
+    let kept = if request.keep_media {
+        save::keep_media(media, request.output_dir, stem).map(drop)
+    } else {
+        Ok(())
+    };
+    let Err(e) = kept else {
+        return (about, Vec::new());
+    };
+    let about = About {
+        media: None,
+        ..about
+    };
+    let renamed = save::add_about(files, &about).err().map(|e| {
+        format!(
+            "History may still show the recording as kept, as its file could not be changed: {e}"
+        )
+    });
+    let kept = format!("The recording could not be kept: {e}");
+    (about, std::iter::once(kept).chain(renamed).collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::view::JobState;
     use super::*;
+    use crate::licence::{self, Cover, renewal::Renewals};
     use crate::steps::transcribe::TranscribeError;
     use crate::system::models::Models;
     use parking_lot::Mutex;
@@ -439,6 +469,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_recording_that_cannot_be_kept_is_a_warning() {
+        let out = crate::testing::TempFolder::new("job-keep-fails");
+        let files = save::write(&out, "s", &save::about_of(1, "Hi"), &[], &[]).unwrap();
+        let about = About {
+            media: Some("s.mp4".into()),
+            ..save::about_of(1, "Hi")
+        };
+        let gone = out.join("gone.mp4");
+        let mut asked = request(&out, &out);
+        let (kept, warnings) = keep_recording(&asked, &gone, "s", &files, about.clone());
+        assert_eq!((kept.media.as_deref(), warnings.len()), (Some("s.mp4"), 0));
+        asked.keep_media = true;
+        let (kept, warnings) = keep_recording(&asked, &gone, "s", &files, about);
+        assert_eq!(kept.media, None);
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].starts_with("The recording could not be kept: "));
+        std::fs::remove_file(&files.json).unwrap();
+        let (_, warnings) = keep_recording(&asked, &gone, "s", &files, kept);
+        assert!(warnings[1].starts_with("History may still show the recording as kept"));
+    }
+
     fn request<'a>(work_dir: &'a Path, output_dir: &'a Path) -> Request<'a> {
         Request {
             link: "https://a.ch/1",
@@ -448,6 +500,7 @@ mod tests {
             date: "2026-10-14",
             output_shown: "~/out",
             keep_media: false,
+            on_saved: &|| {},
         }
     }
 
@@ -528,6 +581,7 @@ mod tests {
         let sent = Sent::default();
         let asked = Request {
             language: "xx; rm -rf",
+            on_saved: &|| panic!("a job that saved nothing is not counted"),
             ..request(Path::new("/unused"), Path::new("/unused"))
         };
         let err = run(
@@ -556,10 +610,15 @@ mod tests {
         /// tests running side by side keep their own, kept alive by the returned list, and
         /// the tools that run them. yt-dlp leaves `media.mp4` there.
         fn fake_tools(test: &str, work: &Path) -> (Vec<FakeTool>, Tools) {
+            fake_tools_leaving(test, work, "media.mp4")
+        }
+
+        /// [`fake_tools`] whose yt-dlp leaves the recording `media` in `work`.
+        fn fake_tools_leaving(test: &str, work: &Path, media: &str) -> (Vec<FakeTool>, Tools) {
             let yt_dlp = FakeTool::new(
                 &format!("{test}-ytdlp"),
                 &format!(
-                    "touch {w}/media.mp4\necho 'lectern-progress 100 100 NA'\necho 'lectern-done {{\"title\": \"Macro (1)\", \"filepath\": \"{w}/media.mp4\"}}'",
+                    "touch {w}/{media}\necho 'lectern-progress 100 100 NA'\necho 'lectern-done {{\"title\": \"Macro (1)\", \"filepath\": \"{w}/{media}\"}}'",
                     w = work.display()
                 ),
             );
@@ -602,6 +661,109 @@ mod tests {
             );
             assert!(out.join("2026-10-14 Macro (1).mp4").is_file());
             assert!(!work.join("media.mp4").exists());
+        }
+
+        /// Runs a job with `tools` as `asked` and, as its count, notes each time whether the
+        /// transcript's `.txt` existed then.
+        fn run_counting(
+            asked: Request,
+            tools: &Tools,
+        ) -> (Result<Transcript, JobFailure>, Vec<bool>) {
+            let txt = asked.output_dir.join("2026-10-14 Macro (1).txt");
+            let calls = std::cell::RefCell::new(Vec::new());
+            let count = || calls.borrow_mut().push(txt.is_file());
+            let result = run(
+                &Request {
+                    on_saved: &count,
+                    ..asked
+                },
+                tools,
+                &Cancel::default(),
+                session(|_: &str| remembered_login(&mut Vec::new())),
+                &mut Sent::default().events(),
+            );
+            (result, calls.into_inner())
+        }
+
+        #[test]
+        fn the_lecture_is_counted_once_after_the_transcript_is_saved() {
+            let work = TempFolder::new("job-counted");
+            let (_fakes, tools) = fake_tools("job-counted", &work);
+            let out = work.join("out");
+            let (result, calls) = run_counting(request(&work, &out), &tools);
+            assert!(result.is_ok());
+            assert_eq!(calls, [true]);
+        }
+
+        #[test]
+        fn a_transcript_that_cannot_be_saved_is_not_counted() {
+            let work = TempFolder::new("job-not-saved");
+            let (_fakes, tools) = fake_tools("job-not-saved", &work);
+            let out = work.join("out");
+            std::fs::write(&out, b"a file, not a folder").unwrap();
+            let (result, calls) = run_counting(request(&work, &out), &tools);
+            assert!(result.is_err());
+            assert!(calls.is_empty());
+        }
+
+        #[test]
+        fn a_recording_named_like_the_transcripts_own_file_is_a_warning_and_still_counted() {
+            let work = TempFolder::new("job-clash");
+            let (_fakes, tools) = fake_tools_leaving("job-clash", &work, "media.json");
+            let out = work.join("out");
+            let asked = Request {
+                keep_media: true,
+                ..request(&work, &out)
+            };
+            let (result, calls) = run_counting(asked, &tools);
+            let transcript = result.unwrap();
+            assert_eq!(calls, [true]);
+            assert_eq!(transcript.media, None);
+            assert_eq!(transcript.warnings.len(), 1);
+            assert!(transcript.warnings[0].starts_with("The recording could not be kept: "));
+            let files = &transcript.files;
+            assert_eq!(save::read(files).unwrap().0, transcript.segments);
+            let about = save::about(&files.json).unwrap();
+            assert_eq!(
+                about.media, None,
+                "History does not name a missing recording"
+            );
+        }
+
+        #[test]
+        fn a_recording_kept_earlier_under_the_same_name_still_lets_the_lecture_count() {
+            let work = TempFolder::new("job-kept-before");
+            let (_fakes, tools) = fake_tools("job-kept-before", &work);
+            let out = work.join("out");
+            std::fs::create_dir_all(&out).unwrap();
+            let earlier = out.join("2026-10-14 Macro (1).mp4");
+            std::fs::write(&earlier, b"earlier").unwrap();
+            let app = crate::settings::tests::app();
+            let count = || licence::count_lecture(app.handle(), Cover::Free).unwrap();
+            let mut asked = request(&work, &out);
+            asked.keep_media = true;
+            asked.on_saved = &count;
+            let transcript = run(
+                &asked,
+                &tools,
+                &Cancel::default(),
+                session(|_: &str| remembered_login(&mut Vec::new())),
+                &mut Sent::default().events(),
+            )
+            .unwrap();
+            assert_eq!(transcript.file_name, "2026-10-14 Macro (1) (2).txt");
+            assert_eq!(
+                transcript.media.as_deref(),
+                Some("2026-10-14 Macro (1) (2).mp4")
+            );
+            assert_eq!(std::fs::read(&earlier).unwrap(), b"earlier");
+            assert!(transcript.warnings.is_empty());
+            let shown = licence::view(
+                app.handle(),
+                &Renewals::default(),
+                licence::now(app.handle()),
+            );
+            assert_eq!(serde_json::to_value(shown).unwrap()["freeLeft"], 2);
         }
 
         #[test]

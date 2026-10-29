@@ -1,0 +1,32 @@
+{
+  "support": "support@lecternstudy.com",
+  "vatNote": "No VAT is charged (TVA non applicable, art. 293 B du CGI).",
+  "manage": "https://billing.stripe.com/p/login/3cI3cv5rfeirdlT8p9fMA00",
+  "plans": [
+    {
+      "id": "monthly",
+      "name": "Monthly",
+      "price": "€15",
+      "per": "a month",
+      "note": "Pay month by month and stop whenever you like.",
+      "link": "https://buy.stripe.com/6oU8wP5rfa2b1DbfRBfMA02"
+    },
+    {
+      "id": "yearly",
+      "name": "Yearly",
+      "badge": "Best value",
+      "price": "€100",
+      "per": "a year",
+      "note": "€8.33 a month, saves €80.",
+      "link": "https://buy.stripe.com/28EfZh8Drb6f5TrbBlfMA03"
+    },
+    {
+      "id": "lifetime",
+      "name": "Lifetime",
+      "price": "€200",
+      "per": "once",
+      "note": "Pay once. You get every update for as long as we make Lectern.",
+      "link": "https://buy.stripe.com/3cI00j06V8Y75Tr5cXfMA04"
+    }
+  ]
+}
