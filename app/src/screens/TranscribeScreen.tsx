@@ -11,6 +11,7 @@ import { NeedsPlan } from "../components/NeedsPlan";
 import { Switch } from "../components/Switch";
 import type { Drops } from "../hooks/useDrops";
 import { useCookiesGuide, type CookiesGuideState } from "../hooks/useCookiesGuide";
+import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
 import { useLinkCheck } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { freeLine } from "../job/licence";
@@ -51,6 +52,8 @@ interface Props {
   onEnterKey?: () => void;
   /** Has Rust read the licence again, after the Keychain could not be read. */
   onReloadLicence?: () => void;
+  /** Whether Rust is reading the licence again. */
+  reloadingLicence?: boolean;
 }
 
 /** The main screen: paste a lecture link, pick the language, transcribe. Before each
@@ -70,6 +73,7 @@ export function TranscribeScreen(props: Props) {
   const cookies = useCookiesGuide(drops, props.openGuide);
   const blocked = !link || unusable || refused === link;
   const needsPlan = licence && needsPlanFor === link && !licence.mayTranscribe ? licence : undefined;
+  const linkRef = useFocusOnAccess<HTMLInputElement>(licence?.keychainUnreadable);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -87,10 +91,8 @@ export function TranscribeScreen(props: Props) {
     <form className="transcribe screen-col" onSubmit={submit}>
       {props.banner}
       {refused === link && link && <NotAllowedBanner onBack={() => setText("")} />}
-      <LinkField value={text} onChange={setText} />
-      {refused !== link && (
-        <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />
-      )}
+      <LinkField value={text} onChange={setText} inputRef={linkRef} />
+      {refused !== link && <LinkStatus link={link} check={check} refused={drops?.refused} example={props.firstVisit} />}
       {needsPlan ? (
         <PlanPanel {...props} licence={needsPlan} />
       ) : (
@@ -109,8 +111,17 @@ export function TranscribeScreen(props: Props) {
 }
 
 /** The way to a plan, in place of the login line, after Transcribe was pressed without one. */
-function PlanPanel({ licence, onSeePlans, onEnterKey, onReloadLicence }: Props & { licence: LicenceView }) {
-  return <NeedsPlan licence={licence} onSeePlans={onSeePlans} onEnterKey={onEnterKey} onTryAgain={onReloadLicence} />;
+function PlanPanel(props: Props & { licence: LicenceView }) {
+  const { licence, onSeePlans, onEnterKey, onReloadLicence, reloadingLicence } = props;
+  return (
+    <NeedsPlan
+      licence={licence}
+      onSeePlans={onSeePlans}
+      onEnterKey={onEnterKey}
+      onTryAgain={onReloadLicence}
+      busy={reloadingLicence}
+    />
+  );
 }
 
 /** Props of {@link TranscribeRow}: the screen's, with the language and whether Transcribe is off. */

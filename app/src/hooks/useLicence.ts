@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   activateLicence,
@@ -9,7 +9,7 @@ import {
   type LicenceView,
   type PlanPage,
 } from "../api/tauri";
-import { useSaved } from "./useSaved";
+import { useSaved, type Saved } from "./useSaved";
 
 /** The one thing `useLicence` loads; any stable value works as the key. */
 const LICENCE = "licence";
@@ -34,24 +34,59 @@ export interface Licence {
   /** Closes the main screen's notice until the app opens again. */
   dismiss: () => void;
   /** Loads the licence from Rust again: after a job that may have used a free lecture or
-   *  that Rust refused, or to ask for the Keychain again. */
+   *  that Rust refused, or to ask for the Keychain again. Does nothing while it is loading. */
   refresh: () => void;
+  /** Whether `refresh` is loading the licence, which may wait on the Keychain's question. */
+  refreshing: boolean;
+}
+
+/** Renewing, and whether Rust is asking the licence service right now. */
+function useRenewal(save: Saved<LicenceView>["save"]) {
+  const [renewing, setRenewing] = useState(false);
+  // Calls may overlap (the hourly one, one after a key is activated): renewing until all
+  // that asked have answered.
+  const asking = useRef(0);
+  const renew = useCallback(() => {
+    let answered = false;
+    let counted = false;
+    // Rust's word that it asks may come after its answer; then it is not asking any more.
+    const onAsking = () => {
+      if (answered || counted) return;
+      counted = true;
+      asking.current += 1;
+      setRenewing(true);
+    };
+    void save(renewLicence(onAsking)).finally(() => {
+      answered = true;
+      if (counted) asking.current -= 1;
+      setRenewing(asking.current > 0);
+    });
+  }, [save]);
+  return { renewing, renew };
+}
+
+/** Loading the licence again, one load at a time so the Keychain's questions never pile up. */
+function useRefresh(save: Saved<LicenceView>["save"]) {
+  const [refreshing, setRefreshing] = useState(false);
+  const loading = useRef(false);
+  const refresh = useCallback(() => {
+    if (loading.current) return;
+    loading.current = true;
+    setRefreshing(true);
+    void save(licenceStatus()).finally(() => {
+      loading.current = false;
+      setRefreshing(false);
+    });
+  }, [save]);
+  return { refreshing, refresh };
 }
 
 /** The licence: loaded from Rust, renewed when the app opens and every hour after. */
 export function useLicence(): Licence {
   const { value, save } = useSaved(LICENCE, licenceStatus);
-  const [renewing, setRenewing] = useState(false);
+  const { renewing, renew } = useRenewal(save);
+  const { refreshing, refresh } = useRefresh(save);
   const [dismissed, setDismissed] = useState(false);
-  const renew = useCallback(() => {
-    // Rust's word that it asks may come after its answer; then it is not renewing any more.
-    let answered = false;
-    const asking = () => setRenewing(!answered);
-    void save(renewLicence(asking)).finally(() => {
-      answered = true;
-      setRenewing(false);
-    });
-  }, [save]);
   useEffect(() => {
     renew();
     const timer = setInterval(renew, RENEW_EVERY_MS);
@@ -69,6 +104,6 @@ export function useLicence(): Licence {
   const remove = useCallback(() => save(removeLicence()).then(() => undefined), [save]);
   // The browser coming up is the answer; if it does not, pressing again is all there is to do.
   const open = useCallback((page: PlanPage) => void openPlanPage(page).catch(() => undefined), []);
-  const refresh = useCallback(() => void save(licenceStatus()), [save]);
-  return { licence: value, renewing, dismissed, activate, remove, open, dismiss: () => setDismissed(true), refresh };
+  const dismiss = () => setDismissed(true);
+  return { licence: value, renewing, dismissed, activate, remove, open, dismiss, refresh, refreshing };
 }

@@ -47,12 +47,13 @@ export function MainArea(props: Props) {
   const [guideFor, setGuideFor] = useState<string>();
   const [past, setPast] = useState<Transcript>();
   const rows = useLoaded(state ? undefined : "recent", historyRows);
-  // Rust refused the job, so the window's licence was out of date: load it to say why.
-  const refused = state?.job.failure?.kind === "noPlan";
+  // Rust refused the job, so the window's licence was out of date: load it to say why, once
+  // for each refused job.
+  const refusedJob = state?.job.failure?.kind === "noPlan" ? state.job.id : undefined;
   const reload = licence?.refresh;
   useEffect(() => {
-    if (refused) reload?.();
-  }, [refused, reload]);
+    if (refusedJob) reload?.();
+  }, [refusedJob, reload]);
   if (state?.transcript && readingJob === state.job.id) {
     return <TranscriptScreen transcript={state.transcript} ready onBack={onBackToStart} />;
   }
@@ -83,6 +84,7 @@ export function MainArea(props: Props) {
       onSeePlans={views.openPlans}
       onEnterKey={views.openLicenceSettings}
       onReloadLicence={licence?.refresh}
+      reloadingLicence={licence?.refreshing}
     >
       <RecentList rows={rows} onRead={setPast} onSeeAll={() => views.navigate("history")} />
     </TranscribeScreen>

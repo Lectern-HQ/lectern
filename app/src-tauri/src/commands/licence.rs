@@ -1,8 +1,9 @@
 //! The licence on the Settings screen's Licence tab, the Plans screen and the main screen.
 //! Each change returns the licence as it now stands.
 
+use chrono::{DateTime, Utc};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::licence::renewal::{RENEW_URL, Renewals};
 use crate::licence::{self, LicenceView};
@@ -12,48 +13,85 @@ use crate::system::http::Client;
 /// The licence as it stands: free lectures left, the saved key's plan and any notice.
 /// Asks nothing online.
 #[tauri::command]
-pub fn licence_status<R: Runtime>(app: AppHandle<R>, renewals: State<'_, Renewals>) -> LicenceView {
-    licence::view(&app, &renewals, licence::now(&app))
+pub async fn licence_status<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView, String> {
+    off_main(&app, |app, renewals| {
+        status(app, renewals, licence::now(app))
+    })
+    .await
 }
 
 /// Checks `key` on this computer and saves it, then returns the licence as it now stands.
 /// Refuses a key that does not check out, with the words to show.
 #[tauri::command]
-pub fn activate_licence<R: Runtime>(
+pub async fn activate_licence<R: Runtime>(
     app: AppHandle<R>,
-    renewals: State<'_, Renewals>,
     key: String,
 ) -> Result<LicenceView, String> {
-    licence::activate(&app, &key)?;
-    Ok(licence_status(app, renewals))
+    off_main(&app, move |app, renewals| {
+        licence::activate(app, &key)?;
+        Ok(status(app, renewals, licence::now(app)))
+    })
+    .await?
 }
 
 /// Removes the saved key, then returns the licence as it now stands.
 #[tauri::command]
-pub fn remove_licence<R: Runtime>(
-    app: AppHandle<R>,
-    renewals: State<'_, Renewals>,
-) -> Result<LicenceView, String> {
-    licence::remove(&app)?;
-    Ok(licence_status(app, renewals))
+pub async fn remove_licence<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView, String> {
+    off_main(&app, |app, renewals| {
+        licence::remove(app)?;
+        Ok(status(app, renewals, licence::now(app)))
+    })
+    .await?
 }
 
 /// Renews a Monthly or Yearly key if it is due, sending only its licence id, then returns
 /// the licence as it now stands. Asks nothing online when no renewal is due; tells
-/// `on_asking` first when it does, so the window says it is renewing only then.
+/// `on_asking` first when it does, so the window says it is renewing only then. The time
+/// is read once, for the renewal and the licence returned.
 #[tauri::command]
 pub async fn renew_licence<R: Runtime>(
     app: AppHandle<R>,
     renewals: State<'_, Renewals>,
     on_asking: Channel<()>,
 ) -> Result<LicenceView, String> {
-    let now = licence::now(&app);
-    if licence::will_renew(&app, &renewals, now) {
+    let (now, asks) = off_main(&app, |app, renewals| {
+        let now = licence::now(app);
+        (now, licence::will_renew(app, renewals, now))
+    })
+    .await?;
+    if asks {
         // Only the window's words depend on it; a closed window misses nothing.
         drop(on_asking.send(()));
     }
     licence::renew(&app, &renewals, &Client::secure(), RENEW_URL, now).await?;
-    Ok(licence_status(app, renewals))
+    off_main(&app, move |app, renewals| status(app, renewals, now)).await
+}
+
+/// The licence as it stands at `now`, with what `renewals` heard.
+fn status<R: Runtime>(app: &AppHandle<R>, renewals: &Renewals, now: DateTime<Utc>) -> LicenceView {
+    licence::view(app, renewals, now)
+}
+
+/// Runs `work` with the app and its renewals on a thread of its own, not the window's: a
+/// read of the Keychain waits there while the user answers its question.
+#[cfg(not(test))]
+async fn off_main<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    work: impl FnOnce(&AppHandle<R>, &Renewals) -> T + Send + 'static,
+) -> Result<T, String> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || work(&app, &app.state::<Renewals>()))
+        .await
+        .map_err(|e| format!("the licence could not be read: {e}"))
+}
+
+/// Runs `work` on the test's own thread, whose settings file it reads (`settings::file`).
+#[cfg(test)]
+async fn off_main<R: Runtime, T>(
+    app: &AppHandle<R>,
+    work: impl FnOnce(&AppHandle<R>, &Renewals) -> T,
+) -> Result<T, String> {
+    Ok(work(app, &app.state::<Renewals>()))
 }
 
 /// Opens `page` in the user's browser: a plan's payment page by its id, or `manage` for the
@@ -70,7 +108,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use tauri::Manager;
+    use tauri::async_runtime::block_on;
 
     #[test]
     fn the_licence_commands_return_the_licence_as_it_now_stands() {
@@ -80,14 +118,14 @@ mod tests {
         let state = || app.state::<Renewals>();
         let plan = |view: LicenceView| serde_json::to_value(view).unwrap()["plan"]["plan"].clone();
         assert_eq!(
-            plan(licence_status(handle.clone(), state())),
+            plan(block_on(licence_status(handle.clone())).unwrap()),
             serde_json::Value::Null
         );
-        let refused = activate_licence(handle.clone(), state(), "not a key".into());
+        let refused = block_on(activate_licence(handle.clone(), "not a key".into()));
         assert!(refused.unwrap_err().starts_with("This key is not valid."));
         let key = crate::licence::key::tests::FROM_SERVICE_LIFETIME.to_owned();
         assert_eq!(
-            plan(activate_licence(handle.clone(), state(), key).unwrap()),
+            plan(block_on(activate_licence(handle.clone(), key)).unwrap()),
             "lifetime"
         );
         let asked = Arc::new(AtomicBool::new(false));
@@ -96,8 +134,7 @@ mod tests {
             told.store(true, Ordering::SeqCst);
             Ok(())
         });
-        let renewed =
-            tauri::async_runtime::block_on(renew_licence(handle.clone(), state(), on_asking));
+        let renewed = block_on(renew_licence(handle.clone(), state(), on_asking));
         assert_eq!(
             plan(renewed.unwrap()),
             "lifetime",
@@ -105,7 +142,7 @@ mod tests {
         );
         assert!(!asked.load(Ordering::SeqCst), "nor says it is renewing");
         assert_eq!(
-            plan(remove_licence(handle, state()).unwrap()),
+            plan(block_on(remove_licence(handle)).unwrap()),
             serde_json::Value::Null
         );
     }

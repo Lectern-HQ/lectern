@@ -1,6 +1,8 @@
 import type { LicenceView, PlanPage } from "../api/tauri";
 import { Icon } from "../components/Icons";
-import { freeSummary } from "../job/licence";
+import { TryAgain } from "../components/TryAgain";
+import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
+import { freeSummary, KEYCHAIN_HINT } from "../job/licence";
 import { PLANS, VAT_NOTE, type PlanInfo } from "../job/plans";
 
 /** Props of {@link PlansScreen}. */
@@ -13,11 +15,17 @@ interface Props {
   onEnterKey: () => void;
   /** Goes back to the screen the user came from. */
   onBack: () => void;
+  /** Has Rust read the licence again, after the Keychain could not be read. */
+  onTryAgain?: () => void;
+  /** Whether Rust is reading the licence again. */
+  refreshing?: boolean;
 }
 
 /** The three plans, each with Buy, which opens the payment page in the browser: payment
  *  never happens in the app. */
-export function PlansScreen({ licence, onBuy, onEnterKey, onBack }: Props) {
+export function PlansScreen({ licence, onBuy, onEnterKey, onBack, onTryAgain, refreshing }: Props) {
+  const title = useFocusOnAccess<HTMLHeadingElement>(licence?.keychainUnreadable);
+  const keychain = licence?.keychainUnreadable;
   return (
     <section className="plans screen-col" aria-labelledby="plans-title">
       <button className="lnk back t-small plans-back" type="button" onClick={onBack}>
@@ -25,12 +33,14 @@ export function PlansScreen({ licence, onBuy, onEnterKey, onBack }: Props) {
         Back
       </button>
       <div>
-        <h1 className="t-title" id="plans-title">
+        <h1 className="t-title" id="plans-title" ref={title} tabIndex={-1}>
           Choose a plan
         </h1>
         <p className="t-small text2 plans-sub">
-          {licence ? `${freeSummary(licence)} ` : ""}Pick the plan that fits how you study. Your transcripts stay yours.
+          {licence ? `${freeSummary(licence)} ` : ""}
+          {keychain ? `${KEYCHAIN_HINT} ` : ""}Pick the plan that fits how you study. Your transcripts stay yours.
         </p>
+        {keychain && <TryAgain onClick={onTryAgain} busy={refreshing} />}
       </div>
       <ul className="plans-grid">
         {PLANS.map((plan) => (

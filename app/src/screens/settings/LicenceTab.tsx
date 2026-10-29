@@ -5,6 +5,8 @@ import { KeyEntry } from "../../components/KeyEntry";
 import { PlanSummary } from "../../components/PlanSummary";
 import type { Licence } from "../../hooks/useLicence";
 import { APP_NAME } from "../../job/messages";
+import { TryAgain } from "../../components/TryAgain";
+import { useFocusOnAccess } from "../../hooks/useFocusOnAccess";
 import { freeCount, freeNote, planLine } from "../../job/licence";
 
 /** Props of {@link LicenceTab}. */
@@ -26,19 +28,20 @@ export function LicenceTab({ licence, onSeePlans }: Props) {
 
 /** Before a key: how many free lectures are left, and the key field. */
 function NoKey({ view, licence, onSeePlans }: Props & { view: LicenceView }) {
+  const heading = useFocusOnAccess<HTMLHeadingElement>(view.keychainUnreadable);
   return (
     <div className="settings-licence">
       <section className="card">
         <div className="between">
-          <h2 className="settings-h">Free lectures</h2>
+          <h2 className="settings-h" ref={heading} tabIndex={-1}>
+            Free lectures
+          </h2>
           <span className="t-small strong">{freeCount(view)}</span>
         </div>
         <p className="t-cap">{freeNote(view)}</p>
         {view.keychainUnreadable && (
           <div className="banner-actions">
-            <button className="btn btn-sm" type="button" onClick={licence.refresh}>
-              Try again
-            </button>
+            <TryAgain onClick={licence.refresh} busy={licence.refreshing} />
           </div>
         )}
       </section>

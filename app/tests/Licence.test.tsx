@@ -56,6 +56,15 @@ function calls(command: string) {
 /** The Keychain as Rust sees it after the user refused its question: no free lecture can be counted. */
 const NO_KEYCHAIN = { freeLeft: 0, mayTranscribe: false, keychainUnreadable: true };
 
+/** What Rust says once the user allowed access to the Keychain. */
+const KEYCHAIN_ALLOWED = { freeLeft: 3, mayTranscribe: true, keychainUnreadable: false };
+
+/** Focuses `button` as a click would, then clicks it. */
+function press(button: HTMLElement) {
+  button.focus();
+  fireEvent.click(button);
+}
+
 /** Opens the app on Settings' Licence tab. */
 async function openLicenceTab() {
   render(<App />);
@@ -139,6 +148,24 @@ describe("Settings, Licence", () => {
     expect(within(panel).queryByText(/Renewing your plan/)).toBeNull();
   });
 
+  it("says renewing until the last of two overlapping renewals has answered", async () => {
+    const answers: Array<(view: LicenceView) => void> = [];
+    fake.handlers.set("renew_licence", (args) => {
+      (args.onAsking as FakeChannel<null>).onmessage(null);
+      return new Promise((resolve) => answers.push(resolve));
+    });
+    const panel = await openLicenceTab();
+    fireEvent.change(within(panel).getByLabelText("Licence key"), { target: { value: "good.key" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Activate" }));
+    const renewing = "Renewing your plan quietly. Valid until 19 Mar 2027.";
+    expect(await within(panel).findByText(renewing)).toBeTruthy();
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[0](licence));
+    expect(within(panel).getByText(renewing)).toBeTruthy();
+    await act(async () => answers[1](licence));
+    expect(within(panel).getByText("Renews automatically. Valid until 19 Mar 2027.")).toBeTruthy();
+  });
+
   it("says to write to support when the licence service could not renew the plan", async () => {
     licence = { ...licence, plan: plan(), notice: "needsSupport" };
     const panel = await openLicenceTab();
@@ -153,12 +180,38 @@ describe("Settings, Licence", () => {
     expect(within(panel).getByText("Needs Keychain access")).toBeTruthy();
     expect(within(panel).queryByText("0 of 3 left")).toBeNull();
     expect(within(panel).getByText(/choose Always Allow when your Mac asks/)).toBeTruthy();
-    fireEvent.click(within(panel).getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(calls("licence_status")).toHaveLength(2));
+    licence = { ...licence, ...KEYCHAIN_ALLOWED };
+    press(within(panel).getByRole("button", { name: "Try again" }));
+    expect(await within(panel).findByText("3 of 3 left")).toBeTruthy();
+    expect(document.activeElement).toBe(within(panel).getByRole("heading", { name: "Free lectures" }));
+  });
+
+  it("asks Rust once while a Try again is under way", async () => {
+    licence = { ...licence, ...NO_KEYCHAIN };
+    const panel = await openLicenceTab();
+    let answer: (view: LicenceView) => void = () => {};
+    fake.handlers.set("licence_status", () => new Promise((resolve) => (answer = resolve)));
+    const button = within(panel).getByRole("button", { name: "Try again" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(calls("licence_status")).toHaveLength(2);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    await act(async () => answer({ ...licence, ...KEYCHAIN_ALLOWED }));
+    expect(within(panel).getByText("3 of 3 left")).toBeTruthy();
+  });
+
+  it("on the Plans screen, says how to give access to the Keychain, with Try again", async () => {
+    licence = { ...licence, ...NO_KEYCHAIN };
+    const panel = await openLicenceTab();
     fireEvent.click(within(panel).getByRole("button", { name: "See plans" }));
     const plans = screen.getByRole("region", { name: "Choose a plan" });
     expect(within(plans).getByText(/Lectern needs access to the Keychain to count your free lectures\./)).toBeTruthy();
+    expect(within(plans).getByText(/choose Always Allow when your Mac asks/)).toBeTruthy();
     expect(within(plans).queryByText(/free lectures are used/)).toBeNull();
+    licence = { ...licence, ...KEYCHAIN_ALLOWED };
+    press(within(plans).getByRole("button", { name: "Try again" }));
+    expect(await within(plans).findByText(/3 of 3 free lectures left\./)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Choose a plan" }));
   });
 
   it("after a plan ended, offers the plans and a field for a new key", async () => {
@@ -268,10 +321,11 @@ describe("Main screen", () => {
     expect(within(main).queryByText(/free lectures are used/)).toBeNull();
     expect(within(main).getByText("Lectern needs access to the Keychain")).toBeTruthy();
     expect(within(main).getByText(/choose Always Allow/)).toBeTruthy();
-    licence = { ...licence, freeLeft: 3, mayTranscribe: true, keychainUnreadable: false };
-    fireEvent.click(within(main).getByRole("button", { name: "Try again" }));
+    licence = { ...licence, ...KEYCHAIN_ALLOWED };
+    press(within(main).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(within(main).queryByText("Lectern needs access to the Keychain")).toBeNull());
     expect(calls("licence_status")).toHaveLength(2);
+    expect(document.activeElement).toBe(within(main).getByLabelText("Lecture link"));
   });
 
   it("gives the real reason when Rust refuses a job: the plan ended", async () => {
@@ -298,9 +352,10 @@ describe("Main screen", () => {
     fireEvent.click(await within(main).findByRole("button", { name: "Transcribe" }));
     fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     expect(await screen.findByText("Lectern needs access to the Keychain")).toBeTruthy();
-    fake.handlers.set("start_job", () => new Promise(() => {}));
+    await waitFor(() => expect(calls("licence_status")).toHaveLength(2));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(calls("start_job")).toHaveLength(2);
+    await waitFor(() => expect(calls("licence_status")).toHaveLength(3), { timeout: 200 });
   });
 
   it("says no plan covers the lecture when Rust refuses a job and the licence cannot be loaded again", async () => {

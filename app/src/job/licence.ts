@@ -16,10 +16,13 @@ export interface Words {
   body: string;
 }
 
+/** How to give access to the Keychain, beside a Try again button. */
+export const KEYCHAIN_HINT = "Press Try again, then choose Always Allow when your Mac asks.";
+
 /** What the window says when Rust could not read the Keychain, where the free lectures are counted. */
 const NO_KEYCHAIN: Words = {
   title: `${APP_NAME} needs access to the Keychain`,
-  body: `${APP_NAME} keeps your licence and your free lectures in your Mac's Keychain. Press Try again, then choose Always Allow when your Mac asks.`,
+  body: `${APP_NAME} keeps your licence and your free lectures in your Mac's Keychain. ${KEYCHAIN_HINT}`,
 };
 
 /** Whether a plan covers lectures now: a saved key that has not ended. */
