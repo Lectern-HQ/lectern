@@ -112,8 +112,12 @@ fn write_each<'f>(
         (&files.txt, &|| {
             new_file::write(&files.txt, to_txt(segments, silences))
         }),
-        (&files.srt, &|| new_file::write(&files.srt, to_srt(segments))),
-        (&files.vtt, &|| new_file::write(&files.vtt, to_vtt(segments))),
+        (&files.srt, &|| {
+            new_file::write(&files.srt, to_srt(segments))
+        }),
+        (&files.vtt, &|| {
+            new_file::write(&files.vtt, to_vtt(segments))
+        }),
         (&files.json, &|| {
             stored::write_json(files, about, segments, silences)
         }),
@@ -430,7 +434,10 @@ mod tests {
         let err = write(&dir, "2026-10-14 Macro", &about_of(1, "Macro"), &[], &[]).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
         let files = SavedFiles::at(&dir, "2026-10-14 Macro");
-        assert!(!files.txt.exists(), "the file written before the link is removed");
+        assert!(
+            !files.txt.exists(),
+            "the file written before the link is removed"
+        );
         assert!(files.srt.is_symlink(), "the planted link is left alone");
         assert!(
             std::fs::symlink_metadata(&victim).is_err(),

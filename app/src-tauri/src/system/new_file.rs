@@ -22,20 +22,28 @@ pub fn create(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
-/// Creates the file `path` (see [`create`]) holding `contents`.
+/// Creates the file `path` (see [`create`]) holding `contents`. A file that cannot be
+/// written whole is removed.
 pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
-    create(path)?.write_all(contents.as_ref())
+    fill(path, |file| file.write_all(contents.as_ref()))
 }
 
 /// Copies `source` into the new file `target` (see [`create`]). A copy that fails halfway
 /// is removed.
 pub fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
     let mut from = File::open(source)?;
-    let copied = std::io::copy(&mut from, &mut create(target)?);
-    if copied.is_err() {
-        let _ = std::fs::remove_file(target);
+    fill(target, |file| std::io::copy(&mut from, file).map(drop))
+}
+
+/// Creates the file `path` (see [`create`]) and has `with` fill it. If `with` fails, the
+/// file is removed: this call made it, so it is no one else's.
+fn fill(path: &Path, with: impl FnOnce(&mut File) -> std::io::Result<()>) -> std::io::Result<()> {
+    let filled = with(&mut create(path)?);
+    if filled.is_err() {
+        // The fill's own error is the one to report.
+        drop(std::fs::remove_file(path));
     }
-    copied.map(drop)
+    filled
 }
 
 /// Whether something has the name `path`: a file, a folder, or a link, even one that leads
@@ -91,6 +99,22 @@ mod tests {
         assert!(copy(&dir.join("gone"), &dir.join("three")).is_err());
         assert!(!is_taken(&dir.join("three")));
         assert_eq!(std::fs::read_to_string(&one).unwrap(), "hello");
+    }
+
+    #[test]
+    fn a_new_file_that_cannot_be_filled_is_removed() {
+        let dir = TempFolder::new("new-file-fill");
+        let path = dir.join("half");
+        let err = fill(&path, |file| {
+            file.write_all(b"half")?;
+            Err(std::io::Error::other("the disk is full"))
+        })
+        .unwrap_err();
+        assert_eq!(err.to_string(), "the disk is full");
+        assert!(!is_taken(&path), "the half written file is removed");
+        std::fs::write(&path, "the user's").unwrap();
+        assert!(fill(&path, |_| Err(std::io::Error::other("never"))).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "the user's");
     }
 
     #[test]
