@@ -282,17 +282,10 @@ mod tests {
     use crate::system::models::{Role, fakes};
     use crate::testing::TempFolder;
     use crate::testing::server::{Behaviour, Server};
-    use sha2::{Digest, Sha256};
 
     /// A model of `body` served by `server`, named `file`.
     fn model_on(server: &Server, file: &str, body: &[u8]) -> Model {
-        Model {
-            role: Role::Speech,
-            file: file.into(),
-            url: server.url(),
-            bytes: body.len() as u64,
-            sha256: format!("{:x}", Sha256::digest(body)),
-        }
+        fakes::model(Role::Speech, file, &server.url(), body)
     }
 
     /// Installs `models` into `dir`; returns the result and every progress sent.
@@ -349,11 +342,28 @@ mod tests {
         let server = Server::new(Vec::new(), Behaviour::Status(500));
         let model = model_on(&server, "a.bin", &[7; 10]);
         let dir = TempFolder::new("install-present");
-        fakes::place(&dir, &model);
+        fakes::place(&dir, &model, &[7; 10]);
         let (result, sent) = run(&dir, std::slice::from_ref(&model));
         result.unwrap();
         assert!(server.ranges().is_empty());
         assert!(sent.is_empty());
+    }
+
+    #[test]
+    fn a_model_of_the_right_size_but_another_hash_is_downloaded_again() {
+        let body = vec![7; 10];
+        let server = Server::serving(body.clone());
+        let model = model_on(&server, "a.bin", &body);
+        let dir = TempFolder::new("install-other-hash");
+        fakes::place(&dir, &model, &[8; 10]);
+        assert!(
+            !status(&[dir.to_path_buf()], std::slice::from_ref(&model))
+                .unwrap()
+                .installed
+        );
+        run(&dir, std::slice::from_ref(&model)).0.unwrap();
+        assert_eq!(server.ranges().len(), 1, "downloaded");
+        assert_eq!(std::fs::read(dir.join("a.bin")).unwrap(), body);
     }
 
     #[test]
@@ -364,7 +374,7 @@ mod tests {
             TempFolder::new("install-home"),
             TempFolder::new("install-dev"),
         );
-        fakes::place(&other, &model);
+        fakes::place(&other, &model, &[7; 10]);
         let folders = [home.to_path_buf(), other.to_path_buf()];
         assert!(
             status(&folders, std::slice::from_ref(&model))
