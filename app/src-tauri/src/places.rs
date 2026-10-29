@@ -211,6 +211,7 @@ mod tests {
 
     #[test]
     fn the_work_folder_is_emptied_at_start() {
+        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
         let app = crate::settings::tests::app();
         let dir = work_dir(app.handle()).unwrap();
         std::fs::write(dir.join("left-over.mp4"), "x").unwrap();
