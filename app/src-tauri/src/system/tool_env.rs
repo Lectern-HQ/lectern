@@ -29,8 +29,8 @@ const EMPTY_FOLDER: &str = "/var/empty";
 /// - `PATH`: [`TOOL_PATH`]. The tools are always started by their full path.
 /// - `LANG`: the character set for file names and messages. No tool translates its
 ///   output, and the app reads numbers that do not depend on it.
-/// - `HOME` and `TMPDIR`: the work folder, so yt-dlp unpacks itself and keeps its cache
-///   there, and both are deleted with the job's other files.
+/// - `HOME` and `TMPDIR`: the work folder, so any temporary file or cache a tool makes
+///   goes there, and is deleted with the job's other files.
 /// - `OPENSSL_CONF`, `OPENSSL_MODULES` and `OPENSSL_ENGINES`: empty, so yt-dlp's OpenSSL
 ///   reads nothing from outside the app. Only yt-dlp uses OpenSSL; the others ignore them.
 pub fn allowed(work_dir: &Path, lang: Option<OsString>) -> Vec<(&'static str, OsString)> {
