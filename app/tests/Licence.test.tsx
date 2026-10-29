@@ -294,15 +294,16 @@ describe("Plans", () => {
     expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("with a Lifetime plan, says it is active, marks its card and offers nothing to buy", async () => {
+  it("with a Lifetime plan, leaves Plans out of the sidebar: there is nothing to buy", async () => {
     licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
-    const plans = await openPlans();
-    expect(await within(plans).findByText(/Your Lifetime plan is active\. Never expires\./)).toBeTruthy();
-    expect(within(plans).queryByText(/free lectures/)).toBeNull();
-    expect(within(planCard("Lifetime")).getByText("Your plan")).toBeTruthy();
-    expect(within(plans).queryAllByRole("button", { name: /^Buy/ })).toEqual([]);
-    expect(within(plans).queryByText(/Buy opens your browser/)).toBeNull();
-    expect(within(plans).queryByRole("button", { name: "Enter your key" })).toBeNull();
+    render(<App />);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await waitFor(() => expect(within(nav).queryByRole("button", { name: "Plans" })).toBeNull());
+    expect(within(nav).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
+      "Transcribe",
+      "History",
+      "Settings",
+    ]);
   });
 
   it("with a Monthly or Yearly plan, marks its card without Buy and offers the others", async () => {

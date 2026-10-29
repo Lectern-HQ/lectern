@@ -21,11 +21,14 @@ interface Props {
   view?: View;
   /** Called with the screen the user picks; without it, only Transcribe is listed. */
   onNavigate?: (view: View) => void;
+  /** Leaves Plans out, for a Lifetime licence that has nothing left to buy. */
+  withoutPlans?: boolean;
 }
 
 /** The window's frame: the sidebar and the main area. */
-export function AppShell({ children, view = "transcribe", onNavigate }: Props) {
-  const entries = onNavigate ? ENTRIES : ENTRIES.filter((e) => e.view === "transcribe");
+export function AppShell({ children, view = "transcribe", onNavigate, withoutPlans }: Props) {
+  const listed = withoutPlans ? ENTRIES.filter((e) => e.view !== "plans") : ENTRIES;
+  const entries = onNavigate ? listed : listed.filter((e) => e.view === "transcribe");
   return (
     <div className="app">
       <nav className="side" aria-label="Main">
