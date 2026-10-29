@@ -70,6 +70,16 @@ export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean
   return `Renews automatically. Valid until ${day}.`;
 }
 
+/** The line under the Plans screen's title: the plan a key gives while it is active, in the
+ *  words Settings puts under it (`Your Lifetime plan is active. Never expires.`), else where
+ *  the free lectures stand. */
+export function plansSummary(licence: LicenceView): string {
+  const plan = licence.plan;
+  if (!plan || !hasActivePlan(licence)) return freeSummary(licence);
+  const line = planLine(licence, plan, false);
+  return `Your ${planName(plan.plan)} plan is active. ${line.endsWith(".") ? line : `${line}.`}`;
+}
+
 /** What the main screen says when Transcribe is pressed and no plan covers the lecture, or
  *  when Rust refused the job: the Keychain could not be read, the plan ended, or the free
  *  lectures are used. */
