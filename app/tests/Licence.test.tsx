@@ -414,7 +414,7 @@ describe("Main screen", () => {
     licence = { ...licence, freeLeft: 1 };
     await act(async () =>
       finish({ title: "T", language: "en", silences: [], segments: [], fileName: "t.txt", media: null, passages: [],
-        text: "", date: "2026-10-14", duration: 0, folder: "~", historyId: 1, historyError: null }),
+        text: "", date: "2026-10-14", duration: 0, folder: "~", historyId: 1, historyError: null, warnings: [] }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
     fireEvent.click(screen.getByRole("button", { name: "Transcribe another lecture" }));
