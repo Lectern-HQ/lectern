@@ -9,6 +9,7 @@ pub mod http;
 pub mod install;
 pub mod models;
 pub mod new_file;
+pub mod own_dir;
 pub mod priority;
 pub mod process;
 pub mod time_left;

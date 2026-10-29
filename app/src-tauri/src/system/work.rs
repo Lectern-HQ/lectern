@@ -2,12 +2,17 @@
 //! computer awake while a job runs.
 //!
 //! The work folder is emptied when the app starts, in case a crash left files behind, and
-//! after every job, whatever its result.
+//! after every job, whatever its result. It is emptied through `system::own_dir`, which
+//! checks that it is a real folder of the user's own and deletes only inside it.
 
+use std::io;
 use std::path::Path;
 
-/// Creates `dir` (and its parents) readable only by the user.
-pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+use super::own_dir::{self, OwnDir};
+
+/// Creates `dir` (and its parents) readable only by the user. A link already at `dir` is
+/// refused, as is a folder of another account: neither is the app's private folder.
+pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -15,33 +20,30 @@ pub fn create_private_dir(dir: &Path) -> std::io::Result<()> {
         use std::os::unix::fs::DirBuilderExt;
         builder.mode(0o700);
     }
-    builder.create(dir)
-}
-
-/// Deletes everything inside `dir`, keeping the folder. A missing folder is already empty,
-/// and a file that another emptying removed first is already gone.
-pub fn empty(dir: &Path) -> std::io::Result<()> {
-    let Some(entries) = gone_is_fine(std::fs::read_dir(dir))? else {
-        return Ok(());
-    };
-    for entry in entries {
-        let path = entry?.path();
-        let removed = if path.is_dir() {
-            std::fs::remove_dir_all(&path)
-        } else {
-            std::fs::remove_file(&path)
-        };
-        gone_is_fine(removed)?;
+    builder.create(dir)?;
+    // Checked after creating, so a link placed in between is refused too.
+    let meta = std::fs::symlink_metadata(dir)?;
+    if !own_dir::is_own_real_dir(&meta, own_dir::current_user()) {
+        return Err(own_dir::not_own_folder());
     }
     Ok(())
 }
 
-/// The value, or `None` when the file or folder does not exist (any more).
-fn gone_is_fine<T>(result: std::io::Result<T>) -> std::io::Result<Option<T>> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
+/// Makes `dir` an empty private folder: what is in it is deleted, a missing one is
+/// created, and a link in its place is replaced (see [`empty`]).
+pub fn reset(dir: &Path) -> io::Result<()> {
+    empty(dir)?;
+    create_private_dir(dir)
+}
+
+/// Deletes everything inside `dir`, keeping the folder. A missing folder is already empty,
+/// and a file that another emptying removed first is already gone. A link or a file in
+/// the folder's place is never followed: it is replaced by a new private folder, which is
+/// empty. A folder of another account is refused (see [`OwnDir::open`]).
+pub fn empty(dir: &Path) -> io::Result<()> {
+    match OwnDir::open(dir)? {
+        Some(folder) => folder.empty(),
+        None => Ok(()),
     }
 }
 
@@ -130,6 +132,95 @@ mod tests {
     #[test]
     fn a_missing_folder_is_already_empty() {
         assert!(empty(&TempFolder::new("work-missing").join("absent")).is_ok());
+    }
+
+    /// `dir/target` holding `kept.txt`, and the link `dir/<name>` to it.
+    #[cfg(unix)]
+    fn link_to_a_folder(dir: &Path, name: &str) -> std::path::PathBuf {
+        std::fs::create_dir(dir.join("target")).unwrap();
+        std::fs::write(dir.join("target/kept.txt"), "x").unwrap();
+        let link = dir.join(name);
+        std::os::unix::fs::symlink(dir.join("target"), &link).unwrap();
+        link
+    }
+
+    /// Whether `path` is a real folder, not a link, readable only by the user.
+    #[cfg(unix)]
+    fn is_private_folder(path: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(path).unwrap();
+        meta.file_type().is_dir() && meta.permissions().mode() & 0o777 == 0o700
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_is_not_emptied_but_replaced_by_a_private_one() {
+        let dir = TempFolder::new("work-linked");
+        let link = link_to_a_folder(&dir, "work");
+        empty(&link).unwrap();
+        assert!(
+            dir.join("target/kept.txt").is_file(),
+            "the target is untouched"
+        );
+        assert!(is_private_folder(&link));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_private_folder_is_not_made_through_a_link() {
+        let dir = TempFolder::new("work-create-linked");
+        let link = link_to_a_folder(&dir, "work");
+        assert!(create_private_dir(&link).is_err());
+        assert!(dir.join("target/kept.txt").is_file());
+        assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reset_makes_a_linked_folder_an_empty_private_one() {
+        let dir = TempFolder::new("work-reset-linked");
+        let link = link_to_a_folder(&dir, "work");
+        reset(&link).unwrap();
+        assert!(dir.join("target/kept.txt").is_file());
+        assert!(is_private_folder(&link));
+        assert_eq!(std::fs::read_dir(&link).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_reset_creates_a_missing_folder_and_empties_one_that_is_there() {
+        let dir = TempFolder::new("work-reset");
+        let work = dir.join("work");
+        reset(&work).unwrap();
+        std::fs::write(work.join("media.mp4"), "x").unwrap();
+        reset(&work).unwrap();
+        assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_inside_the_folder_is_removed_without_its_target() {
+        let dir = TempFolder::new("work-inner-link");
+        std::fs::create_dir(dir.join("work")).unwrap();
+        let link = link_to_a_folder(&dir, "work/media");
+        empty(&dir.join("work")).unwrap();
+        assert!(std::fs::symlink_metadata(&link).is_err());
+        assert!(dir.join("target/kept.txt").is_file());
+    }
+
+    /// A folder owned by the system, not by the user running the tests. Nothing in it is
+    /// ever deleted: the calls below only look at it.
+    #[cfg(unix)]
+    const SYSTEM_FOLDER: &str = "/usr";
+
+    #[cfg(unix)]
+    #[test]
+    fn another_accounts_folder_is_refused_and_not_emptied() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let system = Path::new(SYSTEM_FOLDER);
+        assert!(create_private_dir(system).is_err());
+        assert!(crate::system::own_dir::OwnDir::open(system).is_err());
     }
 
     #[cfg(target_os = "macos")]

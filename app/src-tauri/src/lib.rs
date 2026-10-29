@@ -98,7 +98,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         lectern_cookie_reader::remove_leftovers,
         lectern_cookie_reader::clean_up_on_signals,
     );
-    places::clean_work_dir_at_start(app.handle())?;
+    places::clean_work_dir_at_start(app.handle());
     history::move_old_history_at_start(app.handle());
     let name = app.package_info().name.clone();
     if let Some(window) = app.get_webview_window("main") {

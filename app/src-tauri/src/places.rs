@@ -64,10 +64,20 @@ pub fn shown_path<R: Runtime>(app: &AppHandle<R>, path: &Path) -> String {
     shown(path, app.path().home_dir().ok().as_deref())
 }
 
-/// Empties the work folder when the app starts, in case a crash left files behind.
-pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let dir = work_dir(app)?;
-    work::empty(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
+/// Empties the work folder when the app starts, in case a crash left files behind. A link
+/// in its place is replaced by a new private folder, never followed. If it cannot be
+/// emptied (another account's folder), the app still opens: the reason is printed, and
+/// each job refuses the folder with its own message.
+pub fn clean_work_dir_at_start<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(reason) = reset_work_dir(app) {
+        eprintln!("The work folder could not be emptied at start: {reason}");
+    }
+}
+
+/// Makes the work folder an empty private folder (see `work::reset`).
+fn reset_work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let dir = work_path(app)?;
+    work::reset(&dir).map_err(|e| format!("cannot empty {}: {e}", dir.display()))
 }
 
 /// Today's date in the user's time zone as `YYYY-MM-DD`.
@@ -84,13 +94,17 @@ pub fn since_1970() -> std::time::Duration {
 
 /// The app's private work folder, created readable only by the user.
 fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| format!("no cache folder for the app: {e}"))?
-        .join("work");
+    let dir = work_path(app)?;
     work::create_private_dir(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     Ok(dir)
+}
+
+/// Where the app's work folder is, in its cache folder. Creates nothing.
+fn work_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    app.path()
+        .app_cache_dir()
+        .map(|dir| dir.join("work"))
+        .map_err(|e| format!("no cache folder for the app: {e}"))
 }
 
 /// `dir` for the window: inside `home`, it starts with `~`, as the Finder's Go to Folder
@@ -173,7 +187,7 @@ mod tests {
         let app = crate::settings::tests::app();
         let dir = work_dir(app.handle()).unwrap();
         std::fs::write(dir.join("left-over.mp4"), "x").unwrap();
-        clean_work_dir_at_start(app.handle()).unwrap();
+        clean_work_dir_at_start(app.handle());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
     }
 }
