@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { BrowserChoice, GeneralSettings } from "../src/api/tauri";
 import { APP_VERSION } from "../src/job/messages";
+import { GENERAL, MODELS_INSTALLED, NOT_A_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -24,11 +25,11 @@ beforeEach(() => {
     ],
     guess: "safari",
   };
-  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false, deleteDropped: null };
+  general = GENERAL;
   fake.handlers.clear();
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
+  fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
-  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
+  fake.handlers.set("check_link", () => NOT_A_LINK);
   fake.handlers.set("browsers", () => choice);
   fake.handlers.set("choose_browser", (args) => (choice = { ...choice, chosen: args.id as string }));
   fake.handlers.set("general_settings", () => general);

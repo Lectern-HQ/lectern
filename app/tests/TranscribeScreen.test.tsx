@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TranscribeScreen } from "../src/screens/TranscribeScreen";
+import { NOT_A_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -44,7 +45,7 @@ describe("the main screen", () => {
   });
 
   it("says text that is no web address is not a link", async () => {
-    fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
+    fake.handlers.set("check_link", () => NOT_A_LINK);
     render(<TranscribeScreen onTranscribe={() => {}} />);
     type("lecture seven");
     await act(() => vi.advanceTimersByTimeAsync(500));

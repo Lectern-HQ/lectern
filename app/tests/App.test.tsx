@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { JobView } from "../src/job/view";
+import { LINK, MODELS_INSTALLED, USABLE_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 import { doneView, viewAt } from "./jobViews";
 
@@ -11,21 +12,13 @@ vi.mock("@tauri-apps/api/core", async () => {
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
 
-const LINK = "https://mediaserver.unige.ch/play/311754";
-
 let finishJob: (value: unknown) => void;
 let failJob: (reason: unknown) => void;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fake.handlers.clear();
-  fake.handlers.set("check_link", () => ({
-    kind: "usable",
-    host: "mediaserver.unige.ch",
-    browser: "Dia",
-    unreadable: [],
-    needsAccess: [],
-  }));
+  fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set(
     "start_job",
     () =>
@@ -35,7 +28,7 @@ beforeEach(() => {
       }),
   );
   fake.handlers.set("cancel_job", () => undefined);
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
+  fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("quit_app", () => undefined);
 });

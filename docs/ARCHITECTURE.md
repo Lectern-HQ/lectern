@@ -51,7 +51,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 
 | Part | Location |
 | --- | --- |
-| Interface (React + TypeScript), tests in `app/tests` | `app/src`, see below |
+| Interface (React + TypeScript), tests in `app/tests`, end-to-end tests in `app/e2e` ([TESTING.md](TESTING.md)) | `app/src`, see below |
 | Rust side (Tauri), tests next to the code | `app/src-tauri/src`, see below |
 | Window commands (thin) | `app/src-tauri/src/commands/` (one file per area) |
 | One job at a time; the folders and date a job uses | `jobs.rs`, `places.rs` |

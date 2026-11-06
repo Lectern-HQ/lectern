@@ -10,10 +10,12 @@
     "tauri": "tauri",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
+    "e2e": "playwright test",
     "sidecars": "node sidecars/build.mjs",
     "dmg": "node sidecars/build.mjs && tauri build --bundles app,dmg --config src-tauri/binaries/release.conf.json -- --locked"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
     "@tauri-apps/cli": "2.12.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

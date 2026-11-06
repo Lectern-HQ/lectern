@@ -1,40 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Transcript } from "../src/api/tauri";
 import { TranscriptScreen } from "../src/screens/TranscriptScreen";
+import { TRANSCRIPT } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
-
-const TRANSCRIPT: Transcript = {
-  title: "Macroeconomics II, Lecture 7",
-  language: "en",
-  silences: [],
-  segments: [],
-  fileName: "a.txt",
-  media: null,
-  passages: [
-    { kind: "paragraph", start: 2321, clock: "0:38:41", text: "The key addition is the exchange rate." },
-    { kind: "break", label: "Break skipped, 17 min" },
-    {
-      kind: "paragraph",
-      start: 3487,
-      clock: "0:58:07",
-      text: "A floating Exchange Rate absorbs the exchange rate shock.",
-    },
-  ],
-  text: "[0:38:41] The key addition is the exchange rate.\n",
-  date: "2026-10-13",
-  duration: 6300,
-  folder: "~/Documents/Lectern Transcripts",
-  historyId: 7,
-  historyError: null,
-  warnings: [],
-};
 
 const writeText = vi.fn();
 let onBack: () => void;
