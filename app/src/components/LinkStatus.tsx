@@ -1,4 +1,4 @@
-import type { LinkCheck } from "../api/tauri";
+import type { LinkCheck, LinkProblem } from "../api/tauri";
 import { sentence } from "../job/messages";
 import { Icon, type IconName } from "./Icons";
 
@@ -36,10 +36,15 @@ export function LinkStatus({ link, check, refused, example }: Props) {
     <Line
       icon="warning"
       tone="warn"
-      text={`${sentence(check.problem)} Paste the address from the top bar of your browser.`}
+      text={`${problemWords(check.problem)} Paste the address from the top bar of your browser.`}
       alert
     />
   );
+}
+
+/** What the window says for each kind of link problem, the first sentence of the line. */
+function problemWords(problem: LinkProblem): string {
+  return problem.kind === "notALink" ? "This is not a link." : sentence(problem.reason);
 }
 
 /** One status line with its colored icon; an alert for problems. */

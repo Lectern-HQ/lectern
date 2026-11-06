@@ -22,7 +22,6 @@
 .foot-actions { display: flex; gap: 8px; }
 .setup-progress { display: flex; flex-direction: column; gap: 8px; }
 .frame { height: 100%; position: relative; }
-.setup-col { gap: 16px; }
 .setup-sub { margin: 6px 0 0; }
 .setup-card { display: flex; flex-direction: column; gap: 16px; }
 .setup-sizes { display: flex; gap: 24px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -53,7 +52,7 @@
 
 .access-page { padding: 28px 44px; }
 .access { display: flex; gap: 40px; align-items: center; }
-.access-text { width: 420px; gap: 16px; }
+.access-text { width: 420px; }
 .access-text .foot { margin-top: 6px; }
 .access-list-note { margin: 0; }
 .access-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

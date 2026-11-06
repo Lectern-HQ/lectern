@@ -27,5 +27,11 @@ describe("the transcript's chips", () => {
     expect(formatDuration(3600)).toBe("1h 00min");
     expect(formatDuration(7320)).toBe("2h 02min");
     expect(formatDay("2026-10-13")).toBe("13 Oct 2026");
+    expect(formatDay("2026-09-01")).toBe("1 Sep 2026");
+  });
+
+  it("write a plan's day with the month in full", () => {
+    expect(formatDay("2027-03-12", true)).toBe("12 March 2027");
+    expect(formatDay("2026-09-01", true)).toBe("1 September 2026");
   });
 });

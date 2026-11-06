@@ -120,7 +120,7 @@ function KeychainDrawing() {
         </div>
       </div>
       <p className="t-cap access-note">
-        Drawn by macOS, not by {APP_NAME}. The password field appears only if macOS asks for your Mac password.
+        Drawn by macOS, not by {APP_NAME}. The number 2 appears only if macOS asks for your Mac password.
       </p>
     </figure>
   );
