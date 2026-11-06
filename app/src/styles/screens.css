@@ -257,5 +257,9 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
   .plan-note { display: none; }
   .plan-buy { grid-area: buy; width: auto; height: 30px; padding: 0 12px; font-size: 13px; }
   .plan-buy-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Settings puts Change under the output folder and lets the folder wrap, so it reads whole. */
+  .settings-folder-row { flex-direction: column; }
+  .settings-folder-row .btn { align-self: flex-start; }
+  .settings-folder { height: auto; min-height: 36px; padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
 }
 
