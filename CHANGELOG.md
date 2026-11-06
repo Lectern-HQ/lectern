@@ -7,6 +7,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 ### Fixed
 - After you choose a browser that needs the Keychain or Full Disk Access, the first run shows the permission step instead of skipping it, and the speech model step after it says "Step 4 of 4".
 - Settings, General shows the whole output folder in the smallest window: the folder wraps onto a second line and Change goes under it.
+- History shows a title such as "Macroeconomics II, Lecture 7" whole in the smallest window (720 x 520): the date and duration columns and the margins beside the list are narrower there.
 
 ## [0.2.0] - 2026-10-29
 

@@ -228,7 +228,8 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
    The welcome plane and its time column narrow so "Step 1 of 4" stays on one line beside
    Continue. The Keychain
    step keeps the drawing beside the text, both narrower, so neither is cut off. History drops
-   the Language column so the title keeps room to be read. Each plan is a row, as .rows and
+   the Language column, narrows the others and its margins so a title keeps room to be read
+   whole. Each plan is a row, as .rows and
    .row draw them: the name over the short note, the price, and a Buy as small as .btn-sm, its
    plan name kept for screen readers. */
 @media (max-width: 860px) {
@@ -241,8 +242,9 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
   .access-text { width: 300px; }
   .access-text .page-title { font-size: 22px; }
   .macdlg { width: 280px; }
-  .history-grid { grid-template-columns: minmax(0, 1fr) 92px 64px 120px; gap: 10px; }
+  .history-grid { grid-template-columns: minmax(0, 1fr) 82px 60px 120px; gap: 8px; }
   .history-grid > :nth-child(2) { display: none; }
+  .main:has(> .history) { padding: 32px 20px; }
   .main:has(> .plans) { padding: 18px 32px; }
   .plans { gap: 10px; }
   .plans-title { font-size: 22px; }
