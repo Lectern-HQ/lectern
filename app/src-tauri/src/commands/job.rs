@@ -218,9 +218,9 @@ fn run_job<F: Sink>(
         on_saved: asked.on_saved,
     };
     let session = Session {
-        login: |link: &str| match asked.dropped {
-            Some(file) => cookies_txt::login_from(file, link),
-            None => session::cookie_file_for(link, asked.chosen),
+        login: |link: &str, reading: session::Reading| match asked.dropped {
+            Some(file) => cookies_txt::login_from(file, link, reading),
+            None => session::cookie_file_for(link, asked.chosen, reading),
         },
         poll: job::SESSION_POLL,
         patience: job::SESSION_PATIENCE,
