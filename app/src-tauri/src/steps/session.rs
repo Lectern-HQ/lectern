@@ -103,9 +103,38 @@ pub enum LinkCheck {
     Usable(LoginStatus),
     /// The link cannot be used.
     Unusable {
-        /// Why, for example `only https links are accepted`.
-        problem: String,
+        /// Why, as a kind the window words.
+        problem: LinkProblem,
     },
+}
+
+/// Why a pasted link cannot be used. Sorted only after the cookie library refused it, so
+/// whether a link can be used stays the library's rule alone.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LinkProblem {
+    /// The text is no web address at all, for example `lecture seven`.
+    NotALink,
+    /// A web address the cookie library refuses.
+    Refused {
+        /// The library's reason, for example `only https links are accepted`.
+        reason: String,
+    },
+}
+
+impl LinkProblem {
+    /// The problem with `text`, which the cookie library refused for `reason`: not a link
+    /// when it has no scheme and either a space or no dot, as a web address always has.
+    fn of(text: &str, reason: String) -> Self {
+        let text = text.trim();
+        let address =
+            text.contains("://") || (text.contains('.') && !text.contains(char::is_whitespace));
+        if address {
+            LinkProblem::Refused { reason }
+        } else {
+            LinkProblem::NotALink
+        }
+    }
 }
 
 /// Which browser the job would use for `link`, found without decrypting anything and
@@ -131,6 +160,10 @@ pub enum LoginSource {
     /// A `cookies.txt` the user dropped on the window.
     CookiesFile,
 }
+
+/// Told which login is about to be read, so the window can name it while the system's
+/// dialog, if any, shows: where it is read from and the site's name, never the link.
+pub type Reading<'a> = &'a mut dyn FnMut(&LoginSource, &str);
 
 /// The cookie file for a lecture's site, and where it was read from.
 pub struct SiteLogin {
@@ -230,13 +263,19 @@ fn browser_name(profile: &Profile) -> String {
     profile.browser.name().to_owned()
 }
 
+/// The site of `link`, checked by the cookie library: the one place a link is turned into
+/// its site, for a browser's login and a dropped `cookies.txt` alike.
+pub fn site_of(link: &str) -> Result<String, SessionError> {
+    host_of_link(link).map_err(|e| match e {
+        Error::InvalidLink(reason) => SessionError::InvalidLink(reason),
+        other => SessionError::Cookies(other.to_string()),
+    })
+}
+
 /// Checks the link, then finds the profiles that may be logged in to its site, those of
 /// `chosen` first. The one place that does this, for both the login line and the job.
 fn find_login(link: &str, chosen: Option<Browser>) -> Result<Login, SessionError> {
-    let host = host_of_link(link).map_err(|e| match e {
-        Error::InvalidLink(reason) => SessionError::InvalidLink(reason),
-        other => SessionError::Cookies(other.to_string()),
-    })?;
+    let host = site_of(link)?;
     let scan = find_logins(&host).map_err(|e| SessionError::Cookies(e.to_string()))?;
     let log_in_with = chosen
         .or_else(|| suggest(&scan, default_browser().as_ref()).map(|s| s.profile.browser))
@@ -292,7 +331,9 @@ pub fn check_link(link: &str, chosen: Option<Browser>) -> Result<LinkCheck, Sess
             unreadable: login.unreadable,
             needs_access: login.needs_access,
         })),
-        Err(SessionError::InvalidLink(problem)) => Ok(LinkCheck::Unusable { problem }),
+        Err(SessionError::InvalidLink(reason)) => Ok(LinkCheck::Unusable {
+            problem: LinkProblem::of(link, reason),
+        }),
         Err(other) => Err(other),
     }
 }
@@ -314,10 +355,18 @@ fn logged_in_ids(scan: &Scan) -> Vec<String> {
 }
 
 /// The cookie file for `link`, from the first profile of `chosen` that holds a login for its
-/// site (any browser's when none is chosen).
-pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<SiteLogin, SessionError> {
+/// site (any browser's when none is chosen). Each browser is named to `reading` before its
+/// login is read.
+pub fn cookie_file_for(
+    link: &str,
+    chosen: Option<Browser>,
+    reading: Reading,
+) -> Result<SiteLogin, SessionError> {
     let login = find_login(link, chosen)?;
-    let found = first_login(&login.candidates, |p| read_cookies(p, &login.host))?;
+    let found = first_login(&login.candidates, |p| {
+        reading(&LoginSource::Browser(browser_name(p)), &login.host);
+        read_cookies(p, &login.host)
+    })?;
     let Some((profile, cookies)) = found else {
         return Err(SessionError::NotLoggedIn {
             browser: login.log_in_with,
@@ -602,23 +651,64 @@ mod tests {
         assert_eq!(
             check_link("http://x.ch", None).unwrap(),
             LinkCheck::Unusable {
-                problem: "only https links are accepted".into()
+                problem: LinkProblem::Refused {
+                    reason: "only https links are accepted".into()
+                }
             }
         );
         assert!(matches!(
-            cookie_file_for("https://user@x.ch/", None).err().unwrap(),
+            cookie_file_for("https://user@x.ch/", None, &mut |_, _| {})
+                .err()
+                .unwrap(),
             SessionError::InvalidLink(_)
         ));
     }
 
+    /// Text that is no web address says so; an address the cookie library refuses keeps its
+    /// reason, so the window can say what to change.
+    #[test]
+    fn text_that_is_no_web_address_is_not_a_link() {
+        for text in ["lecture seven", "lecture", " seven ", "lecture.seven notes"] {
+            assert_eq!(
+                check_link(text, None).unwrap(),
+                LinkCheck::Unusable {
+                    problem: LinkProblem::NotALink
+                },
+                "{text}"
+            );
+        }
+        for address in [
+            "mediaserver.unige.ch/play/1",
+            "ftp://x",
+            "https://user@x.ch/",
+        ] {
+            assert!(
+                matches!(
+                    check_link(address, None).unwrap(),
+                    LinkCheck::Unusable {
+                        problem: LinkProblem::Refused { .. }
+                    }
+                ),
+                "{address}"
+            );
+        }
+    }
+
     #[test]
     fn the_link_check_is_sent_tagged_by_kind() {
-        let unusable = LinkCheck::Unusable {
-            problem: "p".into(),
+        let refused = LinkCheck::Unusable {
+            problem: LinkProblem::Refused { reason: "p".into() },
         };
         assert_eq!(
-            serde_json::to_value(unusable).unwrap(),
-            serde_json::json!({"kind": "unusable", "problem": "p"})
+            serde_json::to_value(refused).unwrap(),
+            serde_json::json!({"kind": "unusable", "problem": {"kind": "refused", "reason": "p"}})
+        );
+        let not_a_link = LinkCheck::Unusable {
+            problem: LinkProblem::NotALink,
+        };
+        assert_eq!(
+            serde_json::to_value(not_a_link).unwrap(),
+            serde_json::json!({"kind": "unusable", "problem": {"kind": "notALink"}})
         );
         let usable = LinkCheck::Usable(LoginStatus {
             host: "a.ch".into(),
@@ -634,7 +724,7 @@ mod tests {
 
     #[test]
     fn a_site_nobody_is_logged_in_to_is_reported() {
-        let err = cookie_file_for("https://no-such-site.invalid/x", None)
+        let err = cookie_file_for("https://no-such-site.invalid/x", None, &mut |_, _| {})
             .err()
             .unwrap();
         assert!(matches!(

@@ -2,13 +2,14 @@
 //! changes. The shape matches the interface's types (`app/src/job/view.ts`).
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
 use super::JobFailure;
 use super::view::{JobView, Measure, StepId};
 use crate::steps::audio::{Silence, break_minutes};
+use crate::steps::session::LoginSource;
 
 /// What delivers each new state of the job: the window's channel, or a test's list.
 pub trait Sink: FnMut(JobView) + Send + 'static {}
@@ -32,9 +33,10 @@ impl<F: Sink> Events<F> {
         Self(Arc::new(Mutex::new((JobView::default(), send))))
     }
 
-    /// Reports that `step` began.
+    /// Reports that `step` began now.
     pub fn started(&mut self, step: StepId) {
-        self.change(|view| view.start(step));
+        let now = Instant::now();
+        self.change(|view| view.start(step, now));
     }
 
     /// Reports how far `step` is: `done` out of `total`, in the step's unit.
@@ -58,9 +60,20 @@ impl<F: Sink> Events<F> {
         self.change(|view| view.measure(StepId::Transcribe, measure));
     }
 
-    /// Reports that `step` finished successfully.
+    /// Reports that `step` finished successfully now.
     pub fn done(&mut self, step: StepId) {
-        self.change(|view| view.finish(step));
+        let now = Instant::now();
+        self.change(|view| view.finish(step, now));
+    }
+
+    /// Reports that the login step reads the login for `host` from `source`.
+    pub fn reading_login(&mut self, source: &LoginSource, host: &str) {
+        let browser = match source {
+            LoginSource::Browser(name) => Some(name.clone()),
+            LoginSource::CookiesFile => None,
+        };
+        let host = host.to_owned();
+        self.change(|view| view.measure(StepId::Login, Measure::Login { browser, host }));
     }
 
     /// Reports the long silences the silence step found, as the break's length.
@@ -120,7 +133,15 @@ mod tests {
         events.started(StepId::Download);
         events.waiting_for_login("Arc", Duration::from_secs(35));
         events.progress(StepId::Download, 5.0, None);
-        let last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
+        let mut last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
+        let took = last["steps"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("tookSeconds");
+        assert!(
+            took.unwrap().as_f64().unwrap() >= 0.0,
+            "a done step says how long it took"
+        );
         assert_eq!(
             last,
             serde_json::json!({
@@ -140,6 +161,27 @@ mod tests {
             waiting["steps"][1]["measure"],
             serde_json::json!({"kind": "waitingForLogin", "browser": "Arc", "seconds": 35})
         );
+    }
+
+    #[test]
+    fn the_login_step_names_the_browser_or_the_cookies_file_and_the_site_only() {
+        let (mut events, sent) = recorded();
+        events.started(StepId::Login);
+        events.reading_login(&LoginSource::CookiesFile, "mediaserver.unige.ch");
+        let file = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
+        assert_eq!(
+            file["steps"][0]["measure"],
+            serde_json::json!({"kind": "login", "browser": null, "host": "mediaserver.unige.ch"})
+        );
+        events.reading_login(&LoginSource::Browser("Dia".into()), "mediaserver.unige.ch");
+        events.done(StepId::Login);
+        let done = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
+        assert_eq!(done["steps"][0]["state"], "done");
+        assert_eq!(
+            done["steps"][0]["measure"]["browser"], "Dia",
+            "kept once done"
+        );
+        assert!(done["steps"][0]["tookSeconds"].is_number());
     }
 
     #[test]

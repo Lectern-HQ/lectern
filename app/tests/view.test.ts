@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STEPS } from "../src/job/model";
-import { formatBytes, progressDetail } from "../src/job/units";
+import { formatBytes, formatDuration, progressDetail } from "../src/job/units";
 import { breakDetail, fromView } from "../src/job/view";
 import { doneView, viewAt } from "./jobViews";
 
@@ -33,6 +33,29 @@ describe("the job state from Rust", () => {
     const withTime = viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1, minutesLeft: 2 });
     expect(stepOf(withTime, "transcribe")).toMatchObject({ detail: "62%", minutesLeft: 2 });
     expect(fromView(doneView()).state).toBe("done");
+  });
+
+  it("names the login the first step reads and keeps it once done", () => {
+    const browser = { kind: "login", browser: "Dia", host: "mediaserver.unige.ch" } as const;
+    expect(stepOf(viewAt("login", "running", browser), "login")?.detail).toBe("Dia, mediaserver.unige.ch");
+    expect(stepOf(viewAt("login", "done", browser), "login")?.detail).toBe("Dia, mediaserver.unige.ch");
+    const file = { kind: "login", browser: null, host: "mediaserver.unige.ch" } as const;
+    expect(stepOf(viewAt("login", "running", file), "login")?.detail).toBe("Checking the cookies.txt…");
+    expect(stepOf(viewAt("login", "done", file), "login")?.detail).toBe("cookies.txt, mediaserver.unige.ch");
+  });
+
+  it("says what a finished step counted and how long it took", () => {
+    const finished = (step: string, done: number, total: number | null, tookSeconds: number) => {
+      const view = viewAt(step, "done", { kind: "progress", done, total });
+      const steps = view.steps.map((s) => (s.id === step ? { ...s, tookSeconds } : s));
+      return stepOf({ ...view, steps }, step);
+    };
+    expect(finished("download", 1.1e9, 1.1e9, 38.4)).toMatchObject({ progress: 1, detail: "1.1 GB, 38 s" });
+    expect(finished("download", 466e6, null, 72)?.detail).toBe("466 MB, 1 min");
+    expect(finished("audio", 6300, 6300, 6.2)?.detail).toBe("Done in 6 s");
+    expect(finished("transcribe", 1, 1, 250)?.detail).toBe("Done in 4 min");
+    const failed = viewAt("download", "failed", { kind: "progress", done: 88e6, total: 1.1e9 });
+    expect(stepOf(failed, "download")?.detail).toBe("88 MB of 1.1 GB");
   });
 
   it("says which browser the download waits for", () => {
@@ -67,11 +90,19 @@ describe("detail texts", () => {
     expect(formatBytes(182.4e9)).toBe("182 GB");
   });
 
+  it("write a length of time in seconds under a minute, then in minutes", () => {
+    expect(formatDuration(6)).toBe("6 s");
+    expect(formatDuration(59.4)).toBe("59 s");
+    expect(formatDuration(59.6)).toBe("1 min");
+    expect(formatDuration(6300)).toBe("1h 45min");
+  });
+
   it("follow each step's unit from the shared list", () => {
     expect(STEPS.map((s) => s.unit ?? "none")).toEqual(["none", "bytes", "seconds", "none", "share", "none"]);
     expect(progressDetail("bytes", 212e6, null)).toBe("212 MB");
     expect(progressDetail("seconds", 600, null)).toBeUndefined();
     expect(progressDetail("share", 0.5, null)).toBe("50%");
     expect(progressDetail(undefined, 1, 1)).toBeUndefined();
+    expect(progressDetail(undefined, 1, 1, 5)).toBeUndefined();
   });
 });

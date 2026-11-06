@@ -2,6 +2,8 @@
 //! keeps it and sends all of it whenever it changes; the window works nothing out itself.
 //! The step names match `app/shared/steps.json`.
 
+use std::time::Instant;
+
 use serde::Serialize;
 
 use super::JobFailure;
@@ -90,6 +92,14 @@ pub enum Measure {
         /// The break's length in minutes.
         minutes: Option<u32>,
     },
+    /// The login step reads the login of `browser` for `host`, or the dropped `cookies.txt`
+    /// when `browser` is `None`. Only the site's name, never the link or a cookie.
+    Login {
+        /// The browser's name, for example `Dia`; `None` for a dropped `cookies.txt`.
+        browser: Option<String>,
+        /// The lecture's site, for example `mediaserver.unige.ch`.
+        host: String,
+    },
     /// The download waits for `browser` to save a new login, for up to `seconds`.
     WaitingForLogin {
         /// The browser's name, for example `Arc`.
@@ -110,6 +120,12 @@ pub struct StepView {
     /// What it last measured, if anything.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub measure: Option<Measure>,
+    /// How long the step took, in seconds, once it is done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub took_seconds: Option<f64>,
+    /// When the step started, to tell how long it took.
+    #[serde(skip)]
+    started: Option<Instant>,
 }
 
 /// The whole job as the window draws it.
@@ -133,6 +149,8 @@ impl Default for JobView {
                     id,
                     state: StepState::Waiting,
                     measure: None,
+                    took_seconds: None,
+                    started: None,
                 })
                 .collect(),
         }
@@ -141,15 +159,18 @@ impl Default for JobView {
 
 impl JobView {
     /// Starts `step`, if the job runs, the step has not run yet and every step before it
-    /// is done: steps run in order, one at a time.
-    pub fn start(&mut self, step: StepId) {
+    /// is done: steps run in order, one at a time. `at` is now, to time the step.
+    pub fn start(&mut self, step: StepId, at: Instant) {
         let earlier_done = self
             .steps
             .iter()
             .take_while(|s| s.id != step)
             .all(|s| s.state == StepState::Done);
         if self.state == JobState::Running && earlier_done {
-            self.change(step, StepState::Waiting, |s| s.state = StepState::Running);
+            self.change(step, StepState::Waiting, |s| {
+                s.state = StepState::Running;
+                s.started = Some(at);
+            });
         }
     }
 
@@ -159,10 +180,15 @@ impl JobView {
         self.change(step, StepState::Running, |s| s.measure = Some(measure));
     }
 
-    /// Marks the running `step` done, keeping its measure; after the last step the job is
-    /// done.
-    pub fn finish(&mut self, step: StepId) {
-        self.change(step, StepState::Running, |s| s.state = StepState::Done);
+    /// Marks the running `step` done at `at`, keeping its measure and saying how long it
+    /// took; after the last step the job is done.
+    pub fn finish(&mut self, step: StepId, at: Instant) {
+        self.change(step, StepState::Running, |s| {
+            s.state = StepState::Done;
+            s.took_seconds = s
+                .started
+                .map(|started| at.saturating_duration_since(started).as_secs_f64());
+        });
         if self.steps.iter().all(|s| s.state == StepState::Done) {
             self.state = JobState::Done;
         }
@@ -203,6 +229,7 @@ impl JobView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     /// The state of `step` in `view`.
     fn state(view: &JobView, step: StepId) -> StepState {
@@ -213,11 +240,11 @@ mod tests {
     fn running(step: StepId) -> JobView {
         let mut view = JobView::default();
         for id in StepId::ALL {
-            view.start(id);
+            view.start(id, Instant::now());
             if id == step {
                 break;
             }
-            view.finish(id);
+            view.finish(id, Instant::now());
         }
         view
     }
@@ -238,7 +265,7 @@ mod tests {
         let mut view = running(StepId::Save);
         assert_eq!(state(&view, StepId::Transcribe), StepState::Done);
         assert_eq!(view.state, JobState::Running);
-        view.finish(StepId::Save);
+        view.finish(StepId::Save, Instant::now());
         assert_eq!(view.state, JobState::Done);
     }
 
@@ -254,7 +281,7 @@ mod tests {
         view.measure(StepId::Audio, progress.clone());
         assert_eq!(view.steps[1].measure, Some(progress.clone()));
         assert_eq!(view.steps[2].measure, None);
-        view.finish(StepId::Download);
+        view.finish(StepId::Download, Instant::now());
         view.measure(
             StepId::Download,
             Measure::Progress {
@@ -267,20 +294,37 @@ mod tests {
     }
 
     #[test]
+    fn a_done_step_says_how_long_it_took_and_a_running_one_nothing() {
+        let mut view = JobView::default();
+        let started = Instant::now();
+        view.start(StepId::Login, started);
+        view.finish(StepId::Login, started + Duration::from_secs(2));
+        view.start(StepId::Download, started + Duration::from_secs(2));
+        assert_eq!(view.steps[1].took_seconds, None, "still running");
+        view.finish(StepId::Download, started + Duration::from_secs(40));
+        assert_eq!(view.steps[0].took_seconds, Some(2.0));
+        assert_eq!(view.steps[1].took_seconds, Some(38.0));
+        assert_eq!(view.steps[2].took_seconds, None);
+        let sent = serde_json::to_value(&view).unwrap();
+        assert_eq!(sent["steps"][1]["tookSeconds"], 38.0);
+        assert!(sent["steps"][1].get("started").is_none(), "{sent}");
+    }
+
+    #[test]
     fn a_step_starts_only_after_every_step_before_it() {
         let mut view = JobView::default();
-        view.start(StepId::Audio);
+        view.start(StepId::Audio, Instant::now());
         assert_eq!(state(&view, StepId::Audio), StepState::Waiting);
         let mut view = running(StepId::Download);
-        view.start(StepId::Audio);
+        view.start(StepId::Audio, Instant::now());
         assert_eq!(state(&view, StepId::Audio), StepState::Waiting);
     }
 
     #[test]
     fn a_done_step_is_not_started_or_finished_again() {
         let mut view = running(StepId::Audio);
-        view.start(StepId::Download);
-        view.finish(StepId::Silence);
+        view.start(StepId::Download, Instant::now());
+        view.finish(StepId::Silence, Instant::now());
         assert_eq!(state(&view, StepId::Download), StepState::Done);
         assert_eq!(state(&view, StepId::Silence), StepState::Waiting);
     }
@@ -292,7 +336,7 @@ mod tests {
         assert_eq!(state(&view, StepId::Transcribe), StepState::Failed);
         assert_eq!(state(&view, StepId::Save), StepState::Waiting);
         assert_eq!(view.state, JobState::Failed);
-        view.start(StepId::Save);
+        view.start(StepId::Save, Instant::now());
         assert_eq!(state(&view, StepId::Save), StepState::Waiting);
     }
 
@@ -311,7 +355,7 @@ mod tests {
         assert_eq!(view.state, JobState::Failed);
         assert!(view.steps.iter().all(|s| s.state == StepState::Waiting));
         let mut done = running(StepId::Save);
-        done.finish(StepId::Save);
+        done.finish(StepId::Save, Instant::now());
         done.stop(&JobFailure::DiskFull);
         assert_eq!(done.state, JobState::Done);
     }
