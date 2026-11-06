@@ -67,20 +67,58 @@ describe("the first run", () => {
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });
 
-  it("says plainly what Full Disk Access allows, and lets the user choose again", async () => {
+  it("says plainly what Full Disk Access allows, in the design's words", async () => {
     await toTheBrowserList();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Safari needs Full Disk Access" })).toBeTruthy();
-    expect(screen.getByText(/all your files, Mail and Messages included/)).toBeTruthy();
-    expect(screen.queryByRole("img", { name: /Drawing/ })).toBeNull();
+    expect(screen.getByText("Step 3 of 4")).toBeTruthy();
+    const allows = screen.getByRole("status");
+    expect(allows.textContent).toBe(
+      "What this allowsFull Disk Access lets an app read all your files, Mail and Messages included.",
+    );
+    expect(screen.queryByText(/macOS protects the login/)).toBeNull();
+    expect(screen.getAllByRole("listitem").map((step) => step.textContent)).toEqual([
+      "1Open System Settings, then Privacy & Security, then Full Disk Access.",
+      "2Turn on Lectern.",
+      "3Quit Lectern and open it again.",
+    ]);
+    expect(screen.getByText("If Lectern is not in the list, click + and choose Lectern in Applications.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open System Settings" })).toBeTruthy();
     expect(
-      screen.getByText("Click Open System Settings, or open System Settings, then Privacy & Security, then Full Disk Access."),
+      screen.getByText("Another browser is the simpler choice. Lectern can read its login without this permission."),
     ).toBeTruthy();
-    expect(screen.getByText(/If Lectern is not in the list, click \+ and choose Lectern in Applications\./)).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /Drawing/ })).toBeNull();
+  });
+
+  it("has Back, Choose another browser and Continue, both of the first going to the browser list", async () => {
+    await toTheBrowserList();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Safari needs Full Disk Access" });
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Open System Settings",
+      "Back",
+      "Choose another browser",
+      "Continue",
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
+    expect(radio("Safari").checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Safari needs Full Disk Access" });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Which browser do you watch your lectures in?" })).toBeTruthy();
     expect(radio("Safari").checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByText("Everything stays on your computer.")).toBeTruthy();
+  });
+
+  it("has only Back and Continue for a browser that needs the Keychain only", async () => {
+    await toTheBrowserList();
+    fireEvent.click(radio("Dia"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "macOS will ask for permission" });
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Back", "Continue"]);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(radio("Dia").checked).toBe(true);
   });
 
   it("opens Full Disk Access in System Settings through Rust, never with a link", async () => {
