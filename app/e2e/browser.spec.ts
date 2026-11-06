@@ -5,8 +5,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { FIRST_RUN, NO_BROWSERS } from "../tests/answers";
 import { expectCall, expectNothingCutOff, openApp, refuse } from "./app";
 
-/** Opens the browser list of the first run, with Rust's `browsers` answer. */
-async function openList(page: Page, browsers = FIRST_RUN, choose: unknown = FIRST_RUN) {
+/** Opens the browser list of the first run, with Rust's `browsers` answer and its answer to
+ *  the choice, Firefox saved. */
+async function openList(page: Page, browsers = FIRST_RUN, choose: unknown = { ...FIRST_RUN, chosen: "firefox" }) {
   await openApp(page, { browsers, choose_browser: choose });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Which browser do you watch your lectures in?" })).toBeVisible();

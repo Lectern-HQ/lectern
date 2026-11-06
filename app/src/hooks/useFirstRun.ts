@@ -20,13 +20,17 @@ export interface FirstRun {
   back: () => void;
 }
 
-/** The first run, shown until a browser is chosen (`choice` from Rust; null outside the app,
- *  where there is none to choose). */
+/** The first run, shown when Rust has no browser chosen (`choice`; null outside the app,
+ *  where there is none to choose) and until the user finishes it, even once the choice is
+ *  saved in between. */
 export function useFirstRun(choice: BrowserChoice | null | undefined): FirstRun {
+  const [started, setStarted] = useState(false);
   const [done, setDone] = useState(false);
   const [reopened, setReopened] = useState(false);
+  // Remembered, since Rust's answer to the choice has `chosen` set before the permission step.
+  if (choice?.chosen === null && !started) setStarted(true);
   return {
-    showing: Boolean(choice) && ((choice?.chosen === null && !done) || reopened),
+    showing: Boolean(choice) && ((started && !done) || reopened),
     done,
     start: reopened ? "browser" : "welcome",
     finish: () => {

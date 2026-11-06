@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { FIRST_RUN, MODELS_INSTALLED, NO_BROWSERS, NOT_A_LINK } from "./answers";
+import { FIRST_RUN, MODELS_INSTALLED, MODELS_MISSING, NO_BROWSERS, NOT_A_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -14,7 +14,8 @@ beforeEach(() => {
   fake.handlers.clear();
   fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("browsers", () => FIRST_RUN);
-  fake.handlers.set("choose_browser", () => undefined);
+  // As Rust does: the saved choice comes back.
+  fake.handlers.set("choose_browser", (args) => ({ ...FIRST_RUN, chosen: args.id as string }));
   fake.handlers.set("check_link", () => NOT_A_LINK);
 });
 
@@ -151,8 +152,6 @@ describe("the first run", () => {
 
   it("ends with the speech model as step 4, without the sidebar", async () => {
     fake.handlers.set("model_status", () => ({ installed: false, downloadBytes: 1_625_000_000, freeBytes: null }));
-    // As Rust does: the saved choice comes back, so the list shows it again after Back.
-    fake.handlers.set("choose_browser", (args) => ({ ...FIRST_RUN, chosen: args.id as string }));
     await toTheBrowserList();
     fireEvent.click(radio("Firefox"));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -165,6 +164,17 @@ describe("the first run", () => {
     expect(radio("Firefox").checked).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Download the speech model" })).toBeTruthy();
+  });
+
+  it("keeps the permission step and step 4 once Rust has saved the choice", async () => {
+    fake.handlers.set("model_status", () => MODELS_MISSING);
+    await toTheBrowserList();
+    fireEvent.click(radio("Dia"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "macOS will ask for permission" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Download the speech model" })).toBeTruthy();
+    expect(screen.getByText("Step 4 of 4")).toBeTruthy();
   });
 
   it("goes on even if the choice cannot be saved", async () => {

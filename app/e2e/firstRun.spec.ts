@@ -15,8 +15,7 @@ async function toThePermissionStep(page: Page) {
 }
 
 test("goes from the welcome to the main screen", async ({ page }) => {
-  // Rust answers with the choice as before the save; see the next test for why.
-  await openApp(page, { browsers: FIRST_RUN, choose_browser: FIRST_RUN, model_status: MODELS_MISSING });
+  await openApp(page, { browsers: FIRST_RUN, choose_browser: { ...FIRST_RUN, chosen: "dia" }, model_status: MODELS_MISSING });
   await toThePermissionStep(page);
   await expect(page.getByRole("heading", { name: "macOS will ask for permission" })).toBeVisible();
   await expectNothingCutOff(page);
@@ -32,15 +31,6 @@ test("goes from the welcome to the main screen", async ({ page }) => {
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByLabel("Lecture link")).toBeVisible();
   await expectNothingCutOff(page);
-});
-
-test("shows the permission step when Rust answers the choice with the browser saved", async ({ page }) => {
-  // Bug found by this test: Rust's choose_browser answers with `chosen` set, the first run
-  // ends at once, and the Keychain or Full Disk Access step never shows.
-  test.fail();
-  await openApp(page, { browsers: FIRST_RUN, choose_browser: { ...FIRST_RUN, chosen: "dia" }, model_status: MODELS_MISSING });
-  await toThePermissionStep(page);
-  await expect(page.getByRole("heading", { name: "macOS will ask for permission" })).toBeVisible({ timeout: 2000 });
 });
 
 test("is skipped once a browser was chosen", async ({ page }) => {
