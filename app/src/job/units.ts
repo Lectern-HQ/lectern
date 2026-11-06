@@ -13,20 +13,47 @@ export function formatBytes(bytes: number): string {
   return `${Math.round(bytes / 1e3)} kB`;
 }
 
-/** The detail line under a step for `done` out of `total`, in the step's unit. */
-const DETAIL: Record<ProgressUnit, (done: number, total: number | null) => string | undefined> = {
-  bytes: (done, total) => (total ? `${formatBytes(done)} of ${formatBytes(total)}` : formatBytes(done)),
-  seconds: (done, total) => (total ? `${Math.round(done / 60)} of ${Math.round(total / 60)} min` : undefined),
-  share: (done, total) => `${Math.round((done / (total || 1)) * 100)}%`,
+/** The line under a running step for `done` out of `total`, in the step's unit. */
+type RunningLine = (done: number, total: number | null) => string | undefined;
+/** The line under a finished step: what it counted, `done` out of `total`, and the `took` seconds. */
+type FinishedLine = (done: number, total: number | null, took: number) => string;
+
+/** "Done in 6 s": a finished step that says only how long it took. */
+const doneIn: FinishedLine = (_done, _total, took) => `Done in ${formatDuration(took)}`;
+
+/** The detail lines under a step, while it runs and once done, for each unit. */
+const DETAIL: Record<ProgressUnit, { running: RunningLine; finished: FinishedLine }> = {
+  bytes: {
+    running: (done, total) => (total ? `${formatBytes(done)} of ${formatBytes(total)}` : formatBytes(done)),
+    finished: (done, total, took) => `${formatBytes(total ?? done)}, ${formatDuration(took)}`,
+  },
+  seconds: {
+    running: (done, total) => (total ? `${Math.round(done / 60)} of ${Math.round(total / 60)} min` : undefined),
+    finished: doneIn,
+  },
+  share: {
+    running: (done, total) => `${Math.round((done / (total || 1)) * 100)}%`,
+    finished: doneIn,
+  },
 };
 
-/** The detail line for progress counted in `unit`, or nothing for a step without one. */
-export function progressDetail(unit: ProgressUnit | undefined, done: number, total: number | null): string | undefined {
-  return unit ? DETAIL[unit](done, total) : undefined;
+/** The detail line for progress counted in `unit`, or nothing for a step without one: the
+ *  running line, or the finished one once the step took `took` seconds. */
+export function progressDetail(
+  unit: ProgressUnit | undefined,
+  done: number,
+  total: number | null,
+  took?: number,
+): string | undefined {
+  if (!unit) return undefined;
+  return took === undefined ? DETAIL[unit].running(done, total) : DETAIL[unit].finished(done, total, took);
 }
 
-/** A recording's length as the design writes it: `1h 45min`, `2h 02min`, or `52 min` under an hour. */
+/** A length of time as the design writes it: `38 s` under a minute, then `52 min`, `1h 45min`
+ *  or `2h 02min`. For a recording, and for how long a step took. */
 export function formatDuration(seconds: number): string {
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${whole} s`;
   const minutes = Math.round(seconds / 60);
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours}h ${String(minutes % 60).padStart(2, "0")}min` : `${minutes} min`;

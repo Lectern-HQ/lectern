@@ -25,7 +25,7 @@ use crate::places;
 use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, About, SavedFiles};
-use crate::steps::session::{LoginSource, SessionError, SiteLogin};
+use crate::steps::session::{LoginSource, Reading, SessionError, SiteLogin};
 use crate::steps::transcribe::{self, Audio, Segment, Whisper};
 use crate::system::process::{Cancel, Program};
 
@@ -70,7 +70,8 @@ pub struct Tools {
 
 /// Where a job gets the browser session for its link.
 pub struct Session<L> {
-    /// Reads the cookie file for a link from the browser profile logged in to its site.
+    /// Reads the cookie file for a link from the browser profile logged in to its site,
+    /// naming each login to the [`Reading`] before it reads it.
     pub login: L,
     /// How often to read it again when the site says it has expired ([`SESSION_POLL`] in
     /// the app).
@@ -118,7 +119,7 @@ pub fn run<L, F>(
     events: &mut Events<F>,
 ) -> Result<Transcript, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     let job = Context {
@@ -206,18 +207,20 @@ pub fn settle<T, F: Sink>(
     result
 }
 
-/// The login step: gets the cookie file for the lecture's site from the session.
+/// The login step: gets the cookie file for the lecture's site from the session; the login
+/// it reads, and so the one it used, is the step's line.
 fn log_in<L, F>(
     job: &Context,
     session: &mut Session<L>,
     events: &mut Events<F>,
 ) -> Result<SiteLogin, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     events.started(StepId::Login);
-    let login = (session.login)(job.request.link)?;
+    let reading = &mut |source: &LoginSource, host: &str| events.reading_login(source, host);
+    let login = (session.login)(job.request.link, reading)?;
     events.done(StepId::Login);
     Ok(login)
 }
@@ -232,7 +235,7 @@ fn download<L, F>(
     events: &mut Events<F>,
 ) -> Result<Downloaded, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     events.started(StepId::Download);
@@ -262,14 +265,15 @@ fn new_login<L>(
     refused: Option<u64>,
 ) -> Result<Option<SiteLogin>, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
 {
     let deadline = Instant::now() + session.patience;
     loop {
         if !job.cancel.wait(session.poll) {
             return Err(JobFailure::Cancelled);
         }
-        let again = (session.login)(job.request.link)?;
+        // The download step's line stays the wait; the login step's is the first login's.
+        let again = (session.login)(job.request.link, &mut |_, _| {})?;
         let unchanged = refused.is_some() && again.fingerprint() == refused;
         if !unchanged {
             return Ok(Some(again));
@@ -568,12 +572,19 @@ mod tests {
             &request(Path::new("/unused"), Path::new("/unused")),
             &unused_tools(),
             &Cancel::default(),
-            session(|_: &str| Err(not_logged_in())),
+            session(|_: &str, reading: Reading| {
+                reading(&LoginSource::Browser("Arc".into()), "a.ch");
+                Err(not_logged_in())
+            }),
             &mut sent.events(),
         )
         .unwrap_err();
         assert_eq!(err, JobFailure::from(not_logged_in()));
-        assert_eq!(sent.trail(), ["login:running"]);
+        assert_eq!(
+            sent.trail(),
+            ["login:running", "login:login"],
+            "the login read is named while the step runs"
+        );
     }
 
     #[test]
@@ -588,7 +599,7 @@ mod tests {
             &asked,
             &unused_tools(),
             &Cancel::default(),
-            session(|_: &str| -> Result<SiteLogin, SessionError> {
+            session(|_: &str, _: Reading| -> Result<SiteLogin, SessionError> {
                 panic!("the login is not read")
             }),
             &mut sent.events(),
@@ -651,7 +662,7 @@ mod tests {
                 &asked,
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut Vec::new())),
+                session(|_: &str, _: Reading| remembered_login(&mut Vec::new())),
                 &mut Sent::default().events(),
             )
             .unwrap();
@@ -679,7 +690,7 @@ mod tests {
                 },
                 tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut Vec::new())),
+                session(|_: &str, _: Reading| remembered_login(&mut Vec::new())),
                 &mut Sent::default().events(),
             );
             (result, calls.into_inner())
@@ -747,7 +758,7 @@ mod tests {
                 &asked,
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut Vec::new())),
+                session(|_: &str, _: Reading| remembered_login(&mut Vec::new())),
                 &mut Sent::default().events(),
             )
             .unwrap();
@@ -778,7 +789,7 @@ mod tests {
                 &request(&work, &out),
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut cookie_paths)),
+                session(|_: &str, _: Reading| remembered_login(&mut cookie_paths)),
                 &mut sent.events(),
             )
             .unwrap();
@@ -847,7 +858,7 @@ mod tests {
                 &request(&work, Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut cookie_paths)),
+                session(|_: &str, _: Reading| remembered_login(&mut cookie_paths)),
                 &mut Sent::default().events(),
             )
             .unwrap_err();
@@ -885,7 +896,7 @@ mod tests {
                 &tools,
                 &Cancel::default(),
                 Session {
-                    login: |_: &str| login_saved_late(&mut cookie_paths, 2),
+                    login: |_: &str, _: Reading| login_saved_late(&mut cookie_paths, 2),
                     poll: Duration::ZERO,
                     patience: Duration::from_secs(5),
                 },
@@ -936,7 +947,7 @@ mod tests {
                 &request(&work, Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut cookie_paths)),
+                session(|_: &str, _: Reading| remembered_login(&mut cookie_paths)),
                 &mut Sent::default().events(),
             )
             .unwrap_err();
@@ -965,7 +976,7 @@ mod tests {
                 &tools,
                 &Cancel::default(),
                 Session {
-                    login: |_: &str| {
+                    login: |_: &str, _: Reading| {
                         reads += 1;
                         let mut login = crate::testing::login_with("old");
                         login.source = LoginSource::CookiesFile;
@@ -997,7 +1008,7 @@ mod tests {
                 &tools,
                 &Cancel::default(),
                 Session {
-                    login: |_: &str| login_saved_late(&mut cookie_paths, usize::MAX),
+                    login: |_: &str, _: Reading| login_saved_late(&mut cookie_paths, usize::MAX),
                     poll: Duration::from_millis(20),
                     patience: Duration::from_millis(500),
                 },
@@ -1039,7 +1050,7 @@ mod tests {
                 &tools,
                 &cancel,
                 Session {
-                    login: |_: &str| {
+                    login: |_: &str, _: Reading| {
                         logins += 1;
                         remembered_login(&mut Vec::new())
                     },

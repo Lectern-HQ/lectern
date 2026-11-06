@@ -8,7 +8,7 @@ use std::path::Path;
 use lectern_cookie_reader::{Cookie, cookies_from_netscape};
 use zeroize::Zeroizing;
 
-use super::session::{LoginSource, SessionError, SiteLogin, site_of};
+use super::session::{LoginSource, Reading, SessionError, SiteLogin, site_of};
 
 /// The largest `cookies.txt` read. Exports are a few kilobytes; anything far bigger is not
 /// one.
@@ -30,9 +30,11 @@ pub fn count_for(path: &Path, link: &str) -> Result<(String, usize), SessionErro
 }
 
 /// The login for the site of `link` from the file at `path`, written to a private cookie
-/// file. An error if the file has no cookie for that site.
-pub fn login_from(path: &Path, link: &str) -> Result<SiteLogin, SessionError> {
+/// file. An error if the file has no cookie for that site. The file and the site are named
+/// to `reading` once the site is known.
+pub fn login_from(path: &Path, link: &str, reading: Reading) -> Result<SiteLogin, SessionError> {
     let (host, cookies) = cookies_for(path, link)?;
+    reading(&LoginSource::CookiesFile, &host);
     if cookies.is_empty() {
         return Err(SessionError::NotInCookiesFile { host });
     }
@@ -93,8 +95,17 @@ mod tests {
             count_for(&path, LINK).unwrap(),
             ("mediaserver.unige.ch".into(), 1)
         );
-        let login = login_from(&path, LINK).unwrap();
+        let mut named = Vec::new();
+        let login = login_from(&path, LINK, &mut |source, host| {
+            named.push((source.clone(), host.to_owned()))
+        })
+        .unwrap();
         assert_eq!(login.source, LoginSource::CookiesFile);
+        assert_eq!(
+            named,
+            [(LoginSource::CookiesFile, "mediaserver.unige.ch".to_owned())],
+            "the site only, never the link"
+        );
         let written = std::fs::read_to_string(login.cookies.path()).unwrap();
         assert!(written.contains("mediaserver_session"));
         assert!(
@@ -108,7 +119,7 @@ mod tests {
         let export = "# Netscape HTTP Cookie File\n\
             mediaserver.unige.ch\tFALSE\t/\tFALSE\t0\tmediaserver_session\tabc\n";
         let (_dir, path) = file("txt-secure", export.as_bytes());
-        let login = login_from(&path, LINK).unwrap();
+        let login = login_from(&path, LINK, &mut |_, _| {}).unwrap();
         let written = std::fs::read_to_string(login.cookies.path()).unwrap();
         let read_back = cookies_from_netscape(&written, "mediaserver.unige.ch").unwrap();
         assert_eq!(read_back.len(), 1);
@@ -121,11 +132,11 @@ mod tests {
         let other = "https://moodle.unige.ch/x";
         assert_eq!(count_for(&path, other).unwrap().1, 0);
         assert!(matches!(
-            login_from(&path, other),
+            login_from(&path, other, &mut |_, _| {}),
             Err(SessionError::NotInCookiesFile { host }) if host == "moodle.unige.ch"
         ));
         assert!(matches!(
-            login_from(&path, "ftp://x"),
+            login_from(&path, "ftp://x", &mut |_, _| {}),
             Err(SessionError::InvalidLink(_))
         ));
     }

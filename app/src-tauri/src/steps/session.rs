@@ -161,6 +161,10 @@ pub enum LoginSource {
     CookiesFile,
 }
 
+/// Told which login is about to be read, so the window can name it while the system's
+/// dialog, if any, shows: where it is read from and the site's name, never the link.
+pub type Reading<'a> = &'a mut dyn FnMut(&LoginSource, &str);
+
 /// The cookie file for a lecture's site, and where it was read from.
 pub struct SiteLogin {
     /// The site's cookies, in a file deleted when this is dropped.
@@ -351,10 +355,18 @@ fn logged_in_ids(scan: &Scan) -> Vec<String> {
 }
 
 /// The cookie file for `link`, from the first profile of `chosen` that holds a login for its
-/// site (any browser's when none is chosen).
-pub fn cookie_file_for(link: &str, chosen: Option<Browser>) -> Result<SiteLogin, SessionError> {
+/// site (any browser's when none is chosen). Each browser is named to `reading` before its
+/// login is read.
+pub fn cookie_file_for(
+    link: &str,
+    chosen: Option<Browser>,
+    reading: Reading,
+) -> Result<SiteLogin, SessionError> {
     let login = find_login(link, chosen)?;
-    let found = first_login(&login.candidates, |p| read_cookies(p, &login.host))?;
+    let found = first_login(&login.candidates, |p| {
+        reading(&LoginSource::Browser(browser_name(p)), &login.host);
+        read_cookies(p, &login.host)
+    })?;
     let Some((profile, cookies)) = found else {
         return Err(SessionError::NotLoggedIn {
             browser: login.log_in_with,
@@ -645,7 +657,9 @@ mod tests {
             }
         );
         assert!(matches!(
-            cookie_file_for("https://user@x.ch/", None).err().unwrap(),
+            cookie_file_for("https://user@x.ch/", None, &mut |_, _| {})
+                .err()
+                .unwrap(),
             SessionError::InvalidLink(_)
         ));
     }
@@ -710,7 +724,7 @@ mod tests {
 
     #[test]
     fn a_site_nobody_is_logged_in_to_is_reported() {
-        let err = cookie_file_for("https://no-such-site.invalid/x", None)
+        let err = cookie_file_for("https://no-such-site.invalid/x", None, &mut |_, _| {})
             .err()
             .unwrap();
         assert!(matches!(
