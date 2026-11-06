@@ -16,5 +16,6 @@ Lectern is a paid app with no server costs. Students mostly need it before exams
 ## Consequences
 
 - The licence check is the one network call besides downloads and updates, and must be listed in the privacy page.
+- Update, 2026-11-06 (#295): a key works on up to 3 Macs. Entering a key activates it once online (the licence id and a random machine id, never the key), and removing it frees the Mac; renewing sends the licence id only. The privacy page lists both.
 - Many students may buy one month per semester; the yearly price is the real offer. A semester pass may fit better: test with real buyers.
 - Reliability (the anti-loop settings, break skipping) is never kept behind the paywall.

@@ -10,6 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use chrono::TimeDelta;
 use serde::Deserialize;
 
+use super::activation::{self, ACTIVATE_PATH, Activation, DEACTIVATE_PATH, MACS_PER_KEY, SERVICE};
 use super::key::tests::at;
 use super::key::{self, Licence, NotAKey, Plan};
 use super::renewal::{self, Outcome, RENEW_BEFORE, RENEW_URL};
@@ -32,7 +33,11 @@ struct Contract {
     /// The keys `/key` gave for a monthly, a yearly and a lifetime checkout.
     keys: Vec<Issued>,
     /// How `/renew` is asked and what it answered.
-    renew: Renew,
+    renew: Route<Meaning>,
+    /// How `/activate` is asked and what it answered, from a first Mac to a fourth one.
+    activate: Route<ActivationMeaning>,
+    /// How `/deactivate` is asked and what it answered.
+    deactivate: Route<String>,
     /// Keys that must be refused.
     tampered: Vec<Tampered>,
 }
@@ -81,20 +86,21 @@ struct Payload {
     issued: i64,
 }
 
-/// How `/renew` is asked and what it answered.
+/// How one route of the service is asked and what it answered, each answer labelled with an
+/// `M` that says what it means.
 #[derive(Deserialize)]
-struct Renew {
+struct Route<M> {
     /// The HTTP method it takes.
     method: String,
     /// Its path on the service.
     path: String,
-    /// Its answers, from a paid period not over yet to a busy service.
-    answers: Vec<RenewAnswer>,
+    /// Its answers, for `/renew` from a paid period not over yet to a busy service.
+    answers: Vec<Asked<M>>,
 }
 
-/// One answer from `/renew`.
+/// One answer from a route.
 #[derive(Deserialize)]
-struct RenewAnswer {
+struct Asked<M> {
     /// What happened to the subscription, for messages.
     case: String,
     /// The JSON body it was asked with.
@@ -103,8 +109,8 @@ struct RenewAnswer {
     status: u16,
     /// The JSON body it answered.
     body: serde_json::Value,
-    /// What the answer means for the saved key.
-    meaning: Meaning,
+    /// What the answer means.
+    meaning: M,
 }
 
 /// What a `/renew` answer means for the saved key, in the service's words.
@@ -120,6 +126,22 @@ enum Meaning {
     /// The purchase lacks what a key needs: only support can help.
     Support,
     /// Busy or broken: asked again later.
+    Retry,
+}
+
+/// What an `/activate` answer means for the key entered, in the service's words.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum ActivationMeaning {
+    /// Active on this Mac: the key is saved.
+    Active,
+    /// Already on as many other Macs as a key may be.
+    TooManyMacs,
+    /// The licence was revoked.
+    Revoked,
+    /// Not a request the service reads.
+    Invalid,
+    /// Busy or broken: try again later.
     Retry,
 }
 
@@ -284,4 +306,107 @@ fn each_renew_answer_means_to_the_app_what_the_service_means_by_it() {
             answer.case
         );
     }
+}
+
+/// Whether `activation` is what the service `meaning` says.
+fn activation_means(activation: Activation, meaning: &ActivationMeaning) -> bool {
+    matches!(
+        (activation, meaning),
+        (Activation::Active, ActivationMeaning::Active)
+            | (Activation::TooManyMacs, ActivationMeaning::TooManyMacs)
+            | (Activation::Revoked, ActivationMeaning::Revoked)
+            | (Activation::Invalid, ActivationMeaning::Invalid)
+            | (
+                Activation::Busy | Activation::Offline,
+                ActivationMeaning::Retry
+            )
+    )
+}
+
+/// The names of the fields of a JSON object, sorted.
+fn fields(value: &serde_json::Value) -> Vec<String> {
+    let mut names: Vec<String> = value
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, _)| k.clone())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn the_app_activates_and_frees_a_mac_where_and_with_what_the_service_reads() {
+    let contract = contract();
+    assert_eq!(SERVICE, contract.service);
+    let routes = [(
+        &contract.activate.method,
+        &contract.activate.path,
+        ACTIVATE_PATH,
+    )];
+    let freeing = [(
+        &contract.deactivate.method,
+        &contract.deactivate.path,
+        DEACTIVATE_PATH,
+    )];
+    for (method, path, ours) in routes.into_iter().chain(freeing) {
+        assert_eq!((method.as_str(), path.as_str()), ("POST", ours));
+    }
+    let server = Server::new(Vec::new(), Behaviour::Status(200));
+    let client = Client::plain();
+    tauri::async_runtime::block_on(async {
+        activation::ask(&client, &server.url(), "cs_live_1", "m").await;
+        activation::free(&client, &server.url(), "cs_live_1", "m").await;
+    });
+    let sent: Vec<serde_json::Value> = server
+        .bodies()
+        .iter()
+        .map(|b| serde_json::from_str(b).unwrap())
+        .collect();
+    let active = contract.activate.answers.iter().filter(|a| a.status == 200);
+    let freed = contract.deactivate.answers.iter();
+    let asked = active
+        .map(|a| (&a.case, &a.sent))
+        .chain(freed.map(|a| (&a.case, &a.sent)));
+    for (case, body) in asked {
+        assert_eq!(fields(body), fields(&sent[0]), "{case}");
+    }
+    assert_eq!(sent[0], sent[1], "freeing names the same ids");
+}
+
+#[test]
+fn each_activate_answer_means_to_the_app_what_the_service_means_by_it() {
+    let contract = contract();
+    for answer in &contract.activate.answers {
+        let body = serde_json::to_vec(&answer.body).unwrap();
+        let server = Server::new(body, Behaviour::Answer(answer.status));
+        let activation = tauri::async_runtime::block_on(activation::ask(
+            &Client::plain(),
+            &server.url(),
+            "cs_live_1",
+            "m",
+        ));
+        let meant = &answer.meaning;
+        assert!(
+            activation_means(activation, meant),
+            "{}: {activation:?}, not {meant:?}",
+            answer.case
+        );
+    }
+}
+
+#[test]
+fn a_key_works_on_as_many_macs_as_the_service_allows() {
+    let contract = contract();
+    let answers = &contract.activate.answers;
+    let refused = answers
+        .iter()
+        .position(|a| matches!(a.meaning, ActivationMeaning::TooManyMacs))
+        .unwrap();
+    let mut macs: Vec<&serde_json::Value> = answers[..refused]
+        .iter()
+        .map(|a| &a.sent["machineId"])
+        .collect();
+    macs.dedup();
+    assert_eq!(macs.len(), MACS_PER_KEY as usize);
 }

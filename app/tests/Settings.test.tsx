@@ -189,7 +189,7 @@ describe("Settings", () => {
     expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
     expect(within(panel).getByText("The recording, the audio or the transcript.")).toBeTruthy();
     expect(within(panel).getByText("Your licence key, checked on this computer.")).toBeTruthy();
-    expect(within(panel).getByText(/apart from a Monthly or Yearly plan's licence id/)).toBeTruthy();
+    expect(within(panel).getByText(/apart from your key's licence id: sent with this Mac's random id once/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
   });

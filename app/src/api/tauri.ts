@@ -404,12 +404,12 @@ export function licenceStatus(): Promise<LicenceView> {
   return invoke<LicenceView>("licence_status");
 }
 
-/** Has Rust check `key` on this computer and save it. Rejects with the words to show. */
+/** Has Rust check `key` on this computer, activate it on this Mac online and save it. Rejects with the words to show. */
 export function activateLicence(key: string): Promise<LicenceView> {
   return invoke<LicenceView>("activate_licence", { key });
 }
 
-/** Has Rust remove the saved key. */
+/** Has Rust remove the saved key and free this Mac. */
 export function removeLicence(): Promise<LicenceView> {
   return invoke<LicenceView>("remove_licence");
 }
