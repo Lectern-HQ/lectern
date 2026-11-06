@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { DroppedCookies, GeneralSettings } from "../src/api/tauri";
+import { DROPPED, GENERAL, LINK, MODELS_INSTALLED, USABLE_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -10,25 +11,18 @@ vi.mock("@tauri-apps/api/core", async () => {
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
 
-const LINK = "https://mediaserver.unige.ch/play/311754";
 let general: GeneralSettings;
 let dropped: DroppedCookies | null;
 
 beforeEach(() => {
-  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false, deleteDropped: null };
-  dropped = { fileName: "cookies.txt", host: "mediaserver.unige.ch", count: 2 };
+  general = GENERAL;
+  dropped = DROPPED;
   fake.handlers.clear();
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
+  fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("watch_drops", () => new Promise(() => undefined));
   fake.handlers.set("general_settings", () => general);
-  fake.handlers.set("check_link", () => ({
-    kind: "usable",
-    host: "mediaserver.unige.ch",
-    browser: "Dia",
-    unreadable: [],
-    needsAccess: [],
-  }));
+  fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("dropped_cookies", () => dropped);
   fake.handlers.set("forget_dropped", () => undefined);
   fake.handlers.set(

@@ -48,6 +48,7 @@ npm install
 npm run tauri dev      # opens the app with live reload
 npm test               # interface tests (Vitest, React Testing Library)
 npm run coverage       # the same with line coverage (fails below 90%)
+npm run e2e            # end-to-end tests in headless Chromium, Rust faked (docs/TESTING.md)
 npm run check          # type check
 npm run build          # type check and build the interface
 npm run dmg            # build the bundled tools, then the app and its DMG
@@ -72,7 +73,7 @@ cargo test -- --ignored
 
 Add `LECTERN_FFMPEG=<path to ffmpeg>` to give yt-dlp a specific ffmpeg, for example the bundled one in `app/src-tauri/binaries/`.
 
-Before a pull request, run every check with `zsh scripts/check.sh`: type check, interface tests with coverage (including the rules on doc comments, function size and duplicated code), build, format, clippy and the Rust tests. To have git run it before each push:
+Before a pull request, run every check with `zsh scripts/check.sh`: type check, interface tests with coverage (including the rules on doc comments, function size and duplicated code), end-to-end tests, build, format, clippy and the Rust tests. To have git run it before each push:
 
 ```sh
 git config core.hooksPath .githooks

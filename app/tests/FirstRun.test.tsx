@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import type { BrowserChoice } from "../src/api/tauri";
+import { FIRST_RUN, MODELS_INSTALLED, NO_BROWSERS, NOT_A_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -10,23 +10,12 @@ vi.mock("@tauri-apps/api/core", async () => {
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
 
-const FIRST_RUN: BrowserChoice = {
-  chosen: null,
-  browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
-    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false },
-  ],
-  guess: "safari",
-};
-
 beforeEach(() => {
   fake.handlers.clear();
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
+  fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("browsers", () => FIRST_RUN);
   fake.handlers.set("choose_browser", () => undefined);
-  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
+  fake.handlers.set("check_link", () => NOT_A_LINK);
 });
 
 afterEach(() => {
@@ -187,7 +176,7 @@ describe("the first run", () => {
   });
 
   it("says so when no browser is installed, and keeps Continue off", async () => {
-    fake.handlers.set("browsers", () => ({ chosen: null, browsers: [], guess: null }));
+    fake.handlers.set("browsers", () => NO_BROWSERS);
     await toTheBrowserList();
     expect(screen.getByText(/found no browser it can read/)).toBeTruthy();
     expect(screen.getByText(/Install a browser such as Safari/)).toBeTruthy();

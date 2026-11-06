@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { failureMessage } from "../src/job/failures";
+import { MODELS_INSTALLED, MODELS_MISSING, NOT_A_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -11,12 +12,12 @@ vi.mock("@tauri-apps/api/core", async () => {
 });
 
 /** What `model_status` answers next. */
-let status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
+let status = MODELS_MISSING;
 let finish: (value?: unknown) => void;
 let fail: (reason: unknown) => void;
 
 beforeEach(() => {
-  status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: 50_000_000_000 };
+  status = MODELS_MISSING;
   fake.handlers.clear();
   fake.handlers.set("model_status", () => status);
   fake.handlers.set(
@@ -28,7 +29,7 @@ beforeEach(() => {
       }),
   );
   fake.handlers.set("cancel_job", () => undefined);
-  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
+  fake.handlers.set("check_link", () => NOT_A_LINK);
 });
 
 afterEach(() => {
@@ -78,7 +79,7 @@ describe("the speech model download", () => {
     expect(screen.getByText("About 3 min left")).toBeTruthy();
     act(() => fake.sendProgress({ done: 1_625_000_000, total: 1_625_000_000, minutesLeft: null }));
     // The download resolves to Rust's new status, which the window shows as it is.
-    await act(async () => finish({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
+    await act(async () => finish(MODELS_INSTALLED));
     expect(screen.getByText("Installed")).toBeTruthy();
     expect(screen.getByText("1.6 GB of 1.6 GB")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));

@@ -9,5 +9,8 @@ app/dist/
 app/src-tauri/target/
 app/src-tauri/gen/
 app/coverage/
+# Written by the end-to-end tests (Playwright).
+app/test-results/
+app/playwright-report/
 # The bundled tools, built by app/sidecars/build.mjs; never committed.
 app/src-tauri/binaries/
