@@ -213,11 +213,30 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .plans-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .plan-card { padding: 16px 0 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .plan-card-best { border-top: 2px solid var(--accent); }
-.plan-price, .plan-per, .plan-note { margin: 0; }
+.plan-price, .plan-per, .plan-note, .plan-short { margin: 0; }
+.plan-short { display: none; }
 .plan-price { font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }
 .plan-note { flex: 1; }
 .plan-buy { width: 100%; }
 .plans-foot { align-items: center; }
 .plans .quiet-line { margin: 0; }
-@media (max-width: 860px) { .plans-grid { grid-template-columns: 1fr; } .plan-note { flex: none; } }
+/* Under 860px (the 720 x 520 frame) each plan is a row, as .rows and .row draw them: the
+   name over the short note, the price, and a Buy as small as .btn-sm, its plan name kept for
+   screen readers. */
+@media (max-width: 860px) {
+  .main:has(> .plans) { padding: 18px 32px; }
+  .plans { gap: 10px; }
+  .plans-title { font-size: 22px; }
+  .plans-sub { margin-top: 4px; }
+  .plans-grid { display: block; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
+  .plan-card { display: grid; grid-template: "head cost buy" auto "short cost buy" auto / minmax(0, 1fr) auto auto; gap: 0 12px; align-items: center; align-content: center; min-height: 60px; padding: 8px 4px; border-top: 1px solid var(--line); }
+  .plan-card:first-child { border-top: 0; }
+  .plan-head { grid-area: head; justify-content: flex-start; gap: 6px; }
+  .plan-short { grid-area: short; display: block; }
+  .plan-cost { grid-area: cost; text-align: right; }
+  .plan-price { font-size: 17px; line-height: 1.4; letter-spacing: normal; }
+  .plan-note { display: none; }
+  .plan-buy { grid-area: buy; width: auto; height: 30px; padding: 0 12px; font-size: 13px; }
+  .plan-buy-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 

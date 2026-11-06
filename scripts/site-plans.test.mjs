@@ -16,13 +16,14 @@ function run(...args) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
 }
 
-test("prints the plans without their payment links, and everything else as it is", () => {
+test("prints the plans without their payment links and short notes, and everything else as it is", () => {
   const result = run(PLANS);
   assert.equal(result.status, 0, result.stderr);
   const app = JSON.parse(readFileSync(PLANS, "utf8"));
   const copy = JSON.parse(result.stdout);
   assert.doesNotMatch(result.stdout, /buy\.stripe\.com|"link"/);
-  assert.deepEqual(copy, { ...app, plans: app.plans.map(({ link: _link, ...plan }) => plan) });
+  assert.deepEqual(copy, { ...app, plans: app.plans.map(({ link: _link, shortNote: _short, ...plan }) => plan) });
+  assert.doesNotMatch(result.stdout, /"shortNote"/);
   assert.equal(copy.manage, app.manage);
 });
 

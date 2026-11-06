@@ -256,6 +256,9 @@ async function openPlans(title = "Choose a plan") {
   return screen.findByRole("region", { name: title });
 }
 
+/** The card of the plan `name` on the Plans screen. */
+const planCard = (name: string) => screen.getByRole("heading", { name }).closest("li")!;
+
 describe("Plans", () => {
   it("lists Plans in the sidebar between History and Settings, and shows the plans there", async () => {
     render(<App />);
@@ -293,6 +296,19 @@ describe("Plans", () => {
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
     fireEvent.click(screen.getByRole("button", { name: "Enter your key" }));
     expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("gives each plan its long note for the card and its short one for the row, and Buy its name", async () => {
+    await openPlans();
+    for (const [name, long, short] of [
+      ["Monthly", "Pay month by month and stop whenever you like.", "Stop whenever you like"],
+      ["Yearly", "€8.33 a month, saves €80.", "€8.33 a month, saves €80"],
+      ["Lifetime", "Pay once. You get every update for as long as we make Lectern.", "Every update, no end date"],
+    ]) {
+      expect(within(planCard(name)).getByText(long)).toBeTruthy();
+      expect(within(planCard(name)).getByText(short)).toBeTruthy();
+      expect(within(planCard(name)).getByRole("button", { name: `Buy ${name.toLowerCase()}` })).toBeTruthy();
+    }
   });
 
   it("with a Yearly plan, shows Your plan with its end date and Manage, and nothing to buy", async () => {

@@ -55,7 +55,7 @@ export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshin
       </ul>
       <p className="quiet-line">
         <Icon name="open" small />
-        Buy opens your browser. You pay there, then paste your key here.
+        Buy opens your browser. Pay there, then paste your key here.
       </p>
       <div className="between plans-foot">
         <EnterKeyLine onEnterKey={onEnterKey} />
@@ -86,7 +86,8 @@ interface PlanCardProps {
 }
 
 /** One plan, as the design draws it: its name, its price over how often it is paid, a line
- *  about it, and Buy, which leaves the app for the browser. */
+ *  about it, and Buy, which leaves the app for the browser. The same markup is a card, or a
+ *  row with the short note and a small Buy at the smallest window sizes (screens.css). */
 function PlanCard({ plan, onBuy }: PlanCardProps) {
   return (
     <li className={plan.badge ? "card plan-card plan-card-best" : "card plan-card"}>
@@ -94,14 +95,17 @@ function PlanCard({ plan, onBuy }: PlanCardProps) {
         <h2 className="settings-h">{plan.name}</h2>
         {plan.badge && <span className="chip chip-accent">{plan.badge}</span>}
       </div>
-      <div>
+      <p className="t-cap plan-short">{plan.shortNote}</p>
+      <div className="plan-cost">
         <p className="plan-price">{plan.price}</p>
         <p className="t-cap plan-per">{plan.per}</p>
       </div>
       <p className="t-small text2 plan-note">{plan.note}</p>
       {onBuy && (
         <button className={plan.badge ? "btn btn-primary plan-buy" : "btn plan-buy"} type="button" onClick={onBuy}>
-          Buy {plan.name.toLowerCase()}
+          <span>
+            Buy <span className="plan-buy-name">{plan.name.toLowerCase()}</span>
+          </span>
           <Icon name="open" small />
         </button>
       )}
