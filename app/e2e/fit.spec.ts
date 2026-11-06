@@ -1,7 +1,7 @@
 /** Text that must be read whole: History's titles and Settings' output folder, at both
  *  window sizes. `expectNothingCutOff` leaves these to this file. */
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 import { openApp, sidebar } from "./app";
 import { openSettings } from "./settings";
@@ -13,12 +13,7 @@ function cutShort(texts: Locator) {
   );
 }
 
-/** Whether the window is the smallest size, where the bugs below show. */
-const smallest = (page: Page) => page.viewportSize()!.width < 860;
-
 test("shows each title in History whole", async ({ page }) => {
-  // Bug found by this test: at 720 x 520 a 28-letter title gets 154px of the 193px it needs.
-  test.fail(smallest(page), "History cuts short titles at 720 x 520");
   await openApp(page);
   await sidebar(page, "History").click();
   const titles = page.getByRole("listitem").getByRole("button", { name: /^(Macroeconomics|Droit)/ });
