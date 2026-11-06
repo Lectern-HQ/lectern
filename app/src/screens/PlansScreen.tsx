@@ -34,7 +34,7 @@ export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshin
   const current = activePlan(licence);
   if (current) {
     const onManage = renews(current) ? () => onOpen("manage") : undefined;
-    return <YourPlan plan={current} onManage={onManage} onOpenLicence={onEnterKey} />;
+    return <YourPlan plan={current} notice={licence?.notice ?? null} onManage={onManage} onOpenLicence={onEnterKey} />;
   }
   return (
     <section className="plans screen-col" aria-labelledby="plans-title">
