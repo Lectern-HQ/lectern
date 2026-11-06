@@ -2,10 +2,15 @@
 //!
 //! Only the Rust side starts them; the window can never run a program itself
 //! (docs/decisions/0002-tools-run-from-rust.md). In a release build a tool is taken only
-//! from next to the app's own program, where the bundle puts it, never from `PATH`, so a
-//! program with the same name placed elsewhere on the computer is never picked up.
+//! from where the bundle puts it (next to the app's own program, or in a folder of its own
+//! in the bundle's resources), never from `PATH`, so a program with the same name placed
+//! elsewhere on the computer is never picked up.
 
 use std::path::{Path, PathBuf};
+
+/// Where the bundle keeps a tool shipped as a folder of files, from the app's program's
+/// folder (`Contents/MacOS`): a folder named after the tool in `Contents/Resources`.
+const FOLDER_TOOLS: &str = "../Resources";
 
 /// A command line tool bundled with the app, known by its program's name. Adding a tool is
 /// one more constant here; nothing else lists the tools.
@@ -13,21 +18,40 @@ use std::path::{Path, PathBuf};
 pub struct Tool {
     /// The program's file name without the platform's suffix, for example `ffmpeg`.
     program: &'static str,
+    /// Whether the bundle ships it as a folder of files (the program and the libraries it
+    /// loads) rather than as one file next to the app's program.
+    in_own_folder: bool,
 }
 
 impl Tool {
-    /// yt-dlp, the downloader.
-    pub const YT_DLP: Tool = Tool { program: "yt-dlp" };
+    /// yt-dlp, the downloader: a folder build, so its Python is never unpacked at run time.
+    pub const YT_DLP: Tool = Tool {
+        program: "yt-dlp",
+        in_own_folder: true,
+    };
     /// ffmpeg, for audio.
-    pub const FFMPEG: Tool = Tool { program: "ffmpeg" };
+    pub const FFMPEG: Tool = Tool {
+        program: "ffmpeg",
+        in_own_folder: false,
+    };
     /// whisper.cpp's `whisper-cli`, for transcription.
     pub const WHISPER: Tool = Tool {
         program: "whisper-cli",
+        in_own_folder: false,
     };
 
     /// The program's file name, with `.exe` on Windows.
     pub fn file_name(self) -> String {
         format!("{}{}", self.program, std::env::consts::EXE_SUFFIX)
+    }
+
+    /// The folder the bundle puts this tool in, given the app's program's folder.
+    fn bundled_in(self, app_dir: &Path) -> PathBuf {
+        if self.in_own_folder {
+            app_dir.join(FOLDER_TOOLS).join(self.program)
+        } else {
+            app_dir.to_owned()
+        }
     }
 }
 
@@ -65,11 +89,15 @@ pub fn locate_in(tool: Tool, folders: &[PathBuf]) -> Result<PathBuf, ToolNotFoun
         })
 }
 
-/// The folders searched for tools: next to the app's program, then, in development
-/// builds only, the folders on `PATH`.
-pub fn search_folders(app_dir: &Path, path_var: Option<&std::ffi::OsStr>) -> Vec<PathBuf> {
+/// The folders searched for `tool`: where the bundle puts it, from the app's program's
+/// folder `app_dir`, then, in development builds only, the folders on `PATH`.
+pub fn search_folders(
+    tool: Tool,
+    app_dir: &Path,
+    path_var: Option<&std::ffi::OsStr>,
+) -> Vec<PathBuf> {
     let path = path_var.map(std::env::split_paths).into_iter().flatten();
-    super::search_folders(app_dir.to_owned(), path)
+    super::search_folders(tool.bundled_in(app_dir), path)
 }
 
 /// Finds `tool` for this running app.
@@ -79,7 +107,7 @@ pub fn locate(tool: Tool) -> Result<PathBuf, ToolNotFound> {
         .and_then(|exe| exe.parent().map(Path::to_owned))
         .unwrap_or_default();
     let path_var = std::env::var_os("PATH");
-    locate_in(tool, &search_folders(&app_dir, path_var.as_deref()))
+    locate_in(tool, &search_folders(tool, &app_dir, path_var.as_deref()))
 }
 
 #[cfg(test)]
@@ -101,6 +129,29 @@ mod tests {
         let mut used = [Tool::YT_DLP, Tool::FFMPEG, Tool::WHISPER].map(|t| t.program);
         used.sort_unstable();
         assert_eq!(bundled, used);
+    }
+
+    /// A tool tools.json ships as a folder (it names the program inside) is looked for in
+    /// that folder; the others next to the app's program.
+    #[test]
+    fn a_tool_shipped_as_a_folder_is_looked_for_in_it() {
+        let pins: serde_json::Value =
+            serde_json::from_str(include_str!("../../../sidecars/tools.json")).unwrap();
+        let app = Path::new("/Lectern.app/Contents/MacOS");
+        for tool in [Tool::YT_DLP, Tool::FFMPEG, Tool::WHISPER] {
+            let pin = pins["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|t| t["program"] == tool.program)
+                .unwrap();
+            let expected = if pin.get("executable").is_some() {
+                app.join("../Resources").join(tool.program)
+            } else {
+                app.to_owned()
+            };
+            assert_eq!(search_folders(tool, app, None), vec![expected]);
+        }
     }
     use super::*;
     use crate::testing::TempFolder;
@@ -148,7 +199,7 @@ mod tests {
     #[test]
     fn the_app_folder_is_searched_first_and_path_only_in_development() {
         let path = std::env::join_paths(["/opt/a", "/opt/b"]).unwrap();
-        let folders = search_folders(Path::new("/App"), Some(&path));
+        let folders = search_folders(Tool::FFMPEG, Path::new("/App"), Some(&path));
         assert_eq!(folders[0], PathBuf::from("/App"));
         if cfg!(debug_assertions) {
             assert_eq!(
@@ -159,7 +210,7 @@ mod tests {
             assert_eq!(folders.len(), 1);
         }
         assert_eq!(
-            search_folders(Path::new("/App"), None),
+            search_folders(Tool::FFMPEG, Path::new("/App"), None),
             vec![PathBuf::from("/App")]
         );
     }

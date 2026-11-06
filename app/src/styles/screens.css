@@ -22,7 +22,6 @@
 .foot-actions { display: flex; gap: 8px; }
 .setup-progress { display: flex; flex-direction: column; gap: 8px; }
 .frame { height: 100%; position: relative; }
-.setup-col { gap: 16px; }
 .setup-sub { margin: 6px 0 0; }
 .setup-card { display: flex; flex-direction: column; gap: 16px; }
 .setup-sizes { display: flex; gap: 24px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -53,8 +52,14 @@
 
 .access-page { padding: 28px 44px; }
 .access { display: flex; gap: 40px; align-items: center; }
-.access-text { width: 420px; gap: 16px; }
+.access-text { width: 420px; }
+/* Without the Keychain drawing (Full Disk Access only) the text takes the canvas's 600px column. */
+.access-text:only-child { width: 600px; }
 .access-text .foot { margin-top: 6px; }
+.access-list-note { margin: 0; }
+.access-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.open-settings-failed { margin: 0; }
+.banner-actions .open-settings-failed { flex-basis: 100%; }
 .access-drawing { flex: 1; margin: 0; padding-left: 36px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .macdlg-message { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45; }
 .macdlg-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
@@ -78,6 +83,8 @@
 .settings-card { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .settings-card p { margin: 0; }
 .settings-card .settings-h { white-space: nowrap; }
+/* In a narrow window the chip beside the title goes under it rather than past the card. */
+.settings-card .between { flex-wrap: wrap; row-gap: 4px; }
 .settings-card .banner-actions { margin-top: 8px; }
 .settings-result { margin: 8px 0 0; }
 .settings-folder { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -184,3 +191,77 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .recent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .recent .row { min-height: 48px; }
 .cookies-guide .numbered { gap: 8px; }
+
+/* Licence (design canvas, "Plans and licence"): Settings' Licence tab, the Plans screen. */
+.settings-licence { max-width: 520px; display: flex; flex-direction: column; gap: 16px; }
+.settings-licence .card p { margin: 6px 0 0; }
+.key-entry { display: flex; flex-direction: column; }
+.key-row { display: flex; gap: 8px; }
+.key-field { flex: 1; min-width: 0; }
+.key-line { margin: 8px 0 0; }
+.field.is-error { border-color: var(--err); }
+.main:has(> .your-plan-screen) { padding: 24px 40px; }
+.your-plan-key { flex: none; }
+.your-plan { max-width: 560px; padding: 20px 0 0; border-top: 2px solid var(--accent); display: flex; flex-direction: column; gap: 12px; }
+.your-plan-head { align-items: center; }
+.your-plan-name { margin: 0; font-size: 20px; }
+.your-plan-body { margin: 0; }
+.your-plan-manage { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.plan-summary { display: flex; flex-direction: column; gap: 8px; }
+.plan-head { display: flex; align-items: center; gap: 10px; }
+.plan-line { margin: 0; }
+.plan-manage { align-self: flex-start; }
+.plans { display: flex; flex-direction: column; gap: 16px; }
+.plans-title { font-size: 26px; }
+.plans-sub { margin: 6px 0 0; }
+.plans-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.plan-card { padding: 16px 0 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.plan-card-best { border-top: 2px solid var(--accent); }
+.plan-price, .plan-per, .plan-note, .plan-short { margin: 0; }
+.plan-short { display: none; }
+.plan-price { font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }
+.plan-note { flex: 1; }
+.plan-buy { width: 100%; }
+.plans-foot { align-items: center; }
+.plans .quiet-line { margin: 0; }
+/* Under 860px (the 720 x 520 frame), the one place the screens change for the small window.
+   The welcome plane and its time column narrow so "Step 1 of 4" stays on one line beside
+   Continue. The Keychain
+   step keeps the drawing beside the text, both narrower, so neither is cut off. History drops
+   the Language column, narrows the others and its margins so a title keeps room to be read
+   whole. Each plan is a row, as .rows and
+   .row draw them: the name over the short note, the price, and a Buy as small as .btn-sm, its
+   plan name kept for screen readers. */
+@media (max-width: 860px) {
+  .welcome-main { padding: 40px 44px; }
+  .welcome .plane { width: 280px; padding: 112px 28px 0; }
+  .welcome .plane .tr { grid-template-columns: 56px 1fr; gap: 12px; }
+  .welcome .plane .brk { margin-left: 68px; white-space: nowrap; }
+  .access-page { padding: 24px 28px; }
+  .access { gap: 24px; }
+  .access-text { width: 300px; }
+  .access-text .page-title { font-size: 22px; }
+  .macdlg { width: 280px; }
+  .history-grid { grid-template-columns: minmax(0, 1fr) 82px 60px 120px; gap: 8px; }
+  .history-grid > :nth-child(2) { display: none; }
+  .main:has(> .history) { padding: 32px 20px; }
+  .main:has(> .plans) { padding: 18px 32px; }
+  .plans { gap: 10px; }
+  .plans-title { font-size: 22px; }
+  .plans-sub { margin-top: 4px; }
+  .plans-grid { display: block; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
+  .plan-card { display: grid; grid-template: "head cost buy" auto "short cost buy" auto / minmax(0, 1fr) auto auto; gap: 0 12px; align-items: center; align-content: center; min-height: 60px; padding: 8px 4px; border-top: 1px solid var(--line); }
+  .plan-card:first-child { border-top: 0; }
+  .plan-head { grid-area: head; justify-content: flex-start; gap: 6px; }
+  .plan-short { grid-area: short; display: block; }
+  .plan-cost { grid-area: cost; text-align: right; }
+  .plan-price { font-size: 17px; line-height: 1.4; letter-spacing: normal; }
+  .plan-note { display: none; }
+  .plan-buy { grid-area: buy; width: auto; height: 30px; padding: 0 12px; font-size: 13px; }
+  .plan-buy-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Settings puts Change under the output folder and lets the folder wrap, so it reads whole. */
+  .settings-folder-row { flex-direction: column; }
+  .settings-folder-row .btn { align-self: flex-start; }
+  .settings-folder { height: auto; min-height: 36px; padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
+}
+

@@ -1,7 +1,11 @@
 //! Updates of the app itself. The feed's address and the key its updates are signed with
 //! are in `tauri.conf.json` (`plugins.updater`); while either is empty, updates are not set
 //! up and nothing is asked online. A check sends no identifier: only what the feed's address
-//! itself holds (#15).
+//! itself holds (#15). On macOS, `bundle` installs a downloaded update
+//! only after checking its code signature (#212).
+
+#[cfg(target_os = "macos")]
+pub mod bundle;
 
 use serde::Serialize;
 
@@ -60,6 +64,18 @@ mod tests {
         assert!(is_set_up(Some(
             &json!({"pubkey": "k", "endpoints": ["https://a.ch/u.json"]})
         )));
+    }
+
+    /// A feed can only offer an archive signed for the version it announces, so it cannot
+    /// pair a newer version number with an older signed release (#201).
+    #[test]
+    fn updates_must_be_signed_for_their_version() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater: tauri_plugin_updater::Config =
+            serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
+        assert!(updater.require_signed_version);
+        assert!(!updater.allow_downgrades);
     }
 
     #[test]

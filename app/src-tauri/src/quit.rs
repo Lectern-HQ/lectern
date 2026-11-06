@@ -1,7 +1,8 @@
 //! What the app does when it quits. While work runs, the window is asked first, so a
 //! transcription is never thrown away without the user's word. A quit ends the process
 //! without dropping what the job thread holds, so its cookie file would stay on disk unless
-//! it is removed here.
+//! it is removed here. A crash or a forced end cannot be caught, so the app also removes, at
+//! start, what an earlier run left behind.
 
 use std::time::Duration;
 
@@ -28,6 +29,21 @@ pub fn clean_up<T>(jobs: &Jobs, remove: impl FnOnce() -> T) {
     // ending, and a cookie file must not outlive it.
     jobs.stop_and_wait(STOP_WAIT);
     remove();
+}
+
+/// At start, before any cookie is read: removes the cookie folders an earlier run left
+/// when it crashed or was ended (`remove_leftovers`), then has this run's folders removed
+/// if a signal ends the app (`on_signals`). In the app, `lectern_cookie_reader`'s
+/// `remove_leftovers` and `clean_up_on_signals`; the app handles no signal itself. If the
+/// signal clean-up cannot be installed, the app still starts: a quit removes the folders.
+pub fn clean_up_at_start<T>(
+    remove_leftovers: impl FnOnce() -> T,
+    on_signals: impl FnOnce() -> std::io::Result<()>,
+) {
+    remove_leftovers();
+    if let Err(reason) = on_signals() {
+        eprintln!("Cookie files will not be removed if the app is ended by a signal: {reason}");
+    }
 }
 
 #[cfg(test)]
@@ -79,6 +95,29 @@ mod tests {
     fn quitting_with_no_job_removes_the_cookie_files_at_once() {
         let mut removed = false;
         clean_up(&Jobs::default(), || removed = true);
+        assert!(removed);
+    }
+
+    #[test]
+    fn at_start_old_cookie_folders_go_before_the_signal_clean_up_is_installed() {
+        let steps = std::cell::RefCell::new(Vec::new());
+        clean_up_at_start(
+            || steps.borrow_mut().push("leftovers"),
+            || {
+                steps.borrow_mut().push("signals");
+                Ok(())
+            },
+        );
+        assert_eq!(*steps.borrow(), ["leftovers", "signals"]);
+    }
+
+    #[test]
+    fn the_app_starts_even_if_the_signal_clean_up_cannot_be_installed() {
+        let mut removed = false;
+        clean_up_at_start(
+            || removed = true,
+            || Err(std::io::Error::other("no signals")),
+        );
         assert!(removed);
     }
 }

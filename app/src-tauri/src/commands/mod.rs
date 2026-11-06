@@ -7,9 +7,11 @@ pub mod browsers;
 pub mod drops;
 pub mod history;
 pub mod job;
+pub mod licence;
 pub mod models;
 pub mod quit;
 pub mod settings;
+pub mod system_settings;
 pub mod transcript;
 pub mod updates;
 
@@ -50,4 +52,24 @@ async fn in_background<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(work)
         .await
         .map_err(|e| format!("the work stopped unexpectedly: {e}"))
+}
+
+/// Runs `work`, which reads the settings, with the app on a worker thread, not the
+/// window's: a read of the disk or the Keychain never holds up the window there.
+#[cfg(not(test))]
+async fn off_main<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    work: impl FnOnce(&AppHandle<R>) -> T + Send + 'static,
+) -> Result<T, String> {
+    let app = app.clone();
+    in_background(move || work(&app)).await
+}
+
+/// Runs `work` on the test's own thread, whose settings file it reads (`settings::file`).
+#[cfg(test)]
+async fn off_main<R: Runtime, T>(
+    app: &AppHandle<R>,
+    work: impl FnOnce(&AppHandle<R>) -> T,
+) -> Result<T, String> {
+    Ok(work(app))
 }

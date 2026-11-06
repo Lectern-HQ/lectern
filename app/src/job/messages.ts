@@ -4,6 +4,10 @@ import words from "../../shared/words.json";
 /** The app's name, from `productName` in tauri.conf.json: the one place it is written. */
 export const APP_NAME: string = config.productName;
 
+/** The app's version, from `version` in tauri.conf.json, which Tauri builds the app as. Read
+ *  here rather than asked of Tauri, since the window has no permission beyond its own commands. */
+export const APP_VERSION: string = config.version;
+
 /**
  * Phrases said in more than one place, from `app/shared/words.json`, which the Rust side
  * also reads, and the app's name as `app`. A failure's text in `app/shared/failures.json`

@@ -6,7 +6,8 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::steps::download::DownloadError;
+use crate::steps::audio::{AudioError, MAX_LECTURE_HOURS};
+use crate::steps::download::{DownloadError, MAX_DOWNLOAD_BYTES};
 use crate::steps::session::{LoginSource, Refusal, SessionError};
 use crate::steps::transcribe::TranscribeError;
 use crate::system::fetch::FetchError;
@@ -76,11 +77,24 @@ pub enum JobFailure {
     UnsupportedSite,
     /// The recording is protected against downloading.
     ProtectedStream,
+    /// The site sends the recording in a form the app does not download.
+    UnsupportedStream,
+    /// The recording's file is larger than the app downloads.
+    TooBig {
+        /// The largest file the app downloads, in bytes.
+        max_bytes: u64,
+    },
+    /// The recording lasts, or says it lasts, longer than the app transcribes.
+    TooLong {
+        /// The longest recording the app transcribes, in hours.
+        max_hours: u32,
+    },
     /// The disk is full.
     DiskFull,
-    /// The disk does not have room for the speech model, checked before its download.
+    /// The disk does not have room for the speech model or the recording's audio, checked
+    /// before the download or the conversion.
     NotEnoughSpace {
-        /// Bytes the download needs, with a margin.
+        /// Bytes the download or the audio needs, with a margin.
         needed_bytes: u64,
         /// Bytes free.
         free_bytes: u64,
@@ -97,6 +111,8 @@ pub enum JobFailure {
         /// What happened, in words without any link.
         detail: String,
     },
+    /// No plan covers the lecture and the free lectures are used.
+    NoPlan,
     /// The user pressed Cancel.
     Cancelled,
     /// Anything else, in words from the step that failed. Never holds cookie values or
@@ -128,6 +144,10 @@ impl JobFailure {
             }
             (DownloadError::UnsupportedSite, _) => JobFailure::UnsupportedSite,
             (DownloadError::ProtectedStream, _) => JobFailure::ProtectedStream,
+            (DownloadError::UnsupportedStream, _) => JobFailure::UnsupportedStream,
+            (DownloadError::TooBig, _) => JobFailure::TooBig {
+                max_bytes: MAX_DOWNLOAD_BYTES,
+            },
             (DownloadError::Tool(e), _) => e.into(),
             (other, _) => JobFailure::other(format!("the download failed: {other}")),
         }
@@ -183,6 +203,21 @@ impl From<ToolError> for JobFailure {
             ToolError::Cancelled => JobFailure::Cancelled,
             ToolError::DiskFull => JobFailure::DiskFull,
             other => JobFailure::other(other),
+        }
+    }
+}
+
+impl From<AudioError> for JobFailure {
+    fn from(error: AudioError) -> Self {
+        match error {
+            AudioError::TooLong => JobFailure::TooLong {
+                max_hours: MAX_LECTURE_HOURS,
+            },
+            AudioError::NotEnoughSpace { needed, free } => JobFailure::NotEnoughSpace {
+                needed_bytes: needed,
+                free_bytes: free,
+            },
+            AudioError::Tool(e) => e.into(),
         }
     }
 }
@@ -324,6 +359,14 @@ mod tests {
             JobFailure::other("yt-dlp stopped: ERROR: 404")
         );
         assert_eq!(
+            of(DownloadError::UnsupportedStream),
+            JobFailure::UnsupportedStream
+        );
+        assert_eq!(
+            serde_json::to_value(of(DownloadError::TooBig)).unwrap(),
+            json!({"kind": "tooBig", "maxBytes": 12_000_000_000_u64})
+        );
+        assert_eq!(
             of(DownloadError::NoFile),
             JobFailure::other("the download failed: yt-dlp did not say where it saved the file")
         );
@@ -370,6 +413,32 @@ mod tests {
             JobFailure::ToolMissing {
                 tool: Tool::FFMPEG.file_name()
             }
+        );
+        assert_eq!(
+            serde_json::to_value(missing).unwrap(),
+            json!({"kind": "toolMissing", "tool": Tool::FFMPEG.file_name()})
+        );
+    }
+
+    #[test]
+    fn audio_errors_map_to_their_kinds_with_the_limits() {
+        assert_eq!(
+            serde_json::to_value(JobFailure::from(AudioError::TooLong)).unwrap(),
+            json!({"kind": "tooLong", "maxHours": 6})
+        );
+        assert_eq!(
+            JobFailure::from(AudioError::NotEnoughSpace {
+                needed: 2_000,
+                free: 1_000
+            }),
+            JobFailure::NotEnoughSpace {
+                needed_bytes: 2_000,
+                free_bytes: 1_000
+            }
+        );
+        assert_eq!(
+            JobFailure::from(AudioError::Tool(ToolError::DiskFull)),
+            JobFailure::DiskFull
         );
     }
 

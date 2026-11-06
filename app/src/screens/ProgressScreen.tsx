@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Transcript } from "../api/tauri";
+import { Banner } from "../components/Banner";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { FailureBanner } from "../components/FailureBanner";
 import { OverallProgress } from "../components/OverallProgress";
@@ -27,17 +28,20 @@ interface Props {
   onFailureAction: (action: FailureAction) => void;
   /** Called when the user opens the finished transcript. */
   onOpen: () => void;
+  /** Shown in place of the failure banner when Rust refused the job for want of a plan, once
+   *  the licence says why; the shared words are shown until then. */
+  needsPlan?: ReactNode;
 }
 
 /** One job's steps, with overall progress, Stop, and what happened at the end. */
-export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onFailureAction, onOpen }: Props) {
+export function ProgressScreen(props: Props) {
+  const { job, transcript, onCancel, onDone, onRetry, onFailureAction, onOpen, needsPlan } = props;
   const [confirming, setConfirming] = useState(false);
   // Rust may say the job is done a moment before the transcript arrives: still running then.
   // Once the command has failed, the screen shows that, whichever of Rust's two answers
   // (the last state, the command's result) came first.
   const running = (job.state === "running" || job.state === "done") && !transcript && !job.failure;
-  const cancelled = job.state === "cancelled" || job.failure?.kind === "cancelled";
-  const failure = cancelled ? undefined : job.failure;
+  const failure = isCancelled(job) ? undefined : job.failure;
 
   return (
     <div className="progress screen-col">
@@ -50,7 +54,10 @@ export function ProgressScreen({ job, transcript, onCancel, onDone, onRetry, onF
 
       <StepList steps={withFailureReason(job.steps, failure)} />
 
-      {failure && <FailureBanner failure={failure} onRetry={onRetry} onAction={onFailureAction} />}
+      {failure?.kind === "noPlan" && needsPlan
+        ? needsPlan
+        : failure && <FailureBanner failure={failure} onRetry={onRetry} onAction={onFailureAction} />}
+      {isCancelled(job) && <CancelledBanner />}
       {transcript && <SavedBanner transcript={transcript} />}
 
       <ProgressFooter
@@ -87,13 +94,27 @@ function siteOf(source: string): string {
   }
 }
 
+/** Whether the user stopped the job, whichever of Rust's two answers said so first. */
+function isCancelled(job: Job): boolean {
+  return job.state === "cancelled" || job.failure?.kind === "cancelled";
+}
+
+/** What the design shows after the user stopped the job: a result, not a problem, so it has
+ *  no Retry. Its words are the cancelled failure's in `app/shared/failures.json`. */
+function CancelledBanner() {
+  const { title, body } = failureMessage({ kind: "cancelled" });
+  return (
+    <Banner tone="info" icon="info" title={title}>
+      {body}
+    </Banner>
+  );
+}
+
 /** The screen's title for the job's state. After a failure it stays, as in the design: the
  *  banner says what happened. */
 function heading(job: Job, transcript: Transcript | undefined): string {
   if (transcript) return "Your transcript is ready";
   // The same words as the cancelled banner's title, from the shared list.
-  if (job.state === "cancelled" || job.failure?.kind === "cancelled") {
-    return failureMessage({ kind: "cancelled" }).title;
-  }
+  if (isCancelled(job)) return failureMessage({ kind: "cancelled" }).title;
   return "Transcribing your lecture";
 }

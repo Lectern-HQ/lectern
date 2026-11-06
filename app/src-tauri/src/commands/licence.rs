@@ -1,0 +1,144 @@
+//! The licence on the Settings screen's Licence tab, the Plans screen and the main screen.
+//! Each change returns the licence as it now stands.
+
+use chrono::{DateTime, Utc};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, Runtime, State};
+
+use crate::licence::renewal::{RENEW_URL, Renewals};
+use crate::licence::{self, LicenceView};
+use crate::shared;
+use crate::system::http::Client;
+
+/// The licence as it stands: free lectures left, the saved key's plan and any notice.
+/// Asks nothing online.
+#[tauri::command]
+pub async fn licence_status<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView, String> {
+    off_main(&app, |app, renewals| {
+        status(app, renewals, licence::now(app))
+    })
+    .await
+}
+
+/// Checks `key` on this computer and saves it, then returns the licence as it now stands.
+/// Refuses a key that does not check out, with the words to show.
+#[tauri::command]
+pub async fn activate_licence<R: Runtime>(
+    app: AppHandle<R>,
+    key: String,
+) -> Result<LicenceView, String> {
+    off_main(&app, move |app, renewals| {
+        licence::activate(app, &key)?;
+        Ok(status(app, renewals, licence::now(app)))
+    })
+    .await?
+}
+
+/// Removes the saved key, then returns the licence as it now stands.
+#[tauri::command]
+pub async fn remove_licence<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView, String> {
+    off_main(&app, |app, renewals| {
+        licence::remove(app)?;
+        Ok(status(app, renewals, licence::now(app)))
+    })
+    .await?
+}
+
+/// Renews a Monthly or Yearly key if it is due, sending only its licence id, then returns
+/// the licence as it now stands. Asks nothing online when no renewal is due; tells
+/// `on_asking` first when it does, so the window says it is renewing only then. The time
+/// is read once, for the renewal and the licence returned.
+#[tauri::command]
+pub async fn renew_licence<R: Runtime>(
+    app: AppHandle<R>,
+    renewals: State<'_, Renewals>,
+    on_asking: Channel<()>,
+) -> Result<LicenceView, String> {
+    let (now, asks) = off_main(&app, |app, renewals| {
+        let now = licence::now(app);
+        (now, licence::will_renew(app, renewals, now))
+    })
+    .await?;
+    if asks {
+        // Only the window's words depend on it; a closed window misses nothing.
+        drop(on_asking.send(()));
+    }
+    licence::renew(&app, &renewals, &Client::secure(), RENEW_URL, now).await?;
+    off_main(&app, move |app, renewals| status(app, renewals, now)).await
+}
+
+/// The licence as it stands at `now`, with what `renewals` heard.
+fn status<R: Runtime>(app: &AppHandle<R>, renewals: &Renewals, now: DateTime<Utc>) -> LicenceView {
+    licence::view(app, renewals, now)
+}
+
+/// Runs `work` with the app and its renewals on a thread of its own, not the window's: a
+/// read of the Keychain waits there while the user answers its question.
+async fn off_main<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    work: impl FnOnce(&AppHandle<R>, &Renewals) -> T + Send + 'static,
+) -> Result<T, String> {
+    super::off_main(app, move |app| work(app, &app.state::<Renewals>())).await
+}
+
+/// Opens `page` in the user's browser: a plan's payment page by its id, or `manage` for the
+/// page where a plan is managed or cancelled. The window names the page, never a link.
+#[tauri::command]
+pub fn open_plan_page(page: String) -> Result<(), String> {
+    let link = shared::plan_page(&page).ok_or_else(|| format!("unknown page: {page}"))?;
+    tauri_plugin_opener::open_url(link, None::<&str>)
+        .map_err(|e| format!("the browser could not be opened: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tauri::async_runtime::block_on;
+
+    #[test]
+    fn the_licence_commands_return_the_licence_as_it_now_stands() {
+        let app = crate::settings::tests::app();
+        app.manage(Renewals::default());
+        let handle = app.handle().clone();
+        let state = || app.state::<Renewals>();
+        let plan = |view: LicenceView| serde_json::to_value(view).unwrap()["plan"]["plan"].clone();
+        assert_eq!(
+            plan(block_on(licence_status(handle.clone())).unwrap()),
+            serde_json::Value::Null
+        );
+        let refused = block_on(activate_licence(handle.clone(), "not a key".into()));
+        assert!(refused.unwrap_err().starts_with("This key is not valid."));
+        let key = crate::licence::key::tests::FROM_SERVICE_LIFETIME.to_owned();
+        assert_eq!(
+            plan(block_on(activate_licence(handle.clone(), key)).unwrap()),
+            "lifetime"
+        );
+        let asked = Arc::new(AtomicBool::new(false));
+        let told = Arc::clone(&asked);
+        let on_asking = Channel::new(move |_| {
+            told.store(true, Ordering::SeqCst);
+            Ok(())
+        });
+        let renewed = block_on(renew_licence(handle.clone(), state(), on_asking));
+        assert_eq!(
+            plan(renewed.unwrap()),
+            "lifetime",
+            "a lifetime key asks nothing online"
+        );
+        assert!(!asked.load(Ordering::SeqCst), "nor says it is renewing");
+        assert_eq!(
+            plan(block_on(remove_licence(handle)).unwrap()),
+            serde_json::Value::Null
+        );
+    }
+
+    #[test]
+    fn only_known_pages_can_be_opened() {
+        assert_eq!(
+            open_plan_page("https://example.com".into()),
+            Err("unknown page: https://example.com".into())
+        );
+    }
+}

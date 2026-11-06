@@ -25,9 +25,9 @@ use crate::places;
 use crate::steps::audio::{self, Silence};
 use crate::steps::download::{self, DownloadError, Downloaded};
 use crate::steps::save::{self, About, SavedFiles};
-use crate::steps::session::{LoginSource, SessionError, SiteLogin};
+use crate::steps::session::{LoginSource, Reading, SessionError, SiteLogin};
 use crate::steps::transcribe::{self, Audio, Segment, Whisper};
-use crate::system::process::Cancel;
+use crate::system::process::{Cancel, Program};
 
 /// How often the session is read again while waiting for a new login, after the site said
 /// the one read had expired.
@@ -53,6 +53,9 @@ pub struct Request<'a> {
     pub date: &'a str,
     /// Whether to keep the downloaded recording next to the transcript.
     pub keep_media: bool,
+    /// Called once the transcript files are saved, before anything else that may fail, so
+    /// the lecture is counted as soon as the user has its transcript.
+    pub on_saved: &'a dyn Fn(),
 }
 
 /// The programs a job runs.
@@ -67,7 +70,8 @@ pub struct Tools {
 
 /// Where a job gets the browser session for its link.
 pub struct Session<L> {
-    /// Reads the cookie file for a link from the browser profile logged in to its site.
+    /// Reads the cookie file for a link from the browser profile logged in to its site,
+    /// naming each login to the [`Reading`] before it reads it.
     pub login: L,
     /// How often to read it again when the site says it has expired ([`SESSION_POLL`] in
     /// the app).
@@ -84,6 +88,16 @@ struct Context<'a> {
     tools: &'a Tools,
     /// Stops the running tool and every later step.
     cancel: &'a Cancel,
+}
+
+impl Context<'_> {
+    /// `program` run in the job's work folder.
+    fn in_work_dir<'p>(&'p self, program: &'p Path) -> Program<'p> {
+        Program {
+            path: program,
+            work_dir: self.request.work_dir,
+        }
+    }
 }
 
 /// The audio ready for transcription: the WAV file and the long silences in it.
@@ -105,7 +119,7 @@ pub fn run<L, F>(
     events: &mut Events<F>,
 ) -> Result<Transcript, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     let job = Context {
@@ -123,32 +137,41 @@ where
     let title = downloaded
         .title
         .unwrap_or_else(|| save::FALLBACK_TITLE.into());
-    let stem = save::file_stem(request.output_dir, request.date, &title);
-    let about = About {
-        version: save::ABOUT_VERSION,
-        made: made_now(),
-        title,
-        language: request.language.into(),
-        date: request.date.into(),
-        duration: duration(&segments, &audio.silences),
-        media: request
-            .keep_media
-            .then(|| save::kept_name(&downloaded.file, &stem)),
-    };
+    let recording = &downloaded.file;
+    let keeping = request.keep_media.then_some(recording.as_path());
+    let stem = save::file_stem(request.output_dir, request.date, &title, keeping);
+    let length = duration(&segments, &audio.silences);
+    let about = describe(request, title, recording, &stem, length);
     let speech = Speech {
         segments: &segments,
         silences: &audio.silences,
     };
     let files = save_files(request, &stem, &about, speech, events)?;
-    keep_recording(request, &downloaded.file, &stem)?;
+    (request.on_saved)();
+    let (about, warnings) = keep_recording(request, recording, &stem, &files, about);
     events.done(StepId::Save);
-    Ok(Transcript::from_saved(Saved {
+    let saved = Saved {
         about,
         folder: request.output_shown.into(),
         files,
         segments,
         silences: audio.silences,
-    }))
+    };
+    Ok(Transcript::from_saved(saved).warned(warnings))
+}
+
+/// What a transcript says about itself, for its `.json` file and History. A kept recording is
+/// named after `stem`, like the transcript files.
+fn describe(request: &Request, title: String, recording: &Path, stem: &str, length: f64) -> About {
+    About {
+        version: save::ABOUT_VERSION,
+        made: made_now(),
+        title,
+        language: request.language.into(),
+        date: request.date.into(),
+        duration: length,
+        media: request.keep_media.then(|| save::kept_name(recording, stem)),
+    }
 }
 
 /// Now, in milliseconds since 1970: when a transcript is made, and so its id in History. One
@@ -184,18 +207,20 @@ pub fn settle<T, F: Sink>(
     result
 }
 
-/// The login step: gets the cookie file for the lecture's site from the session.
+/// The login step: gets the cookie file for the lecture's site from the session; the login
+/// it reads, and so the one it used, is the step's line.
 fn log_in<L, F>(
     job: &Context,
     session: &mut Session<L>,
     events: &mut Events<F>,
 ) -> Result<SiteLogin, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     events.started(StepId::Login);
-    let login = (session.login)(job.request.link)?;
+    let reading = &mut |source: &LoginSource, host: &str| events.reading_login(source, host);
+    let login = (session.login)(job.request.link, reading)?;
     events.done(StepId::Login);
     Ok(login)
 }
@@ -210,7 +235,7 @@ fn download<L, F>(
     events: &mut Events<F>,
 ) -> Result<Downloaded, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
     F: Sink,
 {
     events.started(StepId::Download);
@@ -240,14 +265,15 @@ fn new_login<L>(
     refused: Option<u64>,
 ) -> Result<Option<SiteLogin>, JobFailure>
 where
-    L: FnMut(&str) -> Result<SiteLogin, SessionError>,
+    L: FnMut(&str, Reading) -> Result<SiteLogin, SessionError>,
 {
     let deadline = Instant::now() + session.patience;
     loop {
         if !job.cancel.wait(session.poll) {
             return Err(JobFailure::Cancelled);
         }
-        let again = (session.login)(job.request.link)?;
+        // The download step's line stays the wait; the login step's is the first login's.
+        let again = (session.login)(job.request.link, &mut |_, _| {})?;
         let unchanged = refused.is_some() && again.fingerprint() == refused;
         if !unchanged {
             return Ok(Some(again));
@@ -266,12 +292,7 @@ fn fetch<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Downloaded, DownloadError> {
     let request = job.request;
-    let args = download::arguments(
-        request.link,
-        cookies.path(),
-        request.work_dir,
-        &job.tools.ffmpeg,
-    );
+    let args = download::arguments(request.link, cookies.path(), request.work_dir);
     let target = download::Target {
         link: request.link,
         work_dir: request.work_dir,
@@ -294,7 +315,8 @@ fn prepare_audio<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<PathBuf, JobFailure> {
     events.started(StepId::Audio);
-    let wav = audio::make_wav(&job.tools.ffmpeg, media, job.cancel, |p| {
+    let ffmpeg = job.in_work_dir(&job.tools.ffmpeg);
+    let wav = audio::make_wav(ffmpeg, media, job.cancel, |p| {
         events.progress(StepId::Audio, p.done_seconds, p.total_seconds)
     })?;
     events.done(StepId::Audio);
@@ -308,7 +330,8 @@ fn find_silences<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Vec<Silence>, JobFailure> {
     events.started(StepId::Silence);
-    let silences = audio::find_silences(&job.tools.ffmpeg, wav, job.cancel)?;
+    let ffmpeg = job.in_work_dir(&job.tools.ffmpeg);
+    let silences = audio::find_silences(ffmpeg, wav, job.cancel)?;
     events.silences(&silences);
     events.done(StepId::Silence);
     Ok(silences)
@@ -326,6 +349,7 @@ fn transcribe<F: Sink>(
     let heard = Audio {
         wav: &audio.wav,
         silences: &audio.silences,
+        work_dir: job.request.work_dir,
     };
     let segments =
         job.tools
@@ -358,20 +382,43 @@ fn save_files<F: Sink>(
 }
 
 /// The end of the save step: if the user keeps recordings, moves the downloaded `media`
-/// next to the transcript, under its name `stem`.
-fn keep_recording(request: &Request, media: &Path, stem: &str) -> Result<(), JobFailure> {
-    if !request.keep_media {
-        return Ok(());
-    }
-    save::keep_media(media, request.output_dir, stem)
-        .map(drop)
-        .map_err(|e| JobFailure::of_saving(e, request.output_dir))
+/// next to the transcript `files`, under their name `stem`. The transcript is saved by then, so a
+/// recording that cannot be kept is a warning, in words for the window, not a failure; the
+/// `.json` then stops naming it. Returns what the transcript says about itself now, from
+/// `about`, and the warnings.
+fn keep_recording(
+    request: &Request,
+    media: &Path,
+    stem: &str,
+    files: &SavedFiles,
+    about: About,
+) -> (About, Vec<String>) {
+    let kept = if request.keep_media {
+        save::keep_media(media, request.output_dir, stem).map(drop)
+    } else {
+        Ok(())
+    };
+    let Err(e) = kept else {
+        return (about, Vec::new());
+    };
+    let about = About {
+        media: None,
+        ..about
+    };
+    let renamed = save::add_about(files, &about).err().map(|e| {
+        format!(
+            "History may still show the recording as kept, as its file could not be changed: {e}"
+        )
+    });
+    let kept = format!("The recording could not be kept: {e}");
+    (about, std::iter::once(kept).chain(renamed).collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::view::JobState;
     use super::*;
+    use crate::licence::{self, Cover, renewal::Renewals};
     use crate::steps::transcribe::TranscribeError;
     use crate::system::models::Models;
     use parking_lot::Mutex;
@@ -426,6 +473,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_recording_that_cannot_be_kept_is_a_warning() {
+        let out = crate::testing::TempFolder::new("job-keep-fails");
+        let files = save::write(&out, "s", &save::about_of(1, "Hi"), &[], &[]).unwrap();
+        let about = About {
+            media: Some("s.mp4".into()),
+            ..save::about_of(1, "Hi")
+        };
+        let gone = out.join("gone.mp4");
+        let mut asked = request(&out, &out);
+        let (kept, warnings) = keep_recording(&asked, &gone, "s", &files, about.clone());
+        assert_eq!((kept.media.as_deref(), warnings.len()), (Some("s.mp4"), 0));
+        asked.keep_media = true;
+        let (kept, warnings) = keep_recording(&asked, &gone, "s", &files, about);
+        assert_eq!(kept.media, None);
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].starts_with("The recording could not be kept: "));
+        std::fs::remove_file(&files.json).unwrap();
+        let (_, warnings) = keep_recording(&asked, &gone, "s", &files, kept);
+        assert!(warnings[1].starts_with("History may still show the recording as kept"));
+    }
+
     fn request<'a>(work_dir: &'a Path, output_dir: &'a Path) -> Request<'a> {
         Request {
             link: "https://a.ch/1",
@@ -435,6 +504,7 @@ mod tests {
             date: "2026-10-14",
             output_shown: "~/out",
             keep_media: false,
+            on_saved: &|| {},
         }
     }
 
@@ -502,12 +572,19 @@ mod tests {
             &request(Path::new("/unused"), Path::new("/unused")),
             &unused_tools(),
             &Cancel::default(),
-            session(|_: &str| Err(not_logged_in())),
+            session(|_: &str, reading: Reading| {
+                reading(&LoginSource::Browser("Arc".into()), "a.ch");
+                Err(not_logged_in())
+            }),
             &mut sent.events(),
         )
         .unwrap_err();
         assert_eq!(err, JobFailure::from(not_logged_in()));
-        assert_eq!(sent.trail(), ["login:running"]);
+        assert_eq!(
+            sent.trail(),
+            ["login:running", "login:login"],
+            "the login read is named while the step runs"
+        );
     }
 
     #[test]
@@ -515,13 +592,14 @@ mod tests {
         let sent = Sent::default();
         let asked = Request {
             language: "xx; rm -rf",
+            on_saved: &|| panic!("a job that saved nothing is not counted"),
             ..request(Path::new("/unused"), Path::new("/unused"))
         };
         let err = run(
             &asked,
             &unused_tools(),
             &Cancel::default(),
-            session(|_: &str| -> Result<SiteLogin, SessionError> {
+            session(|_: &str, _: Reading| -> Result<SiteLogin, SessionError> {
                 panic!("the login is not read")
             }),
             &mut sent.events(),
@@ -543,10 +621,15 @@ mod tests {
         /// tests running side by side keep their own, kept alive by the returned list, and
         /// the tools that run them. yt-dlp leaves `media.mp4` there.
         fn fake_tools(test: &str, work: &Path) -> (Vec<FakeTool>, Tools) {
+            fake_tools_leaving(test, work, "media.mp4")
+        }
+
+        /// [`fake_tools`] whose yt-dlp leaves the recording `media` in `work`.
+        fn fake_tools_leaving(test: &str, work: &Path, media: &str) -> (Vec<FakeTool>, Tools) {
             let yt_dlp = FakeTool::new(
                 &format!("{test}-ytdlp"),
                 &format!(
-                    "touch {w}/media.mp4\necho 'lectern-progress 100 100 NA'\necho 'lectern-done {{\"title\": \"Macro (1)\", \"filepath\": \"{w}/media.mp4\"}}'",
+                    "touch {w}/{media}\necho 'lectern-progress 100 100 NA'\necho 'lectern-done {{\"title\": \"Macro (1)\", \"filepath\": \"{w}/{media}\"}}'",
                     w = work.display()
                 ),
             );
@@ -579,7 +662,7 @@ mod tests {
                 &asked,
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut Vec::new())),
+                session(|_: &str, _: Reading| remembered_login(&mut Vec::new())),
                 &mut Sent::default().events(),
             )
             .unwrap();
@@ -589,6 +672,109 @@ mod tests {
             );
             assert!(out.join("2026-10-14 Macro (1).mp4").is_file());
             assert!(!work.join("media.mp4").exists());
+        }
+
+        /// Runs a job with `tools` as `asked` and, as its count, notes each time whether the
+        /// transcript's `.txt` existed then.
+        fn run_counting(
+            asked: Request,
+            tools: &Tools,
+        ) -> (Result<Transcript, JobFailure>, Vec<bool>) {
+            let txt = asked.output_dir.join("2026-10-14 Macro (1).txt");
+            let calls = std::cell::RefCell::new(Vec::new());
+            let count = || calls.borrow_mut().push(txt.is_file());
+            let result = run(
+                &Request {
+                    on_saved: &count,
+                    ..asked
+                },
+                tools,
+                &Cancel::default(),
+                session(|_: &str, _: Reading| remembered_login(&mut Vec::new())),
+                &mut Sent::default().events(),
+            );
+            (result, calls.into_inner())
+        }
+
+        #[test]
+        fn the_lecture_is_counted_once_after_the_transcript_is_saved() {
+            let work = TempFolder::new("job-counted");
+            let (_fakes, tools) = fake_tools("job-counted", &work);
+            let out = work.join("out");
+            let (result, calls) = run_counting(request(&work, &out), &tools);
+            assert!(result.is_ok());
+            assert_eq!(calls, [true]);
+        }
+
+        #[test]
+        fn a_transcript_that_cannot_be_saved_is_not_counted() {
+            let work = TempFolder::new("job-not-saved");
+            let (_fakes, tools) = fake_tools("job-not-saved", &work);
+            let out = work.join("out");
+            std::fs::write(&out, b"a file, not a folder").unwrap();
+            let (result, calls) = run_counting(request(&work, &out), &tools);
+            assert!(result.is_err());
+            assert!(calls.is_empty());
+        }
+
+        #[test]
+        fn a_recording_named_like_the_transcripts_own_file_is_a_warning_and_still_counted() {
+            let work = TempFolder::new("job-clash");
+            let (_fakes, tools) = fake_tools_leaving("job-clash", &work, "media.json");
+            let out = work.join("out");
+            let asked = Request {
+                keep_media: true,
+                ..request(&work, &out)
+            };
+            let (result, calls) = run_counting(asked, &tools);
+            let transcript = result.unwrap();
+            assert_eq!(calls, [true]);
+            assert_eq!(transcript.media, None);
+            assert_eq!(transcript.warnings.len(), 1);
+            assert!(transcript.warnings[0].starts_with("The recording could not be kept: "));
+            let files = &transcript.files;
+            assert_eq!(save::read(files).unwrap().0, transcript.segments);
+            let about = save::about(&files.json).unwrap();
+            assert_eq!(
+                about.media, None,
+                "History does not name a missing recording"
+            );
+        }
+
+        #[test]
+        fn a_recording_kept_earlier_under_the_same_name_still_lets_the_lecture_count() {
+            let work = TempFolder::new("job-kept-before");
+            let (_fakes, tools) = fake_tools("job-kept-before", &work);
+            let out = work.join("out");
+            std::fs::create_dir_all(&out).unwrap();
+            let earlier = out.join("2026-10-14 Macro (1).mp4");
+            std::fs::write(&earlier, b"earlier").unwrap();
+            let app = crate::settings::tests::app();
+            let count = || licence::count_lecture(app.handle(), Cover::Free).unwrap();
+            let mut asked = request(&work, &out);
+            asked.keep_media = true;
+            asked.on_saved = &count;
+            let transcript = run(
+                &asked,
+                &tools,
+                &Cancel::default(),
+                session(|_: &str, _: Reading| remembered_login(&mut Vec::new())),
+                &mut Sent::default().events(),
+            )
+            .unwrap();
+            assert_eq!(transcript.file_name, "2026-10-14 Macro (1) (2).txt");
+            assert_eq!(
+                transcript.media.as_deref(),
+                Some("2026-10-14 Macro (1) (2).mp4")
+            );
+            assert_eq!(std::fs::read(&earlier).unwrap(), b"earlier");
+            assert!(transcript.warnings.is_empty());
+            let shown = licence::view(
+                app.handle(),
+                &Renewals::default(),
+                licence::now(app.handle()),
+            );
+            assert_eq!(serde_json::to_value(shown).unwrap()["freeLeft"], 2);
         }
 
         #[test]
@@ -603,7 +789,7 @@ mod tests {
                 &request(&work, &out),
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut cookie_paths)),
+                session(|_: &str, _: Reading| remembered_login(&mut cookie_paths)),
                 &mut sent.events(),
             )
             .unwrap();
@@ -667,11 +853,12 @@ mod tests {
             let mut tools = unused_tools();
             tools.yt_dlp = yt_dlp.path();
             let mut cookie_paths = Vec::new();
+            let work = TempFolder::new("job-ytdlp-fail");
             let err = run(
-                &request(Path::new("/w"), Path::new("/unused")),
+                &request(&work, Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut cookie_paths)),
+                session(|_: &str, _: Reading| remembered_login(&mut cookie_paths)),
                 &mut Sent::default().events(),
             )
             .unwrap_err();
@@ -709,7 +896,7 @@ mod tests {
                 &tools,
                 &Cancel::default(),
                 Session {
-                    login: |_: &str| login_saved_late(&mut cookie_paths, 2),
+                    login: |_: &str, _: Reading| login_saved_late(&mut cookie_paths, 2),
                     poll: Duration::ZERO,
                     patience: Duration::from_secs(5),
                 },
@@ -760,7 +947,7 @@ mod tests {
                 &request(&work, Path::new("/unused")),
                 &tools,
                 &Cancel::default(),
-                session(|_: &str| remembered_login(&mut cookie_paths)),
+                session(|_: &str, _: Reading| remembered_login(&mut cookie_paths)),
                 &mut Sent::default().events(),
             )
             .unwrap_err();
@@ -789,7 +976,7 @@ mod tests {
                 &tools,
                 &Cancel::default(),
                 Session {
-                    login: |_: &str| {
+                    login: |_: &str, _: Reading| {
                         reads += 1;
                         let mut login = crate::testing::login_with("old");
                         login.source = LoginSource::CookiesFile;
@@ -821,7 +1008,7 @@ mod tests {
                 &tools,
                 &Cancel::default(),
                 Session {
-                    login: |_: &str| login_saved_late(&mut cookie_paths, usize::MAX),
+                    login: |_: &str, _: Reading| login_saved_late(&mut cookie_paths, usize::MAX),
                     poll: Duration::from_millis(20),
                     patience: Duration::from_millis(500),
                 },
@@ -863,7 +1050,7 @@ mod tests {
                 &tools,
                 &cancel,
                 Session {
-                    login: |_: &str| {
+                    login: |_: &str, _: Reading| {
                         logins += 1;
                         remembered_login(&mut Vec::new())
                     },

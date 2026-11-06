@@ -83,6 +83,30 @@
     "error": true
   },
   {
+    "kind": "unsupportedStream",
+    "title": "This recording cannot be downloaded",
+    "body": "The site sends this recording in a form {app} does not download.",
+    "step": "Recording format not supported",
+    "retry": false,
+    "error": true
+  },
+  {
+    "kind": "tooBig",
+    "title": "This recording is too large",
+    "body": "{app} downloads recordings of up to {maxBytes}, and this one is larger.",
+    "step": "Recording too large",
+    "retry": false,
+    "error": true
+  },
+  {
+    "kind": "tooLong",
+    "title": "This recording is too long",
+    "body": "{app} transcribes recordings of up to {maxHours} hours, and this one says it lasts longer.",
+    "step": "Recording too long",
+    "retry": false,
+    "error": true
+  },
+  {
     "kind": "diskFull",
     "title": "Your disk is full",
     "body": "Free some space on your disk, then try again.",
@@ -117,6 +141,13 @@
     "body": "Check your internet connection, then retry.[ What happened: {detail}.]",
     "step": "Download failed",
     "retry": true
+  },
+  {
+    "kind": "noPlan",
+    "title": "No plan covers this lecture",
+    "body": "To transcribe this lecture, pick a plan. {keepsTranscripts}",
+    "step": "No plan",
+    "retry": false
   },
   {
     "kind": "cancelled",

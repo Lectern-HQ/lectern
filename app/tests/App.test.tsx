@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { JobView } from "../src/job/view";
+import { LINK, MODELS_INSTALLED, USABLE_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 import { doneView, viewAt } from "./jobViews";
 
@@ -11,21 +12,13 @@ vi.mock("@tauri-apps/api/core", async () => {
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
 
-const LINK = "https://mediaserver.unige.ch/play/311754";
-
 let finishJob: (value: unknown) => void;
 let failJob: (reason: unknown) => void;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   fake.handlers.clear();
-  fake.handlers.set("check_link", () => ({
-    kind: "usable",
-    host: "mediaserver.unige.ch",
-    browser: "Dia",
-    unreadable: [],
-    needsAccess: [],
-  }));
+  fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set(
     "start_job",
     () =>
@@ -35,7 +28,7 @@ beforeEach(() => {
       }),
   );
   fake.handlers.set("cancel_job", () => undefined);
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
+  fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("quit_app", () => undefined);
 });
@@ -100,11 +93,13 @@ describe("transcribing a lecture", () => {
         folder: "~/Documents/Lectern Transcripts",
         historyId: 1,
         historyError: "the settings could not be saved",
+        warnings: ["The recording could not be kept: the disk is full", "The work folder could not be emptied: busy."],
       }),
     );
     expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();
     expect(screen.getByText(/History may not find it after you change the output folder: the settings could not be saved\./)).toBeTruthy();
     expect(screen.getByText(/The recording is kept as 2026-10-14 Politics\.mp4\./)).toBeTruthy();
+    expect(screen.getByText(/The recording could not be kept: the disk is full\. The work folder could not be emptied: busy\.$/)).toBeTruthy();
     expect(screen.getByText(/Saved as 2026-10-14 Politics\.txt and as subtitles \(\.srt, \.vtt\)/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
@@ -146,6 +141,20 @@ describe("transcribing a lecture", () => {
     expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("opens Full Disk Access in System Settings from the failure that needs it", async () => {
+    fake.handlers.set("open_full_disk_access_settings", () => undefined);
+    await startTranscribing();
+    await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open System Settings" }));
+    expect(invoke).toHaveBeenCalledWith("open_full_disk_access_settings");
+  });
+
+  it("offers System Settings only when the failure is about Full Disk Access", async () => {
+    await startTranscribing();
+    await act(async () => failJob({ kind: "browserOpen", browser: "Safari" }));
+    expect(screen.queryByRole("button", { name: "Open System Settings" })).toBeNull();
+  });
+
   it("offers no Retry when trying again cannot help", async () => {
     await startTranscribing();
     await act(async () => failJob({ kind: "protectedStream" }));
@@ -175,6 +184,19 @@ describe("transcribing a lecture", () => {
     expect(screen.getByRole("heading", { name: "Transcription cancelled" })).toBeTruthy();
     send(viewAt("login", "cancelled"));
     expect(screen.getByText("Stopped")).toBeTruthy();
+  });
+
+  it.each(["the result", "the state"])("says in a banner that the user stopped the job, with no Retry, when %s comes first", async (first) => {
+    await startTranscribing();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop and discard" }));
+    if (first === "the state") send(viewAt("transcribe", "cancelled"));
+    else await act(async () => failJob({ kind: "cancelled" }));
+    const banner = screen.getByRole("status");
+    expect(within(banner).getByText("Transcription cancelled")).toBeTruthy();
+    expect(within(banner).getByText("You stopped the transcription.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("shows the end whichever comes first, Rust's last state or the result", async () => {
@@ -281,6 +303,7 @@ describe("the main screen's Recent list", () => {
       folder: "~/Documents/Lectern Transcripts",
       historyId: 2,
       historyError: null,
+      warnings: [],
     }));
     render(<App />);
     const recent = await screen.findByRole("region", { name: "Recent" });

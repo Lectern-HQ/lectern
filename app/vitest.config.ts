@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
+    // The stylesheets are read as text by tests/textSize.test.ts; vitest leaves CSS empty otherwise.
+    css: { include: [/src\/styles\/.+\.css/] },
     include: ["tests/**/*.test.{ts,tsx}"],
     coverage: {
       provider: "v8",

@@ -13,12 +13,20 @@ export interface ViewState {
   navigate: (view: View) => void;
   /** Shows Settings on its Browser tab, to choose another browser. */
   openBrowserSettings: () => void;
+  /** Shows Settings on its Licence tab, to enter a key. */
+  openLicenceSettings: () => void;
+  /** Shows the Plans screen, as its sidebar entry does. */
+  openPlans: () => void;
 }
 
 /** The screen shown, from the sidebar or from a screen that sends the user to a setting. */
 export function useView(): ViewState {
   const [view, setView] = useState<View>("transcribe");
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const settings = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setView("settings");
+  };
   return {
     view,
     settingsTab,
@@ -26,9 +34,8 @@ export function useView(): ViewState {
       setSettingsTab("general");
       setView(next);
     },
-    openBrowserSettings: () => {
-      setSettingsTab("browser");
-      setView("settings");
-    },
+    openBrowserSettings: () => settings("browser"),
+    openLicenceSettings: () => settings("licence"),
+    openPlans: () => setView("plans"),
   };
 }

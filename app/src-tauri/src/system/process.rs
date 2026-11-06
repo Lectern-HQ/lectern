@@ -1,5 +1,10 @@
-//! Running one tool (yt-dlp, ffmpeg, whisper.cpp): read its output line by line, keep the
-//! end of its error output for the failure message, and stop it when the user cancels.
+//! Running one tool (yt-dlp, ffmpeg, whisper.cpp): start it in the job's work folder with
+//! only the allowed settings, read its output line by line, keep the end of its error
+//! output for the failure message, and stop it when the user cancels.
+//!
+//! Each tool starts as the leader of its own process group, and Cancel stops the whole
+//! group: yt-dlp runs as a launcher that starts the real yt-dlp as its child, and stopping
+//! only the launcher left the child downloading.
 
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -15,6 +20,11 @@ const STDERR_KEEP: usize = 4096;
 /// How often a wait checks whether the user pressed Cancel: the one interval for every
 /// wait that can be cancelled.
 const CANCEL_CHECK: Duration = Duration::from_millis(100);
+
+/// How long a tool gets to stop after Cancel asks it to, before it is killed: enough for
+/// yt-dlp's launcher to stop its child and delete its unpacked copy, and well under the
+/// time a quit waits for the job.
+const STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// What the operating system says when the disk is full, in lower case: macOS and Linux,
 /// then Windows.
@@ -38,13 +48,25 @@ struct CancelState {
 }
 
 impl Cancel {
-    /// Stops the running tool, if any, and every later step.
+    /// Stops the running tool, if any, and every later step. The tool's group is asked to
+    /// stop first, and killed if anything of it is left after [`STOP_GRACE`].
     pub fn cancel(&self) {
         let mut state = self.0.lock();
         state.cancelled = true;
         if let Some(child) = state.child.as_mut() {
-            // The tool may have ended on its own just now; nothing left to stop then.
-            let _ = child.kill();
+            signal_group(child, Stop::Ask);
+            let cancel = self.clone();
+            std::thread::spawn(move || cancel.kill_after(STOP_GRACE));
+        }
+    }
+
+    /// Kills what is left of the running tool's group after `grace`. Once [`run`] has
+    /// taken the tool back to collect its exit, it is no longer here, and [`run`] kills
+    /// the group itself.
+    fn kill_after(&self, grace: Duration) {
+        std::thread::sleep(grace);
+        if let Some(child) = self.0.lock().child.as_mut() {
+            signal_group(child, Stop::Kill);
         }
     }
 
@@ -131,10 +153,19 @@ pub struct Finished {
     pub stderr_tail: String,
 }
 
+/// A tool's program and the job's work folder it runs in.
+#[derive(Debug, Clone, Copy)]
+pub struct Program<'a> {
+    /// The program, by its full path.
+    pub path: &'a Path,
+    /// The job's private work folder: the tool's current, home and temporary folder.
+    pub work_dir: &'a Path,
+}
+
 /// Runs `program` with `args` and fails if it ends with an error, read with [`failure`].
 /// For a step that reads the tool's error output itself, see [`run`].
 pub fn run_to_success(
-    program: &Path,
+    program: Program,
     args: &[String],
     cancel: &Cancel,
     on_stdout: impl FnMut(&str),
@@ -142,7 +173,7 @@ pub fn run_to_success(
 ) -> Result<Finished, ToolError> {
     let finished = run(program, args, cancel, on_stdout, on_stderr)?;
     if !finished.status.success() {
-        return Err(failure(program, &finished.stderr_tail));
+        return Err(failure(program.path, &finished.stderr_tail));
     }
     Ok(finished)
 }
@@ -151,7 +182,7 @@ pub fn run_to_success(
 /// line of its error output to `on_stderr` (which runs on another thread). Fails only when
 /// it cannot start or the user cancels; how it ended is in [`Finished`].
 pub fn run(
-    program: &Path,
+    program: Program,
     args: &[String],
     cancel: &Cancel,
     mut on_stdout: impl FnMut(&str),
@@ -161,10 +192,10 @@ pub fn run(
         return Err(ToolError::Cancelled);
     }
     let cannot_start = |e: std::io::Error| ToolError::CannotStart {
-        tool: tool_name(program),
+        tool: tool_name(program.path),
         reason: e.to_string(),
     };
-    let mut child = super::priority::lower(&mut Command::new(program))
+    let mut child = command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -186,6 +217,11 @@ pub fn run(
         .child
         .take()
         .expect("the child was stored above");
+    if cancel.is_cancelled() {
+        // What is left of the group after its output closed. Its leader is not collected
+        // yet, so the group's id cannot have been given to another program.
+        signal_group(&mut child, Stop::Kill);
+    }
     let status = child.wait().map_err(cannot_start)?;
     let stderr_tail = stderr_reader.join().unwrap_or_default();
     if cancel.is_cancelled() {
@@ -197,17 +233,36 @@ pub fn run(
     })
 }
 
+/// The command that starts `program`: in its work folder, with only the allowed settings
+/// ([`super::tool_env`]), as the leader of its own process group, at the lower priority. The one place a tool is started.
+fn command(program: Program) -> Command {
+    let mut command = Command::new(program.path);
+    super::tool_env::isolate(&mut command, program.work_dir);
+    own_group(&mut command);
+    super::priority::lower(&mut command);
+    command
+}
+
 /// Reads a tool's error output line by line, passing each to `on_line`, and returns its
-/// last [`STDERR_KEEP`] bytes for the failure message.
+/// last [`STDERR_KEEP`] bytes for the failure message. Bytes that are not UTF-8 (a tag in
+/// Latin-1) are replaced, so reading never stops early and the pipe is always drained.
 fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> String {
     let mut tail = String::new();
-    for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-        on_line(&line);
-        tail.push_str(&line);
+    let mut reader = BufReader::new(stderr);
+    let mut bytes = Vec::new();
+    while reader
+        .read_until(b'\n', &mut bytes)
+        .is_ok_and(|read| read > 0)
+    {
+        let text = String::from_utf8_lossy(&bytes);
+        let line = text.trim_end_matches(['\n', '\r']);
+        on_line(line);
+        tail.push_str(line);
         tail.push('\n');
         if tail.len() > 2 * STDERR_KEEP {
             tail = keep_end(&tail, STDERR_KEEP);
         }
+        bytes.clear();
     }
     keep_end(&tail, STDERR_KEEP)
 }
@@ -217,9 +272,51 @@ fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> St
 fn hand_to_cancel(cancel: &Cancel, mut child: std::process::Child) {
     let mut state = cancel.0.lock();
     if state.cancelled {
-        let _ = child.kill();
+        signal_group(&mut child, Stop::Kill);
     }
     state.child = Some(child);
+}
+
+/// How Cancel stops a tool's group.
+#[derive(Debug, Clone, Copy)]
+enum Stop {
+    /// Asks it to stop (`SIGTERM`), so yt-dlp's launcher can stop its child and clean up.
+    Ask,
+    /// Kills it (`SIGKILL`).
+    Kill,
+}
+
+/// Makes `command` start its program as the leader of a new process group, so Cancel
+/// reaches the programs it starts too.
+#[cfg(unix)]
+fn own_group(command: &mut Command) -> &mut Command {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0)
+}
+
+/// Windows support comes with the Windows build; until then Cancel stops only the tool.
+#[cfg(not(unix))]
+fn own_group(command: &mut Command) -> &mut Command {
+    command
+}
+
+/// Sends `stop` to every process in the group `child` leads.
+#[cfg(unix)]
+fn signal_group(child: &mut Child, stop: Stop) {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    let signal = match stop {
+        Stop::Ask => Signal::TERM,
+        Stop::Kill => Signal::KILL,
+    };
+    // The group may have ended on its own just now; nothing left to stop then.
+    let _ = kill_process_group(Pid::from_child(child), signal);
+}
+
+/// Windows support comes with the Windows build; until then the tool alone is killed.
+#[cfg(not(unix))]
+fn signal_group(child: &mut Child, _stop: Stop) {
+    // The tool may have ended on its own just now; nothing left to stop then.
+    let _ = child.kill();
 }
 
 /// The last `max` bytes of `text`, cut at a character boundary.
@@ -379,6 +476,16 @@ mod tests {
     }
 
     #[test]
+    fn error_output_is_read_to_its_end_past_bytes_that_are_not_utf8() {
+        let mut lines = Vec::new();
+        let tail = read_stderr(&b"title: Caf\xe9\nDuration: 1\n"[..], &mut |line| {
+            lines.push(line.to_owned())
+        });
+        assert_eq!(lines, ["title: Caf\u{fffd}", "Duration: 1"]);
+        assert_eq!(tail, "title: Caf\u{fffd}\nDuration: 1\n");
+    }
+
+    #[test]
     fn only_the_end_of_long_output_is_kept() {
         assert_eq!(keep_end("abcdef", 3), "def");
         assert_eq!(keep_end("ab", 5), "ab");
@@ -389,19 +496,21 @@ mod tests {
     fn a_cancelled_job_does_not_start_the_tool() {
         let cancel = Cancel::default();
         cancel.cancel();
-        let result = run(Path::new("/unused"), &[], &cancel, |_| {}, |_| {});
+        let unused = Program {
+            path: Path::new("/unused"),
+            work_dir: Path::new("/unused"),
+        };
+        let result = run(unused, &[], &cancel, |_| {}, |_| {});
         assert_eq!(result.unwrap_err(), ToolError::Cancelled);
     }
 
     #[test]
     fn a_missing_program_cannot_start() {
-        let result = run(
-            Path::new("/no/such/tool"),
-            &[],
-            &Cancel::default(),
-            |_| {},
-            |_| {},
-        );
+        let missing = Program {
+            path: Path::new("/no/such/tool"),
+            work_dir: &std::env::temp_dir(),
+        };
+        let result = run(missing, &[], &Cancel::default(), |_| {}, |_| {});
         assert!(matches!(
             result.unwrap_err(),
             ToolError::CannotStart { tool, .. } if tool == "tool"
@@ -411,7 +520,7 @@ mod tests {
     #[cfg(unix)]
     mod with_a_fake_tool {
         use super::super::*;
-        use crate::testing::FakeTool;
+        use crate::testing::{FakeTool, TempFolder};
 
         #[test]
         fn output_lines_go_to_the_callbacks_and_the_error_tail_is_kept() {
@@ -420,7 +529,7 @@ mod tests {
             let err_lines = Arc::new(Mutex::new(Vec::new()));
             let seen = err_lines.clone();
             let finished = run(
-                &tool.path(),
+                tool.program(),
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.to_owned()),
@@ -433,21 +542,101 @@ mod tests {
             assert_eq!(finished.status.code(), Some(3));
         }
 
-        #[test]
-        fn cancel_stops_a_running_tool_quickly() {
-            let tool = FakeTool::new("slow", "echo started\nexec sleep 30");
+        /// Whether the process `pid` still runs.
+        fn is_running(pid: &str) -> bool {
+            std::process::Command::new("/bin/kill")
+                .args(["-0", pid])
+                .stderr(Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        }
+
+        /// Runs `script`, which starts a child and prints its process id, presses Cancel
+        /// once the id is printed, and returns how long the run took and whether the child
+        /// is gone soon after.
+        fn cancel_a_tool_with_a_child(name: &str, script: &str) -> (Duration, bool) {
+            let tool = FakeTool::new(name, script);
             let cancel = Cancel::default();
             let stopper = cancel.clone();
+            let mut child = String::new();
             let started = Instant::now();
-            let result = run(&tool.path(), &[], &cancel, |_| stopper.cancel(), |_| {});
+            let result = run(
+                tool.program(),
+                &[],
+                &cancel,
+                |line| {
+                    child = line.to_owned();
+                    stopper.cancel();
+                },
+                |_| {},
+            );
+            let took = started.elapsed();
             assert_eq!(result.unwrap_err(), ToolError::Cancelled);
-            assert!(started.elapsed() < Duration::from_secs(10));
+            (took, is_gone_soon(&child))
+        }
+
+        /// Whether the process `pid` is gone within a second. A killed child is cleaned up
+        /// by the system shortly after its parent is gone.
+        fn is_gone_soon(pid: &str) -> bool {
+            (0..50).any(|_| {
+                std::thread::sleep(Duration::from_millis(20));
+                !is_running(pid)
+            })
+        }
+
+        #[test]
+        fn cancel_stops_the_tool_and_its_child_quickly() {
+            let (took, gone) =
+                cancel_a_tool_with_a_child("with-child", "sleep 30 &\necho $!\nwait");
+            assert!(took < STOP_GRACE, "stopped by the polite signal");
+            assert!(gone, "the child is stopped too");
+        }
+
+        #[test]
+        fn a_child_that_ignores_the_polite_signal_is_killed_after_the_grace() {
+            let script = "trap '' TERM\nsleep 30 &\necho $!\nwait";
+            let (took, gone) = cancel_a_tool_with_a_child("stubborn-child", script);
+            assert!(took >= STOP_GRACE, "it was given the grace first");
+            // Well under the child's 30 s, so it was killed rather than left to end.
+            assert!(took < STOP_GRACE + Duration::from_secs(20));
+            assert!(gone, "the child is killed too");
+        }
+
+        #[test]
+        fn what_is_left_once_the_output_closed_is_killed_at_once() {
+            let script = "trap '' TERM\nsleep 30 >/dev/null 2>&1 &\necho $!\nexec >&- 2>&-\nwait";
+            let (took, gone) = cancel_a_tool_with_a_child("closed-output", script);
+            assert!(
+                took < STOP_GRACE,
+                "killed once its output closed, not after the grace"
+            );
+            assert!(gone, "the child is killed too");
+        }
+
+        #[test]
+        fn a_tool_handed_over_after_cancel_is_killed_with_its_child() {
+            let tool = FakeTool::new("late", "sleep 30 &\necho $!\nwait");
+            let mut child = command(tool.program())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut pid = String::new();
+            BufReader::new(child.stdout.take().unwrap())
+                .read_line(&mut pid)
+                .unwrap();
+            let cancel = Cancel::default();
+            cancel.cancel();
+            hand_to_cancel(&cancel, child);
+            let mut child = cancel.0.lock().child.take().unwrap();
+            assert!(!child.wait().unwrap().success(), "the tool was killed");
+            assert!(is_gone_soon(pid.trim()), "the child is killed too");
         }
 
         #[test]
         fn a_tool_that_ends_with_an_error_fails_with_its_reason() {
             let tool = FakeTool::new("fails", "echo bad input >&2\nexit 1");
-            let result = run_to_success(&tool.path(), &[], &Cancel::default(), |_| {}, |_| {});
+            let result = run_to_success(tool.program(), &[], &Cancel::default(), |_| {}, |_| {});
             assert_eq!(
                 result.unwrap_err(),
                 ToolError::Stopped {
@@ -458,7 +647,7 @@ mod tests {
             let ok = FakeTool::new("succeeds", "echo fine");
             let mut lines = Vec::new();
             run_to_success(
-                &ok.path(),
+                ok.program(),
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.to_owned()),
@@ -468,12 +657,56 @@ mod tests {
             assert_eq!(lines, ["fine"]);
         }
 
+        /// The lines `program` writes, run in `work_dir`.
+        fn output_of(program: &str, work_dir: &Path) -> Vec<String> {
+            let mut lines = Vec::new();
+            let program = Program {
+                path: Path::new(program),
+                work_dir,
+            };
+            run(
+                program,
+                &[],
+                &Cancel::default(),
+                |l| lines.push(l.to_owned()),
+                |_| {},
+            )
+            .unwrap();
+            lines
+        }
+
+        #[test]
+        fn a_tool_sees_only_the_allowed_settings() {
+            let work = TempFolder::new("tool-env");
+            let settings = crate::system::tool_env::allowed(&work, std::env::var_os("LANG"));
+            assert!(
+                std::env::vars_os().any(|(name, _)| settings.iter().all(|(n, _)| name != *n)),
+                "the tests run with settings a tool must not see"
+            );
+            let mut seen = output_of("/usr/bin/env", &work);
+            seen.sort();
+            let mut allowed: Vec<String> = settings
+                .into_iter()
+                .map(|(name, value)| format!("{name}={}", value.to_string_lossy()))
+                .collect();
+            allowed.sort();
+            assert_eq!(seen, allowed);
+        }
+
+        #[test]
+        fn a_tool_runs_in_the_work_folder() {
+            let work = TempFolder::new("tool-cwd");
+            let seen = output_of("/bin/pwd", &work);
+            let expected = work.canonicalize().unwrap();
+            assert_eq!(seen, [expected.display().to_string()]);
+        }
+
         #[test]
         fn a_tool_runs_at_the_lower_priority() {
             let tool = FakeTool::new("nice", "ps -o nice= -p $$");
             let mut lines = Vec::new();
             run(
-                &tool.path(),
+                tool.program(),
                 &[],
                 &Cancel::default(),
                 |l| lines.push(l.trim().to_owned()),

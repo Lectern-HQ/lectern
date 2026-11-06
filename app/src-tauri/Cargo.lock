@@ -2147,18 +2147,23 @@ dependencies = [
 
 [[package]]
 name = "lectern"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
+ "core-foundation 0.10.1",
+ "flate2",
  "fs4",
  "lectern-cookie-reader",
  "parking_lot",
  "reqwest",
+ "ring",
  "rustix",
  "rustls",
+ "security-framework",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -2172,8 +2177,8 @@ dependencies = [
 
 [[package]]
 name = "lectern-cookie-reader"
-version = "0.5.0"
-source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?tag=v0.5.0#badabeb61b217925924d0b33bb10da12a073255c"
+version = "0.5.1"
+source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?tag=v0.5.1#12b9ea0e64597f0510688d8a6986fa73c93cd7af"
 dependencies = [
  "aes",
  "aes-gcm",

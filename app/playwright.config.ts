@@ -1,0 +1,29 @@
+import { defineConfig } from "@playwright/test";
+
+import { SMALLEST, WINDOW } from "./e2e/app";
+
+/** Where the end-to-end tests' Vite server listens: not 1420, which `tauri dev` uses. */
+const PORT = 1425;
+
+/**
+ * The end-to-end tests (`e2e/*.spec.ts`): the interface in headless Chromium, served by
+ * Vite, with the Rust side faked (`e2e/harness.ts`). Vitest runs `tests/` and never these.
+ * Every test runs twice: at the size the window opens at, and at the smallest it can be.
+ */
+export default defineConfig({
+  testDir: "e2e",
+  testMatch: "*.spec.ts",
+  fullyParallel: true,
+  forbidOnly: true,
+  reporter: "line",
+  use: { baseURL: `http://localhost:${PORT}` },
+  projects: [
+    { name: "960x640", use: { viewport: WINDOW } },
+    { name: "720x520", use: { viewport: SMALLEST } },
+  ],
+  webServer: {
+    command: `npx vite --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}/e2e/index.html`,
+    reuseExistingServer: false,
+  },
+});

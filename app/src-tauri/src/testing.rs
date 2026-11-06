@@ -5,6 +5,10 @@ pub(crate) mod server;
 
 use std::path::{Path, PathBuf};
 
+/// Taken by the tests that start a job or empty the work folder of the test app, which they
+/// all share: a job holds that folder's lock, so the start's emptying would skip it.
+pub(crate) static TEST_APP_WORK_FOLDER: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 /// A fresh, empty folder under the system's temporary folder, removed when dropped. Use it
 /// like a `Path` (`folder.join("a.wav")`).
 pub(crate) struct TempFolder(PathBuf);
@@ -33,8 +37,14 @@ impl Drop for TempFolder {
     }
 }
 
-/// A stand-in for a real tool: a shell script in its own folder.
-pub(crate) struct FakeTool(TempFolder);
+/// A stand-in for a real tool: a shell script in its own folder, which is also its work
+/// folder.
+pub(crate) struct FakeTool {
+    /// The tool's folder.
+    folder: TempFolder,
+    /// The script, in `folder`.
+    path: PathBuf,
+}
 
 impl FakeTool {
     /// A tool that runs `script` with `/bin/sh`.
@@ -47,12 +57,20 @@ impl FakeTool {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        Self(folder)
+        Self { folder, path }
     }
 
     /// Where the tool's program is.
     pub(crate) fn path(&self) -> PathBuf {
-        self.0.join("tool")
+        self.path.clone()
+    }
+
+    /// The tool to run, in its own folder as the work folder.
+    pub(crate) fn program(&self) -> crate::system::process::Program<'_> {
+        crate::system::process::Program {
+            path: &self.path,
+            work_dir: &self.folder,
+        }
     }
 }
 

@@ -36,11 +36,18 @@ pub struct Model {
 }
 
 impl Model {
-    /// Whether `dir` holds this model, complete. The size is checked, not the SHA-256: the
-    /// hash was checked when the file was downloaded, and reading 1.6 GB at every job
-    /// would be slow. A size check still catches a cut file or one from an older list.
+    /// Whether `dir` holds this model, complete: its size and its SHA-256 are right. The
+    /// file is read once; later checks only compare what identifies that version of the
+    /// file (`system::hashed`), so a job does not read 1.6 GB each time it starts.
     pub fn is_in(&self, dir: &Path) -> bool {
-        std::fs::metadata(dir.join(&self.file)).is_ok_and(|m| m.is_file() && m.len() == self.bytes)
+        super::hashed::matches(&dir.join(&self.file), self.bytes, &self.sha256)
+    }
+
+    /// Whether `dir` may hold this model, as far as is known without reading it: a file of
+    /// the right size, not already found to have another SHA-256 (`system::hashed`). Quick
+    /// enough for the window's first screen; a job still checks with [`Model::is_in`].
+    pub fn may_be_in(&self, dir: &Path) -> bool {
+        super::hashed::may_match(&dir.join(&self.file), self.bytes, &self.sha256)
     }
 }
 
@@ -128,18 +135,27 @@ pub fn search_folders(app_data_dir: &Path, dev_dir: Option<PathBuf>) -> Vec<Path
     super::search_folders(app_data_dir.join("models"), dev_dir)
 }
 
-/// Test helpers: model files of the right size, without their real content.
+/// Test helpers: small model files with a real SHA-256, standing in for the catalog's.
 #[cfg(test)]
 pub(crate) mod fakes {
-    use super::Model;
+    use super::{Model, Role};
+    use crate::system::sha256::hex_of;
     use std::path::Path;
 
-    /// Writes `model` into `dir` as a sparse file of its real size (no disk space used).
-    pub(crate) fn place(dir: &Path, model: &Model) {
-        std::fs::File::create(dir.join(&model.file))
-            .unwrap()
-            .set_len(model.bytes)
-            .unwrap();
+    /// A model for `role` named `file` whose content is `body`, downloaded from `url`.
+    pub(crate) fn model(role: Role, file: &str, url: &str, body: &[u8]) -> Model {
+        Model {
+            role,
+            file: file.into(),
+            url: url.into(),
+            bytes: body.len() as u64,
+            sha256: hex_of(body),
+        }
+    }
+
+    /// Writes `body` into `dir` as the file of `model`.
+    pub(crate) fn place(dir: &Path, model: &Model, body: &[u8]) {
+        std::fs::write(dir.join(&model.file), body).unwrap();
     }
 }
 
@@ -148,55 +164,132 @@ mod tests {
     use super::*;
     use crate::testing::TempFolder;
 
-    /// The catalog's model for `role`.
-    fn model(role: Role) -> &'static Model {
-        for_role(catalog(), role).unwrap()
+    /// The content of the stand-in speech model.
+    const SPEECH: &[u8] = b"speech model";
+    /// The content of the stand-in voice detection model.
+    const VAD: &[u8] = b"vad";
+
+    /// Small stand-ins for the two models: speech, then voice detection.
+    fn stand_ins() -> [Model; 2] {
+        [
+            fakes::model(Role::Speech, "speech.bin", "", SPEECH),
+            fakes::model(Role::VoiceDetection, "vad.bin", "", VAD),
+        ]
     }
 
-    /// A scratch folder holding these models, at their real size.
-    fn folder(name: &str, models: &[&Model]) -> TempFolder {
+    /// A scratch folder holding the first `count` stand-ins, with their right content.
+    fn folder(name: &str, count: usize) -> TempFolder {
         let dir = TempFolder::new(&format!("models-{name}"));
-        for model in models {
-            fakes::place(&dir, model);
+        for (model, body) in stand_ins().iter().zip([SPEECH, VAD]).take(count) {
+            fakes::place(&dir, model, body);
         }
         dir
     }
 
     #[test]
     fn the_first_folder_with_every_model_is_used() {
-        let (speech, vad) = (model(Role::Speech), model(Role::VoiceDetection));
-        let half = folder("half", &[speech]);
-        let full = folder("full", &[speech, vad]);
-        let models = locate_in(&[half.to_path_buf(), full.to_path_buf()]).unwrap();
+        let [speech, vad] = stand_ins();
+        let half = folder("half", 1);
+        let full = folder("full", 2);
+        let models = locate(&[half.to_path_buf(), full.to_path_buf()], &stand_ins()).unwrap();
         assert_eq!(models.speech, full.join(&speech.file));
         assert_eq!(models.voice_detection, full.join(&vad.file));
     }
 
     #[test]
     fn a_model_of_the_wrong_size_does_not_count() {
-        let (speech, vad) = (model(Role::Speech), model(Role::VoiceDetection));
-        let dir = folder("cut", &[speech, vad]);
-        std::fs::File::options()
-            .write(true)
-            .open(dir.join(&speech.file))
-            .unwrap()
-            .set_len(10)
-            .unwrap();
+        let [speech, vad] = stand_ins();
+        let dir = folder("cut", 2);
+        fakes::place(&dir, &speech, &SPEECH[..3]);
         assert!(!speech.is_in(&dir));
         assert!(vad.is_in(&dir));
-        assert!(locate_in(&[dir.to_path_buf()]).is_err());
+        assert!(locate(&[dir.to_path_buf()], &stand_ins()).is_err());
+    }
+
+    #[test]
+    fn a_model_of_the_right_size_but_another_sha256_does_not_count() {
+        let [speech, _] = stand_ins();
+        let dir = folder("other-hash", 0);
+        let other = vec![b'x'; SPEECH.len()];
+        fakes::place(&dir, &speech, &other);
+        assert!(!speech.is_in(&dir));
+    }
+
+    #[test]
+    fn a_model_changed_after_its_check_is_checked_again() {
+        let [speech, _] = stand_ins();
+        let dir = folder("changed", 1);
+        assert!(speech.is_in(&dir), "checked and remembered");
+        let path = dir.join(&speech.file);
+        let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+        std::fs::write(&path, vec![b'x'; SPEECH.len()]).unwrap();
+        // Same size and modified time as the checked file: only its change time differs.
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(modified).unwrap();
+        assert!(!speech.is_in(&dir));
+    }
+
+    #[test]
+    fn a_model_replaced_after_its_check_is_checked_again() {
+        let [speech, _] = stand_ins();
+        let dir = folder("replaced", 1);
+        assert!(speech.is_in(&dir));
+        let other = dir.join("other.bin");
+        std::fs::write(&other, vec![b'x'; SPEECH.len()]).unwrap();
+        std::fs::rename(&other, dir.join(&speech.file)).unwrap();
+        assert!(!speech.is_in(&dir));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_in_a_models_place_is_refused_without_waiting() {
+        let [speech, _] = stand_ins();
+        let dir = folder("pipe", 0);
+        let made = std::process::Command::new("/usr/bin/mkfifo")
+            .arg(dir.join(&speech.file))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let (sent, answer) = std::sync::mpsc::channel();
+        let path = dir.to_path_buf();
+        std::thread::spawn(move || sent.send(speech.is_in(&path)));
+        let found = answer.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(
+            found,
+            Ok(false),
+            "answered at once, without opening the pipe"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_a_models_place_is_refused() {
+        let [speech, _] = stand_ins();
+        let dir = folder("link", 0);
+        let elsewhere = TempFolder::new("models-link-target");
+        fakes::place(&elsewhere, &speech, SPEECH);
+        std::os::unix::fs::symlink(elsewhere.join(&speech.file), dir.join(&speech.file)).unwrap();
+        assert!(!speech.is_in(&dir));
+    }
+
+    #[test]
+    fn a_folder_is_not_a_model() {
+        let [speech, _] = stand_ins();
+        let dir = folder("folder", 0);
+        std::fs::create_dir(dir.join(&speech.file)).unwrap();
+        assert!(!speech.is_in(&dir));
     }
 
     #[test]
     fn a_list_without_a_role_finds_nothing() {
-        let vad = model(Role::VoiceDetection);
-        let dir = folder("no-speech", &[vad]);
-        assert!(locate(&[dir.to_path_buf()], std::slice::from_ref(vad)).is_err());
+        let [_, vad] = stand_ins();
+        let dir = folder("no-speech", 2);
+        assert!(locate(&[dir.to_path_buf()], std::slice::from_ref(&vad)).is_err());
     }
 
     #[test]
     fn missing_models_say_where_they_were_looked_for() {
-        let empty = folder("empty", &[]);
+        let empty = folder("empty", 0);
         let err = locate_in(&[empty.to_path_buf()]).err().unwrap().to_string();
         assert!(err.starts_with("the speech model is not installed yet"));
         assert!(err.contains(&empty.display().to_string()));

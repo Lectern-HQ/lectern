@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Entitlements for the app and its bundled tools, all signed with the hardened runtime.
-  disable-library-validation: yt-dlp is a PyInstaller program that unpacks a Python
-  library signed by yt-dlp's developers and loads it; with library validation on, macOS
-  refuses it ("different Team IDs"). Tauri signs every binary with this one file.
+  Entitlements for the app, ffmpeg and whisper-cli, which Tauri signs with the hardened
+  runtime. None: library validation stays on, so these programs load only libraries signed
+  by Apple or by the app's own team, never one a setting or a folder points them to.
+  yt-dlp, a folder of programs and libraries, is signed by app/sidecars/build.mjs the same
+  way, also with no entitlements.
 -->
 <plist version="1.0">
-<dict>
-  <key>com.apple.security.cs.disable-library-validation</key>
-  <true/>
-</dict>
+<dict/>
 </plist>

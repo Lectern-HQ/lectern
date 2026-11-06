@@ -3,7 +3,8 @@
 # repository). Git runs it before each push once `git config core.hooksPath .githooks` is set.
 #
 # The interface tests include the rules on doc comments, function length and arguments,
-# and duplicated code; clippy checks the same limits for Rust (clippy.toml).
+# and duplicated code; clippy checks the same limits for Rust (clippy.toml). The end-to-end
+# tests (app/e2e) click through the interface in headless Chromium with Rust faked.
 # Words that must never appear can be listed, one per line, in a file outside the
 # repository named by `git config lectern.wordsFile`.
 set -e
@@ -11,12 +12,14 @@ root=${0:A:h}/..
 cd $root/app
 npm run check
 npx vitest run --coverage
+npx playwright test
 npm run build
 cd $root/app/src-tauri
 cargo fmt --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 cd $root
+node --test scripts/latest-json.test.mjs scripts/site-plans.test.mjs
 dash=$(printf '\xe2\x80\x94')
 if git grep -n $dash -- . ':!*.lock'; then
   print -u2 "No em dashes: replace the ones above."

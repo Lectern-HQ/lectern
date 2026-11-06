@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use super::SavedFiles;
+use super::{SavedFiles, kept_name};
+use crate::system::new_file;
 
 /// The title used when the site gives none, or none of it is safe in a file name.
 pub const FALLBACK_TITLE: &str = "lecture";
@@ -34,17 +35,25 @@ pub fn safe_name(title: &str) -> String {
     }
 }
 
-/// `<date> <title>`, with ` (2)`, ` (3)`... added if a transcript with that name exists.
-pub fn file_stem(out_dir: &Path, date: &str, title: &str) -> String {
+/// `<date> <title>`, with ` (2)`, ` (3)`... added if one of that name's files is taken (see
+/// [`new_file::is_taken`]), or the name `recording` would be kept under is (`recording` is
+/// the one the user keeps, if any), so keeping it never fails once the transcript is saved.
+pub fn file_stem(out_dir: &Path, date: &str, title: &str, recording: Option<&Path>) -> String {
     let base = format!("{date} {}", safe_name(title));
-    let taken = |stem: &str| {
+    free_stem(&base, |stem| {
+        let kept = recording.map(|media| out_dir.join(kept_name(media, stem)));
         SavedFiles::at(out_dir, stem)
             .all()
-            .iter()
-            .any(|p| p.exists())
-    };
-    if !taken(&base) {
-        return base;
+            .into_iter()
+            .chain(kept.as_deref())
+            .any(new_file::is_taken)
+    })
+}
+
+/// `base`, or `base (2)`, `base (3)`... : the first that `taken` says is free.
+pub fn free_stem(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(base) {
+        return base.to_owned();
     }
     (2..)
         .map(|n| format!("{base} ({n})"))

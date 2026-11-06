@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryRow, Transcript } from "../src/api/tauri";
 import { useHistory } from "../src/hooks/useHistory";
 import { HistoryScreen } from "../src/screens/HistoryScreen";
+import { HISTORY_ROWS, transcriptOf } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -11,29 +12,9 @@ vi.mock("@tauri-apps/api/core", async () => {
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
 
-const ROWS: HistoryRow[] = [
-  { id: 2, title: "Macroeconomics II, Lecture 7", language: "en", date: "2026-10-13", duration: 6300 },
-  { id: 1, title: "Droit des obligations, cours 5", language: "fr", date: "2026-10-02", duration: 7320 },
-];
-
-/** The transcript Rust sends back for a row. */
+/** The transcript Rust sends back for the row with `id`. */
 function opened(id: number): Transcript {
-  const row = ROWS.find((r) => r.id === id)!;
-  return {
-    title: row.title,
-    language: row.language,
-    silences: [],
-    segments: [],
-    fileName: `${row.date} ${row.title}.txt`,
-    media: null,
-    passages: [{ kind: "paragraph", start: 0, clock: "0:00:00", text: "Bonjour." }],
-    text: `[0:00:00] ${row.title}\n`,
-    date: row.date,
-    duration: row.duration,
-    folder: "~/Documents/Lectern Transcripts",
-    historyId: id,
-    historyError: null,
-  };
+  return transcriptOf(HISTORY_ROWS.find((r) => r.id === id)!);
 }
 
 const writeText = vi.fn(async () => undefined);
@@ -45,10 +26,10 @@ function Area() {
 
 beforeEach(() => {
   fake.handlers.clear();
-  fake.handlers.set("history_rows", () => ROWS);
+  fake.handlers.set("history_rows", () => HISTORY_ROWS);
   fake.handlers.set("open_history", (args) => opened(args.id as number));
-  fake.handlers.set("delete_history", (args) => ROWS.filter((r) => r.id !== args.id));
-  fake.handlers.set("export_transcript", () => "~/Desktop/a.srt");
+  fake.handlers.set("delete_history", (args) => HISTORY_ROWS.filter((r) => r.id !== args.id));
+  fake.handlers.set("export_transcript", () => "~/Downloads/a.srt");
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 });
 
@@ -70,6 +51,13 @@ describe("the History screen", () => {
     expect(first.getByText("English")).toBeTruthy();
     expect(first.getByText("1h 45min")).toBeTruthy();
     expect(within(row("Droit des obligations, cours 5")).getByText("French")).toBeTruthy();
+  });
+
+  it("gives each row's icon buttons a tooltip with the short word of their label", async () => {
+    render(<Area />);
+    await screen.findByRole("button", { name: "Macroeconomics II, Lecture 7" });
+    const icons = within(row("Macroeconomics II, Lecture 7")).getAllByRole("button").slice(1);
+    expect(icons.map((icon) => icon.getAttribute("title"))).toEqual(["Open", "Copy", "Download", "Delete"]);
   });
 
   it("finds a transcript by its title and says when none matches", async () => {
@@ -100,7 +88,7 @@ describe("the History screen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Export Macroeconomics II, Lecture 7" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /\.srt/ }));
-    expect(await screen.findByText("Exported to ~/Desktop/a.srt.")).toBeTruthy();
+    expect(await screen.findByText("Exported to ~/Downloads/a.srt.")).toBeTruthy();
     expect(invoke).toHaveBeenLastCalledWith("export_transcript", { format: "srt", id: 2 });
   });
 
@@ -160,7 +148,7 @@ describe("the History screen", () => {
     fake.handlers.set("history_rows", () => new Promise<HistoryRow[]>((resolve) => (send = resolve)));
     render(<Area />);
     expect(await screen.findByText("Loading your transcripts…")).toBeTruthy();
-    await act(async () => send(ROWS));
+    await act(async () => send(HISTORY_ROWS));
     expect(await screen.findByRole("button", { name: "Macroeconomics II, Lecture 7" })).toBeTruthy();
     expect(screen.queryByText("Loading your transcripts…")).toBeNull();
   });
@@ -169,7 +157,7 @@ describe("the History screen", () => {
     fake.handlers.set("history_rows", () => Promise.reject("History could not be read: bad"));
     render(<Area />);
     expect(await screen.findByText("History could not be read")).toBeTruthy();
-    fake.handlers.set("history_rows", () => ROWS);
+    fake.handlers.set("history_rows", () => HISTORY_ROWS);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("button", { name: "Macroeconomics II, Lecture 7" })).toBeTruthy();
   });

@@ -79,6 +79,44 @@ pub fn break_skipped(minutes: u32) -> String {
         .replace("{minutes}", &minutes.to_string())
 }
 
+/// `app/shared/plans.json`: only the pages Rust opens; the window reads the rest.
+#[derive(Debug, Deserialize)]
+struct Plans {
+    /// The page where a buyer manages or cancels a Monthly or Yearly plan.
+    manage: String,
+    /// The plans, each with its payment page.
+    plans: Vec<PlanPage>,
+}
+
+/// One plan's payment page.
+#[derive(Debug, Deserialize)]
+struct PlanPage {
+    /// The plan's id, for example `yearly`.
+    id: String,
+    /// Its payment page.
+    link: String,
+}
+
+/// The plans and their pages, parsed once from the file built into the app.
+static PLANS: LazyLock<Plans> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/plans.json"),
+        "app/shared/plans.json",
+    )
+});
+
+/// The page `page` names: a plan's id (its payment page) or `manage`, if it is one.
+pub fn plan_page(page: &str) -> Option<&'static str> {
+    if page == "manage" {
+        return Some(&PLANS.manage);
+    }
+    PLANS
+        .plans
+        .iter()
+        .find(|p| p.id == page)
+        .map(|p| p.link.as_str())
+}
+
 /// Every language the app offers, in the picker's order.
 pub fn languages() -> &'static [Language] {
     &LANGUAGES.languages
@@ -91,6 +129,17 @@ pub fn is_offered_language(code: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_plan_page_is_https_on_a_known_host() {
+        for page in ["monthly", "yearly", "lifetime", "manage"] {
+            let link = super::plan_page(page).unwrap();
+            let ok = link.starts_with("https://buy.stripe.com/")
+                || link.starts_with("https://billing.stripe.com/");
+            assert!(ok, "{page}: {link}");
+        }
+        assert_eq!(super::plan_page("weekly"), None);
+    }
+
     #[test]
     fn the_break_line_comes_from_the_shared_words() {
         assert_eq!(super::break_skipped(17), "Break skipped, 17 min");
@@ -106,11 +155,71 @@ mod tests {
         id: String,
     }
 
-    /// One entry of `app/shared/failures.json`; only the kind matters here.
+    /// One entry of `app/shared/failures.json`: its kind and the texts that name fields.
     #[derive(Deserialize)]
     struct Failure {
         /// The kind, as `JobFailure` is tagged in JSON.
         kind: String,
+        /// The banner's first line.
+        title: String,
+        /// The explanation.
+        body: String,
+        /// The failed step's short reason, if the entry has one.
+        step: Option<String>,
+    }
+
+    impl Failure {
+        /// The `{field}` names in the title, the body and the step, in that order.
+        fn fields(&self) -> Vec<&str> {
+            [Some(&self.title), Some(&self.body), self.step.as_ref()]
+                .into_iter()
+                .flatten()
+                .flat_map(|text| placeholders(text))
+                .collect()
+        }
+    }
+
+    /// The `{field}` names in `text`, in order.
+    fn placeholders(text: &str) -> Vec<&str> {
+        text.split('{')
+            .skip(1)
+            .filter_map(|rest| rest.split_once('}').map(|(name, _)| name))
+            .filter(|name| {
+                !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+            .collect()
+    }
+
+    /// The fields any text may name without the failure sending them: the shared phrases of
+    /// `app/shared/words.json` and the app's name, as `PHRASES` in `src/job/messages.ts` fills
+    /// them.
+    fn global_fields() -> Vec<String> {
+        let words: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../../shared/words.json")).unwrap();
+        words
+            .into_iter()
+            .map(|(name, _)| name)
+            .chain(["app".to_owned()])
+            .collect()
+    }
+
+    /// `kind.field` for each field `text` names that `failure` sends; fails if it names one
+    /// that is neither sent nor global.
+    fn sent_fields(failure: &JobFailure, text: &Failure, globals: &[String]) -> Vec<String> {
+        let sent = serde_json::to_value(failure).unwrap();
+        assert_eq!(sent["kind"], text.kind.as_str());
+        text.fields()
+            .into_iter()
+            .filter(|field| !globals.iter().any(|global| global == field))
+            .map(|field| {
+                assert!(
+                    sent.get(field).is_some(),
+                    "failures.json {}: {{{field}}} is not a field Rust sends in {sent}",
+                    text.kind
+                );
+                format!("{}.{field}", text.kind)
+            })
+            .collect()
     }
 
     /// One `JobFailure` of each kind, in the order of the shared list.
@@ -146,6 +255,9 @@ mod tests {
             },
             JobFailure::UnsupportedSite,
             JobFailure::ProtectedStream,
+            JobFailure::UnsupportedStream,
+            JobFailure::TooBig { max_bytes: 0 },
+            JobFailure::TooLong { max_hours: 0 },
             JobFailure::DiskFull,
             JobFailure::NotEnoughSpace {
                 needed_bytes: 0,
@@ -158,6 +270,7 @@ mod tests {
             JobFailure::ModelDownloadFailed {
                 detail: String::new(),
             },
+            JobFailure::NoPlan,
             JobFailure::Cancelled,
             JobFailure::other(""),
         ]
@@ -192,14 +305,46 @@ mod tests {
                 | JobFailure::CookiesFileUnusable { .. }
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream
+                | JobFailure::UnsupportedStream
+                | JobFailure::TooBig { .. }
+                | JobFailure::TooLong { .. }
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::ToolMissing { .. }
                 | JobFailure::ModelMissing
                 | JobFailure::ModelDownloadFailed { .. }
+                | JobFailure::NoPlan
                 | JobFailure::Cancelled
                 | JobFailure::Other { .. } => {}
             }
+        }
+    }
+
+    #[test]
+    fn every_field_a_failure_text_names_is_one_rust_sends() {
+        let texts: Vec<Failure> =
+            serde_json::from_str(include_str!("../../shared/failures.json")).unwrap();
+        let globals = global_fields();
+        let failures = every_failure();
+        assert_eq!(failures.len(), texts.len());
+        let checked: Vec<String> = failures
+            .iter()
+            .zip(&texts)
+            .flat_map(|(failure, text)| sent_fields(failure, text, &globals))
+            .collect();
+        for field in [
+            "notLoggedIn.host",
+            "tooBig.maxBytes",
+            "tooLong.maxHours",
+            "notEnoughSpace.neededBytes",
+            "notEnoughSpace.freeBytes",
+            "toolMissing.tool",
+            "modelDownloadFailed.detail",
+        ] {
+            assert!(
+                checked.iter().any(|c| c == field),
+                "{field} was not checked"
+            );
         }
     }
 

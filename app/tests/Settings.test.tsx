@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { BrowserChoice, GeneralSettings } from "../src/api/tauri";
+import { APP_VERSION } from "../src/job/messages";
+import { GENERAL, MODELS_INSTALLED, NOT_A_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -23,11 +25,11 @@ beforeEach(() => {
     ],
     guess: "safari",
   };
-  general = { language: null, outputFolder: "~/Documents/Lectern Transcripts", keepMedia: false, deleteDropped: null };
+  general = GENERAL;
   fake.handlers.clear();
-  fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
+  fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
-  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
+  fake.handlers.set("check_link", () => NOT_A_LINK);
   fake.handlers.set("browsers", () => choice);
   fake.handlers.set("choose_browser", (args) => (choice = { ...choice, chosen: args.id as string }));
   fake.handlers.set("general_settings", () => general);
@@ -186,7 +188,8 @@ describe("Settings", () => {
     const panel = screen.getByRole("tabpanel", { name: "Privacy" });
     expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
     expect(within(panel).getByText("The recording, the audio or the transcript.")).toBeTruthy();
-    expect(within(panel).queryByText(/licence/i)).toBeNull();
+    expect(within(panel).getByText("Your licence key, checked on this computer.")).toBeTruthy();
+    expect(within(panel).getByText(/apart from a Monthly or Yearly plan's licence id/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
   });
@@ -204,18 +207,28 @@ describe("Settings", () => {
     expect(screen.queryByRole("region", { name: "Updates" })).toBeNull();
   });
 
-  it("checks for updates again when asked, and says what it found", async () => {
+  it("names the version, shows the check while it runs, and says what it found", async () => {
     let answer: () => unknown = () => ({ kind: "upToDate" });
     fake.handlers.set("check_update", () => answer());
     await openSettings();
     const card = await screen.findByRole("region", { name: "Updates" });
-    expect(await within(card).findByText("Lectern is up to date.")).toBeTruthy();
-    answer = () => Promise.reject(new Error("offline"));
+    expect(await within(card).findByText(`Lectern ${APP_VERSION} is up to date.`)).toBeTruthy();
+    expect(within(card).getByText(/^Last checked today at \d\d:\d\d\.$/)).toBeTruthy();
+    let fail: ((reason: unknown) => void) | undefined;
+    answer = () => new Promise((_, reject) => (fail = reject));
     fireEvent.click(within(card).getByRole("button", { name: "Check for updates" }));
-    expect(await within(card).findByText("The check did not work. Try again later.")).toBeTruthy();
-    answer = () => ({ kind: "available", version: "0.2.0" });
-    fireEvent.click(within(card).getByRole("button", { name: "Check for updates" }));
-    expect(await within(card).findByText(/Lectern 0\.2\.0 is available\./)).toBeTruthy();
+    expect(within(card).getByRole("status").textContent).toBe("Checking for updates...");
+    expect(within(card).getByRole("button", { name: "Check for updates" }).hasAttribute("disabled")).toBe(true);
+    await waitFor(() => expect(fail).toBeDefined());
+    fail?.(new Error("offline"));
+    const failed = "Lectern could not check for updates. Check your internet connection, then try again.";
+    expect(await within(card).findByText(failed)).toBeTruthy();
+    expect(within(card).queryByText(/Last checked/)).toBeNull();
+    answer = () => ({ kind: "available", version: "9.0.0" });
+    fireEvent.click(within(card).getByRole("button", { name: "Retry" }));
+    expect(await within(card).findByText(/Lectern 9\.0\.0 is available\./)).toBeTruthy();
+    expect(within(card).getByText(`Lectern ${APP_VERSION}`)).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Check again" })).toBeTruthy();
     fake.handlers.set("install_update", () => new Promise(() => undefined));
     fireEvent.click(within(card).getByRole("button", { name: "Install and restart" }));
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());

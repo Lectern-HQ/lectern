@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { historyRows, type GeneralSettings, type Transcript } from "../api/tauri";
-import type { View } from "../components/AppShell";
+import { LicenceNotice } from "../components/LicenceNotice";
+import { NeedsPlan } from "../components/NeedsPlan";
 import { RecentList } from "../components/RecentList";
 import { UpdateBanner } from "../components/UpdateBanner";
 import type { Drops } from "../hooks/useDrops";
 import { useLoaded } from "../hooks/useLoaded";
 import type { useJob } from "../hooks/useJob";
+import type { Licence } from "../hooks/useLicence";
 import type { Updates } from "../hooks/useUpdate";
+import type { ViewState } from "../hooks/useView";
 import { ProgressScreen } from "./ProgressScreen";
 import { TranscribeScreen } from "./TranscribeScreen";
 import { TranscriptScreen } from "./TranscriptScreen";
@@ -26,44 +29,35 @@ interface Props {
   onBackToStart: () => void;
   /** The app's updates, shown above the main screen when one is published. */
   updates?: Updates;
-  /** Goes to another screen: History for See all. */
-  onNavigate: (view: View) => void;
-  /** Goes to Settings' Browser tab, to choose another browser. */
-  onChangeBrowser: () => void;
+  /** The screen shown: History for See all, Settings to change the browser or enter a key, Plans. */
+  views: ViewState;
   /** The chosen browser's name. */
   browser?: string;
+  /** The licence, for the free lectures line, the notice and Transcribe without a plan. */
+  licence?: Licence;
 }
 
 /** The Transcribe area: the main screen, the running job, or a transcript. A job's
  *  transcript stays open only for the job it belongs to. After a failed login, "Log in
  *  with a cookies.txt instead" comes back to the main screen with the link and the guide. */
 export function MainArea(props: Props) {
-  const { jobs, general, drops, onDeleteDropped, onBackToStart, onNavigate, onChangeBrowser, browser, updates } = props;
-  const { state, start, cancel, retry } = jobs;
+  const { jobs, general, drops, onDeleteDropped, onBackToStart, views, browser, updates, licence } = props;
+  const { state, start } = jobs;
   const [readingJob, setReadingJob] = useState<string>();
   const [guideFor, setGuideFor] = useState<string>();
   const [past, setPast] = useState<Transcript>();
   const rows = useLoaded(state ? undefined : "recent", historyRows);
+  // Rust refused the job, so the window's licence was out of date: load it to say why, once
+  // for each refused job.
+  const refusedJob = state?.job.failure?.kind === "noPlan" ? state.job.id : undefined;
+  const reload = licence?.refresh;
+  useEffect(() => {
+    if (refusedJob) reload?.();
+  }, [refusedJob, reload]);
   if (state?.transcript && readingJob === state.job.id) {
     return <TranscriptScreen transcript={state.transcript} ready onBack={onBackToStart} />;
   }
-  if (state) {
-    return (
-      <ProgressScreen
-        job={state.job}
-        transcript={state.transcript}
-        onCancel={cancel}
-        onDone={onBackToStart}
-        onRetry={retry}
-        onFailureAction={(action) => {
-          if (action === "chooseBrowser") return onChangeBrowser();
-          setGuideFor(state.job.source);
-          onBackToStart();
-        }}
-        onOpen={() => setReadingJob(state.job.id)}
-      />
-    );
-  }
+  if (state) return runningJob(props, setGuideFor, setReadingJob);
   if (past) return <TranscriptScreen transcript={past} onBack={() => setPast(undefined)} />;
   return (
     <TranscribeScreen
@@ -78,11 +72,54 @@ export function MainArea(props: Props) {
       deleteDropped={general?.deleteDropped}
       onDeleteDropped={onDeleteDropped}
       browser={browser}
-      onChangeBrowser={onChangeBrowser}
+      onChangeBrowser={views.openBrowserSettings}
       firstVisit={rows?.length === 0}
-      banner={updates && <UpdateBanner updates={updates} />}
+      banner={
+        <>
+          {updates && <UpdateBanner updates={updates} />}
+          {licence && <LicenceNotice licence={licence} />}
+        </>
+      }
+      licence={licence?.licence ?? undefined}
+      onSeePlans={views.openPlans}
+      onEnterKey={views.openLicenceSettings}
+      onReloadLicence={licence?.refresh}
+      reloadingLicence={licence?.refreshing}
     >
-      <RecentList rows={rows} onRead={setPast} onSeeAll={() => onNavigate("history")} />
+      <RecentList rows={rows} onRead={setPast} onSeeAll={() => views.navigate("history")} />
     </TranscribeScreen>
+  );
+}
+
+/** The running job's screen. After a failed login, its action opens Settings to choose a
+ *  browser (`chooseBrowser`), or goes back with the link and the cookies.txt guide. After
+ *  Rust refused the job for want of a plan, the licence says why; Try again runs it again. */
+function runningJob(props: Props, setGuideFor: (link: string) => void, setReadingJob: (id: string) => void) {
+  const { state, cancel, retry } = props.jobs;
+  if (!state) return null;
+  const view = props.licence?.licence;
+  const needsPlan = view && !view.mayTranscribe && (
+    <NeedsPlan
+      licence={view}
+      onSeePlans={props.views.openPlans}
+      onEnterKey={props.views.openLicenceSettings}
+      onTryAgain={retry}
+    />
+  );
+  return (
+    <ProgressScreen
+      job={state.job}
+      transcript={state.transcript}
+      onCancel={cancel}
+      onDone={props.onBackToStart}
+      onRetry={retry}
+      onFailureAction={(action) => {
+        if (action === "chooseBrowser") return props.views.openBrowserSettings();
+        setGuideFor(state.job.source);
+        props.onBackToStart();
+      }}
+      onOpen={() => setReadingJob(state.job.id)}
+      needsPlan={needsPlan || undefined}
+    />
   );
 }

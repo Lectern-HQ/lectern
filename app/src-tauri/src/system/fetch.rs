@@ -9,10 +9,9 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::time::Duration;
 
-use sha2::{Digest, Sha256};
-
 use crate::system::http::{Client, Head};
 use crate::system::process::Cancel;
+use crate::system::sha256::Sha256;
 /// A download that sends nothing for this long has stalled.
 const IDLE_LIMIT: Duration = if cfg!(test) {
     Duration::from_secs(1)
@@ -125,20 +124,7 @@ impl Download<'_> {
     /// the whole file without reading it twice.
     fn hash_what_is_there(&mut self, cancel: &Cancel) -> Result<(), FetchError> {
         self.file.seek(SeekFrom::Start(0))?;
-        let mut left = self.have;
-        let mut buffer = vec![0; HASH_CHUNK];
-        while left > 0 {
-            if cancel.is_cancelled() {
-                return Err(FetchError::Cancelled);
-            }
-            let n = self.file.read(&mut buffer)?;
-            if n == 0 {
-                break;
-            }
-            let n = n.min(left as usize);
-            self.hasher.update(&buffer[..n]);
-            left -= n as u64;
-        }
+        hash_start(&mut self.file, self.have, &mut self.hasher, cancel)?;
         self.file.seek(SeekFrom::Start(self.have))?;
         Ok(())
     }
@@ -193,7 +179,7 @@ impl Download<'_> {
     /// Checks size and SHA-256 and makes sure the file is on disk; deletes a file that
     /// does not match.
     fn finish(self, part: &Path) -> Result<(), FetchError> {
-        let hash = format!("{:x}", self.hasher.finalize());
+        let hash = self.hasher.hex();
         if self.have != self.expected.bytes || hash != self.expected.sha256 {
             drop(self.file);
             std::fs::remove_file(part)?;
@@ -202,6 +188,31 @@ impl Download<'_> {
         self.file.sync_all()?;
         Ok(())
     }
+}
+
+/// Adds the first `bytes` bytes of `reader` to `hasher`, a chunk at a time, and stops at
+/// once on Cancel. Returns how many it added: fewer when `reader` ends first.
+pub fn hash_start(
+    reader: &mut impl Read,
+    bytes: u64,
+    hasher: &mut Sha256,
+    cancel: &Cancel,
+) -> Result<u64, FetchError> {
+    let mut left = bytes;
+    let mut buffer = vec![0; HASH_CHUNK];
+    while left > 0 {
+        if cancel.is_cancelled() {
+            return Err(FetchError::Cancelled);
+        }
+        let n = reader.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        let n = n.min(left as usize);
+        hasher.update(&buffer[..n]);
+        left -= n as u64;
+    }
+    Ok(bytes - left)
 }
 
 /// The byte the server's reply starts at, given that `have` bytes were asked to be
@@ -245,7 +256,7 @@ mod tests {
 
     /// The SHA-256 of `bytes` in lower case hex.
     fn sha256(bytes: &[u8]) -> String {
-        format!("{:x}", Sha256::digest(bytes))
+        crate::system::sha256::hex_of(bytes)
     }
 
     /// Downloads `body` from `server` into `part`; returns the result and each progress.

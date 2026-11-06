@@ -10,7 +10,7 @@ The app runs three programs: yt-dlp (download), ffmpeg (audio) and whisper.cpp (
 
 The window (TypeScript) never starts a program and has no shell or file system permission. It calls a few named commands on the Rust side (start a job, cancel it), and the Rust side starts the tools, follows their progress and reports it back.
 
-Tools are found next to the app's own program, where the bundle puts them. Release builds never look on `PATH`, so a program with the same name elsewhere on the computer is never used. Development builds may use `PATH`.
+Tools are found where the bundle puts them: next to the app's own program, or, for a tool shipped as a folder of files (yt-dlp), in a folder of its own in the bundle's `Resources`. Release builds never look on `PATH`, so a program with the same name elsewhere on the computer is never used. Development builds may use `PATH`.
 
 ## Consequences
 

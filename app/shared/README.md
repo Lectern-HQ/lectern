@@ -7,6 +7,9 @@ lives here once and both sides read it, so adding an entry is a change to one fi
 |---|---|---|
 | `languages.json` | `src/job/languages.ts`: the language picker and its default | `src-tauri/src/shared.rs`: the languages a job accepts |
 | `steps.json` | `src/job/model.ts`: step order, labels, progress weights, and what each step's progress counts (`unit`: bytes, seconds of audio, or a share from 0 to 1) | `src-tauri/src/shared.rs`: a test that `StepId` has the same steps, in order |
-| `words.json` | `src/job/messages.ts`: phrases said in more than one place (the Full Disk Access warning, the skipped break) | `src-tauri/src/shared.rs`: the skipped break's line in the `.txt` |
+| `words.json` | `src/job/messages.ts`: phrases said in more than one place (the Full Disk Access warning, the skipped break, what stays when no plan covers a lecture); `failures.json` names them as `{field}` too | `src-tauri/src/shared.rs`: the skipped break's line in the `.txt` |
 | `exports.json` | `src/job/exports.ts`: the Export menu and the subtitle formats on the finished screen | `src-tauri/src/shared.rs`: the formats an export may ask for (`SavedFiles::exported`), with a test that each has its file |
 | `failures.json` | `src/job/failures.ts`: what the window says for each reason a job stopped, and whether it offers Retry | `src-tauri/src/shared.rs`: a test that `JobFailure` has the same kinds |
+| `plans.json` | `src/job/plans.ts`: the Plans screen (names, prices from `amount` in `currency`, notes, with the yearly note's `{perMonth}` and `{saving}` worked out from the amounts) and the plan names in Settings | `src-tauri/src/shared.rs`: the pages Buy and Manage open (`plan_page`), never sent by the window |
+
+`scripts/publish-update.sh` also copies `plans.json` (without the payment links) and `languages.json` into the website, as `src/content/app-plans.json` and `src/content/app-languages.json`, so the site's prices, plan notes, VAT note, support address, portal link and languages are the app's.

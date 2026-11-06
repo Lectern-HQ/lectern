@@ -43,6 +43,10 @@ pub struct Transcript {
     /// Why History may not find a new transcript after the output folder changes: its folder
     /// could not be remembered. The files are saved either way.
     pub history_error: Option<String>,
+    /// What did not work after the files were saved, in words for the window: the recording
+    /// could not be kept, or the work folder could not be emptied. The transcript is saved
+    /// either way.
+    pub warnings: Vec<String>,
 }
 
 /// What a transcript is made from: what Lectern knows about it, and the saved files.
@@ -77,7 +81,14 @@ impl Transcript {
             segments: saved.segments,
             silences: saved.silences,
             history_error: None,
+            warnings: Vec::new(),
         }
+    }
+
+    /// This transcript with `warnings` (none, one or several) added to its warnings.
+    pub fn warned(self, warnings: impl IntoIterator<Item = String>) -> Self {
+        let warnings = self.warnings.into_iter().chain(warnings).collect();
+        Self { warnings, ..self }
     }
 }
 
@@ -130,5 +141,11 @@ mod tests {
         assert!(transcript.text.contains("Hello."));
         assert_eq!(transcript.history_id, 3);
         assert_eq!(transcript.history_error, None);
+        assert!(transcript.warnings.is_empty());
+        let warned = transcript.warned(None).warned(Some("first".into()));
+        assert_eq!(
+            warned.warned(Some("second".into())).warnings,
+            ["first", "second"]
+        );
     }
 }
