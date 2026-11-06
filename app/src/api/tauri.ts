@@ -28,8 +28,18 @@ export type LinkCheck =
   | ({ kind: "usable" } & LoginStatus)
   | {
       kind: "unusable";
-      /** Why, for example "only https links are accepted". */
-      problem: string;
+      /** Why, as a kind the window words. */
+      problem: LinkProblem;
+    };
+
+/** Why a pasted link cannot be used (`LinkProblem` in `app/src-tauri/src/steps/session.rs`):
+ *  text that is no web address, or an address the cookie library refuses, with its reason. */
+export type LinkProblem =
+  | { kind: "notALink" }
+  | {
+      kind: "refused";
+      /** The library's reason, for example "only https links are accepted". */
+      reason: string;
     };
 
 /** One installed browser the user can choose. */

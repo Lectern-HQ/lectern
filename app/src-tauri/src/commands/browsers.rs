@@ -90,7 +90,9 @@ mod tests {
         assert_eq!(
             result.unwrap(),
             session::LinkCheck::Unusable {
-                problem: "only https links are accepted".into()
+                problem: session::LinkProblem::Refused {
+                    reason: "only https links are accepted".into()
+                }
             }
         );
     }

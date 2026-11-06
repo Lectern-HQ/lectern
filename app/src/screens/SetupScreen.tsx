@@ -38,7 +38,7 @@ export function SetupScreen(props: Props) {
   const { setup, firstRun = false } = props;
   return (
     <main className="page setup">
-      <div className="col setup-col">
+      <div className="col">
         {firstRun && <StepCount step="model" />}
         <header>
           <h1 className="t-title page-title">{firstRun ? "Download the speech model" : MISSING_TITLE}</h1>

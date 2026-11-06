@@ -5,10 +5,10 @@
 
 use std::path::Path;
 
-use lectern_cookie_reader::{Cookie, cookies_from_netscape, host_of_link};
+use lectern_cookie_reader::{Cookie, cookies_from_netscape};
 use zeroize::Zeroizing;
 
-use super::session::{LoginSource, Reading, SessionError, SiteLogin};
+use super::session::{LoginSource, Reading, SessionError, SiteLogin, site_of};
 
 /// The largest `cookies.txt` read. Exports are a few kilobytes; anything far bigger is not
 /// one.
@@ -43,7 +43,7 @@ pub fn login_from(path: &Path, link: &str, reading: Reading) -> Result<SiteLogin
 
 /// The site of `link` and the file's cookies for it.
 fn cookies_for(path: &Path, link: &str) -> Result<(String, Vec<Cookie>), SessionError> {
-    let host = host_of_link(link).map_err(|e| SessionError::InvalidLink(e.to_string()))?;
+    let host = site_of(link)?;
     let text = read(path)?;
     let cookies = cookies_from_netscape(&text, &host)
         .map_err(|e| SessionError::CookiesFile(e.to_string()))?;
