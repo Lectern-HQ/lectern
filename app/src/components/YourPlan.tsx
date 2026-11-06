@@ -1,4 +1,4 @@
-import type { PlanView } from "../api/tauri";
+import type { LicenceNotice, PlanView } from "../api/tauri";
 import { activePlanWords } from "../job/licence";
 import { planName, SUPPORT_EMAIL, VAT_NOTE } from "../job/plans";
 import { Icon } from "./Icons";
@@ -7,6 +7,8 @@ import { Icon } from "./Icons";
 interface Props {
   /** The active plan, as Rust has it. */
   plan: PlanView;
+  /** The notice Rust sent about the plan, which says whether it renews, or null. */
+  notice: LicenceNotice | null;
   /** Has Rust open the page to manage the plan; without it, as for Lifetime, there is no Manage. */
   onManage?: () => void;
   /** Goes to Settings' Licence tab, where the key is kept. */
@@ -16,8 +18,8 @@ interface Props {
 /** The Plans screen while a plan is active: that plan, until when it is active and how it
  *  goes on, Manage for a plan that renews, and where to write about a payment. Nothing is
  *  offered to buy. */
-export function YourPlan({ plan, onManage, onOpenLicence }: Props) {
-  const words = activePlanWords(plan);
+export function YourPlan({ plan, notice, onManage, onOpenLicence }: Props) {
+  const words = activePlanWords(plan, notice);
   return (
     <section className="plans screen-col your-plan-screen" aria-labelledby="your-plan-title">
       <div>

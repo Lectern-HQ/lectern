@@ -330,6 +330,24 @@ describe("Plans", () => {
     expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it.each([
+    [
+      "notRenewed",
+      "Your plan will not renew: it was cancelled, or a payment failed. It keeps working until the end date. To keep it, open Manage your plan.",
+    ],
+    [
+      "needsSupport",
+      "Lectern could not renew your plan. It keeps working until the end date. Write to support@lecternstudy.com and we will put it right.",
+    ],
+    ["connectToRenew", /^Your plan renews on its own, and Lectern renews it quietly\./],
+  ] as const)("with the notice %s, says on Your plan how the plan goes on, keeping its end date and Manage", async (notice, body) => {
+    licence = { ...licence, plan: plan(), notice };
+    const plans = await openPlans("Your plan");
+    expect(within(plans).getByText("Active until 19 March 2027.")).toBeTruthy();
+    expect(within(plans).getByText(body)).toBeTruthy();
+    expect(within(plans).getByRole("button", { name: "Manage your plan" })).toBeTruthy();
+  });
+
   it("with a Lifetime plan, keeps Plans in the sidebar and shows Your plan without an end or Manage", async () => {
     licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
     const plans = await openPlans("Your plan");

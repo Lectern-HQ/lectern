@@ -3,7 +3,7 @@
  * Rust decides whether a lecture may be transcribed, when a plan ends and which notice shows.
  */
 
-import type { LicenceView, PlanView } from "../api/tauri";
+import type { LicenceNotice, LicenceView, PlanView } from "../api/tauri";
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
 import { planName, SUPPORT_EMAIL } from "./plans";
@@ -77,23 +77,25 @@ export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean
     return `Your plan ended on ${day}. ${APP_NAME} is back on the free lectures${freeAfterPlan(licence)} Your transcripts stay yours and stay open.`;
   }
   if (renewing) return `Renewing your plan quietly. Valid until ${day}.`;
-  if (licence.notice === "notRenewed") return `Not renewed. Valid until ${day}.`;
-  if (licence.notice === "needsSupport") return `Could not be renewed. Write to ${SUPPORT_EMAIL}. Valid until ${day}.`;
-  return `Renews automatically. Valid until ${day}.`;
+  const line = licence.notice && noticeSays(licence.notice, plan, day).line;
+  return line ?? `Renews automatically. Valid until ${day}.`;
 }
 
 /** What the Plans screen says under an active plan's name: until when it is active, and
- *  how it goes on (renewed until stopped, or paid once). */
-export function activePlanWords(plan: PlanView): Words {
+ *  how it goes on (renewed until stopped, not renewed as Rust's `notice` says, or paid once). */
+export function activePlanWords(plan: PlanView, notice: LicenceNotice | null): Words {
   if (plan.expires === null) {
     return {
       title: "No end date.",
       body: `You paid once. You get every update for as long as we make ${APP_NAME}, and your version keeps working after that. There is nothing to renew.`,
     };
   }
+  const day = formatDay(plan.expires, true);
   return {
-    title: `Active until ${formatDay(plan.expires, true)}.`,
-    body: `Your plan renews on its own, and ${APP_NAME} renews it quietly. You can stop it whenever you like and keep it until the end date.`,
+    title: `Active until ${day}.`,
+    body:
+      (notice && noticeSays(notice, plan, day).plan) ??
+      `Your plan renews on its own, and ${APP_NAME} renews it quietly. You can stop it whenever you like and keep it until the end date.`,
   };
 }
 
@@ -113,26 +115,54 @@ export function needsPlanWords(licence: LicenceView): Words {
   };
 }
 
+/** What one notice from Rust says: on the main screen, under the plan's name in Settings, and
+ *  on Your plan. A null line or plan keeps the words for a plan that renews. */
+interface NoticeSays {
+  /** The main screen's notice. */
+  banner: Words;
+  /** The line under the plan's name in Settings. */
+  line: string | null;
+  /** The sentence under the end date on Your plan. */
+  plan: string | null;
+}
+
+/** Each notice's meaning in one place, for `plan` ending on `day`. */
+function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeSays {
+  const name = planName(plan.plan);
+  switch (notice) {
+    case "notRenewed":
+      return {
+        banner: {
+          title: "Your plan was not renewed",
+          body: `Your ${name} plan stays active until ${day}. It was cancelled, or a payment failed. Questions about a payment? Write to ${SUPPORT_EMAIL}.`,
+        },
+        line: `Not renewed. Valid until ${day}.`,
+        plan: "Your plan will not renew: it was cancelled, or a payment failed. It keeps working until the end date. To keep it, open Manage your plan.",
+      };
+    case "needsSupport":
+      return {
+        banner: {
+          title: "Your plan could not be renewed",
+          body: `Your ${name} plan stays active until ${day}. The licence service could not renew it. Write to ${SUPPORT_EMAIL} and we will put it right.`,
+        },
+        line: `Could not be renewed. Write to ${SUPPORT_EMAIL}. Valid until ${day}.`,
+        plan: `${APP_NAME} could not renew your plan. It keeps working until the end date. Write to ${SUPPORT_EMAIL} and we will put it right.`,
+      };
+    case "connectToRenew":
+      return {
+        banner: {
+          title: `Connect to the internet once before ${day}`,
+          body: `${APP_NAME} renews your ${name} plan quietly, and it needs to go online once to do that. Until then everything works as usual.`,
+        },
+        line: null,
+        plan: null,
+      };
+  }
+}
+
 /** The main screen's notice near the end of a Monthly or Yearly plan, if Rust sent one. */
 export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
   if (!licence.notice || !plan?.expires) return null;
-  const name = planName(plan.plan);
-  const day = formatDay(plan.expires, true);
-  if (licence.notice === "notRenewed") {
-    return {
-      title: "Your plan was not renewed",
-      body: `Your ${name} plan stays active until ${day}. It was cancelled, or a payment failed. Questions about a payment? Write to ${SUPPORT_EMAIL}.`,
-    };
-  }
-  if (licence.notice === "needsSupport") {
-    return {
-      title: "Your plan could not be renewed",
-      body: `Your ${name} plan stays active until ${day}. The licence service could not renew it. Write to ${SUPPORT_EMAIL} and we will put it right.`,
-    };
-  }
-  return {
-    title: `Connect to the internet once before ${day}`,
-    body: `${APP_NAME} renews your ${name} plan quietly, and it needs to go online once to do that. Until then everything works as usual.`,
-  };
+  return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).banner;
 }
