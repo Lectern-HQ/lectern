@@ -1,9 +1,10 @@
 import type { BrowserOption } from "../api/tauri";
+import { Banner } from "../components/Banner";
 import { Icon } from "../components/Icons";
 import { NumberedSteps } from "../components/NumberedSteps";
 import { OpenAccessSettings } from "../components/OpenAccessSettings";
 import { StepCount } from "../components/StepCount";
-import { APP_NAME, PHRASES } from "../job/messages";
+import { APP_NAME, PHRASES, sentence } from "../job/messages";
 
 /** Props of {@link AccessScreen}. */
 interface Props {
@@ -11,7 +12,8 @@ interface Props {
   browser: BrowserOption;
   /** Called when the user goes on. */
   onContinue: () => void;
-  /** Called when the user goes back to choose another browser. */
+  /** Called when the user goes back to choose another browser: Back and Choose another
+   *  browser both lead to the browser list. */
   onBack: () => void;
 }
 
@@ -28,11 +30,18 @@ export function AccessScreen({ browser, onContinue, onBack }: Props) {
           {keychain && <KeychainText browser={name} />}
           <div className="foot">
             <button className="btn btn-quiet" type="button" onClick={onBack}>
-              {fullDiskAccess ? "Choose another browser" : "Back"}
+              Back
             </button>
-            <button className="btn btn-primary foot-next-sm" type="button" autoFocus onClick={onContinue}>
-              Continue
-            </button>
+            <div className="foot-actions">
+              {fullDiskAccess && (
+                <button className="btn" type="button" onClick={onBack}>
+                  Choose another browser
+                </button>
+              )}
+              <button className="btn btn-primary foot-next-sm" type="button" autoFocus onClick={onContinue}>
+                Continue
+              </button>
+            </div>
           </div>
         </div>
         {keychain && <KeychainDrawing />}
@@ -64,13 +73,17 @@ function FullDiskAccessText({ browser }: { browser: string }) {
   return (
     <>
       <h1 className="t-title page-title">{`${browser} needs Full Disk Access`}</h1>
-      <p className="t-small text2 screen-sub">
-        {`macOS protects the login in ${browser}. To read it, ${APP_NAME} needs ${PHRASES.fullDiskAccess}. ${APP_NAME} reads only your lecture site's login, but if you would rather not allow this, choose another browser.`}
-      </p>
+      <Banner tone="info" icon="info" title="What this allows">
+        {FULL_DISK_ACCESS_ALLOWS}
+      </Banner>
       <NumberedSteps
         steps={[
-          "Click Open System Settings, or open System Settings, then Privacy & Security, then Full Disk Access.",
-          `Turn on ${APP_NAME}.`,
+          <>
+            Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, then <b>Full Disk Access</b>.
+          </>,
+          <>
+            Turn on <b>{APP_NAME}</b>.
+          </>,
           `Quit ${APP_NAME} and open it again.`,
         ]}
       />
@@ -80,9 +93,16 @@ function FullDiskAccessText({ browser }: { browser: string }) {
       <div className="access-settings">
         <OpenAccessSettings />
       </div>
+      <p className="t-small text2 access-list-note">
+        {`Another browser is the simpler choice. ${APP_NAME} can read its login without this permission.`}
+      </p>
     </>
   );
 }
+
+/** "Full Disk Access lets an app read ...": the shared phrase said as a sentence of its own, so
+ *  its words stay written once (failures.json says it inside a sentence, with ", which"). */
+const FULL_DISK_ACCESS_ALLOWS = sentence(PHRASES.fullDiskAccess.replace(", which", ""));
 
 /** A drawing of the macOS Keychain dialog, with Always Allow marked. Not a real dialog. */
 function KeychainDrawing() {

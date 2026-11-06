@@ -7,7 +7,7 @@
 .t-title { font-size: 20px; line-height: 1.3; font-weight: 600; margin: 0; text-wrap: balance; }
 .t-lead { font-size: 16px; line-height: 1.5; margin: 0; text-wrap: pretty; }
 .t-small { font-size: 13px; line-height: 1.5; }
-.t-cap { font-size: 12px; line-height: 1.4; color: var(--text3); }
+.t-cap { font-size: 13px; line-height: 1.4; color: var(--text3); }
 .strong { font-weight: 600; }
 .text2 { color: var(--text2); }
 .text3 { color: var(--text3); }
@@ -23,7 +23,7 @@
 .nav[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; }
 .nav[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 5px; background: var(--accent); clip-path: polygon(0 0, 100% 24%, 100% 100%, 0 100%); }
 .nav:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--text); }
-.side-foot { margin-top: auto; padding: 10px; font-size: 12px; color: var(--text3); }
+.side-foot { margin-top: auto; padding: 10px; font-size: 13px; color: var(--text3); }
 .main { flex: 1; min-width: 0; padding: 32px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
 
 /* Buttons */
@@ -81,7 +81,7 @@
 .step-run .step-name, .step-fail .step-name { font-weight: 600; }
 .step-name { font-weight: 500; }
 .step-note { font-size: 13px; color: var(--text2); }
-.step-state { font-size: 12px; font-weight: 600; color: var(--text2); text-align: right; min-width: 64px; }
+.step-state { font-size: 13px; font-weight: 600; color: var(--text2); text-align: right; min-width: 64px; }
 .si { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); }
 .si-wait { border: 2px dashed var(--line-strong); }
 .si-done { background: var(--ok); color: var(--surface); }
@@ -94,20 +94,20 @@
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width 400ms linear; }
 
 /* First run: a full window without the sidebar */
-.page { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 64px; gap: 24px; overflow: auto; }
+.page { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 20px 64px; gap: 24px; overflow: auto; }
 .col { width: 560px; max-width: 100%; display: flex; flex-direction: column; gap: 16px; }
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .btn-quiet { background: transparent; border-color: transparent; color: var(--text2); }
 .btn-quiet:not(:disabled):hover { background: var(--sunken); }
-.label { display: block; font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 6px; padding: 0; }
-.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--text2); white-space: nowrap; }
+.label { display: block; font-size: 13px; font-weight: 600; color: var(--text2); margin-bottom: 6px; padding: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--text2); white-space: nowrap; }
 .chip-accent { color: var(--accent); font-weight: 600; }
 .serif { font-family: var(--display); letter-spacing: -0.025em; }
 .mono { font-variant-numeric: tabular-nums; }
 .ib { width: 32px; height: 32px; display: inline-grid; place-items: center; flex: none; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--text2); cursor: pointer; }
 .ib:hover { background: var(--sunken); color: var(--text); }
 .ib-sm { width: 26px; height: 26px; }
-.num { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; }
+.num { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: inline-grid; place-items: center; font-size: 13px; font-weight: 600; }
 
 /* Browser list: two ruled columns, no tiles, no fake logos */
 .bl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; border-top: 1px solid var(--line-strong); }
@@ -119,13 +119,13 @@
 /* The sloped plane of the welcome screen, with a transcript set for reading */
 .plane { background: var(--accent); color: var(--accent-ink); clip-path: polygon(0 64px, 100% 0, 100% 100%, 0 100%); }
 .tr { display: grid; grid-template-columns: 76px 1fr; gap: 20px; padding: 12px 0; }
-.tr .ts { font-size: 12px; padding-top: 6px; opacity: 0.8; font-variant-numeric: tabular-nums; }
+.tr .ts { font-size: 13px; padding-top: 6px; opacity: 0.8; font-variant-numeric: tabular-nums; }
 .tr p { margin: 0; font-family: var(--serif); font-size: 15px; line-height: 1.7; max-width: 60ch; }
 .brk { display: block; width: fit-content; background: color-mix(in srgb, var(--accent-ink) 16%, transparent); font-size: 13px; font-weight: 500; padding: 7px 36px 7px 14px; margin: 12px 0 12px 92px; clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%); }
 
 /* Drawing of the macOS dialog (not interactive) */
-.macdlg { width: 330px; background: var(--os-bg); border: 1px solid var(--os-line); border-radius: 12px; padding: 18px; color: var(--os-text); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
-.macdlg .mbtn { height: 24px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--os-line); background: var(--os-soft); display: inline-flex; align-items: center; font-size: 12px; }
+.macdlg { width: 330px; background: var(--os-bg); border: 1px solid var(--os-line); border-radius: 12px; padding: 18px; color: var(--os-text); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.macdlg .mbtn { height: 24px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--os-line); background: var(--os-soft); display: inline-flex; align-items: center; font-size: 13px; }
 .macdlg .mfield { height: 24px; border-radius: 5px; border: 1px solid var(--os-line); background: var(--os-bg); display: flex; align-items: center; padding: 0 8px; gap: 3px; }
 .macdlg .mfield i { width: 6px; height: 6px; border-radius: 50%; background: var(--os-text); opacity: 0.5; }
 .macdlg-icon { width: 34px; height: 34px; flex: none; border-radius: 8px; background: var(--os-soft); display: grid; place-items: center; }

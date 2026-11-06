@@ -53,6 +53,8 @@
 .access-page { padding: 28px 44px; }
 .access { display: flex; gap: 40px; align-items: center; }
 .access-text { width: 420px; }
+/* Without the Keychain drawing (Full Disk Access only) the text takes the canvas's 600px column. */
+.access-text:only-child { width: 600px; }
 .access-text .foot { margin-top: 6px; }
 .access-list-note { margin: 0; }
 .access-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
@@ -81,6 +83,8 @@
 .settings-card { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .settings-card p { margin: 0; }
 .settings-card .settings-h { white-space: nowrap; }
+/* In a narrow window the chip beside the title goes under it rather than past the card. */
+.settings-card .between { flex-wrap: wrap; row-gap: 4px; }
 .settings-card .banner-actions { margin-top: 8px; }
 .settings-result { margin: 8px 0 0; }
 .settings-folder { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
