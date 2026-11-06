@@ -23,7 +23,6 @@
 .nav[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; }
 .nav[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 5px; background: var(--accent); clip-path: polygon(0 0, 100% 24%, 100% 100%, 0 100%); }
 .nav:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--surface) 60%, transparent); color: var(--text); }
-.side-foot { margin-top: auto; padding: 10px; font-size: 13px; color: var(--text3); }
 .main { flex: 1; min-width: 0; padding: 32px; display: flex; flex-direction: column; gap: 20px; overflow: auto; }
 
 /* Buttons */
