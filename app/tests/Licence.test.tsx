@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { LicenceView } from "../src/api/tauri";
-import { ALL_FREE_LEFT, FREE_USED, LINK, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, USABLE_LINK } from "./answers";
+import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, FREE_USED, KEY_REVOKED, LINK, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS, USABLE_LINK } from "./answers";
 import { fake, invoke, type FakeChannel } from "./fakeTauri";
 import { doneView } from "./jobViews";
 
@@ -85,6 +85,24 @@ describe("Settings, Licence", () => {
     expect(calls("activate_licence")).toEqual([{ key: "bad.key" }, { key: "good.key" }]);
   });
 
+  it.each([
+    ["is on 3 Macs already", TOO_MANY_MACS],
+    ["was revoked", KEY_REVOKED],
+    ["cannot be activated offline", ACTIVATION_OFFLINE],
+  ])("says so and keeps the key in the field when Rust did not activate a key that %s", async (_case, refusal) => {
+    fake.handlers.set("activate_licence", () => {
+      throw refusal;
+    });
+    const panel = await openLicenceTab();
+    const field = within(panel).getByLabelText("Licence key");
+    fireEvent.change(field, { target: { value: "good.key" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Activate" }));
+    const alert = await within(panel).findByRole("alert");
+    expect(alert.textContent).toBe(`${refusal} Paid and still stuck? Write to support@lecternstudy.com.`);
+    expect((field as HTMLInputElement).value).toBe("good.key");
+    expect(within(panel).queryByRole("heading", { name: "Yearly plan" })).toBeNull();
+  });
+
   it("says a Monthly or Yearly plan renews, opens the manage page and removes the key after asking", async () => {
     licence = { ...licence, plan: plan() };
     const panel = await openLicenceTab();
@@ -93,6 +111,7 @@ describe("Settings, Licence", () => {
     expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
     fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove this key?" });
+    expect(dialog.textContent).toContain("this Mac is freed, so the key can be used on another");
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep key" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));

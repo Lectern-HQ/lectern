@@ -4,6 +4,12 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+- A key works on up to 3 Macs. Entering a key activates it on this Mac once, online, and only then is it saved; after that it works offline as before. A key already on 3 Macs is refused with how to free one (remove the key in Settings, Licence, on that Mac), a revoked key is refused, and without a connection Lectern says that activating needs the internet once. Removing the key frees this Mac, and is done even offline. Only the licence id and a random id for this Mac, kept in the Keychain, are sent.
+
+### Changed
+- A renewal refused because the licence was revoked says the plan was not renewed.
+
 ## [0.3.0] - 2026-11-06
 
 The screens as the design draws them: Your plan on the Plans screen, a line under each Progress step, the plans as rows in a small window, the design's wording, no text smaller than 13px, the design's Safari permission step, and screens that fit the smallest window.

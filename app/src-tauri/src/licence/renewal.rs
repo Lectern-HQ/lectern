@@ -25,9 +25,11 @@ const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 /// What the licence service answers when the purchase behind a key lacks what a key needs
 /// (its email address, or a plan it knows): only support can put that right.
 const UNPROCESSABLE: u16 = 422;
-/// What a network in front of the licence service answers when it blocks a request; the
-/// service itself never does, so it says nothing about the subscription.
-const FORBIDDEN: u16 = 403;
+/// What a network in front of the licence service answers when it blocks a request, and
+/// what the service itself answers, with its own [`REVOKED`] error, for a revoked licence.
+pub(super) const FORBIDDEN: u16 = 403;
+/// The service's error for a licence the owner revoked.
+pub(super) const REVOKED: &str = "revoked";
 
 /// What the licence service said about renewing a key.
 #[derive(Debug, PartialEq, Eq)]
@@ -102,13 +104,14 @@ struct Reply {
     key: String,
 }
 
-/// What `answer` means for `licence`. Too many requests, server errors, a 403 and a
-/// refusal whose body is not the service's JSON error (a page from a network in between)
-/// pass; a purchase the service cannot process needs support; any other refusal
-/// (cancelled, unknown) says the plan was not renewed.
+/// What `answer` means for `licence`. Too many requests, server errors, a 403 that is not
+/// the service's own and a refusal whose body is not the service's JSON error (a page from
+/// a network in between) pass; a purchase the service cannot process needs support; any
+/// other refusal (cancelled, unknown, revoked) says the plan was not renewed.
 fn outcome(licence: &Licence, answer: &Answer, public_key: &[u8]) -> Outcome {
     match answer.status {
         200 => renewed(licence, &answer.body, public_key),
+        FORBIDDEN if service_error(&answer.body).as_deref() == Some(REVOKED) => Outcome::Refused,
         429 | FORBIDDEN => Outcome::Unreachable,
         400..=499 if !is_service_error(&answer.body) => Outcome::Unreachable,
         UNPROCESSABLE => Outcome::NeedsSupport,
@@ -120,8 +123,13 @@ fn outcome(licence: &Licence, answer: &Answer, public_key: &[u8]) -> Outcome {
 /// Whether `body` is the licence service's own refusal, `{"error": "<what went wrong>"}`,
 /// not some other server's page.
 fn is_service_error(body: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(body)
-        .is_ok_and(|reply| reply.get("error").is_some_and(serde_json::Value::is_string))
+    service_error(body).is_some()
+}
+
+/// What went wrong, if `body` is the licence service's own refusal.
+pub(super) fn service_error(body: &[u8]) -> Option<String> {
+    let reply = serde_json::from_slice::<serde_json::Value>(body).ok()?;
+    reply.get("error")?.as_str().map(str::to_owned)
 }
 
 /// The new key in `body`, if it is for the same licence and ends later. A key that does
@@ -296,6 +304,16 @@ pub(crate) mod tests {
                 answer.status
             );
         }
+    }
+
+    #[test]
+    fn a_revoked_licence_is_not_renewed() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let revoked = Answer {
+            status: 403,
+            body: br#"{"error":"revoked"}"#.to_vec(),
+        };
+        assert_eq!(outcome(&licence, &revoked, &public_key()), Outcome::Refused);
     }
 
     #[test]

@@ -77,6 +77,16 @@ export const NO_PLAN: LicenceView = {
   notice: null,
 };
 
+/** What Rust says when the key entered is already active on 3 other Macs. */
+export const TOO_MANY_MACS =
+  "This key is already active on 3 Macs. To use it here, open Lectern on one of them and remove the key in Settings > Licence, then try again.";
+
+/** What Rust says when the key entered was revoked. */
+export const KEY_REVOKED = "This key has been revoked, so it cannot be activated.";
+
+/** What Rust says when the licence service could not be reached to activate a key. */
+export const ACTIVATION_OFFLINE = "Activating a key needs the internet once. Check your connection, then try again.";
+
 /** `licence_status` once the 3 free lectures are used, without a key. */
 export const FREE_USED: LicenceView = { ...NO_PLAN, freeLeft: 0, mayTranscribe: false };
 
