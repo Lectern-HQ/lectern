@@ -224,10 +224,25 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .plan-buy { width: 100%; }
 .plans-foot { align-items: center; }
 .plans .quiet-line { margin: 0; }
-/* Under 860px (the 720 x 520 frame) each plan is a row, as .rows and .row draw them: the
-   name over the short note, the price, and a Buy as small as .btn-sm, its plan name kept for
-   screen readers. */
+/* Under 860px (the 720 x 520 frame), the one place the screens change for the small window.
+   The welcome plane and its time column narrow so "Step 1 of 4" stays on one line beside
+   Continue. The Keychain
+   step keeps the drawing beside the text, both narrower, so neither is cut off. History drops
+   the Language column so the title keeps room to be read. Each plan is a row, as .rows and
+   .row draw them: the name over the short note, the price, and a Buy as small as .btn-sm, its
+   plan name kept for screen readers. */
 @media (max-width: 860px) {
+  .welcome-main { padding: 40px 44px; }
+  .welcome .plane { width: 280px; padding: 112px 28px 0; }
+  .welcome .plane .tr { grid-template-columns: 56px 1fr; gap: 12px; }
+  .welcome .plane .brk { margin-left: 68px; white-space: nowrap; }
+  .access-page { padding: 24px 28px; }
+  .access { gap: 24px; }
+  .access-text { width: 300px; }
+  .access-text .page-title { font-size: 22px; }
+  .macdlg { width: 280px; }
+  .history-grid { grid-template-columns: minmax(0, 1fr) 92px 64px 120px; gap: 10px; }
+  .history-grid > :nth-child(2) { display: none; }
   .main:has(> .plans) { padding: 18px 32px; }
   .plans { gap: 10px; }
   .plans-title { font-size: 22px; }
