@@ -197,6 +197,13 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .key-field { flex: 1; min-width: 0; }
 .key-line { margin: 8px 0 0; }
 .field.is-error { border-color: var(--err); }
+.main:has(> .your-plan-screen) { padding: 24px 40px; }
+.your-plan-key { flex: none; }
+.your-plan { max-width: 560px; padding: 20px 0 0; border-top: 2px solid var(--accent); display: flex; flex-direction: column; gap: 12px; }
+.your-plan-head { align-items: center; }
+.your-plan-name { margin: 0; font-size: 20px; }
+.your-plan-body { margin: 0; }
+.your-plan-manage { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .plan-summary { display: flex; flex-direction: column; gap: 8px; }
 .plan-head { display: flex; align-items: center; gap: 10px; }
 .plan-line { margin: 0; }
