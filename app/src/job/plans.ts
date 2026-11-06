@@ -1,6 +1,6 @@
 /**
  * The plans as the Plans screen and Settings show them, from `app/shared/plans.json`, whose
- * amounts the prices and the yearly note are worked out from. Rust reads the same file for
+ * amounts the prices and the yearly notes are worked out from. Rust reads the same file for
  * the pages Buy and Manage open; the window never holds a link. The website shows a copy.
  */
 
@@ -20,8 +20,10 @@ export interface PlanInfo {
   readonly price: string;
   /** How often it is paid, for example `a year`. */
   readonly per: string;
-  /** One line about it. */
+  /** One line about it, for its card. */
   readonly note: string;
+  /** A few words about it, for its row at the smallest window sizes. */
+  readonly shortNote: string;
 }
 
 /** Months in a year, to compare a yearly price with paying monthly. */
@@ -63,6 +65,7 @@ export const PLANS: readonly PlanInfo[] = shared.plans.map((plan) => ({
   price: formatPrice(plan.amount),
   per: plan.per,
   note: noteFor(plan.note, plan.amount, monthlyAmount()),
+  shortNote: noteFor(plan.shortNote, plan.amount, monthlyAmount()),
 }));
 
 /** Where buyers write about a payment or a key. */

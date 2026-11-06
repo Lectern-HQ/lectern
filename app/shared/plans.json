@@ -10,6 +10,7 @@
       "amount": 15,
       "per": "a month",
       "note": "Pay month by month and stop whenever you like.",
+      "shortNote": "Stop whenever you like",
       "link": "https://buy.stripe.com/6oU8wP5rfa2b1DbfRBfMA02"
     },
     {
@@ -19,6 +20,7 @@
       "amount": 100,
       "per": "a year",
       "note": "{perMonth} a month, saves {saving}.",
+      "shortNote": "{perMonth} a month, saves {saving}",
       "link": "https://buy.stripe.com/28EfZh8Drb6f5TrbBlfMA03"
     },
     {
@@ -27,6 +29,7 @@
       "amount": 200,
       "per": "once",
       "note": "Pay once. You get every update for as long as we make Lectern.",
+      "shortNote": "Every update, no end date",
       "link": "https://buy.stripe.com/3cI00j06V8Y75Tr5cXfMA04"
     }
   ]
