@@ -27,8 +27,6 @@ test("shows each title in History whole", async ({ page }) => {
 });
 
 test("shows the default output folder in Settings whole", async ({ page }) => {
-  // Bug found by this test: at 720 x 520 "~/Documents/Lectern Transcripts" gets 157px of 267px.
-  test.fail(smallest(page), "Settings cuts the output folder at 720 x 520");
   const panel = await openSettings(page, "General");
   const folder = panel.getByText("~/Documents/Lectern Transcripts");
   await expect(folder).toBeVisible();
