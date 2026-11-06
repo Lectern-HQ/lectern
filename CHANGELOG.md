@@ -4,6 +4,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Fixed
+- After you choose a browser that needs the Keychain or Full Disk Access, the first run shows the permission step instead of skipping it, and the speech model step after it says "Step 4 of 4".
+
 ## [0.2.0] - 2026-10-29
 
 The first paid version for macOS (Apple Silicon, macOS 13 or later). The first 3 lectures are free; after that, a plan: Monthly (€15 a month), Yearly (€100 a year) or Lifetime (€200 once).

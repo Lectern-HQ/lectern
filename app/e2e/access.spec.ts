@@ -6,10 +6,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { FIRST_RUN } from "../tests/answers";
 import { expectCall, expectNothingCutOff, openApp, refuse } from "./app";
 
-/** Picks `browser` in the first run and goes on to its permission step. Rust answers the
- *  choice as before the save, past the bug noted in `firstRun.spec.ts`. */
+/** Picks `browser` in the first run and goes on to its permission step, with Rust answering
+ *  the choice as saved. */
 async function choose(page: Page, browser: string) {
-  await openApp(page, { browsers: FIRST_RUN, choose_browser: FIRST_RUN, open_full_disk_access_settings: null });
+  const chosen = FIRST_RUN.browsers.find((b) => b.name === browser)?.id ?? null;
+  await openApp(page, { browsers: FIRST_RUN, choose_browser: { ...FIRST_RUN, chosen }, open_full_disk_access_settings: null });
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("radio", { name: new RegExp(`^${browser}`) }).check();
   await page.getByRole("button", { name: "Continue" }).click();
