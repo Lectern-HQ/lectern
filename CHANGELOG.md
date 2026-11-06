@@ -4,10 +4,27 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-06
+
+The screens as the design draws them: Your plan on the Plans screen, a line under each Progress step, the plans as rows in a small window, the design's wording, no text smaller than 13px, the design's Safari permission step, and screens that fit the smallest window.
+
+### Added
+- Your plan says when a Monthly or Yearly plan will not renew: "Your plan will not renew: it was cancelled, or a payment failed. It keeps working until the end date. To keep it, open Manage your plan." When Lectern could not renew it, it says so and gives the support address to write to.
+
+### Changed
+- While a plan is active, the Plans screen is "Your plan": the plan with "Active", until when it is active (or "No end date." for Lifetime) and how it goes on, "Manage your plan" for Monthly and Yearly, which opens the billing page in the browser, where to write about a payment, and the way to the key in Settings, Licence. Nothing is offered to buy. Without a key, or once a plan ended, it shows the three plans as before.
+- Plans stays in the sidebar with a Lifetime licence too, since it leads to Your plan.
+- In a small window (under 860px wide), the plans are rows: the name (Yearly with "Best value"), a short note, the price and how often, and a small Buy. The line under them reads "Buy opens your browser. Pay there, then paste your key here." at every size.
+- The Progress steps carry the design's lines: Checking your login names the browser and the site ("Dia, mediaserver.unige.ch"), or the dropped cookies.txt, and each finished step says how long it took: "1.1 GB, 38 s" for the download instead of "1.1 GB of 1.1 GB", and "Done in 6 s" for the audio instead of "105 of 105 min".
+- Wording and spacing as the design draws them: text that is not a web address says "This is not a link." (other refused links keep their reason), plan dates write the month in full ("12 March 2027") while transcript dates keep "6 Oct 2026", Settings says "and they are used" (or how many are left) after a plan ended, the Keychain drawing's note explains the number 2, and the first run's columns have the same 16px gap.
+- No text is smaller than 13px (labels, captions, chips, step states, timestamps, the step numbers and the Keychain drawing were 12px). The Safari permission step uses the design's words: a "What this allows" note, shorter steps, and "Another browser is the simpler choice." It has Back, Choose another browser and Continue, and keeps Open System Settings and the note for when Lectern is not in the list.
+
 ### Fixed
 - After you choose a browser that needs the Keychain or Full Disk Access, the first run shows the permission step instead of skipping it, and the speech model step after it says "Step 4 of 4".
 - Settings, General shows the whole output folder in the smallest window: the folder wraps onto a second line and Change goes under it.
 - History shows a title such as "Macroeconomics II, Lecture 7" whole in the smallest window (720 x 520): the date and duration columns and the margins beside the list are narrower there.
+- In the smallest window (720 x 520), the Keychain permission step and the one that needs both permissions (Google Chrome) are no longer cut off on the left, History's titles show about 20 characters instead of one letter (the Language column is hidden), Welcome's "Step 1 of 4" no longer wraps and Continue is no longer cut off, and in Settings, General the "Installed" chip goes under the speech model's title instead of past the card. A first-run page taller than the window can be scrolled to its top.
+- A recording shorter than a minute shows its length in seconds ("20 s") instead of "0 min" or "1 min".
 
 ## [0.2.0] - 2026-10-29
 
@@ -27,8 +44,7 @@ The first paid version for macOS (Apple Silicon, macOS 13 or later). The first 3
 - Licence keys are version 2: they say whether they were bought in Stripe's live mode and when they were issued. Release builds refuse test-mode keys and version 1 keys; debug builds still read both.
 - The licence record in the Keychain also keeps the newest key used. A key issued before it is refused, unless it is for the same licence and ends no earlier. A key just sent by the licence service also corrects the time, so a clock once set ahead no longer ends a paid plan.
 - The Plans screen looks as the design draws it: a larger title, the plans side by side under a line, the best value marked in the accent, and Buy marked as opening the browser. It has no Back link now that the sidebar leads to it.
-- Wording and spacing as the design draws them: text that is not a web address says "This is not a link." (other refused links keep their reason), plan dates write the month in full ("12 March 2027") while transcript dates keep "6 Oct 2026", Settings says "and they are used" (or how many are left) after a plan ended, the Keychain drawing's note explains the number 2, and the first run's columns have the same 16px gap.
-- No text is smaller than 13px (labels, captions, chips, step states, timestamps, the step numbers and the Keychain drawing were 12px). The Safari permission step uses the design's words: a "What this allows" note, shorter steps, and "Another browser is the simpler choice." It has Back, Choose another browser and Continue, and keeps Open System Settings and the note for when Lectern is not in the list.
+- With a Lifetime licence, the sidebar has no Plans entry: there is nothing left to buy.
 - When no plan covers a lecture, Lectern says the same thing before and after it has read the licence: "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here, and you can open it any time."
 - The app opens on its main screen at once, instead of after about five seconds: the speech model's size is checked at start, and its SHA-256 in the background, with the processor's SHA instructions (under a second instead of five). A job still checks the model in full before using it, and a model found damaged is offered for download again. History and the General settings are read off the window's thread.
 
@@ -39,7 +55,7 @@ The first paid version for macOS (Apple Silicon, macOS 13 or later). The first 3
 - The bundled yt-dlp comes with the GPLv3 text and a link to its source. Its macOS build includes GPLv3+ code, so it is under that licence as a whole, not only yt-dlp's own Unlicense.
 - Cancel and Quit stop the bundled tool and every program it started, so a cancelled download ends at once and leaves no temporary files behind.
 - When a recording is kept and one with the same name is already in the output folder, the new transcript gets a name of its own. A recording that cannot be kept is shown as a warning; the transcript is saved either way.
-- While a plan is active, the Plans screen is "Your plan": the plan with "Active", until when it is active (or "No end date." for Lifetime) and how it goes on, "Manage your plan" for Monthly and Yearly, which opens the billing page in the browser, where to write about a payment, and the way to the key in Settings, Licence. Nothing is offered to buy. Without a key, or once a plan ended, it shows the three plans as before. Plans stays in the sidebar with every plan.
+- The Plans screen shows the active plan: the line under the title says it is active and until when, in the words of Settings, Licence, and its card says "Your plan" without Buy. With Lifetime, no plan is offered; with Monthly or Yearly, the other two still are. "Already bought? Enter your key" is hidden while a plan is active.
 - Settings, Updates names the installed version, shows "Checking for updates..." while it checks, then says the version is up to date with the time of the check, names the newer version, or says the check failed, with Retry.
 - The icon buttons of History's rows show a tooltip: Open, Copy, Download, Delete.
 
@@ -82,6 +98,7 @@ The first beta for macOS (Apple Silicon, macOS 13 or later).
 - The window has no permissions of its own: the app's core runs every tool, reads every file and opens every dialog.
 - The bundled tools are pinned and checked: yt-dlp's signature, the built ffmpeg (LGPL) and whisper.cpp; every binary is signed with the hardened runtime.
 
-[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.2.0...dev
+[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Lectern-HQ/lectern/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Lectern-HQ/lectern/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Lectern-HQ/lectern/releases/tag/v0.1.0
