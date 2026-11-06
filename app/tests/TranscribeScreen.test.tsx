@@ -26,7 +26,10 @@ function type(text: string) {
 
 describe("the main screen", () => {
   it("keeps Transcribe off while empty or when the Rust side finds the link unusable", async () => {
-    fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "only https links are accepted" }));
+    fake.handlers.set("check_link", () => ({
+      kind: "unusable",
+      problem: { kind: "refused", reason: "only https links are accepted" },
+    }));
     render(<TranscribeScreen onTranscribe={() => {}} />);
     const button = screen.getByRole("button", { name: "Transcribe" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
@@ -38,6 +41,17 @@ describe("the main screen", () => {
     );
     expect(button.disabled).toBe(true);
     expect(screen.queryByText(/logged in/)).toBeNull();
+  });
+
+  it("says text that is no web address is not a link", async () => {
+    fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
+    render(<TranscribeScreen onTranscribe={() => {}} />);
+    type("lecture seven");
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "This is not a link. Paste the address from the top bar of your browser.",
+    );
+    expect((screen.getByRole("button", { name: "Transcribe" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows the chosen browser's login before a link, with Change to Settings", async () => {

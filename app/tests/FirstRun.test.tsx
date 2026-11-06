@@ -26,7 +26,7 @@ beforeEach(() => {
   fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
   fake.handlers.set("browsers", () => FIRST_RUN);
   fake.handlers.set("choose_browser", () => undefined);
-  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
+  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
 });
 
 afterEach(() => {
@@ -60,6 +60,9 @@ describe("the first run", () => {
     expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "dia" });
     expect(screen.getByText(/the key Dia keeps for your logins/)).toBeTruthy();
     expect(screen.getByRole("img", { name: /Drawing of the macOS dialog/ })).toBeTruthy();
+    expect(
+      screen.getByText("Drawn by macOS, not by Lectern. The number 2 appears only if macOS asks for your Mac password."),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });

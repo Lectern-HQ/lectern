@@ -28,7 +28,7 @@ beforeEach(() => {
       }),
   );
   fake.handlers.set("cancel_job", () => undefined);
-  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
+  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
 });
 
 afterEach(() => {

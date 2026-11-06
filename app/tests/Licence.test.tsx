@@ -106,7 +106,7 @@ describe("Settings, Licence", () => {
   it("says a Monthly or Yearly plan renews, opens the manage page and removes the key after asking", async () => {
     licence = { ...licence, plan: plan() };
     const panel = await openLicenceTab();
-    expect(await within(panel).findByText("Renews automatically. Valid until 19 Mar 2027.")).toBeTruthy();
+    expect(await within(panel).findByText("Renews automatically. Valid until 19 March 2027.")).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "Manage or cancel your plan" }));
     expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
     fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
@@ -134,16 +134,16 @@ describe("Settings, Licence", () => {
       return new Promise((resolve) => (renewed = resolve));
     });
     const panel = await openLicenceTab();
-    expect(await within(panel).findByText("Renewing your plan quietly. Valid until 19 Mar 2027.")).toBeTruthy();
+    expect(await within(panel).findByText("Renewing your plan quietly. Valid until 19 March 2027.")).toBeTruthy();
     await act(async () => renewed({ ...licence, notice: "notRenewed" }));
-    expect(within(panel).getByText("Not renewed. Valid until 19 Mar 2027.")).toBeTruthy();
+    expect(within(panel).getByText("Not renewed. Valid until 19 March 2027.")).toBeTruthy();
   });
 
   it("says nothing about renewing while Rust checks a key that is not due", async () => {
     licence = { ...licence, plan: plan() };
     fake.handlers.set("renew_licence", () => new Promise(() => {}));
     const panel = await openLicenceTab();
-    expect(await within(panel).findByText("Renews automatically. Valid until 19 Mar 2027.")).toBeTruthy();
+    expect(await within(panel).findByText("Renews automatically. Valid until 19 March 2027.")).toBeTruthy();
     expect(within(panel).queryByText(/Renewing your plan/)).toBeNull();
   });
 
@@ -154,7 +154,7 @@ describe("Settings, Licence", () => {
       return licence;
     });
     const panel = await openLicenceTab();
-    expect(await within(panel).findByText("Renews automatically. Valid until 19 Mar 2027.")).toBeTruthy();
+    expect(await within(panel).findByText("Renews automatically. Valid until 19 March 2027.")).toBeTruthy();
     await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
     expect(within(panel).queryByText(/Renewing your plan/)).toBeNull();
   });
@@ -168,20 +168,20 @@ describe("Settings, Licence", () => {
     const panel = await openLicenceTab();
     fireEvent.change(within(panel).getByLabelText("Licence key"), { target: { value: "good.key" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Activate" }));
-    const renewing = "Renewing your plan quietly. Valid until 19 Mar 2027.";
+    const renewing = "Renewing your plan quietly. Valid until 19 March 2027.";
     expect(await within(panel).findByText(renewing)).toBeTruthy();
     await waitFor(() => expect(answers).toHaveLength(2));
     await act(async () => answers[0](licence));
     expect(within(panel).getByText(renewing)).toBeTruthy();
     await act(async () => answers[1](licence));
-    expect(within(panel).getByText("Renews automatically. Valid until 19 Mar 2027.")).toBeTruthy();
+    expect(within(panel).getByText("Renews automatically. Valid until 19 March 2027.")).toBeTruthy();
   });
 
   it("says to write to support when the licence service could not renew the plan", async () => {
     licence = { ...licence, plan: plan(), notice: "needsSupport" };
     const panel = await openLicenceTab();
     expect(
-      await within(panel).findByText("Could not be renewed. Write to support@lecternstudy.com. Valid until 19 Mar 2027."),
+      await within(panel).findByText("Could not be renewed. Write to support@lecternstudy.com. Valid until 19 March 2027."),
     ).toBeTruthy();
   });
 
@@ -229,7 +229,11 @@ describe("Settings, Licence", () => {
     licence = { ...licence, freeLeft: 0, mayTranscribe: false, plan: plan({ ended: true }) };
     const panel = await openLicenceTab();
     expect(await within(panel).findByText("Ended")).toBeTruthy();
-    expect(within(panel).getByText(/Your plan ended on 19 Mar 2027\. .* Your 3 free lectures are used\./)).toBeTruthy();
+    expect(
+      within(panel).getByText(
+        "Your plan ended on 19 March 2027. Lectern is back on the free lectures, and they are used. Your transcripts stay yours and stay open.",
+      ),
+    ).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "Enter a new key" }));
     expect(within(panel).getByLabelText("New licence key")).toBeTruthy();
     fireEvent.click(within(panel).getByRole("button", { name: "See plans" }));
@@ -297,7 +301,7 @@ describe("Plans", () => {
     expect(within(plans).getByText("Your transcripts stay yours, with or without a plan.")).toBeTruthy();
     expect(within(plans).getByRole("heading", { name: "Yearly" })).toBeTruthy();
     expect(within(plans).getByText("Active")).toBeTruthy();
-    expect(within(plans).getByText("Active until 19 Mar 2027.")).toBeTruthy();
+    expect(within(plans).getByText("Active until 19 March 2027.")).toBeTruthy();
     expect(within(plans).getByText(/^Your plan renews on its own, and Lectern renews it quietly\. You can stop it/)).toBeTruthy();
     expect(within(plans).getByText("Opens your billing page on Stripe in your browser.")).toBeTruthy();
     expect(within(plans).getByText("Anything about a payment? Write to support@lecternstudy.com.")).toBeTruthy();
@@ -385,13 +389,13 @@ describe("Main screen", () => {
     const main = await withLink();
     await within(main).findByText(/0 of 3 free lectures left/);
     fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
-    expect(within(main).getByText("Your plan ended on 19 Mar 2027")).toBeTruthy();
+    expect(within(main).getByText("Your plan ended on 19 March 2027")).toBeTruthy();
     expect(within(main).getByText(KEEPS_TRANSCRIPTS("renew or buy"))).toBeTruthy();
     fireEvent.click(within(main).getByRole("button", { name: "See plans" }));
     expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
     fireEvent.click(sidebar("Transcribe"));
     fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: `${LINK}/2` } });
-    expect(screen.queryByText("Your plan ended on 19 Mar 2027")).toBeNull();
+    expect(screen.queryByText("Your plan ended on 19 March 2027")).toBeNull();
   });
 
   it("says Lectern needs the Keychain, not that the free lectures are used, and asks again on Try again", async () => {
@@ -419,7 +423,7 @@ describe("Main screen", () => {
     const main = await withLink();
     fireEvent.click(await within(main).findByRole("button", { name: "Transcribe" }));
     fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
-    expect(await screen.findByText("Your plan ended on 19 Mar 2027")).toBeTruthy();
+    expect(await screen.findByText("Your plan ended on 19 March 2027")).toBeTruthy();
     expect(screen.queryByText(/free lectures are used/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
     expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
@@ -462,7 +466,7 @@ describe("Main screen", () => {
     licence = { ...licence, plan: plan(), notice: "notRenewed" };
     const main = await withLink();
     expect(await within(main).findByText("Your plan was not renewed")).toBeTruthy();
-    expect(within(main).getByText(/Your Yearly plan stays active until 19 Mar 2027/)).toBeTruthy();
+    expect(within(main).getByText(/Your Yearly plan stays active until 19 March 2027/)).toBeTruthy();
     fireEvent.click(within(main).getByRole("button", { name: "Manage plan" }));
     expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
     fireEvent.click(within(main).getByRole("button", { name: "Dismiss" }));
@@ -473,7 +477,7 @@ describe("Main screen", () => {
     licence = { ...licence, plan: plan(), notice: "needsSupport" };
     const main = await withLink();
     expect(await within(main).findByText("Your plan could not be renewed")).toBeTruthy();
-    expect(within(main).getByText(/stays active until 19 Mar 2027\..*support@lecternstudy\.com/)).toBeTruthy();
+    expect(within(main).getByText(/stays active until 19 March 2027\..*support@lecternstudy\.com/)).toBeTruthy();
     expect(within(main).queryByText(/cancelled, or a payment failed/)).toBeNull();
     expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
   });
@@ -481,7 +485,7 @@ describe("Main screen", () => {
   it("asks to go online once when renewing could not reach the licence service", async () => {
     licence = { ...licence, plan: plan(), notice: "connectToRenew" };
     const main = await withLink();
-    expect(await within(main).findByText("Connect to the internet once before 19 Mar 2027")).toBeTruthy();
+    expect(await within(main).findByText("Connect to the internet once before 19 March 2027")).toBeTruthy();
     expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
   });
 

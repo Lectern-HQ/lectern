@@ -32,13 +32,28 @@ export function formatDuration(seconds: number): string {
   return hours ? `${hours}h ${String(minutes % 60).padStart(2, "0")}min` : `${minutes} min`;
 }
 
-/** The months as the design writes them. */
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The months in full; dates other than a plan's write their first three letters. */
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
-/** `2026-10-13` as `13 Oct 2026`. */
-export function formatDay(day: string): string {
+/** `2026-10-13` as `13 Oct 2026`, or as `13 October 2026` with `fullMonth`, as the design
+ *  writes a plan's dates. */
+export function formatDay(day: string, fullMonth = false): string {
   const [year, month, date] = day.split("-").map(Number);
-  return `${date} ${MONTHS[month - 1] ?? ""} ${year}`;
+  const name = MONTHS[month - 1] ?? "";
+  return `${date} ${fullMonth ? name : name.slice(0, 3)} ${year}`;
 }
 
 /** The minutes a job has left, as the design writes them: `About 2 min left`. */

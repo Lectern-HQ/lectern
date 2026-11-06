@@ -62,12 +62,19 @@ export function freeCount(licence: LicenceView): string {
   return `${licence.freeLeft} of ${licence.freeTotal} left`;
 }
 
+/** Where the free lectures stand once a plan ended, after `back on the free lectures`. */
+function freeAfterPlan(licence: LicenceView): string {
+  if (licence.keychainUnreadable) return `. ${freeSummary(licence)}`;
+  if (licence.freeLeft === 0) return ", and they are used.";
+  return `, and ${licence.freeLeft} of ${licence.freeTotal} are left.`;
+}
+
 /** The line under a plan's name in Settings. */
 export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean): string {
   if (plan.expires === null) return "Never expires";
-  const day = formatDay(plan.expires);
+  const day = formatDay(plan.expires, true);
   if (plan.ended) {
-    return `Your plan ended on ${day}. ${APP_NAME} is back on the free lectures: ${freeSummary(licence)} Your transcripts stay yours and stay open.`;
+    return `Your plan ended on ${day}. ${APP_NAME} is back on the free lectures${freeAfterPlan(licence)} Your transcripts stay yours and stay open.`;
   }
   if (renewing) return `Renewing your plan quietly. Valid until ${day}.`;
   if (licence.notice === "notRenewed") return `Not renewed. Valid until ${day}.`;
@@ -85,7 +92,7 @@ export function activePlanWords(plan: PlanView): Words {
     };
   }
   return {
-    title: `Active until ${formatDay(plan.expires)}.`,
+    title: `Active until ${formatDay(plan.expires, true)}.`,
     body: `Your plan renews on its own, and ${APP_NAME} renews it quietly. You can stop it whenever you like and keep it until the end date.`,
   };
 }
@@ -101,7 +108,7 @@ export function needsPlanWords(licence: LicenceView): Words {
     return { title: `Your ${licence.freeTotal} free lectures are used`, body: failureMessage({ kind: "noPlan" }).body };
   }
   return {
-    title: `Your plan ended on ${formatDay(ended)}`,
+    title: `Your plan ended on ${formatDay(ended, true)}`,
     body: `To transcribe this lecture, renew or buy a plan. ${phrase("keepsTranscripts")}`,
   };
 }
@@ -111,7 +118,7 @@ export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
   if (!licence.notice || !plan?.expires) return null;
   const name = planName(plan.plan);
-  const day = formatDay(plan.expires);
+  const day = formatDay(plan.expires, true);
   if (licence.notice === "notRenewed") {
     return {
       title: "Your plan was not renewed",

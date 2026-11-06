@@ -28,7 +28,7 @@ beforeEach(() => {
   fake.handlers.clear();
   fake.handlers.set("model_status", () => ({ installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null }));
   fake.handlers.set("watch_quit", () => undefined);
-  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: "x" }));
+  fake.handlers.set("check_link", () => ({ kind: "unusable", problem: { kind: "notALink" } }));
   fake.handlers.set("browsers", () => choice);
   fake.handlers.set("choose_browser", (args) => (choice = { ...choice, chosen: args.id as string }));
   fake.handlers.set("general_settings", () => general);
