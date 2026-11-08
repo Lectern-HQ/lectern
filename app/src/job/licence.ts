@@ -126,7 +126,7 @@ interface NoticeSays {
   plan: string | null;
 }
 
-/** Each notice's meaning in one place, for `plan` ending on `day`. */
+/** Each notice's meaning in one place, for `plan` ending on `day` (empty for Lifetime). */
 function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeSays {
   const name = planName(plan.plan);
   switch (notice) {
@@ -157,14 +157,34 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
         line: null,
         plan: null,
       };
+    case "tooManyMacs":
+      return {
+        banner: {
+          title: "This Mac is not counted for your key",
+          body: `Your key is already active on all the Macs it covers. ${APP_NAME} keeps working here. To count this Mac, free one on Your Macs in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this Mac.`,
+        },
+        line: null,
+        plan: null,
+      };
+    case "revoked":
+      return {
+        banner: {
+          title: "Your key has been revoked",
+          body: `${APP_NAME} could not activate it on this Mac because the licence was revoked. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
+        },
+        line: null,
+        plan: null,
+      };
   }
 }
 
-/** The main screen's notice near the end of a Monthly or Yearly plan, if Rust sent one. */
+/** The main screen's notice near the end of a Monthly or Yearly plan, or when this Mac could not
+ *  be activated at start, if Rust sent one. */
 export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
-  if (!licence.notice || !plan?.expires) return null;
-  return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).banner;
+  if (!licence.notice || !plan) return null;
+  const day = plan.expires ? formatDay(plan.expires, true) : "";
+  return noticeSays(licence.notice, plan, day).banner;
 }
 
 /** `Your Macs (2 of 3)`, the heading of the key's Macs in Settings, once Rust sent them. */

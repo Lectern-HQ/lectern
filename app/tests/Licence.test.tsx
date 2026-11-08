@@ -525,6 +525,23 @@ describe("Main screen", () => {
     expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
   });
 
+  it("says how to free a Mac when the key could not be activated at start because it is on all its Macs", async () => {
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }), notice: "tooManyMacs" };
+    const main = await withLink();
+    expect(await within(main).findByText("This Mac is not counted for your key")).toBeTruthy();
+    expect(within(main).getByText(/free one on Your Macs in Settings, Licence, or on the website/)).toBeTruthy();
+    expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
+    fireEvent.click(within(main).getByRole("button", { name: "Dismiss" }));
+    expect(within(main).queryByText("This Mac is not counted for your key")).toBeNull();
+  });
+
+  it("says to write to support when the key could not be activated at start because it was revoked", async () => {
+    licence = { ...licence, plan: plan(), notice: "revoked" };
+    const main = await withLink();
+    expect(await within(main).findByText("Your key has been revoked")).toBeTruthy();
+    expect(within(main).getByText(/Write to support@lecternstudy\.com/)).toBeTruthy();
+  });
+
   it("loads the free lectures again after a job", async () => {
     let finish: (transcript: unknown) => void = () => {};
     fake.handlers.set("start_job", () => new Promise((resolve) => (finish = resolve)));
