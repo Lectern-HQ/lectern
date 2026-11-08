@@ -99,6 +99,8 @@ struct Limits {
     free_lectures: u32,
     /// Macs one key works on.
     macs_per_key: u32,
+    /// Days a Monthly or Yearly key lasts past its paid period.
+    grace_days: u32,
 }
 
 /// One plan's payment page.
@@ -138,6 +140,12 @@ pub fn free_lectures() -> u32 {
 /// How many Macs one key works on (`MAX_MACS` in the licence service, tied by a test).
 pub fn macs_per_key() -> u32 {
     PLANS.licence.macs_per_key
+}
+
+/// How many days a Monthly or Yearly key lasts past its paid period (`graceDays` in the
+/// licence service, tied by a test).
+pub fn grace_days() -> u32 {
+    PLANS.licence.grace_days
 }
 
 /// Every language the app offers, in the picker's order.
