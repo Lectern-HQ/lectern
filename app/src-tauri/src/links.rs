@@ -145,9 +145,17 @@ pub fn listen<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Brings the window forward and reads `urls` in order off the window's thread: checking a key
-/// reads the Keychain, whose question must not hold up the window.
+/// Brings the window forward if any of `urls` is an activation link, and reads those in order
+/// off the window's thread: checking a key reads the Keychain, whose question must not hold up
+/// the window. Any other link does nothing at all.
 fn opened<R: Runtime>(app: &AppHandle<R>, urls: Vec<Url>) {
+    let urls: Vec<Url> = urls
+        .into_iter()
+        .filter(|url| key_in(url).is_some())
+        .collect();
+    if urls.is_empty() {
+        return;
+    }
     crate::window::show(app);
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
