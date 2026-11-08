@@ -150,6 +150,11 @@ function minimumFlag() {
   return `-mmacosx-version-min=${PINS.macosMin}`;
 }
 
+/** `path` as gpg takes it: on Windows it is MSYS2's gpg, which reads only Unix-style paths. */
+function gpgPath(path) {
+  return WINDOWS ? output("cygpath", ["-u", path]).trim() : path;
+}
+
 /** yt-dlp: the release file, after checking its checksum list's signature and checksums. */
 function release(tool) {
   const dir = join(CACHE, tool.program, tool.version);
@@ -165,9 +170,9 @@ function release(tool) {
   // A keyring of its own, in a short path (gpg's socket path has a length limit).
   const home = mkdtempSync(join(tmpdir(), "lectern-gpg-"));
   try {
-    const gpg = (args) => output("gpg", ["--homedir", home, "--batch", ...args], { env: { ...process.env, LC_ALL: "C" } });
-    gpg(["--import", key]);
-    const status = gpg(["--status-fd", "1", "--verify", signature, sums]);
+    const gpg = (args) => output("gpg", ["--homedir", gpgPath(home), "--batch", ...args], { env: { ...process.env, LC_ALL: "C" } });
+    gpg(["--import", gpgPath(key)]);
+    const status = gpg(["--status-fd", "1", "--verify", gpgPath(signature), gpgPath(sums)]);
     if (!status.includes(`[GNUPG:] VALIDSIG ${tool.keyFingerprint} `)) {
       throw new Error(`${tool.program}: the checksum list is not signed by ${tool.keyFingerprint}`);
     }
