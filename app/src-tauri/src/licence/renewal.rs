@@ -1,7 +1,8 @@
-//! Keeping a Monthly or Yearly key fresh. The licence service sets a key's end date 7 days
-//! after the paid period ends, so from 7 days before that date, when the next payment is
-//! taken, Lectern asks the service for the key with the new end date. Only the licence id
-//! is sent. An ended key is still renewed if the subscription was paid after all.
+//! Keeping a Monthly or Yearly key fresh. The licence service sets a key's end date the
+//! grace days after the paid period ends, so from that many days before that date, when
+//! the next payment is taken, Lectern asks the service for the key with the new end date.
+//! Only the licence id is sent. An ended key is still renewed if the subscription was paid
+//! after all.
 
 use std::time::{Duration, Instant};
 
@@ -11,13 +12,17 @@ use serde::Deserialize;
 
 use super::activation::Activation;
 use super::key::{self, Licence, Plan};
+use crate::shared::grace_days;
 use crate::system::http::{Answer, Client};
 
 /// The licence service's path that renews keys.
 pub(super) const RENEW_PATH: &str = "/renew";
 /// How long before its end date a key is renewed: the days the licence service adds after
-/// the paid period (`graceDays` in `contract.json`, which a test ties it to).
-pub(super) const RENEW_BEFORE: TimeDelta = TimeDelta::days(7);
+/// the paid period (`graceDays` in `app/shared/plans.json` and `contract.json`, which a test
+/// ties together).
+pub(super) fn renew_before() -> TimeDelta {
+    TimeDelta::days(grace_days().into())
+}
 /// How long before its end date the window asks the user to go online, when renewing
 /// could not reach the licence service.
 pub const WARN_BEFORE: TimeDelta = TimeDelta::days(3);
@@ -76,10 +81,13 @@ impl Outcome {
     }
 }
 
-/// Whether `licence` is renewed at `now`: Monthly or Yearly, from 7 days before its end date,
-/// and still after it.
+/// Whether `licence` is renewed at `now`: Monthly or Yearly, from the grace days before its
+/// end date, and still after it.
 pub fn is_due(licence: &Licence, now: DateTime<Utc>) -> bool {
-    licence.plan != Plan::Lifetime && licence.expires.is_some_and(|end| now >= end - RENEW_BEFORE)
+    licence.plan != Plan::Lifetime
+        && licence
+            .expires
+            .is_some_and(|end| now >= end - renew_before())
 }
 
 /// Whether `licence` is asked about at `now`: it is due, and it was not asked about in the

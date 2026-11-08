@@ -14,8 +14,8 @@ use super::activation::{self, ACTIVATE_PATH, Activation, DEACTIVATE_PATH, SERVIC
 use super::key::tests::at;
 use super::key::{self, Licence, NotAKey, Plan};
 use super::macs::{self, FREE_PATH, Holder, MACS_PATH, Refused};
-use super::renewal::{self, Outcome, RENEW_BEFORE, RENEW_PATH};
-use crate::shared::macs_per_key;
+use super::renewal::{self, Outcome, RENEW_PATH};
+use crate::shared::{grace_days, macs_per_key};
 use crate::system::http::Client;
 use crate::testing::server::{Behaviour, Server};
 
@@ -281,7 +281,10 @@ fn a_subscription_key_renews_from_the_end_of_its_paid_period_and_ends_after_the_
 
 #[test]
 fn the_app_starts_renewing_as_many_days_before_the_end_as_the_service_adds() {
-    assert_eq!(RENEW_BEFORE, TimeDelta::days(contract().grace_days));
+    assert_eq!(
+        renewal::renew_before(),
+        TimeDelta::days(contract().grace_days)
+    );
 }
 
 #[test]
@@ -517,5 +520,7 @@ fn the_app_lists_and_frees_macs_where_and_with_what_the_service_reads() {
 fn the_service_keeps_the_limits_the_app_and_the_website_show() {
     let shared: SharedPlans =
         serde_json::from_str(include_str!("../../../shared/plans.json")).unwrap();
-    assert_eq!(contract().limits, shared.licence);
+    let contract = contract();
+    assert_eq!(contract.limits, shared.licence);
+    assert_eq!(contract.grace_days, i64::from(grace_days()));
 }
