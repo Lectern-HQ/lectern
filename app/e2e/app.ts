@@ -4,7 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import type { DropEvent, ModelProgress } from "../src/api/tauri";
+import type { DropEvent, LinkKey, ModelProgress } from "../src/api/tauri";
 import type { StepState } from "../src/job/model";
 import type { Measure } from "../src/job/view";
 import { GENERAL, HISTORY_ROWS, LINK, MODELS_INSTALLED, NO_PLAN, TRANSCRIPT, USABLE_LINK } from "../tests/answers";
@@ -39,6 +39,8 @@ const READY: Record<string, unknown> = {
   dropped_cookies: null,
   watch_quit: null,
   watch_drops: null,
+  watch_licence_links: null,
+  cancel_link: null,
   quit_app: null,
   cancel_job: null,
 };
@@ -140,6 +142,11 @@ export function sendQuitRequest(page: Page) {
 /** Says Rust goes online to renew the licence, as it does before asking the licence service. */
 export function sendAsking(page: Page) {
   return page.evaluate(() => window.e2e.fake.sendAsking());
+}
+
+/** Sends `key` on the window's channel for keys a `lectern://` link opened, as Rust does. */
+export function sendLink(page: Page, key: LinkKey) {
+  return page.evaluate((k) => window.e2e.fake.sendLink(k), key);
 }
 
 /** The arguments of each call to `command` so far, in order. */

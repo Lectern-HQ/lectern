@@ -3,7 +3,7 @@
 //! cannot make one, nor bring back a key older than the newest taken (`newest.rs`). The free
 //! lectures used, the latest time seen and the newest key are kept apart from the settings
 //! (`vault.rs`). The licence goes online only to activate a key on this Mac once when it is
-//! entered (or once at start for a key saved before that), to free this Mac when it is removed (`activation.rs`), to list the key's Macs and
+//! entered or opened from a link (`links.rs`) (or once at start for a key saved before that), to free this Mac when it is removed (`activation.rs`), to list the key's Macs and
 //! free another one in Settings (`macs.rs`), and to renew a Monthly or Yearly key
 //! (`renewal.rs`).
 
@@ -175,7 +175,7 @@ pub fn count_lecture<R: Runtime>(app: &AppHandle<R>, cover: Cover) -> Result<(),
 
 /// The licence `text` stands for, if it checks out and is not older than the newest taken.
 /// Refuses it with the words the window shows.
-fn checked<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<Licence, String> {
+pub(crate) fn checked<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<Licence, String> {
     let licence = key::read(text, &public_key()).map_err(|_| NOT_VALID.to_owned())?;
     admitted_word(app, &licence)?;
     Ok(licence)

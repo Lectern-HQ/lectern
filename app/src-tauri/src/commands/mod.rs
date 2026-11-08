@@ -25,7 +25,8 @@ use crate::system::work::KeepAwake;
 
 /// Runs `work` as the one job allowed at a time (a transcription or the model download):
 /// takes the job slot, keeps the computer awake, runs on a worker thread, and frees the
-/// slot at the end whatever the result. `cancel_job` stops it.
+/// slot at the end whatever the result, then asks about a key a link opened meanwhile.
+/// `cancel_job` stops it.
 async fn exclusive<R: Runtime, T: Send + 'static>(
     app: &AppHandle<R>,
     jobs: &Jobs,
@@ -41,6 +42,7 @@ async fn exclusive<R: Runtime, T: Send + 'static>(
     .await
     .unwrap_or_else(|e| Err(JobFailure::other(e)));
     jobs.end();
+    crate::links::ask_after_job(app);
     result
 }
 

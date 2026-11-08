@@ -15,7 +15,7 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 
 /// The longest text read as a key; a real key is about 250 characters.
-const MAX_KEY_LENGTH: usize = 2048;
+pub(crate) const MAX_KEY_LENGTH: usize = 2048;
 /// The payload version that says whether a key is live and when it was issued.
 const VERSION: u8 = 2;
 /// The payload version from before that, still read.

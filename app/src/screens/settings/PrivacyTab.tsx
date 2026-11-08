@@ -28,7 +28,7 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
             "Your passwords.",
             "Your logins, to anyone but the lecture's own site.",
             "The recording, the audio or the transcript.",
-            "Anything about you, apart from your key's licence id: sent with this Mac's random id once when you enter the key (or, for a key saved before Lectern activated keys, once when it next opens) and when you remove it, and alone to renew a Monthly or Yearly plan. Only Your Macs, on the Licence tab, sends the key itself, which holds your email, to list and free your Macs; the licence service keeps nothing of it.",
+            "Anything about you, apart from your key's licence id: sent with this Mac's random id once when you enter the key or say Activate for a key the website opened in Lectern (or, for a key saved before Lectern activated keys, once when it next opens) and when you remove it, and alone to renew a Monthly or Yearly plan. Only Your Macs, on the Licence tab, sends the key itself, which holds your email, to list and free your Macs; the licence service keeps nothing of it.",
           ]}
         />
       </div>

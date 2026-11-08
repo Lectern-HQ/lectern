@@ -4,6 +4,7 @@ import type { SettingsTab } from "./screens/settings/props";
 
 import type { BrowserChoice } from "./api/tauri";
 import { AppShell } from "./components/AppShell";
+import { LinkQuestion } from "./components/LicenceLink";
 import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
 import { useDrops } from "./hooks/useDrops";
@@ -11,6 +12,7 @@ import { useGeneralSettings, type General } from "./hooks/useGeneralSettings";
 import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
 import { useLicence, type Licence } from "./hooks/useLicence";
+import { useLicenceLink } from "./hooks/useLicenceLink";
 import { useFirstRun, type FirstRun } from "./hooks/useFirstRun";
 import { useModels } from "./hooks/useModels";
 import { useQuitWhileWorking } from "./hooks/useQuitWhileWorking";
@@ -26,7 +28,8 @@ import { SetupScreen } from "./screens/SetupScreen";
 
 /** The whole window: on the first run the welcome, browser and permission screens, then
  *  the model download if it is missing, then the main screen or the running job, with
- *  Settings in the sidebar. A quit while work runs asks first. */
+ *  Settings in the sidebar. A quit while work runs asks first, and so does a key from a
+ *  `lectern://` link, once the main screen can show. */
 export function App() {
   const jobs = useJob();
   const models = useModels();
@@ -37,6 +40,7 @@ export function App() {
   const licence = useLicence();
   const views = useView();
   const { view, settingsTab } = views;
+  const link = useLicenceLink(licence, () => views.navigate("transcribe"));
   const firstRun = useFirstRun(choice);
   const { setup } = models;
   const { asking, quit, keep, work } = useQuitWhileWorking(jobs.state, setup);
@@ -60,21 +64,32 @@ export function App() {
         settingsScreen({ choice, choose, settings, updates, licence, views, modelBytes: models.status?.totalBytes, tab: settingsTab })}
       {view === "history" && <HistoryArea />}
       {view === "plans" && plansScreen(licence, views)}
-      {view === "transcribe" && (
-        <MainArea
-          jobs={jobs}
-          general={settings.general}
-          drops={drops}
-          onDeleteDropped={settings.chooseDeleteDropped}
-          onBackToStart={backToStart}
-          updates={updates}
-          views={views}
-          browser={chosenBrowser(choice)}
-          licence={licence}
-        />
-      )}
+      {view === "transcribe" &&
+        mainArea({ jobs, settings, drops, updates, views, choice, licence, licenceLink: link, onBackToStart: backToStart })}
+      <LinkQuestion link={link} />
       {quitDialog}
     </AppShell>
+  );
+}
+
+/** What {@link mainArea} shows: the main screen's props, with Rust's settings and the browsers
+ *  in place of the ones worked out from them. */
+type MainState = Omit<ComponentProps<typeof MainArea>, "general" | "onDeleteDropped" | "browser"> & {
+  /** The general settings and their calls. */
+  settings: General;
+  /** The installed browsers and the chosen one. */
+  choice: BrowserChoice | null;
+};
+
+/** The main screen with Rust's settings and the chosen browser's name. */
+function mainArea({ settings, choice, ...props }: MainState) {
+  return (
+    <MainArea
+      {...props}
+      general={settings.general ?? null}
+      onDeleteDropped={settings.chooseDeleteDropped}
+      browser={chosenBrowser(choice)}
+    />
   );
 }
 

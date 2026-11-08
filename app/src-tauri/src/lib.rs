@@ -20,6 +20,7 @@ mod history;
 mod job;
 mod jobs;
 mod licence;
+mod links;
 mod listener;
 mod once;
 mod places;
@@ -43,6 +44,8 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             window::show(app)
         }))
+        // After single-instance, which hands it a link that started a second copy.
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         // Only Rust opens dialogs (the folder for transcripts); the window has no dialog
         // permission, which the test below checks.
@@ -97,22 +100,26 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::licence::free_mac,
         commands::licence::renew_licence,
         commands::licence::open_plan_page,
+        commands::licence::watch_licence_links,
+        commands::licence::activate_link,
+        commands::licence::cancel_link,
         commands::system_settings::open_full_disk_access_settings
     ])
 }
 
-/// The state the commands share: the one job, the dropped file, the quit question and the
-/// last licence renewal.
+/// The state the commands share: the one job, the dropped file, the quit question, the last
+/// licence renewal and the key a link opened.
 fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
         .manage(jobs::Jobs::default())
         .manage(drops::Drops::default())
         .manage(quit::QuitWatch::default())
         .manage(licence::renewal::Renewals::default())
+        .manage(links::Links::default())
 }
 
-/// At start: empties the work folder, moves an old History into the transcripts and names
-/// the window after the app.
+/// At start: empties the work folder, moves an old History into the transcripts, names the
+/// window after the app and listens for `lectern://` links.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // First, before any cookie is read: the cookie files an earlier run left.
     quit::clean_up_at_start(
@@ -125,6 +132,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(window) = app.get_webview_window("main") {
         window.set_title(&name)?;
     }
+    links::listen(app.handle());
     Ok(())
 }
 
@@ -175,6 +183,16 @@ mod tests {
         assert!(permissions.is_empty(), "{permissions:?}");
         assert_eq!(capability["windows"], serde_json::json!(["main"]));
         assert!(capability.get("remote").is_none(), "no remote pages");
+    }
+
+    /// The one scheme the app opens links for; Rust reads them, the window has no permission.
+    #[test]
+    fn the_app_opens_only_lectern_links() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let schemes = &config["plugins"]["deep-link"]["desktop"]["schemes"];
+        assert_eq!(*schemes, serde_json::json!(["lectern"]));
+        assert!(config["plugins"]["deep-link"].get("mobile").is_none());
     }
 
     /// Only the app's own files may load; nothing from the network. (`devCsp`, used only

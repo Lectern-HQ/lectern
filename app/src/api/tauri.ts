@@ -412,6 +412,35 @@ export function activateLicence(key: string): Promise<LicenceView> {
   return invoke<LicenceView>("activate_licence", { key });
 }
 
+/** A licence key a `lectern://` link opened, checked by Rust and waiting for the user's answer
+ *  (`PendingView` in `links.rs`). The key itself stays in Rust. */
+export interface LinkKey {
+  /** Which link it is, passed back with the answer. */
+  id: number;
+  /** What the key was bought as. */
+  plan: PlanId;
+  /** The buyer's email address. */
+  email: string;
+  /** Whether a key for another licence is saved, which this one would replace. */
+  replaces: boolean;
+}
+
+/** Calls `onLink` each time a link opens a key that checks out, so the window asks before it is
+ *  activated; Rust holds a link that arrives during a job until it ends. Called once, at start. */
+export function watchLicenceLinks(onLink: (key: LinkKey) => void): Promise<void> {
+  return invokeStreaming<void, LinkKey>("watch_licence_links", {}, "onLink", onLink);
+}
+
+/** Has Rust activate the key link `id` opened, as a pasted key is activated. Rejects with the words to show. */
+export function activateLink(id: number): Promise<LicenceView> {
+  return invoke<LicenceView>("activate_link", { id });
+}
+
+/** Has Rust drop the key link `id` opened; nothing is saved. */
+export function cancelLink(id: number): Promise<void> {
+  return invoke("cancel_link", { id });
+}
+
 /** Has Rust remove the saved key and free this Mac. */
 export function removeLicence(): Promise<LicenceView> {
   return invoke<LicenceView>("remove_licence");
