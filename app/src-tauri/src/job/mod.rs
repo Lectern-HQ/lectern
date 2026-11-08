@@ -416,9 +416,7 @@ fn keep_recording(
 
 #[cfg(test)]
 mod tests {
-    use super::view::JobState;
     use super::*;
-    use crate::licence::{self, Cover, renewal::Renewals};
     use crate::steps::transcribe::TranscribeError;
     use crate::system::models::Models;
     use parking_lot::Mutex;
@@ -510,6 +508,7 @@ mod tests {
 
     /// A login from Arc whose cookie file's path is added to `paths`, to check that it was
     /// deleted.
+    #[cfg(unix)]
     fn remembered_login(paths: &mut Vec<PathBuf>) -> Result<SiteLogin, SessionError> {
         let cookies = CookieFile::create(&[]).unwrap();
         paths.push(cookies.path().to_owned());
@@ -530,6 +529,7 @@ mod tests {
 
     /// A login whose cookie is `old` for the first `old_reads` reads, then `new`. Each
     /// cookie file's path is added to `paths`, to check that it was deleted.
+    #[cfg(unix)]
     fn login_saved_late(
         paths: &mut Vec<PathBuf>,
         old_reads: usize,
@@ -614,7 +614,9 @@ mod tests {
 
     #[cfg(unix)]
     mod with_fake_tools {
+        use super::super::view::JobState;
         use super::*;
+        use crate::licence::{self, Cover, renewal::Renewals};
         use crate::testing::{FakeTool, TempFolder};
 
         /// Fake yt-dlp, ffmpeg and whisper.cpp that work in `work`, named after `test` so
