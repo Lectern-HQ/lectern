@@ -69,6 +69,8 @@ const RELATIVE_LIBRARY = /^\s*@(?:rpath|loader_path|executable_path)\/(\S+)/;
 const FOLDER_TOOLS = "Resources";
 /** A framework's version folder inside a folder tool, which is signed as one bundle. */
 const FRAMEWORK_VERSION = /^.*\.framework\/Versions\/[^/]+(?=\/)/;
+/** The most a tool's output may hold: `objdump -p` of one of yt-dlp's libraries is megabytes. */
+const MAX_OUTPUT = 256 * 1024 * 1024;
 /** The first four bytes of a Mach-O file, as hex: 32 and 64-bit, then universal. */
 const MACH_O = new Set(["cefaedfe", "cffaedfe", "cafebabe", "cafebabf"]);
 /** The first two bytes of a Windows program or library (`MZ`), as hex. */
@@ -109,7 +111,7 @@ function run(program, args, options = {}) {
 
 /** Runs `program` with `args` and returns its output as text. */
 function output(program, args, options = {}) {
-  return execFileSync(program, args, { encoding: "utf8", ...options });
+  return execFileSync(program, args, { encoding: "utf8", maxBuffer: MAX_OUTPUT, ...options });
 }
 
 /**
