@@ -79,13 +79,26 @@ pub fn break_skipped(minutes: u32) -> String {
         .replace("{minutes}", &minutes.to_string())
 }
 
-/// `app/shared/plans.json`: only the pages Rust opens; the window reads the rest.
+/// `app/shared/plans.json`: only the pages Rust opens and the licence limits; the window
+/// reads the rest.
 #[derive(Debug, Deserialize)]
 struct Plans {
     /// The page where a buyer manages or cancels a Monthly or Yearly plan.
     manage: String,
+    /// The limits the licence service and the website share.
+    licence: Limits,
     /// The plans, each with its payment page.
     plans: Vec<PlanPage>,
+}
+
+/// The `licence` block of `app/shared/plans.json`, only the limits Rust keeps.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Limits {
+    /// Lectures transcribed free before a plan is needed.
+    free_lectures: u32,
+    /// Macs one key works on.
+    macs_per_key: u32,
 }
 
 /// One plan's payment page.
@@ -115,6 +128,16 @@ pub fn plan_page(page: &str) -> Option<&'static str> {
         .iter()
         .find(|p| p.id == page)
         .map(|p| p.link.as_str())
+}
+
+/// How many lectures are transcribed free before a plan is needed.
+pub fn free_lectures() -> u32 {
+    PLANS.licence.free_lectures
+}
+
+/// How many Macs one key works on (`MAX_MACS` in the licence service, tied by a test).
+pub fn macs_per_key() -> u32 {
+    PLANS.licence.macs_per_key
 }
 
 /// Every language the app offers, in the picker's order.

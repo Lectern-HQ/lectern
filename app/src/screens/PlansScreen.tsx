@@ -3,7 +3,7 @@ import { Icon } from "../components/Icons";
 import { TryAgain } from "../components/TryAgain";
 import { YourPlan } from "../components/YourPlan";
 import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
-import { freeSummary, hasActivePlan, KEYCHAIN_HINT, renews } from "../job/licence";
+import { freeSummary, hasActivePlan, KEYCHAIN_HINT } from "../job/licence";
 import { PLANS, VAT_NOTE, type PlanInfo } from "../job/plans";
 
 /** Props of {@link PlansScreen}. */
@@ -33,7 +33,7 @@ export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshin
   const keychain = licence?.keychainUnreadable;
   const current = activePlan(licence);
   if (current) {
-    const onManage = renews(current) ? () => onOpen("manage") : undefined;
+    const onManage = current.renews ? () => onOpen("manage") : undefined;
     return <YourPlan plan={current} notice={licence?.notice ?? null} onManage={onManage} onOpenLicence={onEnterKey} />;
   }
   return (

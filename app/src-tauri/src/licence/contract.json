@@ -1,8 +1,12 @@
 {
   "about": "Made by scripts/contract-check.mjs in lectern-licence-worker; the app's copy is app/src-tauri/src/licence/contract.json. Keys are signed with a throwaway key pair; only its public half is here.",
   "service": "https://licence.lecternstudy.com",
-  "publicKey": "U/JVERzpVa1gQtAMQJzHBwmMmEWmLoI+75mOTSjJrqg=",
+  "publicKey": "QZZiIykwrYjSkzK5Aq5de1BeC5vBV4KWWu20SAWehfA=",
   "graceDays": 7,
+  "limits": {
+    "macsPerKey": 3,
+    "freesPerYear": 3
+  },
   "workerNow": "2027-02-12T10:00:00.000Z",
   "keys": [
     {
@@ -11,7 +15,7 @@
       "periodEnd": "2027-03-12T10:15:30.000Z",
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
+        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
         "plan": "monthly",
         "expires": "2027-03-19T10:15:30.000Z"
       },
@@ -31,7 +35,7 @@
       "periodEnd": "2028-01-31T23:59:59.000Z",
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdFllYXJseSIsImVtYWlsIjoiam9AZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjgtMDItMDdUMjM6NTk6NTkuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.TWMY3h5pycMcPNV5WGzOj2rG3-W-z2Tr5zseJ3OYSEvpLWS2cmTV0Na3HjnsjbG4lIPVvd_D6fpIfIHigwP6CA",
+        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdFllYXJseSIsImVtYWlsIjoiam9AZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjgtMDItMDdUMjM6NTk6NTkuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.LKk7zcnQ7XDBuQYqwGXz98Myqk7n5jZ_7154sCjnpYL5q0apEloTJcgUYHMe6zGENlVjvToew-uhm7MCisZ4BA",
         "plan": "yearly",
         "expires": "2028-02-07T23:59:59.000Z"
       },
@@ -51,7 +55,7 @@
       "periodEnd": null,
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6ImNzX3Rlc3RfY29udHJhY3RMaWZldGltZSIsImVtYWlsIjoiw6lsb2RpZUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGwsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.asruX7rabCfpOerDZ_NQ2Ek7Aif2M2Xvea1wzl7qsCiXa1aqYh-a7vuR0yh4sQaXQZE7IPNDyrH0MEqutjI7AQ",
+        "key": "eyJ2IjoyLCJpZCI6ImNzX3Rlc3RfY29udHJhY3RMaWZldGltZSIsImVtYWlsIjoiw6lsb2RpZUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGwsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.o6yN6q2UFP8nvhHISaho5_ylzk9a5IMDM-oWCrZswNw_Y3EsWpYuau0PbiB-7bngoMo9tWaR2_I70I-aqLQBDA",
         "plan": "lifetime",
         "expires": null
       },
@@ -111,7 +115,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.FEZRY2VbgnNAgr5TjmRluIAtbqbmYWR1WZpgjoIDBPKDLN2c8GvPoxyHGd70v6CRGaCG2Ixo8mZKWe_7gXvYDQ",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.WitXQOPHUTzx1k9acDaFwjbENuMHnABnBbTEJqlVethn9sK_fbekMYb3FDTBlXNzIQEi0SxSjyhdOt6_6nC5Aw",
           "plan": "monthly",
           "expires": "2027-03-19T10:15:30.000Z"
         },
@@ -124,7 +128,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.FEZRY2VbgnNAgr5TjmRluIAtbqbmYWR1WZpgjoIDBPKDLN2c8GvPoxyHGd70v6CRGaCG2Ixo8mZKWe_7gXvYDQ",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.WitXQOPHUTzx1k9acDaFwjbENuMHnABnBbTEJqlVethn9sK_fbekMYb3FDTBlXNzIQEi0SxSjyhdOt6_6nC5Aw",
           "plan": "monthly",
           "expires": "2027-03-19T10:15:30.000Z"
         },
@@ -137,7 +141,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.FEZRY2VbgnNAgr5TjmRluIAtbqbmYWR1WZpgjoIDBPKDLN2c8GvPoxyHGd70v6CRGaCG2Ixo8mZKWe_7gXvYDQ",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.WitXQOPHUTzx1k9acDaFwjbENuMHnABnBbTEJqlVethn9sK_fbekMYb3FDTBlXNzIQEi0SxSjyhdOt6_6nC5Aw",
           "plan": "monthly",
           "expires": "2027-03-19T10:15:30.000Z"
         },
@@ -150,7 +154,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTA0LTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.BvIT4VOa-xVGQyXbuD5JKhwv5GLLph5OOUl8IyTRLrw-MWvVpKH9Hh3SjRKHTqblmXnLO27o5hUqfj3UJWqXAg",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTA0LTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.s8OwWQVDpqjM1W8ICaAzhDjAcBTrLamtB3LYKzFUVOub07aINkrV9Myvsm-PVU2vjUOs3l5zCFdGZBaMK_HABg",
           "plan": "monthly",
           "expires": "2027-04-19T10:15:30.000Z"
         },
@@ -267,6 +271,17 @@
         "meaning": "refused"
       },
       {
+        "case": "licence revoked",
+        "sent": {
+          "licenceId": "sub_contractYearly"
+        },
+        "status": 403,
+        "body": {
+          "error": "revoked"
+        },
+        "meaning": "refused"
+      },
+      {
         "case": "Stripe is down",
         "sent": {
           "licenceId": "sub_contractMonthly"
@@ -290,30 +305,323 @@
       }
     ]
   },
+  "activate": {
+    "method": "POST",
+    "path": "/activate",
+    "answers": [
+      {
+        "case": "first Mac",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
+        },
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "meaning": "active"
+      },
+      {
+        "case": "the same Mac again",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
+        },
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "meaning": "active"
+      },
+      {
+        "case": "second Mac",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a22"
+        },
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "meaning": "active"
+      },
+      {
+        "case": "third Mac",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23"
+        },
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "meaning": "active"
+      },
+      {
+        "case": "fourth Mac",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a24"
+        },
+        "status": 409,
+        "body": {
+          "error": "too_many_macs"
+        },
+        "meaning": "tooManyMacs"
+      },
+      {
+        "case": "a Mac already active, with three in all",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23"
+        },
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "meaning": "active"
+      },
+      {
+        "case": "licence revoked",
+        "sent": {
+          "licenceId": "sub_contractYearly",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
+        },
+        "status": 403,
+        "body": {
+          "error": "revoked"
+        },
+        "meaning": "revoked"
+      },
+      {
+        "case": "the whole key sent instead of the ids",
+        "sent": {
+          "key": "payload.signature"
+        },
+        "status": 400,
+        "body": {
+          "error": "invalid_request"
+        },
+        "meaning": "invalid"
+      },
+      {
+        "case": "too many requests",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a24"
+        },
+        "status": 429,
+        "body": {
+          "error": "too_many_requests"
+        },
+        "meaning": "retry"
+      }
+    ]
+  },
+  "deactivate": {
+    "method": "POST",
+    "path": "/deactivate",
+    "answers": [
+      {
+        "case": "a Mac the key is active on",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
+        },
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "meaning": "freed"
+      },
+      {
+        "case": "the same Mac again",
+        "sent": {
+          "licenceId": "cs_test_contractLifetime",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
+        },
+        "status": 200,
+        "body": {
+          "ok": true
+        },
+        "meaning": "freed"
+      }
+    ]
+  },
+  "macs": {
+    "method": "POST",
+    "path": "/macs",
+    "answers": [
+      {
+        "case": "the lifetime key",
+        "sent": {
+          "key": "the lifetime key from keys"
+        },
+        "status": 200,
+        "body": {
+          "macs": [
+            {
+              "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23",
+              "activatedAt": 1802426400
+            },
+            {
+              "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a22",
+              "activatedAt": 1802426400
+            }
+          ],
+          "freesLeft": 3,
+          "nextFreeAt": null
+        },
+        "meaning": "list"
+      },
+      {
+        "case": "licence revoked",
+        "sent": {
+          "key": "the yearly key from keys, revoked"
+        },
+        "status": 403,
+        "body": {
+          "error": "revoked"
+        },
+        "meaning": "revoked"
+      },
+      {
+        "case": "not a key the service signed",
+        "sent": {
+          "key": "payload.signature"
+        },
+        "status": 400,
+        "body": {
+          "error": "invalid_key"
+        },
+        "meaning": "invalidKey"
+      },
+      {
+        "case": "too many requests",
+        "sent": {
+          "key": "the lifetime key from keys"
+        },
+        "status": 429,
+        "body": {
+          "error": "too_many_requests"
+        },
+        "meaning": "retry"
+      }
+    ]
+  },
+  "macsFree": {
+    "method": "POST",
+    "path": "/macs/free",
+    "answers": [
+      {
+        "case": "a Mac the key is not active on, which uses no free",
+        "sent": {
+          "key": "the lifetime key from keys",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
+        },
+        "status": 200,
+        "body": {
+          "macs": [
+            {
+              "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23",
+              "activatedAt": 1802426400
+            },
+            {
+              "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a22",
+              "activatedAt": 1802426400
+            }
+          ],
+          "freesLeft": 3,
+          "nextFreeAt": null
+        },
+        "meaning": "list"
+      },
+      {
+        "case": "the first free",
+        "sent": {
+          "key": "the lifetime key from keys",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a22"
+        },
+        "status": 200,
+        "body": {
+          "macs": [
+            {
+              "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23",
+              "activatedAt": 1802426400
+            }
+          ],
+          "freesLeft": 2,
+          "nextFreeAt": null
+        },
+        "meaning": "list"
+      },
+      {
+        "case": "the second free",
+        "sent": {
+          "key": "the lifetime key from keys",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23"
+        },
+        "status": 200,
+        "body": {
+          "macs": [],
+          "freesLeft": 1,
+          "nextFreeAt": null
+        },
+        "meaning": "list"
+      },
+      {
+        "case": "the third free",
+        "sent": {
+          "key": "the lifetime key from keys",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a24"
+        },
+        "status": 200,
+        "body": {
+          "macs": [],
+          "freesLeft": 0,
+          "nextFreeAt": 1833962400
+        },
+        "meaning": "list"
+      },
+      {
+        "case": "a fourth free in the same year",
+        "sent": {
+          "key": "the lifetime key from keys",
+          "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
+        },
+        "status": 429,
+        "body": {
+          "nextFreeAt": 1833962400,
+          "error": "free_limit"
+        },
+        "meaning": "freeLimit"
+      }
+    ]
+  },
   "tampered": [
     {
       "case": "plan changed to lifetime",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
       "refusedFor": "signature"
     },
     {
       "case": "end date moved later",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDk5LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDk5LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
       "refusedFor": "signature"
     },
     {
       "case": "one signature bit flipped",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3PS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.CLp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
       "refusedFor": "signature"
     },
     {
       "case": "signature cut short",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCMEw",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdKw",
       "refusedFor": "signature"
     },
     {
       "case": "signed with another key pair",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Hju0OR9fIB15YfCygStde3_8uX8lD9Sd5GLXI2Ua88HTF92iUxKNvmooC_KP02FRCNpFoaETDQ1jgsn-zEklCA",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.7NQyEkkHx111TEjBpJ5HueVxTdwWo5oqbwackNQHQTGrWpcR5wgDtEQRUfpBV1hVv7neUo2AWOBGbTAdOQpMBA",
       "refusedFor": "signature"
     },
     {
@@ -323,7 +631,7 @@
     },
     {
       "case": "not base64url",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.3fS-WH174Y2_DUaicPArVenVNsy22KG8VC4AZTwxc69zTgiUSekQoxm7DqIECHPNLdM2sGNRYTXdKbCME_UwCw!",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA!",
       "refusedFor": "shape"
     }
   ]

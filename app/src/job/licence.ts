@@ -3,7 +3,7 @@
  * Rust decides whether a lecture may be transcribed, when a plan ends and which notice shows.
  */
 
-import type { LicenceNotice, LicenceView, PlanView } from "../api/tauri";
+import type { LicenceNotice, LicenceView, MacRow, MacsView, PlanView } from "../api/tauri";
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
 import { planName, SUPPORT_EMAIL } from "./plans";
@@ -29,11 +29,6 @@ const NO_KEYCHAIN: Words = {
 /** Whether a plan covers lectures now: a saved key that has not ended. */
 export function hasActivePlan(licence: LicenceView): boolean {
   return licence.plan !== null && !licence.plan.ended;
-}
-
-/** Whether `plan` renews, as Monthly and Yearly do, so it has a page to manage it on. */
-export function renews(plan: PlanView): boolean {
-  return plan.plan !== "lifetime";
 }
 
 /** `2 of 3 free lectures left`, once a free lecture was used and while no plan covers lectures. */
@@ -126,7 +121,7 @@ interface NoticeSays {
   plan: string | null;
 }
 
-/** Each notice's meaning in one place, for `plan` ending on `day`. */
+/** Each notice's meaning in one place, for `plan` ending on `day` (empty for Lifetime). */
 function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeSays {
   const name = planName(plan.plan);
   switch (notice) {
@@ -157,12 +152,59 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
         line: null,
         plan: null,
       };
+    case "tooManyMacs":
+      return {
+        banner: {
+          title: "This Mac is not counted for your key",
+          body: `Your key is already active on all the Macs it covers. ${APP_NAME} keeps working here. To count this Mac, free one on Your Macs in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this Mac.`,
+        },
+        line: null,
+        plan: null,
+      };
+    case "revoked":
+      return {
+        banner: {
+          title: "Your key has been revoked",
+          body: `${APP_NAME} could not activate it on this Mac because the licence was revoked. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
+        },
+        line: null,
+        plan: null,
+      };
   }
 }
 
-/** The main screen's notice near the end of a Monthly or Yearly plan, if Rust sent one. */
+/** The main screen's notice near the end of a Monthly or Yearly plan, or when this Mac could not
+ *  be activated at start, if Rust sent one. */
 export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
-  if (!licence.notice || !plan?.expires) return null;
-  return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).banner;
+  if (!licence.notice || !plan) return null;
+  const day = plan.expires ? formatDay(plan.expires, true) : "";
+  return noticeSays(licence.notice, plan, day).banner;
+}
+
+/** `Your Macs (2 of 3)`, the heading of the key's Macs in Settings, once Rust sent them. */
+export function macsTitle(macs: MacsView | undefined): string {
+  return macs ? `Your Macs (${macs.macs.length} of ${macs.macsPerKey})` : "Your Macs";
+}
+
+/** One Mac's line: `This Mac, activated 6 November 2026` or `Activated 27 September 2026`. */
+export function macLine(mac: MacRow): string {
+  const day = formatDay(mac.activatedOn, true);
+  return mac.thisMac ? `This Mac, activated ${day}` : `Activated ${day}`;
+}
+
+/** How freeing a Mac counts, under the key's Macs. */
+const REMOVING_FREES = "Removing the key on a Mac frees it without counting.";
+
+/** How many more Macs may be freed from the list this year, and how to free one without counting. */
+export function freesLine(macs: MacsView): string {
+  const left = macs.freesLeft;
+  if (left > 0) return `You can free ${left} more ${left === 1 ? "Mac" : "Macs"} this year. ${REMOVING_FREES}`;
+  const next = macs.nextFreeOn ? ` You can free another on ${formatDay(macs.nextFreeOn, true)}.` : "";
+  return `You cannot free more Macs from here this year.${next} ${REMOVING_FREES}`;
+}
+
+/** What freeing `mac` does, asked before Rust frees it. */
+export function freeMacBody(mac: MacRow): string {
+  return `The Mac activated on ${formatDay(mac.activatedOn, true)} stops counting, so the key can be activated on another. This uses one of this year's frees. ${APP_NAME} keeps working on that Mac until the key is removed there.`;
 }

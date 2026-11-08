@@ -49,7 +49,7 @@ export function PlanSummary({ plan, line, onManage, onRemove, children }: Props)
       {asking && (
         <ConfirmDialog
           title="Remove this key?"
-          body={`${APP_NAME} goes back to the free lectures. Your transcripts stay. You can enter the key again later.`}
+          body={`${APP_NAME} goes back to the free lectures and this Mac is freed, so the key can be used on another. Your transcripts stay. You can enter the key again later.`}
           confirmLabel="Remove key"
           keepLabel="Keep key"
           onConfirm={() => {

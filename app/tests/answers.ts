@@ -10,6 +10,7 @@ import type {
   HistoryRow,
   LicenceView,
   LinkCheck,
+  MacsView,
   ModelStatus,
   PlanView,
   Transcript,
@@ -77,6 +78,16 @@ export const NO_PLAN: LicenceView = {
   notice: null,
 };
 
+/** What Rust says when the key entered is already active on 3 other Macs. */
+export const TOO_MANY_MACS =
+  "This key is already active on 3 Macs. To use it here, open Lectern on one of them and remove the key in Settings > Licence, then try again.";
+
+/** What Rust says when the key entered was revoked. */
+export const KEY_REVOKED = "This key has been revoked, so it cannot be activated.";
+
+/** What Rust says when the licence service could not be reached to activate a key. */
+export const ACTIVATION_OFFLINE = "Activating a key needs the internet once. Check your connection, then try again.";
+
 /** `licence_status` once the 3 free lectures are used, without a key. */
 export const FREE_USED: LicenceView = { ...NO_PLAN, freeLeft: 0, mayTranscribe: false };
 
@@ -89,8 +100,29 @@ export const ALL_FREE_LEFT: LicenceView = { ...NO_PLAN, freeLeft: 3 };
 
 /** A key's plan as Rust sends it: Yearly until 19 March 2027, unless `fields` say otherwise. */
 export function plan(fields: Partial<PlanView> = {}): PlanView {
-  return { plan: "yearly", email: "sam@example.com", expires: "2027-03-19", ended: false, ...fields };
+  return { plan: "yearly", email: "sam@example.com", expires: "2027-03-19", ended: false, renews: true, ...fields };
 }
+
+/** `licence_macs`: this Mac and one other, with 2 frees left this year. */
+export const TWO_MACS: MacsView = {
+  macs: [
+    { machineId: "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21", activatedOn: "2026-11-06", thisMac: true },
+    { machineId: "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a22", activatedOn: "2026-09-27", thisMac: false },
+  ],
+  macsPerKey: 3,
+  freesLeft: 2,
+  nextFreeOn: null,
+};
+
+/** `free_mac` after freeing the other Mac of {@link TWO_MACS}. */
+export const ONE_MAC: MacsView = { ...TWO_MACS, macs: TWO_MACS.macs.slice(0, 1), freesLeft: 1 };
+
+/** What Rust says when the key freed as many Macs as it may this year. */
+export const FREE_LIMIT =
+  "This key has freed as many Macs as it may this year. You can free another on 6 November 2027. Removing the key on that Mac frees it without counting.";
+
+/** What Rust says when the licence service could not be reached for the key's Macs. */
+export const MACS_OFFLINE = "Your Macs could not be loaded without the internet. Check your connection, then try again.";
 
 /** `licence_status` after a Yearly plan ended on 19 March 2027, with the free lectures used. */
 export const PLAN_ENDED: LicenceView = { ...FREE_USED, plan: plan({ ended: true }) };

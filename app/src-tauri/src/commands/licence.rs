@@ -5,7 +5,9 @@ use chrono::{DateTime, Utc};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
-use crate::licence::renewal::{RENEW_URL, Renewals};
+use crate::licence::activation::{self, SERVICE};
+use crate::licence::macs::{self, MacsView};
+use crate::licence::renewal::Renewals;
 use crate::licence::{self, LicenceView};
 use crate::shared;
 use crate::system::http::Client;
@@ -14,38 +16,62 @@ use crate::system::http::Client;
 /// Asks nothing online.
 #[tauri::command]
 pub async fn licence_status<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView, String> {
-    off_main(&app, |app, renewals| {
-        status(app, renewals, licence::now(app))
-    })
-    .await
+    current(&app).await
 }
 
-/// Checks `key` on this computer and saves it, then returns the licence as it now stands.
-/// Refuses a key that does not check out, with the words to show.
+/// Checks `key` on this computer, activates it on this Mac with the licence service (sending
+/// only its licence id and this Mac's machine id) and saves it, then returns the licence as it
+/// now stands. Refuses a key that does not check out or that the service did not activate,
+/// with the words to show.
 #[tauri::command]
 pub async fn activate_licence<R: Runtime>(
     app: AppHandle<R>,
     key: String,
 ) -> Result<LicenceView, String> {
-    off_main(&app, move |app, renewals| {
-        licence::activate(app, &key)?;
-        Ok(status(app, renewals, licence::now(app)))
-    })
-    .await?
+    activation::activate(&app, &Client::secure(), SERVICE, &key).await?;
+    current(&app).await
 }
 
-/// Removes the saved key, then returns the licence as it now stands.
+/// Removes the saved key and frees this Mac with the licence service if it can be reached,
+/// then returns the licence as it now stands.
 #[tauri::command]
 pub async fn remove_licence<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView, String> {
-    off_main(&app, |app, renewals| {
-        licence::remove(app)?;
-        Ok(status(app, renewals, licence::now(app)))
-    })
-    .await?
+    activation::remove(&app, &Client::secure(), SERVICE).await?;
+    current(&app).await
 }
 
-/// Renews a Monthly or Yearly key if it is due, sending only its licence id, then returns
-/// the licence as it now stands. Asks nothing online when no renewal is due; tells
+/// The Macs the saved key is active on, newest first, with this Mac marked and the frees
+/// left this year. Sends the saved key itself, which proves the purchase, to the licence
+/// service. Refuses with the words to show when there is no key or no answer.
+#[tauri::command]
+pub async fn licence_macs<R: Runtime>(app: AppHandle<R>) -> Result<MacsView, String> {
+    let holder = super::off_main(&app, macs::holder).await??;
+    macs::list(&Client::secure(), SERVICE, &holder).await
+}
+
+/// Frees the Mac `machine_id`, another one the saved key is active on, with the licence
+/// service, then returns the Macs as they now stand. Refuses this Mac, which removing the
+/// key frees, and says why when the service did not free it.
+#[tauri::command]
+pub async fn free_mac<R: Runtime>(
+    app: AppHandle<R>,
+    machine_id: String,
+) -> Result<MacsView, String> {
+    let holder = super::off_main(&app, macs::holder).await??;
+    macs::free(&Client::secure(), SERVICE, &holder, &machine_id).await
+}
+
+/// The licence as it now stands, read off the window's thread.
+async fn current<R: Runtime>(app: &AppHandle<R>) -> Result<LicenceView, String> {
+    off_main(app, |app, renewals| {
+        status(app, renewals, licence::now(app))
+    })
+    .await
+}
+
+/// Activates the saved key on this Mac once a run if this Mac has no record of it
+/// (`activation::at_start`), renews a Monthly or Yearly key if it is due, sending only its
+/// licence id, then returns the licence as it now stands. Asks nothing online when no renewal is due; tells
 /// `on_asking` first when it does, so the window says it is renewing only then. The time
 /// is read once, for the renewal and the licence returned.
 #[tauri::command]
@@ -63,7 +89,9 @@ pub async fn renew_licence<R: Runtime>(
         // Only the window's words depend on it; a closed window misses nothing.
         drop(on_asking.send(()));
     }
-    licence::renew(&app, &renewals, &Client::secure(), RENEW_URL, now).await?;
+    let client = Client::secure();
+    activation::at_start(&app, &renewals, &client, SERVICE).await;
+    licence::renew(&app, &renewals, &client, SERVICE, now).await?;
     off_main(&app, move |app, renewals| status(app, renewals, now)).await
 }
 
@@ -110,9 +138,13 @@ mod tests {
         );
         let refused = block_on(activate_licence(handle.clone(), "not a key".into()));
         assert!(refused.unwrap_err().starts_with("This key is not valid."));
-        let key = crate::licence::key::tests::FROM_SERVICE_LIFETIME.to_owned();
+        // Activating online is tested in `licence::activation`; here the key is saved directly.
+        let key = crate::licence::key::tests::FROM_SERVICE_LIFETIME;
+        crate::licence::save_key(&handle, key).unwrap();
+        // As if activated at start already in this run, so renewing asks nothing online.
+        state().record_activation("cs_live_a1TestLifetime", activation::Activation::Active);
         assert_eq!(
-            plan(block_on(activate_licence(handle.clone(), key)).unwrap()),
+            plan(block_on(licence_status(handle.clone())).unwrap()),
             "lifetime"
         );
         let asked = Arc::new(AtomicBool::new(false));
@@ -128,10 +160,20 @@ mod tests {
             "a lifetime key asks nothing online"
         );
         assert!(!asked.load(Ordering::SeqCst), "nor says it is renewing");
+        // With no machine id on this Mac yet, removing asks nothing online.
         assert_eq!(
             plan(block_on(remove_licence(handle)).unwrap()),
             serde_json::Value::Null
         );
+    }
+
+    #[test]
+    fn the_macs_commands_refuse_without_a_key_asking_nothing_online() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle().clone();
+        let said = block_on(licence_macs(handle.clone())).unwrap_err();
+        assert_eq!(said, "No key is saved on this Mac.");
+        assert_eq!(block_on(free_mac(handle, "m".into())).unwrap_err(), said);
     }
 
     #[test]

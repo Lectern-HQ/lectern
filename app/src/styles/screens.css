@@ -211,6 +211,11 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .plan-head { display: flex; align-items: center; gap: 10px; }
 .plan-line { margin: 0; }
 .plan-manage { align-self: flex-start; }
+.your-macs { display: flex; flex-direction: column; gap: 8px; }
+.your-macs .between { align-items: center; }
+.settings-licence .your-macs p { margin: 0; }
+.mac-list { list-style: none; margin: 0; padding: 0; }
+.mac-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; border-bottom: 1px solid var(--line); }
 .plans { display: flex; flex-direction: column; gap: 16px; }
 .plans-title { font-size: 26px; }
 .plans-sub { margin: 6px 0 0; }

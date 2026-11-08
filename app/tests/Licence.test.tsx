@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { LicenceView } from "../src/api/tauri";
-import { ALL_FREE_LEFT, FREE_USED, LINK, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, USABLE_LINK } from "./answers";
+import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, FREE_USED, KEY_REVOKED, LINK, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS, TWO_MACS, USABLE_LINK } from "./answers";
 import { fake, invoke, type FakeChannel } from "./fakeTauri";
 import { doneView } from "./jobViews";
 
@@ -30,6 +30,7 @@ beforeEach(() => {
   fake.handlers.set("licence_status", () => licence);
   fake.handlers.set("renew_licence", () => licence);
   fake.handlers.set("open_plan_page", () => undefined);
+  fake.handlers.set("licence_macs", () => TWO_MACS);
   fake.handlers.set("remove_licence", () => (licence = { ...licence, plan: null }));
   fake.handlers.set("activate_licence", (args) => {
     if (args.key !== "good.key") throw "This key is not valid. Check that you copied all of it, then try again.";
@@ -85,6 +86,24 @@ describe("Settings, Licence", () => {
     expect(calls("activate_licence")).toEqual([{ key: "bad.key" }, { key: "good.key" }]);
   });
 
+  it.each([
+    ["is on 3 Macs already", TOO_MANY_MACS],
+    ["was revoked", KEY_REVOKED],
+    ["cannot be activated offline", ACTIVATION_OFFLINE],
+  ])("says so and keeps the key in the field when Rust did not activate a key that %s", async (_case, refusal) => {
+    fake.handlers.set("activate_licence", () => {
+      throw refusal;
+    });
+    const panel = await openLicenceTab();
+    const field = within(panel).getByLabelText("Licence key");
+    fireEvent.change(field, { target: { value: "good.key" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Activate" }));
+    const alert = await within(panel).findByRole("alert");
+    expect(alert.textContent).toBe(`${refusal} Paid and still stuck? Write to support@lecternstudy.com.`);
+    expect((field as HTMLInputElement).value).toBe("good.key");
+    expect(within(panel).queryByRole("heading", { name: "Yearly plan" })).toBeNull();
+  });
+
   it("says a Monthly or Yearly plan renews, opens the manage page and removes the key after asking", async () => {
     licence = { ...licence, plan: plan() };
     const panel = await openLicenceTab();
@@ -93,6 +112,7 @@ describe("Settings, Licence", () => {
     expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
     fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove this key?" });
+    expect(dialog.textContent).toContain("this Mac is freed, so the key can be used on another");
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep key" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
@@ -102,7 +122,7 @@ describe("Settings, Licence", () => {
   });
 
   it("shows a Lifetime plan without an end date or a manage link", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }) };
     const panel = await openLicenceTab();
     expect(await within(panel).findByText("Never expires")).toBeTruthy();
     expect(within(panel).queryByRole("button", { name: "Manage or cancel your plan" })).toBeNull();
@@ -331,7 +351,7 @@ describe("Plans", () => {
   });
 
   it("with a Lifetime plan, keeps Plans in the sidebar and shows Your plan without an end or Manage", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }) };
     const plans = await openPlans("Your plan");
     expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
       "Transcribe",
@@ -503,6 +523,23 @@ describe("Main screen", () => {
     const main = await withLink();
     expect(await within(main).findByText("Connect to the internet once before 19 March 2027")).toBeTruthy();
     expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
+  });
+
+  it("says how to free a Mac when the key could not be activated at start because it is on all its Macs", async () => {
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }), notice: "tooManyMacs" };
+    const main = await withLink();
+    expect(await within(main).findByText("This Mac is not counted for your key")).toBeTruthy();
+    expect(within(main).getByText(/free one on Your Macs in Settings, Licence, or on the website/)).toBeTruthy();
+    expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
+    fireEvent.click(within(main).getByRole("button", { name: "Dismiss" }));
+    expect(within(main).queryByText("This Mac is not counted for your key")).toBeNull();
+  });
+
+  it("says to write to support when the key could not be activated at start because it was revoked", async () => {
+    licence = { ...licence, plan: plan(), notice: "revoked" };
+    const main = await withLink();
+    expect(await within(main).findByText("Your key has been revoked")).toBeTruthy();
+    expect(within(main).getByText(/Write to support@lecternstudy\.com/)).toBeTruthy();
   });
 
   it("loads the free lectures again after a job", async () => {

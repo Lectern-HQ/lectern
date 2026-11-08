@@ -1,5 +1,5 @@
-/** The notices on the main screen near the end of a Monthly or Yearly plan, and the update
- *  banner with its install. */
+/** The notices on the main screen near the end of a Monthly or Yearly plan or when this Mac
+ *  could not be activated at start, and the update banner with its install. */
 
 import { expect, test } from "@playwright/test";
 
@@ -27,6 +27,15 @@ test("says to write to support, without Manage plan, when the plan could not be 
 test("asks to go online once when renewing could not reach the licence service", async ({ page }) => {
   await openApp(page, { licence_status: { ...NO_PLAN, plan: plan(), notice: "connectToRenew" } });
   await expect(page.getByText("Connect to the internet once before 19 March 2027")).toBeVisible();
+});
+
+test("says how to free a Mac when the saved key could not be activated at start", async ({ page }) => {
+  const lifetime = plan({ plan: "lifetime", expires: null, renews: false });
+  await openApp(page, { licence_status: { ...NO_PLAN, plan: lifetime, notice: "tooManyMacs" } });
+  const main = page.getByRole("main");
+  await expect(main.getByText("This Mac is not counted for your key")).toBeVisible();
+  await expect(main.getByText(/free one on Your Macs in Settings, Licence/)).toBeVisible();
+  await expectNothingCutOff(page);
 });
 
 test("offers a new version, installs it with its progress, and offers Retry when it failed", async ({ page }) => {

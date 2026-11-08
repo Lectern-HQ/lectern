@@ -1,22 +1,25 @@
 //! What the licence keeps outside the settings file, so deleting that file or reinstalling
 //! the app gives no new free lectures and setting the clock back does not bring an ended
 //! plan back: the free lectures used, the latest time Lectern has seen and the newest key
-//! taken. On macOS it is one item in the user's Keychain, read and written through Apple's
+//! taken. It also holds this Mac's random machine id, which the licence service counts a key's
+//! Macs by (`activation.rs`). On macOS it is one item in the user's Keychain, read and written through Apple's
 //! Security framework. Elsewhere, until Windows has its own store, it is kept in the settings
 //! file.
 //!
 //! It is not protected against the user: whoever owns the Keychain can rewrite or delete the
 //! item. Spoiled bytes count every free lecture as used, but a record reset to valid empty
-//! JSON, or deleted, also forgets the latest time seen and the newest key.
+//! JSON, or deleted, also forgets the latest time seen and the newest key, and gives this Mac a
+//! new machine id, which then takes a key's place on another of its 3 Macs.
 
 use std::sync::{Mutex, Once, PoisonError};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
-use super::FREE_LECTURES;
 use super::newest::Newest;
+use crate::shared::free_lectures;
 
 /// The Keychain item's service: the app's bundle id, so the user can find it by name.
 #[cfg(all(target_os = "macos", not(test)))]
@@ -34,7 +37,8 @@ static CHANGING: Mutex<()> = Mutex::new(());
 /// Done once a spoiled record has been logged, so it is said once a run, not on every read.
 static SPOILED_SAID: Once = Once::new();
 
-/// What is kept: the free lectures used, the latest time seen and the newest key taken.
+/// What is kept: the free lectures used, the latest time seen, the newest key taken, this
+/// Mac's machine id and the licence activated with it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
@@ -45,6 +49,15 @@ pub struct Record {
     /// The newest key taken (`newest.rs`); none in a record from before keys were compared.
     #[serde(default)]
     pub newest: Option<Newest>,
+    /// This Mac's random id for the licence service (a version 4 UUID); none in a record from
+    /// before keys were activated, or until a key is first activated.
+    #[serde(default)]
+    pub machine_id: Option<String>,
+    /// The licence id of the key activated on this Mac; none in a record from before keys were
+    /// activated, and none once the key is removed, so a saved key without it is activated at
+    /// start (`activation::at_start`).
+    #[serde(default)]
+    pub activated: Option<String>,
 }
 
 /// The record as kept; none before the first lecture or look at the clock. Fails when the
@@ -60,7 +73,7 @@ pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Record, String> {
             eprintln!("The licence record could not be read, so no free lecture is left: {e}");
         });
         Record {
-            free_used: FREE_LECTURES,
+            free_used: free_lectures(),
             ..Record::default()
         }
     }))
@@ -100,6 +113,56 @@ pub fn now<R: Runtime>(app: &AppHandle<R>, clock: DateTime<Utc>) -> DateTime<Utc
         })
     }));
     clock.max(latest)
+}
+
+/// This Mac's machine id: the one kept, or a new random one, kept from now on. Fails when the
+/// store cannot be read or written.
+pub fn machine_id<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
+    let fresh = random_machine_id()?;
+    let record = change(app, |record| {
+        record.machine_id.is_none().then_some(Record {
+            machine_id: Some(fresh),
+            ..record
+        })
+    })?;
+    record
+        .machine_id
+        .ok_or_else(|| "the machine id was not kept".to_owned())
+}
+
+/// Keeps `licence_id` as the licence activated on this Mac, or none once its key is removed.
+pub fn set_activated<R: Runtime>(
+    app: &AppHandle<R>,
+    licence_id: Option<&str>,
+) -> Result<(), String> {
+    let activated = licence_id.map(str::to_owned);
+    change(app, |record| {
+        (record.activated != activated).then_some(Record {
+            activated,
+            ..record
+        })
+    })
+    .map(drop)
+}
+
+/// A random version 4 UUID in lowercase, the shape the licence service takes as a machine id.
+fn random_machine_id() -> Result<String, String> {
+    let mut bytes = [0_u8; 16];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| "this computer gave no random bytes".to_owned())?;
+    // The version (4: random) and the variant (RFC 9562) take these bits.
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let parts = [
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..],
+    ];
+    Ok(parts.join("-"))
 }
 
 /// The user's Keychain on macOS.
@@ -214,11 +277,11 @@ mod tests {
         let app = crate::settings::tests::app();
         let handle = app.handle();
         backend::write(handle, b"not json").unwrap();
-        assert_eq!(read(handle).unwrap().free_used, FREE_LECTURES);
+        assert_eq!(read(handle).unwrap().free_used, free_lectures());
         change(handle, Some).unwrap();
         let mended = backend::read(handle).unwrap().unwrap();
         let mended: Record = serde_json::from_slice(&mended).unwrap();
-        assert_eq!(mended.free_used, FREE_LECTURES, "written back whole");
+        assert_eq!(mended.free_used, free_lectures(), "written back whole");
     }
 
     #[test]
@@ -227,9 +290,48 @@ mod tests {
         backend::write(app.handle(), br#"{"freeUsed":2,"latestSeen":5}"#).unwrap();
         let kept = read(app.handle()).unwrap();
         assert_eq!(
-            (kept.free_used, kept.latest_seen, kept.newest),
-            (2, 5, None)
+            (
+                kept.free_used,
+                kept.latest_seen,
+                kept.newest,
+                kept.machine_id,
+                kept.activated
+            ),
+            (2, 5, None, None, None)
         );
+    }
+
+    #[test]
+    fn the_machine_id_is_a_random_uuid_made_once_and_kept_with_the_rest() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle();
+        write(
+            handle,
+            &Record {
+                free_used: 2,
+                ..Record::default()
+            },
+        )
+        .unwrap();
+        let id = machine_id(handle).unwrap();
+        assert_eq!(machine_id(handle).unwrap(), id, "kept");
+        assert_eq!(read(handle).unwrap().free_used, 2);
+        let shape = |c: char| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c);
+        assert!(id.chars().all(shape), "{id}");
+        let groups: Vec<usize> = id.split('-').map(str::len).collect();
+        assert_eq!(groups, [8, 4, 4, 4, 12]);
+        assert_eq!(&id[14..15], "4", "version 4");
+        assert!("89ab".contains(&id[19..20]), "the variant");
+        assert_ne!(random_machine_id().unwrap(), random_machine_id().unwrap());
+    }
+
+    #[test]
+    fn a_machine_id_cannot_be_made_while_the_keychain_cannot_be_read() {
+        let app = crate::settings::tests::app();
+        refuse_reads(true);
+        let made = machine_id(app.handle());
+        refuse_reads(false);
+        assert!(made.is_err());
     }
 
     #[test]

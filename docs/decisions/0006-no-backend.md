@@ -10,6 +10,8 @@ Transcription could run on a server instead of the student's computer. That serv
 
 Everything runs on the student's computer. No accounts, no server that receives cookies, recordings or transcripts. Preferences, word lists and history are stored locally. The only network traffic is the lecture download, update checks, and the licence check (only the licence key is sent).
 
+Update, 2026-11-06 (#295): the licence service sends no key and receives none. It gets the licence id to renew a plan, and the licence id with a random machine id once when a key is entered and when it is removed, so a key works on at most 3 Macs. It keeps those ids and the activation date in its own small database.
+
 ## Consequences
 
 - Nothing about lectures, cookies or transcripts can leak from a server, because there is none.

@@ -375,10 +375,13 @@ export interface PlanView {
   expires: string | null;
   /** Whether it has ended. */
   ended: boolean;
+  /** Whether it renews, as Monthly and Yearly do, so it has a page to manage it on. */
+  renews: boolean;
 }
 
-/** A notice for the main screen near the end of a Monthly or Yearly plan. */
-export type LicenceNotice = "notRenewed" | "connectToRenew" | "needsSupport";
+/** A notice for the main screen near the end of a Monthly or Yearly plan, or when this Mac could
+ *  not be activated at start (`Notice` in `licence/mod.rs`). */
+export type LicenceNotice = "notRenewed" | "connectToRenew" | "needsSupport" | "tooManyMacs" | "revoked";
 
 /** The licence as Rust has it (`LicenceView` in `licence/mod.rs`). */
 export interface LicenceView {
@@ -404,14 +407,46 @@ export function licenceStatus(): Promise<LicenceView> {
   return invoke<LicenceView>("licence_status");
 }
 
-/** Has Rust check `key` on this computer and save it. Rejects with the words to show. */
+/** Has Rust check `key` on this computer, activate it on this Mac online and save it. Rejects with the words to show. */
 export function activateLicence(key: string): Promise<LicenceView> {
   return invoke<LicenceView>("activate_licence", { key });
 }
 
-/** Has Rust remove the saved key. */
+/** Has Rust remove the saved key and free this Mac. */
 export function removeLicence(): Promise<LicenceView> {
   return invoke<LicenceView>("remove_licence");
+}
+
+/** One Mac the saved key is active on (`MacView` in `licence/macs.rs`). */
+export interface MacRow {
+  /** Its random machine id, passed back to free it. */
+  machineId: string;
+  /** The day the key was activated on it, `YYYY-MM-DD`. */
+  activatedOn: string;
+  /** Whether it is this Mac, which Remove key frees instead. */
+  thisMac: boolean;
+}
+
+/** The Macs the saved key is active on (`MacsView` in `licence/macs.rs`). */
+export interface MacsView {
+  /** The Macs, newest first. */
+  macs: MacRow[];
+  /** How many Macs one key works on. */
+  macsPerKey: number;
+  /** How many more Macs may be freed from the list this year. */
+  freesLeft: number;
+  /** The day a free is possible again, `YYYY-MM-DD`; null while some are left. */
+  nextFreeOn: string | null;
+}
+
+/** Has Rust ask the licence service which Macs the saved key is active on. Rejects with the words to show. */
+export function licenceMacs(): Promise<MacsView> {
+  return invoke<MacsView>("licence_macs");
+}
+
+/** Has Rust free the Mac `machineId`, another one the key is active on. Rejects with the words to show. */
+export function freeMac(machineId: string): Promise<MacsView> {
+  return invoke<MacsView>("free_mac", { machineId });
 }
 
 /** Has Rust renew a Monthly or Yearly key if it is due, sending only its licence id.

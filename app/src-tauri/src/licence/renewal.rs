@@ -9,11 +9,12 @@ use chrono::{DateTime, TimeDelta, Utc};
 use parking_lot::Mutex;
 use serde::Deserialize;
 
+use super::activation::Activation;
 use super::key::{self, Licence, Plan};
 use crate::system::http::{Answer, Client};
 
-/// Where the licence service renews keys.
-pub const RENEW_URL: &str = "https://licence.lecternstudy.com/renew";
+/// The licence service's path that renews keys.
+pub(super) const RENEW_PATH: &str = "/renew";
 /// How long before its end date a key is renewed: the days the licence service adds after
 /// the paid period (`graceDays` in `contract.json`, which a test ties it to).
 pub(super) const RENEW_BEFORE: TimeDelta = TimeDelta::days(7);
@@ -25,9 +26,11 @@ const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
 /// What the licence service answers when the purchase behind a key lacks what a key needs
 /// (its email address, or a plan it knows): only support can put that right.
 const UNPROCESSABLE: u16 = 422;
-/// What a network in front of the licence service answers when it blocks a request; the
-/// service itself never does, so it says nothing about the subscription.
-const FORBIDDEN: u16 = 403;
+/// What a network in front of the licence service answers when it blocks a request, and
+/// what the service itself answers, with its own [`REVOKED`] error, for a revoked licence.
+pub(super) const FORBIDDEN: u16 = 403;
+/// The service's error for a licence the owner revoked.
+pub(super) const REVOKED: &str = "revoked";
 
 /// What the licence service said about renewing a key.
 #[derive(Debug, PartialEq, Eq)]
@@ -85,11 +88,12 @@ pub fn should_ask(licence: &Licence, renewals: &Renewals, now: DateTime<Utc>) ->
     is_due(licence, now) && renewals.may_ask(&licence.id, Instant::now())
 }
 
-/// Asks the licence service at `url` to renew `licence`, sending only its id, and checks a
-/// new key against `public_key`.
-pub async fn ask(client: &Client, url: &str, licence: &Licence, public_key: &[u8]) -> Outcome {
+/// Asks the licence service at `service` to renew `licence`, sending only its id, and checks
+/// a new key against `public_key`.
+pub async fn ask(client: &Client, service: &str, licence: &Licence, public_key: &[u8]) -> Outcome {
     let body = serde_json::json!({ "licenceId": licence.id });
-    match client.post_json(url, &body).await {
+    let url = format!("{service}{RENEW_PATH}");
+    match client.post_json(&url, &body).await {
         Ok(answer) => outcome(licence, &answer, public_key),
         Err(_) => Outcome::Unreachable,
     }
@@ -102,13 +106,14 @@ struct Reply {
     key: String,
 }
 
-/// What `answer` means for `licence`. Too many requests, server errors, a 403 and a
-/// refusal whose body is not the service's JSON error (a page from a network in between)
-/// pass; a purchase the service cannot process needs support; any other refusal
-/// (cancelled, unknown) says the plan was not renewed.
+/// What `answer` means for `licence`. Too many requests, server errors, a 403 that is not
+/// the service's own and a refusal whose body is not the service's JSON error (a page from
+/// a network in between) pass; a purchase the service cannot process needs support; any
+/// other refusal (cancelled, unknown, revoked) says the plan was not renewed.
 fn outcome(licence: &Licence, answer: &Answer, public_key: &[u8]) -> Outcome {
     match answer.status {
         200 => renewed(licence, &answer.body, public_key),
+        FORBIDDEN if service_error(&answer.body).as_deref() == Some(REVOKED) => Outcome::Refused,
         429 | FORBIDDEN => Outcome::Unreachable,
         400..=499 if !is_service_error(&answer.body) => Outcome::Unreachable,
         UNPROCESSABLE => Outcome::NeedsSupport,
@@ -120,8 +125,13 @@ fn outcome(licence: &Licence, answer: &Answer, public_key: &[u8]) -> Outcome {
 /// Whether `body` is the licence service's own refusal, `{"error": "<what went wrong>"}`,
 /// not some other server's page.
 fn is_service_error(body: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(body)
-        .is_ok_and(|reply| reply.get("error").is_some_and(serde_json::Value::is_string))
+    service_error(body).is_some()
+}
+
+/// What went wrong, if `body` is the licence service's own refusal.
+pub(super) fn service_error(body: &[u8]) -> Option<String> {
+    let reply = serde_json::from_slice::<serde_json::Value>(body).ok()?;
+    reply.get("error")?.as_str().map(str::to_owned)
 }
 
 /// The new key in `body`, if it is for the same licence and ends later. A key that does
@@ -139,9 +149,10 @@ fn renewed(licence: &Licence, body: &[u8], public_key: &[u8]) -> Outcome {
 }
 
 /// The last request about a key in this run, so the service is asked at most once an hour
-/// per key and the window can say what it answered.
+/// per key and the window can say what it answered, and what activating the saved key at
+/// start heard (`activation::at_start`), so that is asked once a run.
 #[derive(Default)]
-pub struct Renewals(Mutex<Option<Attempt>>);
+pub struct Renewals(Mutex<Option<Attempt>>, Mutex<Option<(String, Activation)>>);
 
 /// One request about a key.
 #[derive(Debug, Clone)]
@@ -175,6 +186,19 @@ impl Renewals {
     pub fn last(&self, id: &str) -> Option<Heard> {
         let last = self.0.lock();
         last.as_ref().filter(|a| a.id == id).map(|a| a.heard)
+    }
+
+    /// Remembers what activating the licence `id` at start heard.
+    pub fn record_activation(&self, id: &str, heard: Activation) {
+        *self.1.lock() = Some((id.to_owned(), heard));
+    }
+
+    /// What activating the licence `id` at start heard, if it was asked in this run.
+    pub fn activation(&self, id: &str) -> Option<Activation> {
+        let last = self.1.lock();
+        last.as_ref()
+            .filter(|(asked, _)| asked == id)
+            .map(|(_, heard)| *heard)
     }
 }
 
@@ -296,6 +320,16 @@ pub(crate) mod tests {
                 answer.status
             );
         }
+    }
+
+    #[test]
+    fn a_revoked_licence_is_not_renewed() {
+        let licence = monthly("2027-03-19T10:00:00Z");
+        let revoked = Answer {
+            status: 403,
+            body: br#"{"error":"revoked"}"#.to_vec(),
+        };
+        assert_eq!(outcome(&licence, &revoked, &public_key()), Outcome::Refused);
     }
 
     #[test]

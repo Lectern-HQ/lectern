@@ -7,7 +7,8 @@ import type { Licence } from "../../hooks/useLicence";
 import { APP_NAME } from "../../job/messages";
 import { TryAgain } from "../../components/TryAgain";
 import { useFocusOnAccess } from "../../hooks/useFocusOnAccess";
-import { freeCount, freeNote, planLine, renews } from "../../job/licence";
+import { freeCount, freeNote, planLine } from "../../job/licence";
+import { YourMacs } from "./YourMacs";
 
 /** Props of {@link LicenceTab}. */
 interface Props {
@@ -50,15 +51,16 @@ function NoKey({ view, licence, onSeePlans }: Props & { view: LicenceView }) {
   );
 }
 
-/** With a key: its plan; after it ended, See plans and a field for a new key. */
+/** With a key: its plan and the Macs it is active on; after it ended, See plans and a field
+ *  for a new key. */
 function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceView; plan: PlanView }) {
   const [entering, setEntering] = useState(false);
   return (
     <div className="settings-licence">
       <PlanSummary
         plan={plan}
-        line={planLine(view, plan, licence.renewing && renews(plan))}
-        onManage={renews(plan) && !plan.ended ? () => licence.open("manage") : undefined}
+        line={planLine(view, plan, licence.renewing && plan.renews)}
+        onManage={plan.renews && !plan.ended ? () => licence.open("manage") : undefined}
         onRemove={() => void licence.remove()}
       >
         {plan.ended && (
@@ -72,6 +74,7 @@ function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceVie
           </div>
         )}
       </PlanSummary>
+      <YourMacs key={`${plan.email} ${plan.expires ?? ""}`} />
       {plan.ended && entering && <KeyEntry label="New licence key" onActivate={licence.activate} />}
     </div>
   );

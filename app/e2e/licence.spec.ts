@@ -3,13 +3,13 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { ALL_FREE_LEFT, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED } from "../tests/answers";
+import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, KEY_REVOKED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS, TWO_MACS } from "../tests/answers";
 import { answer, CHANNEL, expectCall, expectNothingCutOff, finish, hold, openApp, refuse, sendAsking, sidebar } from "./app";
 import { openSettings } from "./settings";
 
 /** Opens Settings on the Licence tab, with Rust's licence `licence`; returns the tab. */
 function openLicence(page: Page, licence = NO_PLAN) {
-  return openSettings(page, "Licence", { licence_status: licence, open_plan_page: null, remove_licence: NO_PLAN });
+  return openSettings(page, "Licence", { licence_status: licence, open_plan_page: null, remove_licence: NO_PLAN, licence_macs: TWO_MACS });
 }
 
 test("refuses a key that does not check out, and activates one that does", async ({ page }) => {
@@ -32,6 +32,23 @@ test("refuses a key that does not check out, and activates one that does", async
   await expect(panel.getByText("sam@example.com")).toBeVisible();
 });
 
+for (const [state, refusal] of [
+  ["is on 3 Macs already", TOO_MANY_MACS],
+  ["was revoked", KEY_REVOKED],
+  ["cannot be activated offline", ACTIVATION_OFFLINE],
+]) {
+  test(`says so when Rust did not activate a key that ${state}, and keeps the key`, async ({ page }) => {
+    const panel = await openLicence(page);
+    await refuse(page, "activate_licence", refusal);
+    await panel.getByLabel("Licence key").fill("good.key");
+    await panel.getByRole("button", { name: "Activate" }).click();
+    await expectCall(page, "activate_licence", { key: "good.key" });
+    await expect(panel.getByRole("alert")).toHaveText(`${refusal} Paid and still stuck? Write to support@lecternstudy.com.`);
+    await expect(panel.getByLabel("Licence key")).toHaveValue("good.key");
+    await expectNothingCutOff(page);
+  });
+}
+
 test("says a Yearly plan renews, opens the manage page and removes the key after asking", async ({ page }) => {
   const panel = await openLicence(page, { ...NO_PLAN, plan: plan() });
   await expect(panel.getByText("Renews automatically. Valid until 19 March 2027.")).toBeVisible();
@@ -39,6 +56,7 @@ test("says a Yearly plan renews, opens the manage page and removes the key after
   await expectCall(page, "open_plan_page", { page: "manage" });
   await panel.getByRole("button", { name: "Remove key" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Remove this key?" });
+  await expect(dialog).toContainText("this Mac is freed, so the key can be used on another");
   await expectNothingCutOff(page);
   await dialog.getByRole("button", { name: "Keep key" }).click();
   await expect(dialog).toHaveCount(0);
@@ -49,7 +67,7 @@ test("says a Yearly plan renews, opens the manage page and removes the key after
 });
 
 test("shows a Lifetime plan without an end date or a manage link", async ({ page }) => {
-  const panel = await openLicence(page, { ...NO_PLAN, plan: plan({ plan: "lifetime", expires: null }) });
+  const panel = await openLicence(page, { ...NO_PLAN, plan: plan({ plan: "lifetime", expires: null, renews: false }) });
   await expect(panel.getByText("Never expires")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Manage or cancel your plan" })).toHaveCount(0);
 });
