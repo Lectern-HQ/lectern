@@ -14,12 +14,24 @@ How a version of Lectern goes from `dev` to a DMG people can open. macOS only fo
 
 ## Steps
 
-1. **Version.** Choose the number (semantic versioning). Set it in `app/package.json` (and its two lines in `app/package-lock.json`), `app/src-tauri/tauri.conf.json` and `app/src-tauri/Cargo.toml`, then run `cargo check` in `app/src-tauri` so `Cargo.lock` follows.
+Two commands, with the tester's check between them, run in the main checkout (the folder next to `Lectern_web` and `licence-worker`):
+
+```sh
+zsh scripts/release.sh prepare X.Y.Z
+zsh scripts/release.sh publish X.Y.Z
+```
+
+`prepare` refuses to start unless X.Y.Z is a version newer than the one on `dev`, the checkout has no changes, `gh` is logged in and the `[Unreleased]` section of `CHANGELOG.md` on `dev` is not empty. Then it does steps 1 to 7 below, printing each one, and for step 8 makes a copy of the DMG flagged as downloaded and prints its path, its SHA-256, what to check with it and the `publish` command. `publish` requires the tag and the DMG, does step 9 and checks the live feed. Run again after a failure, a command skips the steps already done: the version pull request merged (`dev` is at X.Y.Z), the release merged (`main` is at X.Y.Z), the tag on GitHub, the DMG built for X.Y.Z (its `latest.json` names the version and the DMG's SHA-256). The file edits of steps 1 and 2 are in `scripts/release-version.mjs`, tested with the rest of the scripts by `scripts/check.sh`.
+
+What the commands do, which is also how to release by hand:
+
+1. **Version.** Choose the number (semantic versioning). Set it in `app/package.json` (and its two lines in `app/package-lock.json`), `app/src-tauri/tauri.conf.json` and `app/src-tauri/Cargo.toml`, then run `cargo check` in `app/src-tauri` so `Cargo.lock` follows. The script does this in a temporary worktree from `origin/dev`, removed at the end.
 2. **Changelog.** In `CHANGELOG.md`, rename `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`, start a new empty `[Unreleased]`, and fix the compare links at the bottom.
-3. **Pull request into `dev`** with the version and the changelog, title `chore(app): set the version to X.Y.Z`. Merge after the checks pass.
-4. **Release pull request** from `dev` into `main`, title `release: vX.Y.Z`, listing what changed. Merge it with **Create a merge commit** (not squash).
+3. **Pull request into `dev`** with the version and the changelog, title `chore(app): set the version to X.Y.Z`, once `zsh scripts/check.sh` prints "All checks passed.". Squash and merge it.
+4. **Release pull request** from `dev` into `main`, title `release: vX.Y.Z`, listing what changed (the script puts the version's section of `CHANGELOG.md` in its body). Merge it with **Create a merge commit** (not squash).
 5. **Tag** the merge commit on `main`: `git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
-6. **Build, sign, notarize and check** from `main`, in one step:
+6. **Licence service**, before the build, so it knows anything the new app sells: in `licence-worker` (the folder next to this repository, or `LECTERN_SERVICE_DIR`), clean and on `main`, `git pull`, `npm ci`, `npm test` (which includes the contract check), then `npx wrangler deploy`. Then `POST https://licence.lecternstudy.com/admin/overview` without a token must answer 401. `release.sh prepare X.Y.Z --no-service` skips this step, and it is skipped when the folder is missing.
+7. **Build, sign, notarize and check** from `main`, in one step:
 
    ```sh
    zsh scripts/release-macos.sh
@@ -28,8 +40,8 @@ How a version of Lectern goes from `dev` to a DMG people can open. macOS only fo
    It installs the locked npm dependencies (`npm ci`), then builds the pinned tools (`app/sidecars/tools.json`) and the app with the locked Rust dependencies (`cargo --locked`), signed with the hardened runtime by the one Developer ID Application certificate in the keychain (or `LECTERN_SIGN_IDENTITY`). No program gets an entitlement (`app/src-tauri/Entitlements.plist` is empty), so library validation stays on everywhere. yt-dlp is the release's folder build, in `Contents/Resources/yt-dlp`: `app/sidecars/build.mjs` signs each program and library in it with the same certificate. A build without a certificate (ad hoc, for a local test) is the one exception: there yt-dlp's program is signed with library validation off, because an ad hoc signature has no team and macOS would refuse yt-dlp's own libraries. The release script fails on such a build. Then it signs the DMG, has Apple notarize it (the app inside too) with the `lectern-notary` Keychain profile, staples the ticket, and checks the DMG, the app and each bundled tool as a tester's Mac would, including each program and library in yt-dlp's folder, and that none has library validation off. No password is typed. If Apple refuses, it prints the command that shows Apple's log. `--no-build` notarizes and checks the DMG already built.
 
    Without a Developer ID certificate, `npm run dmg` in `app/` still builds a DMG signed ad hoc, which cannot be notarized: testers then need System Settings > Privacy & Security > Open Anyway.
-7. **Open it like a tester would.** Put the quarantine flag on a copy of the DMG (as a download from the browser does), open it, drag Lectern to Applications, and open it: it must open with no warning. Transcribe one real lecture with the installed app.
-8. **Publish** with `zsh scripts/publish-update.sh X.Y.Z` (see Updates below): the DMG and the update go to a release of the website's repository, and the app's update feed names the new version.
+8. **Open it like a tester would.** Put the quarantine flag on a copy of the DMG (as a download from the browser does: `xattr -w com.apple.quarantine "0081;<time in hex>;Safari;" <copy>`), open it, drag Lectern to Applications, and open it: it must open with no warning. Check what changed in this version. Transcribe one real lecture with the installed app.
+9. **Publish** with `zsh scripts/publish-update.sh X.Y.Z` (see Updates below): the DMG and the update go to a release of the website's repository, and the app's update feed names the new version. It checks first that the website's folder is clean and on `main`, and pulls it. Then `https://lecternstudy.com/updates/latest.json` must name X.Y.Z with the local DMG's SHA-256 as `dmg_sha256`, and its `dmg_url` must answer 200.
 
 ## Updates
 
@@ -53,7 +65,7 @@ On macOS the app installs an update itself, not with the updater plugin's instal
 
 A copy built without the key never updates itself: its users install the next version by hand.
 
-**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it reads the key's password from the login Keychain item `lectern-updater-key` (or asks for it once) into the script only, never into the build's environment. The build runs without the key or its password (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PATH`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` and their older `TAURI_PRIVATE_KEY*` names are removed from its environment, even if your shell sets them), so no build step (npm install scripts, the tools' builds, cargo build scripts) can read them from there. This does not stop build code running as your user from reading the key file itself (still encrypted with the password) or changing `app/node_modules`, where the signing tool lives. After the build, the script packs the app into `bundle/macos/Lectern.app.tar.gz` and signs it on its own with `tauri signer sign --app-version <version>`, the only step given the key and its password; a wrong password stops the script there, before notarization. The app refuses an update whose signature lacks `version:<X.Y.Z>` for the version the feed announces (`requireSignedVersion`), so every release must be signed with `--app-version`; `scripts/latest-json.mjs` stops the script if the signature does not name the version. It then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, the DMG's SHA-256 as `dmg_sha256` and its link in the same release as `dmg_url` (the website's download button), and checks the app inside the archive. The SHA-256 is taken after notarization, since stapling the ticket changes the DMG; the website's download page shows it next to the link. After step 7 (open it like a tester would), publish the update:
+**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it reads the key's password from the login Keychain item `lectern-updater-key` (or asks for it once) into the script only, never into the build's environment. The build runs without the key or its password (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PATH`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` and their older `TAURI_PRIVATE_KEY*` names are removed from its environment, even if your shell sets them), so no build step (npm install scripts, the tools' builds, cargo build scripts) can read them from there. This does not stop build code running as your user from reading the key file itself (still encrypted with the password) or changing `app/node_modules`, where the signing tool lives. After the build, the script packs the app into `bundle/macos/Lectern.app.tar.gz` and signs it on its own with `tauri signer sign --app-version <version>`, the only step given the key and its password; a wrong password stops the script there, before notarization. The app refuses an update whose signature lacks `version:<X.Y.Z>` for the version the feed announces (`requireSignedVersion`), so every release must be signed with `--app-version`; `scripts/latest-json.mjs` stops the script if the signature does not name the version. It then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, the DMG's SHA-256 as `dmg_sha256` and its link in the same release as `dmg_url` (the website's download button), and checks the app inside the archive. The SHA-256 is taken after notarization, since stapling the ticket changes the DMG; the website's download page shows it next to the link. After step 8 (open it like a tester would), publish the update (`release.sh publish` does this):
 
 ```sh
 zsh scripts/publish-update.sh <version>
@@ -90,4 +102,4 @@ The update request carries nothing that identifies the user: only the plugin's n
 ## Not automated yet
 
 - Building and notarizing in CI: dropped for now (#51); `scripts/release-macos.sh` does it on the release manager's Mac.
-- Publishing a version: `scripts/publish-update.sh` is run by hand, after a last look at the build.
+- Publishing a version: `scripts/release.sh publish` is run by hand, after the tester's check of the build.

@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { notesFor } from "./release-version.mjs";
 
 /** How to run this script. */
 const USAGE = "usage: latest-json.mjs <version> <archive url> <archive .sig file> <CHANGELOG.md> <DMG>";
@@ -22,16 +23,6 @@ const PLATFORM = "darwin-aarch64";
 function fail(message) {
   console.error(`latest-json: ${message}`);
   process.exit(1);
-}
-
-/** The text of the `## [version]` section of `changelog`, without its heading. */
-function notesFor(version, changelog) {
-  const heading = `## [${version}]`;
-  const start = changelog.indexOf(heading);
-  if (start < 0) return "";
-  const body = changelog.slice(changelog.indexOf("\n", start) + 1);
-  const end = body.search(/^## \[|^\[[^\]]+\]: /m);
-  return (end < 0 ? body : body.slice(0, end)).trim();
 }
 
 /**
