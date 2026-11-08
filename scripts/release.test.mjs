@@ -4,7 +4,7 @@
 // reach a network. The sandbox's release-macos.sh, publish-update.sh and check.sh are
 // stand-ins too. The fake gh "merges" a pull request by moving the bare repository's branch.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
@@ -18,6 +18,13 @@ const FEED_URL = "https://example.invalid/updates/latest.json";
 const FAKED = ["gh", "curl", "cargo", "npm", "npx"];
 /** Who makes the sandbox's commits. */
 const IDENTITY = { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
+
+/**
+ * This process's environment without git's GIT_* variables. A pre-push hook runs these tests
+ * with GIT_DIR set to the real repository: inherited, it would point every git command of the
+ * sandbox, pushes and tags included, at the real repository and its origin.
+ */
+const CLEAN_ENV = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
 
 /** The fake gh, curl, cargo, npm and npx: logs the call, then answers as the test needs. */
 const FAKE = `#!/bin/sh
@@ -88,7 +95,7 @@ afterEach(() => {
 
 /** Runs git with `args` in `cwd`; returns its trimmed stdout, or throws with its stderr. */
 function git(cwd, ...args) {
-  const result = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...IDENTITY } });
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...CLEAN_ENV, ...IDENTITY } });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
   return result.stdout.trim();
 }
@@ -105,6 +112,8 @@ function writeFiles(dir, files) {
 function repository(dir, origin, files) {
   git(tmpdir(), "init", "-q", "--bare", "-b", "main", origin);
   git(tmpdir(), "clone", "-q", origin, dir);
+  // Stops before any commit if git would work on another repository than the sandbox's.
+  assert.equal(realpathSync(git(dir, "rev-parse", "--show-toplevel")), realpathSync(dir));
   writeFiles(dir, files);
   git(dir, "add", "-A");
   git(dir, "commit", "-q", "-m", "start");
@@ -132,7 +141,7 @@ function sandbox(changelog = changelogWith("\n- New.\n")) {
 function release(box, args, env = {}) {
   const result = spawnSync("zsh", [join(box.checkout, "scripts", "release.sh"), ...args], {
     encoding: "utf8",
-    env: { ...process.env, ...IDENTITY, PATH: `${box.bin}:${process.env.PATH}`, TMPDIR: box.tmp, FAKE_DIR: box.dir, LECTERN_SERVICE_DIR: join(box.dir, "none"), ...env },
+    env: { ...CLEAN_ENV, ...IDENTITY, PATH: `${box.bin}:${process.env.PATH}`, TMPDIR: box.tmp, FAKE_DIR: box.dir, LECTERN_SERVICE_DIR: join(box.dir, "none"), ...env },
   });
   const calls = existsSync(join(box.dir, "calls")) ? readFileSync(join(box.dir, "calls"), "utf8") : "";
   return { ...result, calls };
