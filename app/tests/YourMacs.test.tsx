@@ -82,6 +82,7 @@ describe("Settings, Licence, Your Macs", () => {
     const card = await openYourMacs();
     const line = "You cannot free more Macs from here this year. You can free another on 27 September 2027. Removing the key on a Mac frees it without counting.";
     expect(await within(card).findByText(line)).toBeTruthy();
+    expect((within(card).getByRole("button", { name: "Free" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("says without a date when Rust gives none", async () => {

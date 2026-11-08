@@ -50,7 +50,8 @@ export function YourMacs() {
 interface ListProps {
   /** The Macs as Rust sent them. */
   macs: MacsView;
-  /** Whether Rust is asking the licence service: Free is off until it answers. */
+  /** Whether Rust is asking the licence service: Free is off until it answers, and while no
+   *  frees are left. */
   busy: boolean;
   /** Asks to free one other Mac. */
   onFree: (mac: MacRow) => void;
@@ -65,7 +66,7 @@ function MacList({ macs, busy, onFree }: ListProps) {
           <li className="mac-row" key={mac.machineId}>
             <span className="t-small">{macLine(mac)}</span>
             {!mac.thisMac && (
-              <button className="btn btn-sm" type="button" disabled={busy} onClick={() => onFree(mac)}>
+              <button className="btn btn-sm" type="button" disabled={busy || macs.freesLeft === 0} onClick={() => onFree(mac)}>
                 Free
               </button>
             )}
