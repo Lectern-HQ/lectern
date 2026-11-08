@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { LicenceView } from "../src/api/tauri";
-import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, FREE_USED, KEY_REVOKED, LINK, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS, USABLE_LINK } from "./answers";
+import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, FREE_USED, KEY_REVOKED, LINK, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS, TWO_MACS, USABLE_LINK } from "./answers";
 import { fake, invoke, type FakeChannel } from "./fakeTauri";
 import { doneView } from "./jobViews";
 
@@ -30,6 +30,7 @@ beforeEach(() => {
   fake.handlers.set("licence_status", () => licence);
   fake.handlers.set("renew_licence", () => licence);
   fake.handlers.set("open_plan_page", () => undefined);
+  fake.handlers.set("licence_macs", () => TWO_MACS);
   fake.handlers.set("remove_licence", () => (licence = { ...licence, plan: null }));
   fake.handlers.set("activate_licence", (args) => {
     if (args.key !== "good.key") throw "This key is not valid. Check that you copied all of it, then try again.";

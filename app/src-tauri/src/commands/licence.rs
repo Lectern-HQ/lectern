@@ -6,6 +6,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::licence::activation::{self, SERVICE};
+use crate::licence::macs::{self, MacsView};
 use crate::licence::renewal::{RENEW_URL, Renewals};
 use crate::licence::{self, LicenceView};
 use crate::shared;
@@ -37,6 +38,27 @@ pub async fn activate_licence<R: Runtime>(
 pub async fn remove_licence<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView, String> {
     activation::remove(&app, &Client::secure(), SERVICE).await?;
     current(&app).await
+}
+
+/// The Macs the saved key is active on, newest first, with this Mac marked and the frees
+/// left this year. Sends the saved key itself, which proves the purchase, to the licence
+/// service. Refuses with the words to show when there is no key or no answer.
+#[tauri::command]
+pub async fn licence_macs<R: Runtime>(app: AppHandle<R>) -> Result<MacsView, String> {
+    let holder = super::off_main(&app, macs::holder).await??;
+    macs::list(&Client::secure(), SERVICE, &holder).await
+}
+
+/// Frees the Mac `machine_id`, another one the saved key is active on, with the licence
+/// service, then returns the Macs as they now stand. Refuses this Mac, which removing the
+/// key frees, and says why when the service did not free it.
+#[tauri::command]
+pub async fn free_mac<R: Runtime>(
+    app: AppHandle<R>,
+    machine_id: String,
+) -> Result<MacsView, String> {
+    let holder = super::off_main(&app, macs::holder).await??;
+    macs::free(&Client::secure(), SERVICE, &holder, &machine_id).await
 }
 
 /// The licence as it now stands, read off the window's thread.
@@ -138,6 +160,15 @@ mod tests {
             plan(block_on(remove_licence(handle)).unwrap()),
             serde_json::Value::Null
         );
+    }
+
+    #[test]
+    fn the_macs_commands_refuse_without_a_key_asking_nothing_online() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle().clone();
+        let said = block_on(licence_macs(handle.clone())).unwrap_err();
+        assert_eq!(said, "No key is saved on this Mac.");
+        assert_eq!(block_on(free_mac(handle, "m".into())).unwrap_err(), said);
     }
 
     #[test]

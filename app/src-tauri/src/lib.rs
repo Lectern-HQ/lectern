@@ -93,6 +93,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::licence::licence_status,
         commands::licence::activate_licence,
         commands::licence::remove_licence,
+        commands::licence::licence_macs,
+        commands::licence::free_mac,
         commands::licence::renew_licence,
         commands::licence::open_plan_page,
         commands::system_settings::open_full_disk_access_settings

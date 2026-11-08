@@ -3,13 +3,15 @@
 //! cannot make one, nor bring back a key older than the newest taken (`newest.rs`). The free
 //! lectures used, the latest time seen and the newest key are kept apart from the settings
 //! (`vault.rs`). The licence goes online only to activate a key on this Mac once when it is
-//! entered, to free this Mac when it is removed (`activation.rs`), and to renew a Monthly or
-//! Yearly key (`renewal.rs`).
+//! entered, to free this Mac when it is removed (`activation.rs`), to list the key's Macs and
+//! free another one in Settings (`macs.rs`), and to renew a Monthly or Yearly key
+//! (`renewal.rs`).
 
 pub mod activation;
 #[cfg(test)]
 mod contract;
 pub mod key;
+pub mod macs;
 mod newest;
 pub mod renewal;
 mod vault;
@@ -339,13 +341,16 @@ fn view_of(
         notice: licence.as_ref().and_then(|l| notice(l, heard, now)),
         plan: licence.map(|l| PlanView {
             ended: l.has_ended(now),
-            expires: l
-                .expires
-                .map(|end| end.with_timezone(&Local).format("%Y-%m-%d").to_string()),
+            expires: l.expires.map(local_day),
             plan: l.plan,
             email: l.email,
         }),
     }
+}
+
+/// The day `at` falls on this computer's calendar, `YYYY-MM-DD`, as the window reads days.
+fn local_day(at: DateTime<Utc>) -> String {
+    at.with_timezone(&Local).format("%Y-%m-%d").to_string()
 }
 
 /// Whether renewing at `now` asks the licence service: the saved key is due and was not
