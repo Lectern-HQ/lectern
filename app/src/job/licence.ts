@@ -161,7 +161,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         banner: {
           title: "This Mac is not counted for your key",
-          body: `Your key is already active on all the Macs it covers. ${APP_NAME} keeps working here. To count this Mac, free one on Your Macs in Settings, Licence, or on the website, and ${APP_NAME} activates this Mac when it next opens.`,
+          body: `Your key is already active on all the Macs it covers. ${APP_NAME} keeps working here. To count this Mac, free one on Your Macs in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this Mac.`,
         },
         line: null,
         plan: null,

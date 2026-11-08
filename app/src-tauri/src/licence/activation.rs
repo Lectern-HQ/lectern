@@ -169,6 +169,8 @@ pub async fn at_start<R: Runtime>(
     let Ok(machine) = vault::machine_id(app) else {
         return;
     };
+    // Marked first, so a second call while this one asks does not ask too; busy shows nothing.
+    renewals.record_activation(&licence.id, Activation::Busy);
     let heard = ask(client, service, &licence.id, &machine).await;
     renewals.record_activation(&licence.id, heard);
     if heard == Activation::Active {
