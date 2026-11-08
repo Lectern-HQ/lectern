@@ -149,8 +149,18 @@ fn open_regular(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
+/// Whether a hash is remembered at all: only where the [`Stamp`] tells every version of a
+/// file apart.
+// shortcut: stable Rust gives no change time or file id on Windows, so a file rewritten with
+// its old size and modified time looks unchanged; there each check reads the file again.
+// Upgrade with #104 (the file id and change time from the Windows API).
+const REMEMBERS: bool = cfg!(unix);
+
 /// The hash remembered for `path`, if it was computed for the version `stamp` describes.
 fn remembered(path: &Path, stamp: Stamp) -> Option<String> {
+    if !REMEMBERS {
+        return None;
+    }
     HASHED
         .lock()
         .get(path)
@@ -213,7 +223,9 @@ mod tests {
         for check in checks {
             assert!(check.join().unwrap());
         }
-        assert_eq!(SLOW_HASHES.load(Ordering::SeqCst), 1);
+        // Where nothing is remembered, the second check waits, then reads the file itself.
+        let reads = if REMEMBERS { 1 } else { 2 };
+        assert_eq!(SLOW_HASHES.load(Ordering::SeqCst), reads);
     }
 
     #[test]
@@ -241,7 +253,8 @@ mod tests {
     fn a_file_hashed_to_another_sha256_no_longer_may_match() {
         let (_dir, path) = file_with("other-hash", b"another");
         assert!(!matches(&path, 7, &hex_of(BODY)));
-        assert!(!may_match(&path, 7, &hex_of(BODY)));
+        // Where nothing is remembered, the size alone still counts.
+        assert_eq!(may_match(&path, 7, &hex_of(BODY)), !REMEMBERS);
     }
 
     #[test]

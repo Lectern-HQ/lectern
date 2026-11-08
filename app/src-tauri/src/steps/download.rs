@@ -422,7 +422,8 @@ mod tests {
         let args = test_arguments();
         let at = |flag: &str| value_of(&args, flag);
         assert_eq!(at("--cookies"), "/private/c.txt");
-        assert_eq!(at("-o"), "/work/media.%(ext)s");
+        let in_work = |name| Path::new("/work").join(name).display().to_string();
+        assert_eq!(at("-o"), in_work("media.%(ext)s"));
         assert_eq!(
             at("--format"),
             "bestaudio[protocol!*=rtmp]/best[protocol!*=rtmp]"
@@ -459,7 +460,10 @@ mod tests {
     fn arguments_give_yt_dlp_no_ffmpeg_so_it_never_hands_a_stream_to_one() {
         let args = test_arguments();
         let location = value_of(&args, "--ffmpeg-location");
-        assert_eq!(location, "/work/no-ffmpeg");
+        assert_eq!(
+            location,
+            Path::new("/work").join("no-ffmpeg").display().to_string()
+        );
         assert!(is_inside(Path::new(&location), Path::new("/work")));
         assert!(
             args.iter().position(|a| a == "--ffmpeg-location")

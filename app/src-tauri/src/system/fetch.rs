@@ -12,8 +12,11 @@ use std::time::Duration;
 use crate::system::http::{Client, Head};
 use crate::system::process::Cancel;
 use crate::system::sha256::Sha256;
-/// A download that sends nothing for this long has stalled.
-const IDLE_LIMIT: Duration = if cfg!(test) {
+/// A download that sends nothing for this long has stalled. In tests on Windows, longer:
+/// it takes about two seconds there to report a refused connection.
+const IDLE_LIMIT: Duration = if cfg!(all(test, windows)) {
+    Duration::from_secs(5)
+} else if cfg!(test) {
     Duration::from_secs(1)
 } else {
     Duration::from_secs(60)
