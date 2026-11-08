@@ -4,6 +4,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+- Open in Lectern: a `lectern://activate?key=...` link from the website's thank-you page opens Lectern, which checks the key as a pasted key is checked and asks "Activate this licence?" with its plan and email before anything is saved. Activate activates it as pasting does (the same 3-Mac, revoked and offline messages) and the main screen says "Licence activated"; Cancel drops it. A link that arrives during a transcription is asked about once it ends, and any other `lectern://` link is ignored.
+
 ## [0.4.0] - 2026-11-08
 
 A key works on up to 3 Macs: it is activated on this Mac when it is entered, Settings lists the Macs it is active on and can free one, and a key saved by an earlier version is activated by itself when Lectern opens.

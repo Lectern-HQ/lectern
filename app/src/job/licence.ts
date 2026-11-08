@@ -3,7 +3,7 @@
  * Rust decides whether a lecture may be transcribed, when a plan ends and which notice shows.
  */
 
-import type { LicenceNotice, LicenceView, MacRow, MacsView, PlanView } from "../api/tauri";
+import type { LicenceNotice, LicenceView, LinkKey, MacRow, MacsView, PlanView } from "../api/tauri";
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
 import { planName, SUPPORT_EMAIL } from "./plans";
@@ -207,4 +207,25 @@ export function freesLine(macs: MacsView): string {
 /** What freeing `mac` does, asked before Rust frees it. */
 export function freeMacBody(mac: MacRow): string {
   return `The Mac activated on ${formatDay(mac.activatedOn, true)} stops counting, so the key can be activated on another. This uses one of this year's frees. ${APP_NAME} keeps working on that Mac until the key is removed there.`;
+}
+
+/** Rust's words for a key it did not activate, and where to turn, as the key field and the main screen say it. */
+export function refusalLine(refused: string): string {
+  return `${refused} Paid and still stuck? Write to ${SUPPORT_EMAIL}.`;
+}
+
+/** What the question before activating a key from a `lectern://` link says under "Activate this licence?". */
+export function linkQuestion(key: LinkKey): string {
+  const replaces = key.replaces ? " It replaces the key saved on this Mac." : "";
+  return `A link opened ${APP_NAME} with a ${planName(key.plan)} licence for ${key.email}.${replaces} Activate it only if you bought it.`;
+}
+
+/** What the main screen says once the key from a link is active. */
+export function linkActivatedWords(key: LinkKey): Words {
+  return { title: "Licence activated", body: `Your ${planName(key.plan)} plan for ${key.email} is active on this Mac.` };
+}
+
+/** What the main screen says when Rust did not activate the key from a link, with Rust's words. */
+export function linkRefusedWords(refused: string): Words {
+  return { title: "The licence was not activated", body: refusalLine(refused) };
 }

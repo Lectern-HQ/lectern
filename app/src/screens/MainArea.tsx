@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { historyRows, type GeneralSettings, type Transcript } from "../api/tauri";
+import { LinkOutcomeBanner } from "../components/LicenceLink";
 import { LicenceNotice } from "../components/LicenceNotice";
 import { NeedsPlan } from "../components/NeedsPlan";
 import { RecentList } from "../components/RecentList";
@@ -9,6 +10,7 @@ import type { Drops } from "../hooks/useDrops";
 import { useLoaded } from "../hooks/useLoaded";
 import type { useJob } from "../hooks/useJob";
 import type { Licence } from "../hooks/useLicence";
+import type { LicenceLink } from "../hooks/useLicenceLink";
 import type { Updates } from "../hooks/useUpdate";
 import type { ViewState } from "../hooks/useView";
 import { ProgressScreen } from "./ProgressScreen";
@@ -35,13 +37,15 @@ interface Props {
   browser?: string;
   /** The licence, for the free lectures line, the notice and Transcribe without a plan. */
   licence?: Licence;
+  /** A key a `lectern://` link opened: what came of activating it shows above the main screen. */
+  licenceLink?: LicenceLink;
 }
 
 /** The Transcribe area: the main screen, the running job, or a transcript. A job's
  *  transcript stays open only for the job it belongs to. After a failed login, "Log in
  *  with a cookies.txt instead" comes back to the main screen with the link and the guide. */
 export function MainArea(props: Props) {
-  const { jobs, general, drops, onDeleteDropped, onBackToStart, views, browser, updates, licence } = props;
+  const { jobs, general, drops, onDeleteDropped, onBackToStart, views, browser, updates, licence, licenceLink } = props;
   const { state, start } = jobs;
   const [readingJob, setReadingJob] = useState<string>();
   const [guideFor, setGuideFor] = useState<string>();
@@ -74,12 +78,7 @@ export function MainArea(props: Props) {
       browser={browser}
       onChangeBrowser={views.openBrowserSettings}
       firstVisit={rows?.length === 0}
-      banner={
-        <>
-          {updates && <UpdateBanner updates={updates} />}
-          {licence && <LicenceNotice licence={licence} />}
-        </>
-      }
+      banner={<Banners updates={updates} licence={licence} licenceLink={licenceLink} />}
       licence={licence?.licence ?? undefined}
       onSeePlans={views.openPlans}
       onEnterKey={views.openLicenceSettings}
@@ -88,6 +87,17 @@ export function MainArea(props: Props) {
     >
       <RecentList rows={rows} onRead={setPast} onSeeAll={() => views.navigate("history")} />
     </TranscribeScreen>
+  );
+}
+
+/** The notices above the main screen: what came of a key from a link, an update, the licence. */
+function Banners({ updates, licence, licenceLink }: Pick<Props, "updates" | "licence" | "licenceLink">) {
+  return (
+    <>
+      {licenceLink && <LinkOutcomeBanner link={licenceLink} />}
+      {updates && <UpdateBanner updates={updates} />}
+      {licence && <LicenceNotice licence={licence} />}
+    </>
   );
 }
 

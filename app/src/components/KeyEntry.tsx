@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 
-import { SUPPORT_EMAIL } from "../job/plans";
+import { refusalLine } from "../job/licence";
 
 /** Props of {@link KeyEntry}. */
 interface Props {
@@ -59,7 +59,7 @@ function KeyLine({ checking, problem, onSeePlans }: Pick<Props, "onSeePlans"> & 
   if (problem) {
     return (
       <p className="t-cap key-line tone-err" role="alert">
-        {problem} Paid and still stuck? Write to {SUPPORT_EMAIL}.
+        {refusalLine(problem)}
       </p>
     );
   }
