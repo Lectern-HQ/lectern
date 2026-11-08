@@ -304,15 +304,15 @@ export function checkListing(tool, listing) {
 function checkArchive(tool, archive) {
   const actual = sha256(archive);
   if (actual !== tool.sha256) throw new Error(`${tool.program}: SHA-256 ${actual}, pinned ${tool.sha256}`);
-  // `unzip -Z` is zipinfo, under the name every unzip has (MSYS2's too).
-  checkListing(tool, output("unzip", ["-Z", archive]));
+  // zipinfo, which only Info-ZIP has: on Windows an `unzip` earlier on PATH can be another.
+  checkListing(tool, output("zipinfo", [archive]));
 }
 
 /** Unpacks the folder tool `archive` into `folder`, its program named after the tool. */
 function unpack(tool, archive, folder) {
   checkArchive(tool, archive);
   rmSync(folder, { recursive: true, force: true });
-  if (WINDOWS) run("unzip", ["-q", archive, "-d", folder]);
+  if (WINDOWS) run("unzip", ["-q", archive, "-d", folder]); // after zipinfo's check, any unzip will do
   else run("ditto", ["-x", "-k", archive, folder]);
   const program = tool.program + EXE;
   if (tool.executable !== program) renameSync(join(folder, tool.executable), join(folder, program));
