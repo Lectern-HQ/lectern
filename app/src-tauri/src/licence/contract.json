@@ -3,6 +3,10 @@
   "service": "https://licence.lecternstudy.com",
   "publicKey": "QZZiIykwrYjSkzK5Aq5de1BeC5vBV4KWWu20SAWehfA=",
   "graceDays": 7,
+  "limits": {
+    "macsPerKey": 3,
+    "freesPerYear": 3
+  },
   "workerNow": "2027-02-12T10:00:00.000Z",
   "keys": [
     {

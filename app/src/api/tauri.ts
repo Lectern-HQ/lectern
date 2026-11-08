@@ -375,6 +375,8 @@ export interface PlanView {
   expires: string | null;
   /** Whether it has ended. */
   ended: boolean;
+  /** Whether it renews, as Monthly and Yearly do, so it has a page to manage it on. */
+  renews: boolean;
 }
 
 /** A notice for the main screen near the end of a Monthly or Yearly plan, or when this Mac could

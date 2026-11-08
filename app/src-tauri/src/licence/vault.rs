@@ -18,8 +18,8 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
-use super::FREE_LECTURES;
 use super::newest::Newest;
+use crate::shared::free_lectures;
 
 /// The Keychain item's service: the app's bundle id, so the user can find it by name.
 #[cfg(all(target_os = "macos", not(test)))]
@@ -73,7 +73,7 @@ pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Record, String> {
             eprintln!("The licence record could not be read, so no free lecture is left: {e}");
         });
         Record {
-            free_used: FREE_LECTURES,
+            free_used: free_lectures(),
             ..Record::default()
         }
     }))
@@ -277,11 +277,11 @@ mod tests {
         let app = crate::settings::tests::app();
         let handle = app.handle();
         backend::write(handle, b"not json").unwrap();
-        assert_eq!(read(handle).unwrap().free_used, FREE_LECTURES);
+        assert_eq!(read(handle).unwrap().free_used, free_lectures());
         change(handle, Some).unwrap();
         let mended = backend::read(handle).unwrap().unwrap();
         let mended: Record = serde_json::from_slice(&mended).unwrap();
-        assert_eq!(mended.free_used, FREE_LECTURES, "written back whole");
+        assert_eq!(mended.free_used, free_lectures(), "written back whole");
     }
 
     #[test]

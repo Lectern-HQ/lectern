@@ -122,7 +122,7 @@ describe("Settings, Licence", () => {
   });
 
   it("shows a Lifetime plan without an end date or a manage link", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }) };
     const panel = await openLicenceTab();
     expect(await within(panel).findByText("Never expires")).toBeTruthy();
     expect(within(panel).queryByRole("button", { name: "Manage or cancel your plan" })).toBeNull();
@@ -351,7 +351,7 @@ describe("Plans", () => {
   });
 
   it("with a Lifetime plan, keeps Plans in the sidebar and shows Your plan without an end or Manage", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }) };
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }) };
     const plans = await openPlans("Your plan");
     expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
       "Transcribe",
@@ -526,7 +526,7 @@ describe("Main screen", () => {
   });
 
   it("says how to free a Mac when the key could not be activated at start because it is on all its Macs", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null }), notice: "tooManyMacs" };
+    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }), notice: "tooManyMacs" };
     const main = await withLink();
     expect(await within(main).findByText("This Mac is not counted for your key")).toBeTruthy();
     expect(within(main).getByText(/free one on Your Macs in Settings, Licence, or on the website/)).toBeTruthy();

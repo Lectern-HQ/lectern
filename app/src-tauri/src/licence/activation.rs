@@ -10,6 +10,7 @@ use tauri::{AppHandle, Runtime};
 
 use super::renewal::{FORBIDDEN, REVOKED, Renewals, service_error};
 use super::{KEYCHAIN_LOCKED, NOT_VALID, vault};
+use crate::shared::macs_per_key;
 use crate::system::http::Client;
 
 /// Where the licence service is.
@@ -18,11 +19,9 @@ pub const SERVICE: &str = "https://licence.lecternstudy.com";
 pub(super) const ACTIVATE_PATH: &str = "/activate";
 /// Its path that frees a Mac.
 pub(super) const DEACTIVATE_PATH: &str = "/deactivate";
-/// How many Macs one key works on (`MAX_MACS` in the licence service, tied by a test).
-pub const MACS_PER_KEY: u32 = 3;
 /// What the licence service answers for a fourth Mac, with its error [`TOO_MANY_MACS`].
 const CONFLICT: u16 = 409;
-/// The service's error for a key already active on [`MACS_PER_KEY`] other Macs.
+/// The service's error for a key already active on [`macs_per_key`] other Macs.
 const TOO_MANY_MACS: &str = "too_many_macs";
 /// What the window says for a revoked key.
 const REVOKED_SAYS: &str = "This key has been revoked, so it cannot be activated.";
@@ -65,11 +64,12 @@ impl Activation {
     }
 }
 
-/// What the window says for a key already on [`MACS_PER_KEY`] other Macs, and how to free one.
+/// What the window says for a key already on [`macs_per_key`] other Macs, and how to free one.
 fn too_many_macs() -> String {
     format!(
-        "This key is already active on {MACS_PER_KEY} Macs. To use it here, open Lectern on one \
-         of them and remove the key in Settings > Licence, then try again."
+        "This key is already active on {} Macs. To use it here, open Lectern on one \
+         of them and remove the key in Settings > Licence, then try again.",
+        macs_per_key()
     )
 }
 

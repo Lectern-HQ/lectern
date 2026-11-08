@@ -67,7 +67,7 @@ test("says on Your plan when the plan will not renew", async ({ page }) => {
 });
 
 test("with a Lifetime key, shows No end date and no button but the way to the key", async ({ page }) => {
-  await openPlans(page, { ...NO_PLAN, plan: plan({ plan: "lifetime", expires: null }) });
+  await openPlans(page, { ...NO_PLAN, plan: plan({ plan: "lifetime", expires: null, renews: false }) });
   const yours = page.getByRole("region", { name: "Your plan" });
   await expect(yours.getByRole("heading", { name: "Lifetime" })).toBeVisible();
   await expect(yours.getByText("No end date.")).toBeVisible();

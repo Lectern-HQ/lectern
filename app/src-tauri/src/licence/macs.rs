@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{AppHandle, Runtime};
 
-use super::activation::MACS_PER_KEY;
 use super::renewal::{FORBIDDEN, REVOKED, service_error};
 use super::{KEYCHAIN_LOCKED, local_day, vault};
+use crate::shared::macs_per_key;
 use crate::system::http::{Answer, Client};
 
 /// The service's path that lists a key's Macs.
@@ -226,7 +226,7 @@ fn view_of(reply: Reply, machine: Option<&str>) -> Result<MacsView, Refused> {
         .transpose()?;
     Ok(MacsView {
         macs: macs.ok_or(Refused::Busy)?,
-        macs_per_key: MACS_PER_KEY,
+        macs_per_key: macs_per_key(),
         frees_left: reply.frees_left,
         next_free_on,
     })

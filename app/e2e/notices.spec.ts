@@ -30,7 +30,7 @@ test("asks to go online once when renewing could not reach the licence service",
 });
 
 test("says how to free a Mac when the saved key could not be activated at start", async ({ page }) => {
-  const lifetime = plan({ plan: "lifetime", expires: null });
+  const lifetime = plan({ plan: "lifetime", expires: null, renews: false });
   await openApp(page, { licence_status: { ...NO_PLAN, plan: lifetime, notice: "tooManyMacs" } });
   const main = page.getByRole("main");
   await expect(main.getByText("This Mac is not counted for your key")).toBeVisible();
