@@ -30,10 +30,10 @@ const READS_TEST_KEYS: bool = cfg!(debug_assertions);
 pub enum Plan {
     /// Paid each month; the key ends unless it is renewed.
     Monthly,
+    /// Paid every 6 months; the key ends unless it is renewed.
+    Semester,
     /// Paid each year; the key ends unless it is renewed.
     Yearly,
-    /// Paid once; the key never ends.
-    Lifetime,
 }
 
 /// A key whose signature checked out, and what it says.
@@ -41,24 +41,23 @@ pub enum Plan {
 pub struct Licence {
     /// The key itself, without spaces or line breaks, as it is saved.
     pub text: String,
-    /// The subscription (Monthly, Yearly) or the purchase (Lifetime) it was issued for; the
-    /// one thing ever sent, and only to renew.
+    /// The subscription it was issued for; the one thing ever sent, and only to renew.
     pub id: String,
     /// The buyer's email address, shown in Settings.
     pub email: String,
     /// What it was bought as.
     pub plan: Plan,
-    /// When it stops working; never for Lifetime.
-    pub expires: Option<DateTime<Utc>>,
+    /// When it stops working unless it is renewed.
+    pub expires: DateTime<Utc>,
     /// When the licence service issued it, by its own clock; the start of 1970 for a version 1
     /// key.
     pub issued: DateTime<Utc>,
 }
 
 impl Licence {
-    /// Whether it has stopped working at `now`. A Lifetime key never does.
+    /// Whether it has stopped working at `now`.
     pub fn has_ended(&self, now: DateTime<Utc>) -> bool {
-        self.expires.is_some_and(|end| now >= end)
+        now >= self.expires
     }
 }
 
@@ -88,8 +87,8 @@ struct Payload {
     email: String,
     /// See [`Licence::plan`].
     plan: Plan,
-    /// When it ends, as an ISO date and time; none for Lifetime.
-    expires: Option<String>,
+    /// When it ends, as an ISO date and time.
+    expires: String,
     /// Whether it was bought in Stripe's live mode; version 2 only.
     livemode: Option<bool>,
     /// When it was issued, in seconds since 1970; version 2 only.
@@ -119,23 +118,16 @@ fn checked(text: &str, public_key: &[u8], reads_test_keys: bool) -> Result<Licen
     licence(text, payload, reads_test_keys)
 }
 
-/// The licence a signed `payload` describes, if this version reads it: version 1 or 2, an
-/// end date for Monthly and Yearly but none for Lifetime, and live unless `reads_test_keys`.
+/// The licence a signed `payload` describes, if this version reads it: version 1 or 2, with
+/// an end date, and live unless `reads_test_keys`.
 fn licence(text: String, payload: Payload, reads_test_keys: bool) -> Result<Licence, NotAKey> {
     let (live, issued) = stamp(&payload)?;
     if !live && !reads_test_keys {
         return Err(NotAKey::NotLive);
     }
-    let expires = payload
-        .expires
-        .as_deref()
-        .map(DateTime::parse_from_rfc3339)
-        .transpose()
+    let expires = DateTime::parse_from_rfc3339(&payload.expires)
         .map_err(|_| NotAKey::Content)?
-        .map(|end| end.with_timezone(&Utc));
-    if expires.is_some() == (payload.plan == Plan::Lifetime) {
-        return Err(NotAKey::Content);
-    }
+        .with_timezone(&Utc);
     Ok(Licence {
         text,
         id: payload.id,
@@ -198,12 +190,14 @@ pub mod tests {
     /// Made by the licence service's own `signLicence` with the tests' seed, so the app and the
     /// service are checked to agree on the encoding, not only Rust with itself.
     pub const FROM_SERVICE_MONTHLY: &str = "eyJ2IjoxLCJpZCI6InN1Yl8xVGVzdE1vbnRobHlBYmMiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoifQ.hw9W4SXge3-zZyCm1EtYz3qF_lyTBcZuJfJTKikRhVF7PN1460YHa67Fk6kvgn2A3gKM_vcqkrj8guN6JehoBw";
-    /// As above, a Lifetime key with an accented email address.
-    pub const FROM_SERVICE_LIFETIME: &str = "eyJ2IjoxLCJpZCI6ImNzX2xpdmVfYTFUZXN0TGlmZXRpbWUiLCJlbWFpbCI6IsOpbG9kaWVAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsfQ.fJ9VSIcYhcTXNc3UHTLrH3wvhMZ-rPDFw99cjqRiSjs3MMjYdDonYB2aWkT8QK1dgq1Qi9jK_SwIW8y2_a9cBw";
+    /// Signed the way the licence service's `signLicence` signs, with the tests' seed: a
+    /// Semester key with an accented email address that ends in 2126, so it is never due for
+    /// renewal while the tests run.
+    pub const FROM_SERVICE_SEMESTER: &str = "eyJ2IjoxLCJpZCI6InN1Yl8xVGVzdFNlbWVzdGVyQWJjIiwiZW1haWwiOiLDqWxvZGllQGV4YW1wbGUuY29tIiwicGxhbiI6InNlbWVzdGVyIiwiZXhwaXJlcyI6IjIxMjYtMDEtMDFUMDA6MDA6MDAuMDAwWiJ9.RDfXDgM7QXfaJ0D1qsmB1A0Qw11oDNddiO-YC2Iq4O9iIJD6YbHfRRYCtmF_K_FcrrbQ-_YxHyRHFL2mYSmXAQ";
 
     /// A version 2 key for `plan` with `id` that ends at `expires`, issued at `issued` (seconds
     /// since 1970) for a live purchase.
-    pub fn issued(plan: &str, id: &str, expires: Option<&str>, issued: i64) -> String {
+    pub fn issued(plan: &str, id: &str, expires: &str, issued: i64) -> String {
         signed(&serde_json::json!({
             "v": 2, "id": id, "email": "sam@example.com", "plan": plan, "expires": expires,
             "livemode": true, "issued": issued
@@ -213,8 +207,8 @@ pub mod tests {
     /// Made by the licence service's `signLicence` with the tests' seed: a version 2 Monthly key,
     /// live, issued at 1 793 000 000 seconds.
     pub const FROM_SERVICE_V2_MONTHLY: &str = "eyJ2IjoyLCJpZCI6InN1Yl8xVGVzdE1vbnRobHlBYmMiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6dHJ1ZSwiaXNzdWVkIjoxNzkzMDAwMDAwfQ.zlhrP4MKnS9GvZhE7ggpnP8aZAW1ygnNLcVeyUPyJ4FM3zMmFz42LJ8wvs29X72ytjEBp4nZkWGjqCCxm0-zCw";
-    /// As above, a Lifetime key from a Stripe test-mode purchase.
-    const FROM_SERVICE_TEST_MODE: &str = "eyJ2IjoyLCJpZCI6ImNzX3Rlc3RfYTFUZXN0TGlmZXRpbWUiLCJlbWFpbCI6InNhbUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGwsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxNzkzMDAwMDAwfQ.83MtY2N16ImAVhaDvrFzc8ZkP5HoY-SNajVM9QHbnxYsdn_O0jb4l_kMKa0QNKRe-6Fsi55Zg_NbUiRGExEcDg";
+    /// Signed the same way: a version 2 Semester key from a Stripe test-mode purchase.
+    const FROM_SERVICE_TEST_MODE: &str = "eyJ2IjoyLCJpZCI6InN1Yl8xVGVzdFNlbWVzdGVyWHl6IiwiZW1haWwiOiJzYW1AZXhhbXBsZS5jb20iLCJwbGFuIjoic2VtZXN0ZXIiLCJleHBpcmVzIjoiMjEyNi0wMS0wMVQwMDowMDowMC4wMDBaIiwibGl2ZW1vZGUiOmZhbHNlLCJpc3N1ZWQiOjE3OTMwMDAwMDB9.IEpAYv-NyzzGCtihIezLEARt_y4jFAEYBcPtMwj0PDRM153LRJtZrixd2HKVa7AG2BUQbBEEyelwuqjZoKfzCw";
 
     /// `text` as a time.
     pub fn at(text: &str) -> DateTime<Utc> {
@@ -229,7 +223,7 @@ pub mod tests {
         assert_eq!(licence.id, "sub_1TestMonthlyAbc");
         assert_eq!(licence.email, "sam.keller@example.com");
         assert_eq!(licence.plan, Plan::Monthly);
-        assert_eq!(licence.expires, Some(at("2027-03-19T10:15:30Z")));
+        assert_eq!(licence.expires, at("2027-03-19T10:15:30Z"));
         assert_eq!(licence.text, FROM_SERVICE_MONTHLY);
         assert_eq!(
             licence.issued,
@@ -243,7 +237,7 @@ pub mod tests {
         let licence = read(FROM_SERVICE_V2_MONTHLY, &public_key()).unwrap();
         assert_eq!(licence.id, "sub_1TestMonthlyAbc");
         assert_eq!(licence.plan, Plan::Monthly);
-        assert_eq!(licence.expires, Some(at("2027-03-19T10:15:30Z")));
+        assert_eq!(licence.expires, at("2027-03-19T10:15:30Z"));
         assert_eq!(licence.issued.timestamp(), 1_793_000_000);
     }
 
@@ -268,17 +262,17 @@ pub mod tests {
             Err(NotAKey::NotLive)
         );
         let licence = checked(FROM_SERVICE_TEST_MODE, &key, true).unwrap();
-        assert_eq!(licence.plan, Plan::Lifetime);
+        assert_eq!(licence.plan, Plan::Semester);
         assert_eq!(READS_TEST_KEYS, cfg!(debug_assertions));
     }
 
     #[test]
-    fn a_lifetime_key_from_the_licence_service_never_ends() {
-        let licence = read(FROM_SERVICE_LIFETIME, &public_key()).unwrap();
-        assert_eq!(licence.plan, Plan::Lifetime);
+    fn a_semester_key_signed_like_the_licence_service_is_read() {
+        let licence = read(FROM_SERVICE_SEMESTER, &public_key()).unwrap();
+        assert_eq!(licence.id, "sub_1TestSemesterAbc");
+        assert_eq!(licence.plan, Plan::Semester);
         assert_eq!(licence.email, "élodie@example.com");
-        assert_eq!(licence.expires, None);
-        assert!(!licence.has_ended(at("2127-01-01T00:00:00Z")));
+        assert_eq!(licence.expires, at("2126-01-01T00:00:00Z"));
     }
 
     #[test]
@@ -336,7 +330,9 @@ pub mod tests {
             serde_json::json!({"v": 2, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": "2027-01-01T00:00:00Z", "livemode": true, "issued": i64::MAX}),
             serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "weekly", "expires": "2027-01-01T00:00:00Z"}),
             serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "monthly", "expires": null}),
-            serde_json::json!({"v": 1, "id": "cs_1", "email": "a@b.c", "plan": "lifetime", "expires": "2027-01-01T00:00:00Z"}),
+            serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "lifetime", "expires": null}),
+            serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "lifetime", "expires": "2027-01-01T00:00:00Z"}),
+            serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "semester", "expires": null}),
             serde_json::json!({"v": 1, "id": "sub_1", "email": "a@b.c", "plan": "yearly", "expires": "next year"}),
             serde_json::json!("not an object"),
         ];
@@ -357,6 +353,6 @@ pub mod tests {
         }));
         let licence = read(&key, &public_key()).unwrap();
         assert_eq!(licence.plan, Plan::Yearly);
-        assert_eq!(licence.expires, Some(at("2027-03-19T10:15:30Z")));
+        assert_eq!(licence.expires, at("2027-03-19T10:15:30Z"));
     }
 }

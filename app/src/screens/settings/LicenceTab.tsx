@@ -59,8 +59,8 @@ function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceVie
     <div className="settings-licence">
       <PlanSummary
         plan={plan}
-        line={planLine(view, plan, licence.renewing && plan.renews)}
-        onManage={plan.renews && !plan.ended ? () => licence.open("manage") : undefined}
+        line={planLine(view, plan, licence.renewing)}
+        onManage={plan.ended ? undefined : () => licence.open("manage")}
         onRemove={() => void licence.remove()}
       >
         {plan.ended && (
@@ -74,7 +74,7 @@ function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceVie
           </div>
         )}
       </PlanSummary>
-      <YourMacs key={`${plan.email} ${plan.expires ?? ""}`} />
+      <YourMacs key={`${plan.email} ${plan.expires}`} />
       {plan.ended && entering && <KeyEntry label="New licence key" onActivate={licence.activate} />}
     </div>
   );

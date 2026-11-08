@@ -4,8 +4,7 @@
 //! lectures used, the latest time seen and the newest key are kept apart from the settings
 //! (`vault.rs`). The licence goes online only to activate a key on this Mac once when it is
 //! entered or opened from a link (`links.rs`) (or once at start for a key saved before that), to free this Mac when it is removed (`activation.rs`), to list the key's Macs and
-//! free another one in Settings (`macs.rs`), and to renew a Monthly or Yearly key
-//! (`renewal.rs`).
+//! free another one in Settings (`macs.rs`), and to renew the key (`renewal.rs`).
 
 pub mod activation;
 #[cfg(test)]
@@ -292,7 +291,7 @@ pub struct LicenceView {
     keychain_unreadable: bool,
     /// The saved key's plan, if a key is saved.
     plan: Option<PlanView>,
-    /// A notice for the main screen: near the end of a Monthly or Yearly plan, or when this
+    /// A notice for the main screen: near the end of a plan, or when this
     /// Mac could not be activated at start.
     notice: Option<Notice>,
 }
@@ -305,15 +304,13 @@ pub struct PlanView {
     plan: Plan,
     /// The buyer's email address.
     email: String,
-    /// The day it ends on this computer's calendar, `YYYY-MM-DD`; none for Lifetime.
-    expires: Option<String>,
+    /// The day it ends on this computer's calendar, `YYYY-MM-DD`.
+    expires: String,
     /// Whether it has ended.
     ended: bool,
-    /// Whether it renews, as Monthly and Yearly do, so it has a page to manage it on.
-    renews: bool,
 }
 
-/// A notice for the main screen while a Monthly or Yearly plan is due for renewal, or after the
+/// A notice for the main screen while a plan is due for renewal, or after the
 /// licence service refused to activate the saved key on this Mac at start (the key is kept).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -361,8 +358,7 @@ fn view_of(
         }),
         plan: licence.map(|l| PlanView {
             ended: l.has_ended(now),
-            renews: l.plan != Plan::Lifetime,
-            expires: l.expires.map(local_day),
+            expires: local_day(l.expires),
             plan: l.plan,
             email: l.email,
         }),
@@ -401,14 +397,15 @@ fn refused_activation(
 /// The notice for `licence` at `now`, given what the last renewal `heard`: none until it is
 /// due and none once it has ended (Settings and the main screen say so then).
 fn notice(licence: &Licence, heard: Option<Heard>, now: DateTime<Utc>) -> Option<Notice> {
-    let end = licence.expires?;
     if !renewal::is_due(licence, now) || licence.has_ended(now) {
         return None;
     }
     match heard? {
         Heard::Refused => Some(Notice::NotRenewed),
         Heard::NeedsSupport => Some(Notice::NeedsSupport),
-        Heard::Unreachable if now >= end - renewal::WARN_BEFORE => Some(Notice::ConnectToRenew),
+        Heard::Unreachable if now >= licence.expires - renewal::WARN_BEFORE => {
+            Some(Notice::ConnectToRenew)
+        }
         _ => None,
     }
 }
@@ -428,7 +425,7 @@ pub fn use_up_free_lectures<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::licence::key::tests::{FROM_SERVICE_LIFETIME, at, issued, subscription};
+    use crate::licence::key::tests::{FROM_SERVICE_SEMESTER, at, issued, subscription};
     use crate::licence::renewal::tests::refusal;
     use crate::testing::server::{Behaviour, Server};
 
@@ -479,14 +476,14 @@ mod tests {
         let app = settings::tests::app();
         let handle = app.handle();
         let now = at("2027-01-01T00:00:00Z");
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         count_lecture(handle, cover(handle, now).unwrap()).unwrap();
         assert_eq!(free_used(handle), 0);
         let shown = view(handle, &Renewals::default(), now);
         let plan = shown.plan.unwrap();
         assert_eq!(
-            (plan.plan, plan.expires, plan.ended, plan.renews),
-            (Plan::Lifetime, None, false, false)
+            (plan.plan, plan.expires.as_str(), plan.ended),
+            (Plan::Semester, "2126-01-01", false)
         );
         assert_eq!(plan.email, "élodie@example.com");
     }
@@ -507,9 +504,9 @@ mod tests {
     fn a_key_that_does_not_check_out_is_refused_and_the_old_one_kept() {
         let app = settings::tests::app();
         let handle = app.handle();
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         assert_eq!(save_key(handle, "pasted.wrong"), Err(NOT_VALID.to_owned()));
-        assert_eq!(saved(handle).unwrap().plan, Plan::Lifetime);
+        assert_eq!(saved(handle).unwrap().plan, Plan::Semester);
     }
 
     #[test]
@@ -541,7 +538,7 @@ mod tests {
 
     /// A version 2 Yearly key for `sub_1` that ends at `expires`, issued at `issued_at`.
     fn yearly_issued(expires: &str, issued_at: &str) -> String {
-        issued("yearly", "sub_1", Some(expires), at(issued_at).timestamp())
+        issued("yearly", "sub_1", expires, at(issued_at).timestamp())
     }
 
     /// Renews at `now` with a licence service that answers `key`.
@@ -555,9 +552,9 @@ mod tests {
     fn a_key_that_could_not_be_saved_leaves_the_saved_one_working() {
         let app = settings::tests::app();
         let handle = app.handle();
-        let first = issued("lifetime", "cs_live_1", None, 1_793_000_000);
+        let first = issued("semester", "sub_s1", "2126-01-01T00:00:00Z", 1_793_000_000);
         save_key(handle, &first).unwrap();
-        let newer = issued("lifetime", "cs_live_2", None, 1_794_000_000);
+        let newer = issued("semester", "sub_s2", "2126-01-01T00:00:00Z", 1_794_000_000);
         let newer = key::read(&newer, &public_key()).unwrap();
         let failed = save_then_record(handle, &newer, false, || Err("disk full".into()));
         assert_eq!(failed, Err("disk full".to_owned()));
@@ -568,21 +565,21 @@ mod tests {
     fn a_key_is_not_taken_while_the_keychain_cannot_be_read_but_the_saved_one_still_works() {
         let app = settings::tests::app();
         let handle = app.handle();
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         vault::refuse_reads(true);
         let pasted = save_key(handle, &yearly("2027-03-19T10:00:00Z"));
         let still_saved = saved(handle).map(|licence| licence.plan);
         vault::refuse_reads(false);
         assert_eq!(pasted, Err(KEYCHAIN_LOCKED.to_owned()));
-        assert_eq!(still_saved, Some(Plan::Lifetime));
+        assert_eq!(still_saved, Some(Plan::Semester));
     }
 
     #[test]
     fn a_key_older_than_the_newest_taken_is_refused_pasted_or_saved_by_hand() {
         let app = settings::tests::app();
         let handle = app.handle();
-        let refunded = issued("lifetime", "cs_live_1", None, 1_793_000_000);
-        let newer = issued("lifetime", "cs_live_2", None, 1_794_000_000);
+        let refunded = issued("semester", "sub_s1", "2126-01-01T00:00:00Z", 1_793_000_000);
+        let newer = issued("semester", "sub_s2", "2126-01-01T00:00:00Z", 1_794_000_000);
         save_key(handle, &refunded).unwrap();
         save_key(handle, &newer).unwrap();
         assert_eq!(save_key(handle, &refunded), Err(REPLACED.to_owned()));
@@ -715,8 +712,8 @@ mod tests {
     fn a_key_activated_during_a_renewal_is_not_replaced() {
         let app = settings::tests::app();
         let handle = app.handle();
-        change_during_renewal(handle, || save_key(handle, FROM_SERVICE_LIFETIME).unwrap());
-        assert_eq!(saved(handle).unwrap().plan, Plan::Lifetime);
+        change_during_renewal(handle, || save_key(handle, FROM_SERVICE_SEMESTER).unwrap());
+        assert_eq!(saved(handle).unwrap().plan, Plan::Semester);
     }
 
     #[test]
@@ -725,9 +722,9 @@ mod tests {
         let handle = app.handle();
         let first = yearly_issued("2027-03-19T10:00:00Z", "2026-03-12T10:00:00Z");
         let pasted = issued(
-            "lifetime",
-            "cs_live_2",
-            None,
+            "semester",
+            "sub_s2",
+            "2126-01-01T00:00:00Z",
             at("2026-06-01T00:00:00Z").timestamp(),
         );
         let renewed = yearly_issued("2028-03-19T10:00:00Z", "2027-03-14T00:00:00Z");
@@ -746,7 +743,7 @@ mod tests {
         renew_at(handle, &renewals, &server.url(), "2027-03-01T00:00:00Z");
         save_key(handle, &yearly("2027-03-19T10:00:00Z")).unwrap();
         renew_at(handle, &renewals, &server.url(), "2027-03-01T00:00:00Z");
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         renew_at(handle, &renewals, &server.url(), "2027-03-18T00:00:00Z");
         assert!(server.bodies().is_empty());
     }
@@ -802,7 +799,6 @@ mod tests {
         assert_eq!(sent["freeLeft"], 3);
         assert_eq!(sent["mayTranscribe"], true);
         assert_eq!(sent["plan"]["plan"], "yearly");
-        assert_eq!(sent["plan"]["renews"], true);
         assert!(
             sent["plan"]["expires"]
                 .as_str()
@@ -830,8 +826,8 @@ mod tests {
         assert!(shown.keychain_unreadable);
         assert!(!shown.may_transcribe);
         assert_eq!(shown.free_left, 0);
-        let lifetime = key::read(FROM_SERVICE_LIFETIME, &public_key()).ok();
-        assert!(view_of(lifetime, refused(), &renewals, now).may_transcribe);
+        let semester = key::read(FROM_SERVICE_SEMESTER, &public_key()).ok();
+        assert!(view_of(semester, refused(), &renewals, now).may_transcribe);
         let read = view_of(None, Ok(vault::Record::default()), &renewals, now);
         assert!(!read.keychain_unreadable);
         assert_eq!(read.free_left, free_lectures());

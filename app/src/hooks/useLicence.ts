@@ -22,7 +22,7 @@ const RENEW_EVERY_MS = 60 * 60 * 1000;
 export interface Licence {
   /** The licence as Rust has it; `undefined` while loading, `null` when it could not be loaded. */
   licence: LicenceView | null | undefined;
-  /** Whether Rust is asking the licence service to renew a Monthly or Yearly key right now. */
+  /** Whether Rust is asking the licence service to renew the key right now. */
   renewing: boolean;
   /** Whether the user closed the main screen's notice in this run. */
   dismissed: boolean;

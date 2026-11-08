@@ -1,7 +1,7 @@
 {
   "about": "Made by scripts/contract-check.mjs in lectern-licence-worker; the app's copy is app/src-tauri/src/licence/contract.json. Keys are signed with a throwaway key pair; only its public half is here.",
   "service": "https://licence.lecternstudy.com",
-  "publicKey": "QZZiIykwrYjSkzK5Aq5de1BeC5vBV4KWWu20SAWehfA=",
+  "publicKey": "HWvEcKD8eBR4eavtmQpkrmXNFZ7jkDZjK0326ZOs7Q0=",
   "graceDays": 7,
   "limits": {
     "macsPerKey": 3,
@@ -15,7 +15,7 @@
       "periodEnd": "2027-03-12T10:15:30.000Z",
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
+        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.UftXuy7Cq0oHlzznKREkVaKlTeXTxUYbAlqCy0d1n4FQ1E03MIHgkHbil9ilj9gKlEY5i_M6g-8SZpbntVQ3AA",
         "plan": "monthly",
         "expires": "2027-03-19T10:15:30.000Z"
       },
@@ -30,12 +30,32 @@
       }
     },
     {
+      "case": "semester",
+      "sessionId": "cs_test_contractSemester",
+      "periodEnd": "2027-08-12T10:15:30.000Z",
+      "status": 200,
+      "body": {
+        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdFNlbWVzdGVyIiwiZW1haWwiOiLDqWxvZGllQGV4YW1wbGUuY29tIiwicGxhbiI6InNlbWVzdGVyIiwiZXhwaXJlcyI6IjIwMjctMDgtMTlUMTA6MTU6MzAuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.Y9Lef836RNZZfFCaSyD4CTzR--YYGCt-xmOOyfZh5k4b54amQN_LnXgYPLAH60uNBBxvvvo38CFo7diSGloYDw",
+        "plan": "semester",
+        "expires": "2027-08-19T10:15:30.000Z"
+      },
+      "payload": {
+        "v": 2,
+        "id": "sub_contractSemester",
+        "email": "élodie@example.com",
+        "plan": "semester",
+        "expires": "2027-08-19T10:15:30.000Z",
+        "livemode": false,
+        "issued": 1802422800
+      }
+    },
+    {
       "case": "yearly",
       "sessionId": "cs_test_contractYearly",
       "periodEnd": "2028-01-31T23:59:59.000Z",
       "status": 200,
       "body": {
-        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdFllYXJseSIsImVtYWlsIjoiam9AZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjgtMDItMDdUMjM6NTk6NTkuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.LKk7zcnQ7XDBuQYqwGXz98Myqk7n5jZ_7154sCjnpYL5q0apEloTJcgUYHMe6zGENlVjvToew-uhm7MCisZ4BA",
+        "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdFllYXJseSIsImVtYWlsIjoiam9AZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjgtMDItMDdUMjM6NTk6NTkuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.GBJj339tnYrvgLhn-TUaWf0Clcbr5NZKTO0zlWGz_QKIAkS_pQFjiBWCmuW-zjVXkweWxjPNs8W0V6hE50kmDQ",
         "plan": "yearly",
         "expires": "2028-02-07T23:59:59.000Z"
       },
@@ -45,26 +65,6 @@
         "email": "jo@example.com",
         "plan": "yearly",
         "expires": "2028-02-07T23:59:59.000Z",
-        "livemode": false,
-        "issued": 1802422800
-      }
-    },
-    {
-      "case": "lifetime",
-      "sessionId": "cs_test_contractLifetime",
-      "periodEnd": null,
-      "status": 200,
-      "body": {
-        "key": "eyJ2IjoyLCJpZCI6ImNzX3Rlc3RfY29udHJhY3RMaWZldGltZSIsImVtYWlsIjoiw6lsb2RpZUBleGFtcGxlLmNvbSIsInBsYW4iOiJsaWZldGltZSIsImV4cGlyZXMiOm51bGwsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.o6yN6q2UFP8nvhHISaho5_ylzk9a5IMDM-oWCrZswNw_Y3EsWpYuau0PbiB-7bngoMo9tWaR2_I70I-aqLQBDA",
-        "plan": "lifetime",
-        "expires": null
-      },
-      "payload": {
-        "v": 2,
-        "id": "cs_test_contractLifetime",
-        "email": "élodie@example.com",
-        "plan": "lifetime",
-        "expires": null,
         "livemode": false,
         "issued": 1802422800
       }
@@ -115,7 +115,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.WitXQOPHUTzx1k9acDaFwjbENuMHnABnBbTEJqlVethn9sK_fbekMYb3FDTBlXNzIQEi0SxSjyhdOt6_6nC5Aw",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.ABoNwZ85V_1eICsjOexawCkQyG4BJMJHhF5m9DyLiqO4Rc6033UjcA9fWT7ewl92jUpP_f-fcYfMeemNIBNWBQ",
           "plan": "monthly",
           "expires": "2027-03-19T10:15:30.000Z"
         },
@@ -128,7 +128,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.WitXQOPHUTzx1k9acDaFwjbENuMHnABnBbTEJqlVethn9sK_fbekMYb3FDTBlXNzIQEi0SxSjyhdOt6_6nC5Aw",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.ABoNwZ85V_1eICsjOexawCkQyG4BJMJHhF5m9DyLiqO4Rc6033UjcA9fWT7ewl92jUpP_f-fcYfMeemNIBNWBQ",
           "plan": "monthly",
           "expires": "2027-03-19T10:15:30.000Z"
         },
@@ -141,7 +141,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.WitXQOPHUTzx1k9acDaFwjbENuMHnABnBbTEJqlVethn9sK_fbekMYb3FDTBlXNzIQEi0SxSjyhdOt6_6nC5Aw",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.ABoNwZ85V_1eICsjOexawCkQyG4BJMJHhF5m9DyLiqO4Rc6033UjcA9fWT7ewl92jUpP_f-fcYfMeemNIBNWBQ",
           "plan": "monthly",
           "expires": "2027-03-19T10:15:30.000Z"
         },
@@ -154,7 +154,7 @@
         },
         "status": 200,
         "body": {
-          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTA0LTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.s8OwWQVDpqjM1W8ICaAzhDjAcBTrLamtB3LYKzFUVOub07aINkrV9Myvsm-PVU2vjUOs3l5zCFdGZBaMK_HABg",
+          "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTA0LTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyNjQwMH0.GtrVTnuF9rktpNbmEdEjU3Z46tkD1j5Df4y3xkp98XYTmlbU5JHj_FVv1kHE1TudrqqjkxdRF6Q-nxxpL9BoAQ",
           "plan": "monthly",
           "expires": "2027-04-19T10:15:30.000Z"
         },
@@ -249,9 +249,9 @@
         "meaning": "refused"
       },
       {
-        "case": "a lifetime id",
+        "case": "a checkout id, not a subscription",
         "sent": {
-          "licenceId": "cs_test_contractLifetime"
+          "licenceId": "cs_test_contractSemester"
         },
         "status": 400,
         "body": {
@@ -312,7 +312,7 @@
       {
         "case": "first Mac",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
         },
         "status": 200,
@@ -324,7 +324,7 @@
       {
         "case": "the same Mac again",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
         },
         "status": 200,
@@ -336,7 +336,7 @@
       {
         "case": "second Mac",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a22"
         },
         "status": 200,
@@ -348,7 +348,7 @@
       {
         "case": "third Mac",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23"
         },
         "status": 200,
@@ -360,7 +360,7 @@
       {
         "case": "fourth Mac",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a24"
         },
         "status": 409,
@@ -372,7 +372,7 @@
       {
         "case": "a Mac already active, with three in all",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23"
         },
         "status": 200,
@@ -407,7 +407,7 @@
       {
         "case": "too many requests",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a24"
         },
         "status": 429,
@@ -425,7 +425,7 @@
       {
         "case": "a Mac the key is active on",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
         },
         "status": 200,
@@ -437,7 +437,7 @@
       {
         "case": "the same Mac again",
         "sent": {
-          "licenceId": "cs_test_contractLifetime",
+          "licenceId": "sub_contractSemester",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
         },
         "status": 200,
@@ -453,9 +453,9 @@
     "path": "/macs",
     "answers": [
       {
-        "case": "the lifetime key",
+        "case": "the semester key",
         "sent": {
-          "key": "the lifetime key from keys"
+          "key": "the semester key from keys"
         },
         "status": 200,
         "body": {
@@ -499,7 +499,7 @@
       {
         "case": "too many requests",
         "sent": {
-          "key": "the lifetime key from keys"
+          "key": "the semester key from keys"
         },
         "status": 429,
         "body": {
@@ -516,7 +516,7 @@
       {
         "case": "a Mac the key is not active on, which uses no free",
         "sent": {
-          "key": "the lifetime key from keys",
+          "key": "the semester key from keys",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
         },
         "status": 200,
@@ -539,7 +539,7 @@
       {
         "case": "the first free",
         "sent": {
-          "key": "the lifetime key from keys",
+          "key": "the semester key from keys",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a22"
         },
         "status": 200,
@@ -558,7 +558,7 @@
       {
         "case": "the second free",
         "sent": {
-          "key": "the lifetime key from keys",
+          "key": "the semester key from keys",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a23"
         },
         "status": 200,
@@ -572,7 +572,7 @@
       {
         "case": "the third free",
         "sent": {
-          "key": "the lifetime key from keys",
+          "key": "the semester key from keys",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a24"
         },
         "status": 200,
@@ -586,7 +586,7 @@
       {
         "case": "a fourth free in the same year",
         "sent": {
-          "key": "the lifetime key from keys",
+          "key": "the semester key from keys",
           "machineId": "6f1c2a3b-8d4e-4f50-9a6b-7c8d9e0f1a21"
         },
         "status": 429,
@@ -600,28 +600,28 @@
   },
   "tampered": [
     {
-      "case": "plan changed to lifetime",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibGlmZXRpbWUiLCJleHBpcmVzIjpudWxsLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
+      "case": "plan changed to yearly",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoieWVhcmx5IiwiZXhwaXJlcyI6IjIwMjctMDMtMTlUMTA6MTU6MzAuMDAwWiIsImxpdmVtb2RlIjpmYWxzZSwiaXNzdWVkIjoxODAyNDIyODAwfQ.UftXuy7Cq0oHlzznKREkVaKlTeXTxUYbAlqCy0d1n4FQ1E03MIHgkHbil9ilj9gKlEY5i_M6g-8SZpbntVQ3AA",
       "refusedFor": "signature"
     },
     {
       "case": "end date moved later",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDk5LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDk5LTAxLTAxVDAwOjAwOjAwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.UftXuy7Cq0oHlzznKREkVaKlTeXTxUYbAlqCy0d1n4FQ1E03MIHgkHbil9ilj9gKlEY5i_M6g-8SZpbntVQ3AA",
       "refusedFor": "signature"
     },
     {
       "case": "one signature bit flipped",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.CLp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.UPtXuy7Cq0oHlzznKREkVaKlTeXTxUYbAlqCy0d1n4FQ1E03MIHgkHbil9ilj9gKlEY5i_M6g-8SZpbntVQ3AA",
       "refusedFor": "signature"
     },
     {
       "case": "signature cut short",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdKw",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.UftXuy7Cq0oHlzznKREkVaKlTeXTxUYbAlqCy0d1n4FQ1E03MIHgkHbil9ilj9gKlEY5i_M6g-8SZpbntQ",
       "refusedFor": "signature"
     },
     {
       "case": "signed with another key pair",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.7NQyEkkHx111TEjBpJ5HueVxTdwWo5oqbwackNQHQTGrWpcR5wgDtEQRUfpBV1hVv7neUo2AWOBGbTAdOQpMBA",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.5-oZeBCKr1FfawClitqYbp3QrL0OkciXA6SshjXvf5N7wOh5sgoVijK7S_SaooeBunSaWQbjf8sYZah5U_6SBw",
       "refusedFor": "signature"
     },
     {
@@ -631,7 +631,7 @@
     },
     {
       "case": "not base64url",
-      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.Cbp2UxE5TaTm4pNshND_2m4SHTzlxJkKZeF-js1KKG8Ht95Rh3-Ud7FrUvGT36-oo6H_LEC9Ph5qpEwdK6IBDA!",
+      "key": "eyJ2IjoyLCJpZCI6InN1Yl9jb250cmFjdE1vbnRobHkiLCJlbWFpbCI6InNhbS5rZWxsZXJAZXhhbXBsZS5jb20iLCJwbGFuIjoibW9udGhseSIsImV4cGlyZXMiOiIyMDI3LTAzLTE5VDEwOjE1OjMwLjAwMFoiLCJsaXZlbW9kZSI6ZmFsc2UsImlzc3VlZCI6MTgwMjQyMjgwMH0.UftXuy7Cq0oHlzznKREkVaKlTeXTxUYbAlqCy0d1n4FQ1E03MIHgkHbil9ilj9gKlEY5i_M6g-8SZpbntVQ3AA!",
       "refusedFor": "shape"
     }
   ]

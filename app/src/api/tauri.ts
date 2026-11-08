@@ -363,7 +363,7 @@ export function installUpdate(onProgress: (progress: ModelProgress) => void): Pr
 }
 
 /** What a licence key was bought as (`Plan` in `licence/key.rs`). */
-export type PlanId = "monthly" | "yearly" | "lifetime";
+export type PlanId = "monthly" | "semester" | "yearly";
 
 /** The saved key's plan (`PlanView` in `licence/mod.rs`). */
 export interface PlanView {
@@ -371,15 +371,13 @@ export interface PlanView {
   plan: PlanId;
   /** The buyer's email address. */
   email: string;
-  /** The day it ends, `YYYY-MM-DD`; null for Lifetime. */
-  expires: string | null;
+  /** The day it ends, `YYYY-MM-DD`. */
+  expires: string;
   /** Whether it has ended. */
   ended: boolean;
-  /** Whether it renews, as Monthly and Yearly do, so it has a page to manage it on. */
-  renews: boolean;
 }
 
-/** A notice for the main screen near the end of a Monthly or Yearly plan, or when this Mac could
+/** A notice for the main screen near the end of a plan, or when this Mac could
  *  not be activated at start (`Notice` in `licence/mod.rs`). */
 export type LicenceNotice = "notRenewed" | "connectToRenew" | "needsSupport" | "tooManyMacs" | "revoked";
 
@@ -478,7 +476,7 @@ export function freeMac(machineId: string): Promise<MacsView> {
   return invoke<MacsView>("free_mac", { machineId });
 }
 
-/** Has Rust renew a Monthly or Yearly key if it is due, sending only its licence id.
+/** Has Rust renew the key if it is due, sending only its licence id.
  *  `onAsking` is called when Rust goes online to renew, and not when nothing is due. */
 export function renewLicence(onAsking: () => void): Promise<LicenceView> {
   return invokeStreaming<LicenceView, null>("renew_licence", {}, "onAsking", onAsking);

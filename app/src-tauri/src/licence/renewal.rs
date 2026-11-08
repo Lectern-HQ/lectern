@@ -1,4 +1,4 @@
-//! Keeping a Monthly or Yearly key fresh. The licence service sets a key's end date the
+//! Keeping a key fresh. The licence service sets a key's end date the
 //! grace days after the paid period ends, so from that many days before that date, when
 //! the next payment is taken, Lectern asks the service for the key with the new end date.
 //! Only the licence id is sent. An ended key is still renewed if the subscription was paid
@@ -11,7 +11,7 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 
 use super::activation::Activation;
-use super::key::{self, Licence, Plan};
+use super::key::{self, Licence};
 use crate::shared::grace_days;
 use crate::system::http::{Answer, Client};
 
@@ -81,13 +81,10 @@ impl Outcome {
     }
 }
 
-/// Whether `licence` is renewed at `now`: Monthly or Yearly, from the grace days before its
-/// end date, and still after it.
+/// Whether `licence` is renewed at `now`: from the grace days before its end date, and still
+/// after it.
 pub fn is_due(licence: &Licence, now: DateTime<Utc>) -> bool {
-    licence.plan != Plan::Lifetime
-        && licence
-            .expires
-            .is_some_and(|end| now >= end - renew_before())
+    now >= licence.expires - renew_before()
 }
 
 /// Whether `licence` is asked about at `now`: it is due, and it was not asked about in the
@@ -245,8 +242,9 @@ pub(crate) mod tests {
         assert!(!is_due(&licence, at("2027-03-12T09:59:59Z")));
         assert!(is_due(&licence, at("2027-03-12T10:00:00Z")));
         assert!(is_due(&licence, at("2027-05-01T00:00:00Z")));
-        let lifetime = key::read(key::tests::FROM_SERVICE_LIFETIME, &public_key()).unwrap();
-        assert!(!is_due(&lifetime, at("2127-01-01T00:00:00Z")));
+        let semester = key::read(key::tests::FROM_SERVICE_SEMESTER, &public_key()).unwrap();
+        assert!(!is_due(&semester, at("2125-12-24T23:59:59Z")));
+        assert!(is_due(&semester, at("2125-12-25T00:00:00Z")));
     }
 
     #[test]
@@ -256,7 +254,7 @@ pub(crate) mod tests {
         let Outcome::Renewed(new) = outcome(&licence, &reply_with(&later), &public_key()) else {
             panic!("not renewed");
         };
-        assert_eq!(new.expires, Some(at("2027-04-19T10:00:00Z")));
+        assert_eq!(new.expires, at("2027-04-19T10:00:00Z"));
         assert_eq!(new.text, later);
     }
 
@@ -360,12 +358,6 @@ pub(crate) mod tests {
         assert!(should_ask(&licence, &renewals, at("2027-03-14T00:00:00Z")));
         renewals.record("sub_1", Instant::now(), Heard::NotYet);
         assert!(!should_ask(&licence, &renewals, at("2027-03-14T00:00:00Z")));
-        let lifetime = key::read(key::tests::FROM_SERVICE_LIFETIME, &public_key()).unwrap();
-        assert!(!should_ask(
-            &lifetime,
-            &Renewals::default(),
-            at("2127-01-01T00:00:00Z")
-        ));
     }
 
     #[test]

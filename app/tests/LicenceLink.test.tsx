@@ -12,7 +12,7 @@ vi.mock("@tauri-apps/api/core", async () => {
 });
 
 /** The key a link opened, as Rust sends it. */
-const LINK_KEY: LinkKey = { id: 1, plan: "lifetime", email: "elodie@example.com", replaces: false };
+const LINK_KEY: LinkKey = { id: 1, plan: "semester", email: "elodie@example.com", replaces: false };
 
 /** What the fake Rust side says about the licence. */
 let licence: LicenceView;
@@ -27,7 +27,7 @@ beforeEach(() => {
   fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("licence_status", () => licence);
   fake.handlers.set("renew_licence", () => licence);
-  fake.handlers.set("activate_link", () => (licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }) }));
+  fake.handlers.set("activate_link", () => (licence = { ...licence, plan: plan({ plan: "semester" }) }));
 });
 
 afterEach(() => {
@@ -51,7 +51,7 @@ async function openWithLink(key = LINK_KEY) {
 describe("a key from a lectern:// link", () => {
   it("is asked about with its plan and email, and Cancel drops it", async () => {
     const dialog = await openWithLink();
-    expect(dialog.textContent).toContain("A link opened Lectern with a Lifetime licence for elodie@example.com. Activate it only if you bought it.");
+    expect(dialog.textContent).toContain("A link opened Lectern with a Semester licence for elodie@example.com. Activate it only if you bought it.");
     expect(dialog.textContent).not.toContain("replaces");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -74,7 +74,7 @@ describe("a key from a lectern:// link", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
     const banner = await screen.findByText("Licence activated");
     const status = banner.closest<HTMLElement>("[role=status]")!;
-    expect(status.textContent).toContain("Your Lifetime plan for elodie@example.com is active on this Mac.");
+    expect(status.textContent).toContain("Your Semester plan for elodie@example.com is active on this Mac.");
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
     expect(calls("renew_licence").length).toBeGreaterThan(1);
     fireEvent.click(within(status).getByRole("button", { name: "Dismiss" }));
