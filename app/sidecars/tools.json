@@ -23,7 +23,7 @@
       "keyFingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
       "license": { "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.08.19/LICENSE", "name": "LICENSE" },
       "combinedLicense": {
-        "url": "https://www.gnu.org/licenses/gpl-3.0.txt",
+        "url": "https://raw.githubusercontent.com/coreutils/coreutils/8e075ff8ee11692c5504d8e82a48ed47a7f07ba9/COPYING",
         "name": "GPL-3.0.txt",
         "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
       },

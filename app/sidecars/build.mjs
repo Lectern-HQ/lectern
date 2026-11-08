@@ -127,9 +127,12 @@ function sha256(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
-/** Downloads `url` into `file` (curl follows redirects and fails on an error status). */
+/**
+ * Downloads `url` into `file` (curl follows redirects, fails on an error status, and tries
+ * again after a dropped connection).
+ */
 function download(url, file) {
-  run("curl", ["-sSfL", "--proto", "=https", "-o", file, url]);
+  run("curl", ["-sSfL", "--proto", "=https", "--retry", "3", "-o", file, url]);
 }
 
 /** A checkout of `repository` at exactly `commit`, in the cache. */
@@ -422,7 +425,9 @@ function check(program, binary, isOwn = () => false) {
 
 /**
  * The licence a tool's release file comes under as a whole, when it differs from the
- * project's own (yt-dlp_macos bundles GPLv3+ code): downloaded, then checked against its pin.
+ * project's own (yt-dlp's folder builds bundle GPLv3+ code): downloaded, then checked against
+ * its pin. The GPL's text is GNU coreutils' copy, pinned to a commit on GitHub: the same file
+ * as gnu.org's, which a GitHub Windows runner could not reach.
  */
 function combinedLicense(tool) {
   const file = join(CACHE, `${tool.program}-${tool.combinedLicense.name}`);
