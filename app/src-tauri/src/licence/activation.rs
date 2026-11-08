@@ -1,13 +1,14 @@
 //! A key works on up to 3 Macs. Entering a key activates it on this Mac once, online: the
 //! licence service counts the Macs by a random machine id kept in the Keychain record
 //! (`vault.rs`), and only once it agrees is the key saved. After that the key works offline as
-//! before. Removing the key frees this Mac. Only the licence id and the machine id are sent,
-//! never the key, which holds the buyer's email.
+//! before. A key saved before activation existed is activated the same way once, at start
+//! ([`at_start`]). Removing the key frees this Mac. Only the licence id and the machine id are
+//! sent, never the key, which holds the buyer's email.
 
 use serde_json::json;
 use tauri::{AppHandle, Runtime};
 
-use super::renewal::{FORBIDDEN, REVOKED, service_error};
+use super::renewal::{FORBIDDEN, REVOKED, Renewals, service_error};
 use super::{KEYCHAIN_LOCKED, NOT_VALID, vault};
 use crate::system::http::Client;
 
@@ -118,6 +119,8 @@ pub async fn activate<R: Runtime>(
         return Err(refused);
     }
     super::keep(app, &licence)?;
+    // Without the record, the next start only asks the service again, which agrees.
+    drop(vault::set_activated(app, Some(&licence.id)));
     if let Some(old) = before.filter(|old| old.id != licence.id) {
         free(client, service, &old.id, &machine).await;
     }
@@ -133,11 +136,44 @@ pub async fn remove<R: Runtime>(
 ) -> Result<(), String> {
     let saved = super::saved(app);
     super::forget(app)?;
+    // A record left behind names a licence no key is saved for, which asks nothing.
+    drop(vault::set_activated(app, None));
     let machine = vault::read(app).ok().and_then(|record| record.machine_id);
     if let (Some(licence), Some(machine)) = (saved, machine) {
         free(client, service, &licence.id, &machine).await;
     }
     Ok(())
+}
+
+/// Activates the saved key on this Mac with the licence service at `service`, once a run, when
+/// this Mac has no record of it: a key saved before activation existed, or one whose record was
+/// lost. What the service said is kept in `renewals`, so a fourth Mac or a revoked licence
+/// shows as a notice; offline or busy, nothing shows and the next start asks again. The key is
+/// kept whatever the answer.
+pub async fn at_start<R: Runtime>(
+    app: &AppHandle<R>,
+    renewals: &Renewals,
+    client: &Client,
+    service: &str,
+) {
+    let Some(licence) = super::saved(app) else {
+        return;
+    };
+    let Ok(record) = vault::read(app) else {
+        return;
+    };
+    let done = record.activated.as_deref() == Some(licence.id.as_str());
+    if done || renewals.activation(&licence.id).is_some() {
+        return;
+    }
+    let Ok(machine) = vault::machine_id(app) else {
+        return;
+    };
+    let heard = ask(client, service, &licence.id, &machine).await;
+    renewals.record_activation(&licence.id, heard);
+    if heard == Activation::Active {
+        super::mark_activated(app, &licence.id);
+    }
 }
 
 #[cfg(test)]
@@ -294,5 +330,132 @@ pub(crate) mod tests {
             server.bodies().is_empty(),
             "a key saved before activation existed"
         );
+    }
+
+    /// Activates the saved key at start on the test app with the licence service `server`.
+    fn at_start_with(app: &AppHandle<tauri::test::MockRuntime>, renewals: &Renewals, server: &str) {
+        block_on(at_start(app, renewals, &Client::plain(), server));
+    }
+
+    /// The licence id this Mac's record says is activated.
+    fn activated(app: &AppHandle<tauri::test::MockRuntime>) -> Option<String> {
+        vault::read(app).unwrap().activated
+    }
+
+    /// The main screen's notice on the test app, with what `renewals` heard.
+    fn notice(
+        app: &AppHandle<tauri::test::MockRuntime>,
+        renewals: &Renewals,
+    ) -> Option<crate::licence::Notice> {
+        crate::licence::view(app, renewals, crate::licence::now(app)).notice
+    }
+
+    #[test]
+    fn a_key_saved_before_activation_is_activated_once_at_start_and_then_never_again() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        let agreed = service(200, r#"{"ok":true}"#);
+        let renewals = Renewals::default();
+        at_start_with(handle, &renewals, &agreed.url());
+        let machine = vault::read(handle).unwrap().machine_id.unwrap();
+        let sent =
+            serde_json::json!({ "licenceId": "cs_live_a1TestLifetime", "machineId": machine });
+        assert_eq!(agreed.bodies(), [sent.to_string()]);
+        assert_eq!(activated(handle).as_deref(), Some("cs_live_a1TestLifetime"));
+        at_start_with(handle, &renewals, &agreed.url());
+        at_start_with(handle, &Renewals::default(), &agreed.url());
+        assert_eq!(agreed.bodies().len(), 1, "not this run, nor the next start");
+        assert_eq!(notice(handle, &renewals), None);
+    }
+
+    #[test]
+    fn offline_or_busy_at_start_shows_nothing_and_asks_again_at_the_next_start() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        let renewals = Renewals::default();
+        at_start_with(handle, &renewals, &Server::closed_url());
+        assert_eq!(
+            renewals.activation("cs_live_a1TestLifetime"),
+            Some(Activation::Offline)
+        );
+        let busy = service(502, "{}");
+        at_start_with(handle, &renewals, &busy.url());
+        assert!(busy.bodies().is_empty(), "once a run");
+        let next_start = Renewals::default();
+        at_start_with(handle, &next_start, &busy.url());
+        assert_eq!(busy.bodies().len(), 1, "asked again at the next start");
+        assert_eq!(notice(handle, &renewals), None);
+        assert_eq!(notice(handle, &next_start), None);
+        assert_eq!(activated(handle), None);
+        assert!(saved(handle).is_some(), "the key keeps working");
+    }
+
+    #[test]
+    fn a_fourth_mac_or_a_revoked_licence_at_start_keeps_the_key_and_says_so() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        let full = service(409, r#"{"error":"too_many_macs"}"#);
+        let renewals = Renewals::default();
+        at_start_with(handle, &renewals, &full.url());
+        assert_eq!(
+            notice(handle, &renewals),
+            Some(crate::licence::Notice::TooManyMacs)
+        );
+        let revoked = service(403, r#"{"error":"revoked"}"#);
+        let next_start = Renewals::default();
+        at_start_with(handle, &next_start, &revoked.url());
+        assert_eq!(
+            notice(handle, &next_start),
+            Some(crate::licence::Notice::Revoked)
+        );
+        assert_eq!(
+            saved(handle).unwrap().plan,
+            Plan::Lifetime,
+            "the key is kept"
+        );
+        assert_eq!(activated(handle), None);
+        let agreed = service(200, "{}");
+        activate_with(handle, &agreed.url(), FROM_SERVICE_LIFETIME).unwrap();
+        assert_eq!(notice(handle, &next_start), None, "activated by hand since");
+    }
+
+    #[test]
+    fn nothing_is_asked_at_start_without_a_key_or_while_the_keychain_cannot_be_read() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let server = service(200, "{}");
+        at_start_with(handle, &Renewals::default(), &server.url());
+        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        vault::refuse_reads(true);
+        at_start_with(handle, &Renewals::default(), &server.url());
+        vault::refuse_reads(false);
+        assert!(server.bodies().is_empty());
+    }
+
+    #[test]
+    fn activating_records_the_licence_removing_clears_it_and_another_key_replaces_it() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let agreed = service(200, "{}");
+        let yearly = subscription("yearly", "sub_1", "2027-03-19T10:00:00Z");
+        activate_with(handle, &agreed.url(), &yearly).unwrap();
+        assert_eq!(activated(handle).as_deref(), Some("sub_1"));
+        activate_with(handle, &agreed.url(), FROM_SERVICE_LIFETIME).unwrap();
+        assert_eq!(activated(handle).as_deref(), Some("cs_live_a1TestLifetime"));
+        block_on(remove(handle, &Client::plain(), &agreed.url())).unwrap();
+        assert_eq!(activated(handle), None);
+    }
+
+    #[test]
+    fn a_key_removed_while_it_was_activated_at_start_is_not_recorded() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        crate::licence::forget(handle).unwrap();
+        crate::licence::mark_activated(handle, "cs_live_a1TestLifetime");
+        assert_eq!(activated(handle), None);
     }
 }

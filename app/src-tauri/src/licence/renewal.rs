@@ -9,6 +9,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use parking_lot::Mutex;
 use serde::Deserialize;
 
+use super::activation::Activation;
 use super::key::{self, Licence, Plan};
 use crate::system::http::{Answer, Client};
 
@@ -147,9 +148,10 @@ fn renewed(licence: &Licence, body: &[u8], public_key: &[u8]) -> Outcome {
 }
 
 /// The last request about a key in this run, so the service is asked at most once an hour
-/// per key and the window can say what it answered.
+/// per key and the window can say what it answered, and what activating the saved key at
+/// start heard (`activation::at_start`), so that is asked once a run.
 #[derive(Default)]
-pub struct Renewals(Mutex<Option<Attempt>>);
+pub struct Renewals(Mutex<Option<Attempt>>, Mutex<Option<(String, Activation)>>);
 
 /// One request about a key.
 #[derive(Debug, Clone)]
@@ -183,6 +185,19 @@ impl Renewals {
     pub fn last(&self, id: &str) -> Option<Heard> {
         let last = self.0.lock();
         last.as_ref().filter(|a| a.id == id).map(|a| a.heard)
+    }
+
+    /// Remembers what activating the licence `id` at start heard.
+    pub fn record_activation(&self, id: &str, heard: Activation) {
+        *self.1.lock() = Some((id.to_owned(), heard));
+    }
+
+    /// What activating the licence `id` at start heard, if it was asked in this run.
+    pub fn activation(&self, id: &str) -> Option<Activation> {
+        let last = self.1.lock();
+        last.as_ref()
+            .filter(|(asked, _)| asked == id)
+            .map(|(_, heard)| *heard)
     }
 }
 

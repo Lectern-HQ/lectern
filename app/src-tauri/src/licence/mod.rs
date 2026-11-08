@@ -3,7 +3,7 @@
 //! cannot make one, nor bring back a key older than the newest taken (`newest.rs`). The free
 //! lectures used, the latest time seen and the newest key are kept apart from the settings
 //! (`vault.rs`). The licence goes online only to activate a key on this Mac once when it is
-//! entered, to free this Mac when it is removed (`activation.rs`), to list the key's Macs and
+//! entered (or once at start for a key saved before that), to free this Mac when it is removed (`activation.rs`), to list the key's Macs and
 //! free another one in Settings (`macs.rs`), and to renew a Monthly or Yearly key
 //! (`renewal.rs`).
 
@@ -210,6 +210,17 @@ pub fn save_key<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<(), String
     keep(app, &checked(app, text)?)
 }
 
+/// Keeps `id` as the licence activated on this Mac if the saved key is still for it, so a key
+/// removed or replaced while it was activated is left as it is.
+fn mark_activated<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    changing_key(|| {
+        if saved(app).is_some_and(|licence| licence.id == id) {
+            // Without the record, the next start only asks the service again, which agrees.
+            drop(vault::set_activated(app, Some(id)));
+        }
+    });
+}
+
 /// Removes the saved key: Lectern is back on the free lectures. `activation::remove` also
 /// frees this Mac.
 fn forget<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
@@ -282,7 +293,8 @@ pub struct LicenceView {
     keychain_unreadable: bool,
     /// The saved key's plan, if a key is saved.
     plan: Option<PlanView>,
-    /// A notice for the main screen, near the end of a Monthly or Yearly plan.
+    /// A notice for the main screen: near the end of a Monthly or Yearly plan, or when this
+    /// Mac could not be activated at start.
     notice: Option<Notice>,
 }
 
@@ -300,7 +312,8 @@ pub struct PlanView {
     ended: bool,
 }
 
-/// A notice for the main screen while a Monthly or Yearly plan is due for renewal.
+/// A notice for the main screen while a Monthly or Yearly plan is due for renewal, or after the
+/// licence service refused to activate the saved key on this Mac at start (the key is kept).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Notice {
@@ -310,6 +323,10 @@ pub enum Notice {
     ConnectToRenew,
     /// The licence service could not process the purchase behind the key; support can.
     NeedsSupport,
+    /// The key is already active on as many other Macs as it may be.
+    TooManyMacs,
+    /// The owner revoked the licence.
+    Revoked,
 }
 
 /// The licence as the window shows it at `now`, with what `renewals` heard.
@@ -338,7 +355,9 @@ fn view_of(
         free_total: FREE_LECTURES,
         may_transcribe: active || used < FREE_LECTURES,
         keychain_unreadable: record.is_err(),
-        notice: licence.as_ref().and_then(|l| notice(l, heard, now)),
+        notice: licence.as_ref().and_then(|l| {
+            refused_activation(l, &record, renewals).or_else(|| notice(l, heard, now))
+        }),
         plan: licence.map(|l| PlanView {
             ended: l.has_ended(now),
             expires: l.expires.map(local_day),
@@ -357,6 +376,24 @@ fn local_day(at: DateTime<Utc>) -> String {
 /// asked about in the last hour. The window says it is renewing only then.
 pub fn will_renew<R: Runtime>(app: &AppHandle<R>, renewals: &Renewals, now: DateTime<Utc>) -> bool {
     saved(app).is_some_and(|licence| renewal::should_ask(&licence, renewals, now))
+}
+
+/// The notice when activating `licence` at start was refused (`activation::at_start`), as
+/// `renewals` heard it, while `record` still has no activation for it.
+fn refused_activation(
+    licence: &Licence,
+    record: &Result<vault::Record, String>,
+    renewals: &Renewals,
+) -> Option<Notice> {
+    let activated = record.as_ref().ok().and_then(|r| r.activated.as_deref());
+    if activated == Some(licence.id.as_str()) {
+        return None;
+    }
+    match renewals.activation(&licence.id)? {
+        activation::Activation::TooManyMacs => Some(Notice::TooManyMacs),
+        activation::Activation::Revoked => Some(Notice::Revoked),
+        _ => None,
+    }
 }
 
 /// The notice for `licence` at `now`, given what the last renewal `heard`: none until it is

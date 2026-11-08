@@ -37,8 +37,8 @@ static CHANGING: Mutex<()> = Mutex::new(());
 /// Done once a spoiled record has been logged, so it is said once a run, not on every read.
 static SPOILED_SAID: Once = Once::new();
 
-/// What is kept: the free lectures used, the latest time seen, the newest key taken and this
-/// Mac's machine id.
+/// What is kept: the free lectures used, the latest time seen, the newest key taken, this
+/// Mac's machine id and the licence activated with it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
@@ -53,6 +53,11 @@ pub struct Record {
     /// before keys were activated, or until a key is first activated.
     #[serde(default)]
     pub machine_id: Option<String>,
+    /// The licence id of the key activated on this Mac; none in a record from before keys were
+    /// activated, and none once the key is removed, so a saved key without it is activated at
+    /// start (`activation::at_start`).
+    #[serde(default)]
+    pub activated: Option<String>,
 }
 
 /// The record as kept; none before the first lecture or look at the clock. Fails when the
@@ -123,6 +128,21 @@ pub fn machine_id<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
     record
         .machine_id
         .ok_or_else(|| "the machine id was not kept".to_owned())
+}
+
+/// Keeps `licence_id` as the licence activated on this Mac, or none once its key is removed.
+pub fn set_activated<R: Runtime>(
+    app: &AppHandle<R>,
+    licence_id: Option<&str>,
+) -> Result<(), String> {
+    let activated = licence_id.map(str::to_owned);
+    change(app, |record| {
+        (record.activated != activated).then_some(Record {
+            activated,
+            ..record
+        })
+    })
+    .map(drop)
 }
 
 /// A random version 4 UUID in lowercase, the shape the licence service takes as a machine id.
@@ -274,9 +294,10 @@ mod tests {
                 kept.free_used,
                 kept.latest_seen,
                 kept.newest,
-                kept.machine_id
+                kept.machine_id,
+                kept.activated
             ),
-            (2, 5, None, None)
+            (2, 5, None, None, None)
         );
     }
 

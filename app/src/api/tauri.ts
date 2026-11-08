@@ -377,8 +377,9 @@ export interface PlanView {
   ended: boolean;
 }
 
-/** A notice for the main screen near the end of a Monthly or Yearly plan. */
-export type LicenceNotice = "notRenewed" | "connectToRenew" | "needsSupport";
+/** A notice for the main screen near the end of a Monthly or Yearly plan, or when this Mac could
+ *  not be activated at start (`Notice` in `licence/mod.rs`). */
+export type LicenceNotice = "notRenewed" | "connectToRenew" | "needsSupport" | "tooManyMacs" | "revoked";
 
 /** The licence as Rust has it (`LicenceView` in `licence/mod.rs`). */
 export interface LicenceView {

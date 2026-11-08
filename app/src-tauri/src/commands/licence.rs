@@ -69,8 +69,9 @@ async fn current<R: Runtime>(app: &AppHandle<R>) -> Result<LicenceView, String> 
     .await
 }
 
-/// Renews a Monthly or Yearly key if it is due, sending only its licence id, then returns
-/// the licence as it now stands. Asks nothing online when no renewal is due; tells
+/// Activates the saved key on this Mac once a run if this Mac has no record of it
+/// (`activation::at_start`), renews a Monthly or Yearly key if it is due, sending only its
+/// licence id, then returns the licence as it now stands. Asks nothing online when no renewal is due; tells
 /// `on_asking` first when it does, so the window says it is renewing only then. The time
 /// is read once, for the renewal and the licence returned.
 #[tauri::command]
@@ -88,7 +89,9 @@ pub async fn renew_licence<R: Runtime>(
         // Only the window's words depend on it; a closed window misses nothing.
         drop(on_asking.send(()));
     }
-    licence::renew(&app, &renewals, &Client::secure(), RENEW_URL, now).await?;
+    let client = Client::secure();
+    activation::at_start(&app, &renewals, &client, SERVICE).await;
+    licence::renew(&app, &renewals, &client, RENEW_URL, now).await?;
     off_main(&app, move |app, renewals| status(app, renewals, now)).await
 }
 
@@ -138,6 +141,8 @@ mod tests {
         // Activating online is tested in `licence::activation`; here the key is saved directly.
         let key = crate::licence::key::tests::FROM_SERVICE_LIFETIME;
         crate::licence::save_key(&handle, key).unwrap();
+        // As if activated at start already in this run, so renewing asks nothing online.
+        state().record_activation("cs_live_a1TestLifetime", activation::Activation::Active);
         assert_eq!(
             plan(block_on(licence_status(handle.clone())).unwrap()),
             "lifetime"

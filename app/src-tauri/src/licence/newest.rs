@@ -133,7 +133,7 @@ mod tests {
             free_used: 2,
             latest_seen,
             newest: Some(Newest::of(licence)),
-            machine_id: None,
+            ..Record::default()
         }
     }
 
