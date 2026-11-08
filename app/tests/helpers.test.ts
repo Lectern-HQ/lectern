@@ -33,7 +33,7 @@ describe("the last update check", () => {
 });
 
 describe("the licence line after a plan ended", () => {
-  const ended: PlanView = { plan: "yearly", email: "sam@example.com", expires: "2027-03-12", ended: true, renews: true };
+  const ended: PlanView = { plan: "yearly", email: "sam@example.com", expires: "2027-03-12", ended: true };
   const line = (fields: Partial<LicenceView>) =>
     planLine(
       { freeLeft: 0, freeTotal: 3, mayTranscribe: false, keychainUnreadable: false, plan: ended, notice: null, ...fields },

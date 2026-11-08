@@ -83,7 +83,7 @@ pub fn break_skipped(minutes: u32) -> String {
 /// reads the rest.
 #[derive(Debug, Deserialize)]
 struct Plans {
-    /// The page where a buyer manages or cancels a Monthly or Yearly plan.
+    /// The page where a buyer manages or cancels a plan.
     manage: String,
     /// The limits the licence service and the website share.
     licence: Limits,
@@ -99,7 +99,7 @@ struct Limits {
     free_lectures: u32,
     /// Macs one key works on.
     macs_per_key: u32,
-    /// Days a Monthly or Yearly key lasts past its paid period.
+    /// Days a key lasts past its paid period.
     grace_days: u32,
 }
 
@@ -142,7 +142,7 @@ pub fn macs_per_key() -> u32 {
     PLANS.licence.macs_per_key
 }
 
-/// How many days a Monthly or Yearly key lasts past its paid period (`graceDays` in the
+/// How many days a key lasts past its paid period (`graceDays` in the
 /// licence service, tied by a test).
 pub fn grace_days() -> u32 {
     PLANS.licence.grace_days
@@ -162,7 +162,7 @@ pub fn is_offered_language(code: &str) -> bool {
 mod tests {
     #[test]
     fn every_plan_page_is_https_on_a_known_host() {
-        for page in ["monthly", "yearly", "lifetime", "manage"] {
+        for page in ["monthly", "semester", "yearly", "manage"] {
             let link = super::plan_page(page).unwrap();
             let ok = link.starts_with("https://buy.stripe.com/")
                 || link.starts_with("https://billing.stripe.com/");

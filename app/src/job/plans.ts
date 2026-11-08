@@ -1,6 +1,6 @@
 /**
  * The plans as the Plans screen and Settings show them, from `app/shared/plans.json`, whose
- * amounts the prices and the yearly notes are worked out from. Rust reads the same file for
+ * amounts and months the prices and the notes are worked out from. Rust reads the same file for
  * the pages Buy and Manage open; the window never holds a link. The website shows a copy.
  */
 
@@ -16,7 +16,7 @@ export interface PlanInfo {
   readonly name: string;
   /** A word beside the name, such as `Best value`. */
   readonly badge?: string;
-  /** Its price, for example `€100`. */
+  /** Its price, for example `€90`. */
   readonly price: string;
   /** How often it is paid, for example `a year`. */
   readonly per: string;
@@ -26,10 +26,7 @@ export interface PlanInfo {
   readonly shortNote: string;
 }
 
-/** Months in a year, to compare a yearly price with paying monthly. */
-const MONTHS_PER_YEAR = 12;
-
-/** `amount` in the plans' currency, as the website writes it: `€15`, `€8.33`. */
+/** `amount` in the plans' currency, as the website writes it: `€10`, `€8.33`. */
 export function formatPrice(amount: number): string {
   const digits = Number.isInteger(amount) ? 0 : 2;
   return new Intl.NumberFormat("en-GB", {
@@ -40,12 +37,12 @@ export function formatPrice(amount: number): string {
   }).format(amount);
 }
 
-/** A plan's note with `{perMonth}` (its `amount` over a year's months) and `{saving}` (against
- *  paying `monthly` for a year) filled in, so the yearly note follows the prices. */
-export function noteFor(note: string, amount: number, monthly: number): string {
+/** A plan's note with `{perMonth}` (its `amount` over the `months` it pays for) and `{saving}`
+ *  (against paying `monthly` for those months) filled in, so the notes follow the prices. */
+export function noteFor(note: string, amount: number, months: number, monthly: number): string {
   const fields: Readonly<Record<string, string>> = {
-    perMonth: formatPrice(amount / MONTHS_PER_YEAR),
-    saving: formatPrice(monthly * MONTHS_PER_YEAR - amount),
+    perMonth: formatPrice(amount / months),
+    saving: formatPrice(monthly * months - amount),
   };
   return fill(note, (field) => fields[field] ?? "");
 }
@@ -64,8 +61,8 @@ export const PLANS: readonly PlanInfo[] = shared.plans.map((plan) => ({
   ...("badge" in plan ? { badge: plan.badge } : {}),
   price: formatPrice(plan.amount),
   per: plan.per,
-  note: noteFor(plan.note, plan.amount, monthlyAmount()),
-  shortNote: noteFor(plan.shortNote, plan.amount, monthlyAmount()),
+  note: noteFor(plan.note, plan.amount, plan.months, monthlyAmount()),
+  shortNote: noteFor(plan.shortNote, plan.amount, plan.months, monthlyAmount()),
 }));
 
 /** Where buyers write about a payment or a key. */

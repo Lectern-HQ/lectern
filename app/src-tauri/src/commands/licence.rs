@@ -119,7 +119,7 @@ async fn current<R: Runtime>(app: &AppHandle<R>) -> Result<LicenceView, String> 
 }
 
 /// Activates the saved key on this Mac once a run if this Mac has no record of it
-/// (`activation::at_start`), renews a Monthly or Yearly key if it is due, sending only its
+/// (`activation::at_start`), renews the key if it is due, sending only its
 /// licence id, then returns the licence as it now stands. Asks nothing online when no renewal is due; tells
 /// `on_asking` first when it does, so the window says it is renewing only then. The time
 /// is read once, for the renewal and the licence returned.
@@ -188,13 +188,13 @@ mod tests {
         let refused = block_on(activate_licence(handle.clone(), "not a key".into()));
         assert!(refused.unwrap_err().starts_with("This key is not valid."));
         // Activating online is tested in `licence::activation`; here the key is saved directly.
-        let key = crate::licence::key::tests::FROM_SERVICE_LIFETIME;
+        let key = crate::licence::key::tests::FROM_SERVICE_SEMESTER;
         crate::licence::save_key(&handle, key).unwrap();
         // As if activated at start already in this run, so renewing asks nothing online.
-        state().record_activation("cs_live_a1TestLifetime", activation::Activation::Active);
+        state().record_activation("sub_1TestSemesterAbc", activation::Activation::Active);
         assert_eq!(
             plan(block_on(licence_status(handle.clone())).unwrap()),
-            "lifetime"
+            "semester"
         );
         let asked = Arc::new(AtomicBool::new(false));
         let told = Arc::clone(&asked);
@@ -205,8 +205,8 @@ mod tests {
         let renewed = block_on(renew_licence(handle.clone(), state(), on_asking));
         assert_eq!(
             plan(renewed.unwrap()),
-            "lifetime",
-            "a lifetime key asks nothing online"
+            "semester",
+            "a key not due asks nothing online"
         );
         assert!(!asked.load(Ordering::SeqCst), "nor says it is renewing");
         // With no machine id on this Mac yet, removing asks nothing online.
@@ -235,7 +235,7 @@ mod tests {
         let job = app.state::<Jobs>().begin().unwrap();
         crate::links::tests::arrive_for_tests(
             handle,
-            &link(crate::licence::key::tests::FROM_SERVICE_LIFETIME),
+            &link(crate::licence::key::tests::FROM_SERVICE_SEMESTER),
         );
         assert_eq!(link_key(handle, 1).unwrap_err(), WAITS_FOR_JOB);
         drop(job);
@@ -244,7 +244,7 @@ mod tests {
         let refused = block_on(activate_link(handle.clone(), 2));
         assert_eq!(refused.unwrap_err(), LINK_REPLACED);
         let key = link_key(handle, 1).unwrap();
-        assert_eq!(key, crate::licence::key::tests::FROM_SERVICE_LIFETIME);
+        assert_eq!(key, crate::licence::key::tests::FROM_SERVICE_SEMESTER);
         assert_eq!(
             link_key(handle, 1).unwrap_err(),
             LINK_REPLACED,

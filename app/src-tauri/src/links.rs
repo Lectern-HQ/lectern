@@ -190,7 +190,7 @@ pub fn ask_after_job<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::licence::key::tests::{FROM_SERVICE_LIFETIME, FROM_SERVICE_MONTHLY};
+    use crate::licence::key::tests::{FROM_SERVICE_MONTHLY, FROM_SERVICE_SEMESTER};
     use std::sync::Arc;
     use tauri::ipc::InvokeResponseBody;
 
@@ -295,13 +295,13 @@ pub(crate) mod tests {
         let handle = app.handle();
         let (got, channel) = asked();
         handle.state::<Links>().watch(channel, false);
-        arrive(handle, &link_for(FROM_SERVICE_LIFETIME));
+        arrive(handle, &link_for(FROM_SERVICE_SEMESTER));
         let expected = serde_json::json!({
-            "id": 1, "plan": "lifetime", "email": "élodie@example.com", "replaces": false
+            "id": 1, "plan": "semester", "email": "élodie@example.com", "replaces": false
         });
         assert_eq!(*got.lock(), [expected]);
         let links = handle.state::<Links>();
-        assert_eq!(links.take(1).as_deref(), Some(FROM_SERVICE_LIFETIME));
+        assert_eq!(links.take(1).as_deref(), Some(FROM_SERVICE_SEMESTER));
         assert_eq!(links.take(1), None, "taken once");
     }
 
@@ -312,7 +312,7 @@ pub(crate) mod tests {
         let (got, channel) = asked();
         handle.state::<Links>().watch(channel, false);
         crate::licence::save_key(handle, FROM_SERVICE_MONTHLY).unwrap();
-        arrive(handle, &link_for(FROM_SERVICE_LIFETIME));
+        arrive(handle, &link_for(FROM_SERVICE_SEMESTER));
         arrive(handle, &link_for(FROM_SERVICE_MONTHLY));
         let replaces: Vec<_> = got.lock().iter().map(|v| v["replaces"].clone()).collect();
         assert_eq!(replaces, [true, false]);
@@ -323,7 +323,7 @@ pub(crate) mod tests {
         let links = Links::default();
         let (got, channel) = asked();
         links.watch(channel, false);
-        links.hold(licence(FROM_SERVICE_LIFETIME), false, false);
+        links.hold(licence(FROM_SERVICE_SEMESTER), false, false);
         links.hold(licence(FROM_SERVICE_MONTHLY), false, false);
         let ids: Vec<_> = got.lock().iter().map(|v| v["id"].clone()).collect();
         assert_eq!(ids, [1, 2]);
@@ -339,7 +339,7 @@ pub(crate) mod tests {
         let (got, channel) = asked();
         handle.state::<Links>().watch(channel, false);
         let _job = handle.state::<Jobs>().begin().unwrap();
-        arrive(handle, &link_for(FROM_SERVICE_LIFETIME));
+        arrive(handle, &link_for(FROM_SERVICE_SEMESTER));
         ask_after_job(handle);
         assert!(got.lock().is_empty(), "not asked while the job runs");
         handle.state::<Jobs>().end();
@@ -351,7 +351,7 @@ pub(crate) mod tests {
     #[test]
     fn a_link_held_before_the_window_listens_is_asked_once_it_does() {
         let links = Links::default();
-        links.hold(licence(FROM_SERVICE_LIFETIME), false, false);
+        links.hold(licence(FROM_SERVICE_SEMESTER), false, false);
         let (got, channel) = asked();
         links.watch(channel, true);
         assert!(got.lock().is_empty(), "a job runs");
@@ -363,7 +363,7 @@ pub(crate) mod tests {
     #[test]
     fn cancel_drops_the_key_held() {
         let links = Links::default();
-        links.hold(licence(FROM_SERVICE_LIFETIME), false, false);
+        links.hold(licence(FROM_SERVICE_SEMESTER), false, false);
         links.cancel(1);
         assert_eq!(links.take(1), None);
         let (got, channel) = asked();

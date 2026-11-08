@@ -8,30 +8,33 @@
     {
       "id": "monthly",
       "name": "Monthly",
-      "amount": 15,
+      "amount": 10,
+      "months": 1,
       "per": "a month",
       "note": "Pay month by month and stop whenever you like.",
       "shortNote": "Stop whenever you like",
-      "link": "https://buy.stripe.com/6oU8wP5rfa2b1DbfRBfMA02"
+      "link": "https://buy.stripe.com/fZueVd3j7a2b4Pn48TfMA05"
+    },
+    {
+      "id": "semester",
+      "name": "Semester",
+      "amount": 50,
+      "months": 6,
+      "per": "every 6 months",
+      "note": "{perMonth} a month, saves {saving}. One payment covers a whole semester.",
+      "shortNote": "{perMonth} a month, saves {saving}",
+      "link": "https://buy.stripe.com/cNicN51aZ0rB1DbeNxfMA06"
     },
     {
       "id": "yearly",
       "name": "Yearly",
       "badge": "Best value",
-      "amount": 100,
+      "amount": 90,
+      "months": 12,
       "per": "a year",
       "note": "{perMonth} a month, saves {saving}.",
       "shortNote": "{perMonth} a month, saves {saving}",
-      "link": "https://buy.stripe.com/28EfZh8Drb6f5TrbBlfMA03"
-    },
-    {
-      "id": "lifetime",
-      "name": "Lifetime",
-      "amount": 200,
-      "per": "once",
-      "note": "Pay once. You get every update for as long as we make Lectern.",
-      "shortNote": "Every update, no end date",
-      "link": "https://buy.stripe.com/3cI00j06V8Y75Tr5cXfMA04"
+      "link": "https://buy.stripe.com/8x2fZh5rf4HRchP5cXfMA07"
     }
   ]
 }

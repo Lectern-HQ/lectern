@@ -274,7 +274,7 @@ pub async fn free(
 mod tests {
     use super::*;
     use crate::licence::activation::tests::service;
-    use crate::licence::key::tests::FROM_SERVICE_LIFETIME;
+    use crate::licence::key::tests::FROM_SERVICE_SEMESTER;
     use crate::licence::save_key;
     use crate::settings;
     use crate::testing::server::Server;
@@ -428,11 +428,11 @@ mod tests {
         let app = settings::tests::app();
         let handle = app.handle();
         assert_eq!(holder(handle).err().as_deref(), Some(NO_KEY));
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         let none = holder(handle).unwrap();
         assert_eq!(
             (none.key.as_str(), none.machine),
-            (FROM_SERVICE_LIFETIME, None)
+            (FROM_SERVICE_SEMESTER, None)
         );
         let machine = vault::machine_id(handle).unwrap();
         assert_eq!(holder(handle).unwrap().machine, Some(machine));
