@@ -33,8 +33,14 @@ export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshin
   const keychain = licence?.keychainUnreadable;
   const current = activePlan(licence);
   if (current) {
-    const onManage = current.renews ? () => onOpen("manage") : undefined;
-    return <YourPlan plan={current} notice={licence?.notice ?? null} onManage={onManage} onOpenLicence={onEnterKey} />;
+    return (
+      <YourPlan
+        plan={current}
+        notice={licence?.notice ?? null}
+        onManage={() => onOpen("manage")}
+        onOpenLicence={onEnterKey}
+      />
+    );
   }
   return (
     <section className="plans screen-col" aria-labelledby="plans-title">

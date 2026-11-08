@@ -363,7 +363,7 @@ export function installUpdate(onProgress: (progress: ModelProgress) => void): Pr
 }
 
 /** What a licence key was bought as (`Plan` in `licence/key.rs`). */
-export type PlanId = "monthly" | "yearly" | "lifetime";
+export type PlanId = "monthly" | "semester" | "yearly";
 
 /** The saved key's plan (`PlanView` in `licence/mod.rs`). */
 export interface PlanView {
@@ -371,15 +371,13 @@ export interface PlanView {
   plan: PlanId;
   /** The buyer's email address. */
   email: string;
-  /** The day it ends, `YYYY-MM-DD`; null for Lifetime. */
-  expires: string | null;
+  /** The day it ends, `YYYY-MM-DD`. */
+  expires: string;
   /** Whether it has ended. */
   ended: boolean;
-  /** Whether it renews, as Monthly and Yearly do, so it has a page to manage it on. */
-  renews: boolean;
 }
 
-/** A notice for the main screen near the end of a Monthly or Yearly plan, or when this Mac could
+/** A notice for the main screen near the end of a plan, or when this Mac could
  *  not be activated at start (`Notice` in `licence/mod.rs`). */
 export type LicenceNotice = "notRenewed" | "connectToRenew" | "needsSupport" | "tooManyMacs" | "revoked";
 
@@ -410,6 +408,35 @@ export function licenceStatus(): Promise<LicenceView> {
 /** Has Rust check `key` on this computer, activate it on this Mac online and save it. Rejects with the words to show. */
 export function activateLicence(key: string): Promise<LicenceView> {
   return invoke<LicenceView>("activate_licence", { key });
+}
+
+/** A licence key a `lectern://` link opened, checked by Rust and waiting for the user's answer
+ *  (`PendingView` in `links.rs`). The key itself stays in Rust. */
+export interface LinkKey {
+  /** Which link it is, passed back with the answer. */
+  id: number;
+  /** What the key was bought as. */
+  plan: PlanId;
+  /** The buyer's email address. */
+  email: string;
+  /** Whether a key for another licence is saved, which this one would replace. */
+  replaces: boolean;
+}
+
+/** Calls `onLink` each time a link opens a key that checks out, so the window asks before it is
+ *  activated; Rust holds a link that arrives during a job until it ends. Called once, at start. */
+export function watchLicenceLinks(onLink: (key: LinkKey) => void): Promise<void> {
+  return invokeStreaming<void, LinkKey>("watch_licence_links", {}, "onLink", onLink);
+}
+
+/** Has Rust activate the key link `id` opened, as a pasted key is activated. Rejects with the words to show. */
+export function activateLink(id: number): Promise<LicenceView> {
+  return invoke<LicenceView>("activate_link", { id });
+}
+
+/** Has Rust drop the key link `id` opened; nothing is saved. */
+export function cancelLink(id: number): Promise<void> {
+  return invoke("cancel_link", { id });
 }
 
 /** Has Rust remove the saved key and free this Mac. */
@@ -449,7 +476,7 @@ export function freeMac(machineId: string): Promise<MacsView> {
   return invoke<MacsView>("free_mac", { machineId });
 }
 
-/** Has Rust renew a Monthly or Yearly key if it is due, sending only its licence id.
+/** Has Rust renew the key if it is due, sending only its licence id.
  *  `onAsking` is called when Rust goes online to renew, and not when nothing is due. */
 export function renewLicence(onAsking: () => void): Promise<LicenceView> {
   return invokeStreaming<LicenceView, null>("renew_licence", {}, "onAsking", onAsking);

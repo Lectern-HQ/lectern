@@ -100,7 +100,7 @@ export const ALL_FREE_LEFT: LicenceView = { ...NO_PLAN, freeLeft: 3 };
 
 /** A key's plan as Rust sends it: Yearly until 19 March 2027, unless `fields` say otherwise. */
 export function plan(fields: Partial<PlanView> = {}): PlanView {
-  return { plan: "yearly", email: "sam@example.com", expires: "2027-03-19", ended: false, renews: true, ...fields };
+  return { plan: "yearly", email: "sam@example.com", expires: "2027-03-19", ended: false, ...fields };
 }
 
 /** `licence_macs`: this Mac and one other, with 2 frees left this year. */

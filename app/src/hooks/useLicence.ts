@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   activateLicence,
+  activateLink,
   licenceStatus,
   openPlanPage,
   removeLicence,
@@ -21,12 +22,14 @@ const RENEW_EVERY_MS = 60 * 60 * 1000;
 export interface Licence {
   /** The licence as Rust has it; `undefined` while loading, `null` when it could not be loaded. */
   licence: LicenceView | null | undefined;
-  /** Whether Rust is asking the licence service to renew a Monthly or Yearly key right now. */
+  /** Whether Rust is asking the licence service to renew the key right now. */
   renewing: boolean;
   /** Whether the user closed the main screen's notice in this run. */
   dismissed: boolean;
   /** Has Rust check and save a key. Resolves to Rust's words if it refused it. */
   activate: (key: string) => Promise<string | undefined>;
+  /** Has Rust activate the key link `id` opened, as `activate` does. Resolves to Rust's words if it refused it. */
+  activateLink: (id: number) => Promise<string | undefined>;
   /** Has Rust remove the saved key. */
   remove: () => Promise<void>;
   /** Has Rust open a plan's payment page, or the page to manage a plan, in the browser. */
@@ -92,18 +95,20 @@ export function useLicence(): Licence {
     const timer = setInterval(renew, RENEW_EVERY_MS);
     return () => clearInterval(timer);
   }, [renew]);
-  const activate = useCallback(
-    async (key: string) => {
-      const refused = await save(activateLicence(key));
+  const take = useCallback(
+    async (activating: Promise<LicenceView>) => {
+      const refused = await save(activating);
       // A key that is due or has ended may have been paid for since; Rust checks.
       if (refused === undefined) renew();
       return refused;
     },
     [save, renew],
   );
+  const activate = useCallback((key: string) => take(activateLicence(key)), [take]);
+  const fromLink = useCallback((id: number) => take(activateLink(id)), [take]);
   const remove = useCallback(() => save(removeLicence()).then(() => undefined), [save]);
   // The browser coming up is the answer; if it does not, pressing again is all there is to do.
   const open = useCallback((page: PlanPage) => void openPlanPage(page).catch(() => undefined), []);
   const dismiss = () => setDismissed(true);
-  return { licence: value, renewing, dismissed, activate, remove, open, dismiss, refresh, refreshing };
+  return { licence: value, renewing, dismissed, activate, activateLink: fromLink, remove, open, dismiss, refresh, refreshing };
 }

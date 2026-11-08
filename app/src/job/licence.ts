@@ -3,7 +3,7 @@
  * Rust decides whether a lecture may be transcribed, when a plan ends and which notice shows.
  */
 
-import type { LicenceNotice, LicenceView, MacRow, MacsView, PlanView } from "../api/tauri";
+import type { LicenceNotice, LicenceView, LinkKey, MacRow, MacsView, PlanView } from "../api/tauri";
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
 import { planName, SUPPORT_EMAIL } from "./plans";
@@ -66,7 +66,6 @@ function freeAfterPlan(licence: LicenceView): string {
 
 /** The line under a plan's name in Settings. */
 export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean): string {
-  if (plan.expires === null) return "Never expires";
   const day = formatDay(plan.expires, true);
   if (plan.ended) {
     return `Your plan ended on ${day}. ${APP_NAME} is back on the free lectures${freeAfterPlan(licence)} Your transcripts stay yours and stay open.`;
@@ -77,14 +76,8 @@ export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean
 }
 
 /** What the Plans screen says under an active plan's name: until when it is active, and
- *  how it goes on (renewed until stopped, not renewed as Rust's `notice` says, or paid once). */
+ *  how it goes on (renewed until stopped, or not renewed as Rust's `notice` says). */
 export function activePlanWords(plan: PlanView, notice: LicenceNotice | null): Words {
-  if (plan.expires === null) {
-    return {
-      title: "No end date.",
-      body: `You paid once. You get every update for as long as we make ${APP_NAME}, and your version keeps working after that. There is nothing to renew.`,
-    };
-  }
   const day = formatDay(plan.expires, true);
   return {
     title: `Active until ${day}.`,
@@ -99,13 +92,13 @@ export function activePlanWords(plan: PlanView, notice: LicenceNotice | null): W
  *  lectures are used. */
 export function needsPlanWords(licence: LicenceView): Words {
   if (licence.keychainUnreadable) return NO_KEYCHAIN;
-  const ended = licence.plan?.ended && licence.plan.expires;
-  if (!ended) {
+  const plan = licence.plan;
+  if (!plan?.ended) {
     // The same words as the banner for Rust's noPlan, from the shared list.
     return { title: `Your ${licence.freeTotal} free lectures are used`, body: failureMessage({ kind: "noPlan" }).body };
   }
   return {
-    title: `Your plan ended on ${formatDay(ended, true)}`,
+    title: `Your plan ended on ${formatDay(plan.expires, true)}`,
     body: `To transcribe this lecture, renew or buy a plan. ${phrase("keepsTranscripts")}`,
   };
 }
@@ -121,7 +114,7 @@ interface NoticeSays {
   plan: string | null;
 }
 
-/** Each notice's meaning in one place, for `plan` ending on `day` (empty for Lifetime). */
+/** Each notice's meaning in one place, for `plan` ending on `day`. */
 function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeSays {
   const name = planName(plan.plan);
   switch (notice) {
@@ -173,13 +166,12 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
   }
 }
 
-/** The main screen's notice near the end of a Monthly or Yearly plan, or when this Mac could not
+/** The main screen's notice near the end of a plan, or when this Mac could not
  *  be activated at start, if Rust sent one. */
 export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
   if (!licence.notice || !plan) return null;
-  const day = plan.expires ? formatDay(plan.expires, true) : "";
-  return noticeSays(licence.notice, plan, day).banner;
+  return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).banner;
 }
 
 /** `Your Macs (2 of 3)`, the heading of the key's Macs in Settings, once Rust sent them. */
@@ -207,4 +199,25 @@ export function freesLine(macs: MacsView): string {
 /** What freeing `mac` does, asked before Rust frees it. */
 export function freeMacBody(mac: MacRow): string {
   return `The Mac activated on ${formatDay(mac.activatedOn, true)} stops counting, so the key can be activated on another. This uses one of this year's frees. ${APP_NAME} keeps working on that Mac until the key is removed there.`;
+}
+
+/** Rust's words for a key it did not activate, and where to turn, as the key field and the main screen say it. */
+export function refusalLine(refused: string): string {
+  return `${refused} Paid and still stuck? Write to ${SUPPORT_EMAIL}.`;
+}
+
+/** What the question before activating a key from a `lectern://` link says under "Activate this licence?". */
+export function linkQuestion(key: LinkKey): string {
+  const replaces = key.replaces ? " It replaces the key saved on this Mac." : "";
+  return `A link opened ${APP_NAME} with a ${planName(key.plan)} licence for ${key.email}.${replaces} Activate it only if you bought it.`;
+}
+
+/** What the main screen says once the key from a link is active. */
+export function linkActivatedWords(key: LinkKey): Words {
+  return { title: "Licence activated", body: `Your ${planName(key.plan)} plan for ${key.email} is active on this Mac.` };
+}
+
+/** What the main screen says when Rust did not activate the key from a link, with Rust's words. */
+export function linkRefusedWords(refused: string): Words {
+  return { title: "The licence was not activated", body: refusalLine(refused) };
 }

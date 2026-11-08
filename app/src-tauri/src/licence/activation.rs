@@ -182,7 +182,7 @@ pub async fn at_start<R: Runtime>(
 pub(crate) mod tests {
     use super::*;
     use crate::licence::key::Plan;
-    use crate::licence::key::tests::{FROM_SERVICE_LIFETIME, subscription};
+    use crate::licence::key::tests::{FROM_SERVICE_SEMESTER, subscription};
     use crate::licence::{save_key, saved};
     use crate::settings;
     use crate::testing::server::{Behaviour, Server};
@@ -242,16 +242,15 @@ pub(crate) mod tests {
         let app = settings::tests::app();
         let handle = app.handle();
         let refused = service(409, r#"{"error":"too_many_macs"}"#);
-        let said = activate_with(handle, &refused.url(), FROM_SERVICE_LIFETIME);
+        let said = activate_with(handle, &refused.url(), FROM_SERVICE_SEMESTER);
         assert_eq!(said, Err(too_many_macs()));
         assert_eq!(saved(handle), None);
         let machine = vault::read(handle).unwrap().machine_id.unwrap();
-        let sent =
-            serde_json::json!({ "licenceId": "cs_live_a1TestLifetime", "machineId": machine });
+        let sent = serde_json::json!({ "licenceId": "sub_1TestSemesterAbc", "machineId": machine });
         assert_eq!(refused.bodies(), [sent.to_string()]);
         let agreed = service(200, r#"{"ok":true}"#);
-        activate_with(handle, &agreed.url(), FROM_SERVICE_LIFETIME).unwrap();
-        assert_eq!(saved(handle).unwrap().plan, Plan::Lifetime);
+        activate_with(handle, &agreed.url(), FROM_SERVICE_SEMESTER).unwrap();
+        assert_eq!(saved(handle).unwrap().plan, Plan::Semester);
         assert_eq!(agreed.bodies(), [sent.to_string()], "the same Mac");
     }
 
@@ -268,9 +267,9 @@ pub(crate) mod tests {
             revoked.bodies().is_empty(),
             "nothing asked for a key that does not check out"
         );
-        let refused = activate_with(handle, &revoked.url(), FROM_SERVICE_LIFETIME);
+        let refused = activate_with(handle, &revoked.url(), FROM_SERVICE_SEMESTER);
         assert_eq!(refused, Err(REVOKED_SAYS.into()));
-        let offline = activate_with(handle, &Server::closed_url(), FROM_SERVICE_LIFETIME);
+        let offline = activate_with(handle, &Server::closed_url(), FROM_SERVICE_SEMESTER);
         assert_eq!(offline, Err(OFFLINE.into()));
         assert_eq!(saved(handle), None);
     }
@@ -280,7 +279,7 @@ pub(crate) mod tests {
         let app = settings::tests::app();
         let agreed = service(200, "{}");
         vault::refuse_reads(true);
-        let said = activate_with(app.handle(), &agreed.url(), FROM_SERVICE_LIFETIME);
+        let said = activate_with(app.handle(), &agreed.url(), FROM_SERVICE_SEMESTER);
         vault::refuse_reads(false);
         assert_eq!(said, Err(KEYCHAIN_LOCKED.into()));
         assert!(agreed.bodies().is_empty());
@@ -295,10 +294,10 @@ pub(crate) mod tests {
         activate_with(handle, &agreed.url(), &yearly).unwrap();
         activate_with(handle, &agreed.url(), &yearly).unwrap();
         assert_eq!(agreed.bodies().len(), 2, "the same licence frees nothing");
-        activate_with(handle, &agreed.url(), FROM_SERVICE_LIFETIME).unwrap();
+        activate_with(handle, &agreed.url(), FROM_SERVICE_SEMESTER).unwrap();
         let freed: serde_json::Value = serde_json::from_str(&agreed.bodies()[3]).unwrap();
         assert_eq!(freed["licenceId"], "sub_1");
-        assert_eq!(saved(handle).unwrap().plan, Plan::Lifetime);
+        assert_eq!(saved(handle).unwrap().plan, Plan::Semester);
     }
 
     #[test]
@@ -306,7 +305,7 @@ pub(crate) mod tests {
         let app = settings::tests::app();
         let handle = app.handle();
         let agreed = service(200, "{}");
-        activate_with(handle, &agreed.url(), FROM_SERVICE_LIFETIME).unwrap();
+        activate_with(handle, &agreed.url(), FROM_SERVICE_SEMESTER).unwrap();
         block_on(remove(handle, &Client::plain(), &agreed.url())).unwrap();
         assert_eq!(agreed.bodies().len(), 2);
         assert_eq!(
@@ -315,7 +314,7 @@ pub(crate) mod tests {
             "the same ids, to free"
         );
         assert_eq!(saved(handle), None);
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         block_on(remove(handle, &Client::plain(), &Server::closed_url())).unwrap();
         assert_eq!(saved(handle), None, "removed offline too");
     }
@@ -326,7 +325,7 @@ pub(crate) mod tests {
         let handle = app.handle();
         let server = service(200, "{}");
         block_on(remove(handle, &Client::plain(), &server.url())).unwrap();
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         block_on(remove(handle, &Client::plain(), &server.url())).unwrap();
         assert!(
             server.bodies().is_empty(),
@@ -356,15 +355,14 @@ pub(crate) mod tests {
     fn a_key_saved_before_activation_is_activated_once_at_start_and_then_never_again() {
         let app = settings::tests::app();
         let handle = app.handle();
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         let agreed = service(200, r#"{"ok":true}"#);
         let renewals = Renewals::default();
         at_start_with(handle, &renewals, &agreed.url());
         let machine = vault::read(handle).unwrap().machine_id.unwrap();
-        let sent =
-            serde_json::json!({ "licenceId": "cs_live_a1TestLifetime", "machineId": machine });
+        let sent = serde_json::json!({ "licenceId": "sub_1TestSemesterAbc", "machineId": machine });
         assert_eq!(agreed.bodies(), [sent.to_string()]);
-        assert_eq!(activated(handle).as_deref(), Some("cs_live_a1TestLifetime"));
+        assert_eq!(activated(handle).as_deref(), Some("sub_1TestSemesterAbc"));
         at_start_with(handle, &renewals, &agreed.url());
         at_start_with(handle, &Renewals::default(), &agreed.url());
         assert_eq!(agreed.bodies().len(), 1, "not this run, nor the next start");
@@ -375,11 +373,11 @@ pub(crate) mod tests {
     fn offline_or_busy_at_start_shows_nothing_and_asks_again_at_the_next_start() {
         let app = settings::tests::app();
         let handle = app.handle();
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         let renewals = Renewals::default();
         at_start_with(handle, &renewals, &Server::closed_url());
         assert_eq!(
-            renewals.activation("cs_live_a1TestLifetime"),
+            renewals.activation("sub_1TestSemesterAbc"),
             Some(Activation::Offline)
         );
         let busy = service(502, "{}");
@@ -398,7 +396,7 @@ pub(crate) mod tests {
     fn a_fourth_mac_or_a_revoked_licence_at_start_keeps_the_key_and_says_so() {
         let app = settings::tests::app();
         let handle = app.handle();
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         let full = service(409, r#"{"error":"too_many_macs"}"#);
         let renewals = Renewals::default();
         at_start_with(handle, &renewals, &full.url());
@@ -415,12 +413,12 @@ pub(crate) mod tests {
         );
         assert_eq!(
             saved(handle).unwrap().plan,
-            Plan::Lifetime,
+            Plan::Semester,
             "the key is kept"
         );
         assert_eq!(activated(handle), None);
         let agreed = service(200, "{}");
-        activate_with(handle, &agreed.url(), FROM_SERVICE_LIFETIME).unwrap();
+        activate_with(handle, &agreed.url(), FROM_SERVICE_SEMESTER).unwrap();
         assert_eq!(notice(handle, &next_start), None, "activated by hand since");
     }
 
@@ -430,7 +428,7 @@ pub(crate) mod tests {
         let handle = app.handle();
         let server = service(200, "{}");
         at_start_with(handle, &Renewals::default(), &server.url());
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         vault::refuse_reads(true);
         at_start_with(handle, &Renewals::default(), &server.url());
         vault::refuse_reads(false);
@@ -445,8 +443,8 @@ pub(crate) mod tests {
         let yearly = subscription("yearly", "sub_1", "2027-03-19T10:00:00Z");
         activate_with(handle, &agreed.url(), &yearly).unwrap();
         assert_eq!(activated(handle).as_deref(), Some("sub_1"));
-        activate_with(handle, &agreed.url(), FROM_SERVICE_LIFETIME).unwrap();
-        assert_eq!(activated(handle).as_deref(), Some("cs_live_a1TestLifetime"));
+        activate_with(handle, &agreed.url(), FROM_SERVICE_SEMESTER).unwrap();
+        assert_eq!(activated(handle).as_deref(), Some("sub_1TestSemesterAbc"));
         block_on(remove(handle, &Client::plain(), &agreed.url())).unwrap();
         assert_eq!(activated(handle), None);
     }
@@ -455,9 +453,9 @@ pub(crate) mod tests {
     fn a_key_removed_while_it_was_activated_at_start_is_not_recorded() {
         let app = settings::tests::app();
         let handle = app.handle();
-        save_key(handle, FROM_SERVICE_LIFETIME).unwrap();
+        save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         crate::licence::forget(handle).unwrap();
-        crate::licence::mark_activated(handle, "cs_live_a1TestLifetime");
+        crate::licence::mark_activated(handle, "sub_1TestSemesterAbc");
         assert_eq!(activated(handle), None);
     }
 }

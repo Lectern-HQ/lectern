@@ -104,7 +104,7 @@ describe("Settings, Licence", () => {
     expect(within(panel).queryByRole("heading", { name: "Yearly plan" })).toBeNull();
   });
 
-  it("says a Monthly or Yearly plan renews, opens the manage page and removes the key after asking", async () => {
+  it("says a plan renews, opens the manage page and removes the key after asking", async () => {
     licence = { ...licence, plan: plan() };
     const panel = await openLicenceTab();
     expect(await within(panel).findByText("Renews automatically. Valid until 19 March 2027.")).toBeTruthy();
@@ -121,11 +121,12 @@ describe("Settings, Licence", () => {
     expect(calls("remove_licence")).toHaveLength(1);
   });
 
-  it("shows a Lifetime plan without an end date or a manage link", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }) };
+  it("shows a Semester plan by its name, renewing like the others, with a manage link", async () => {
+    licence = { ...licence, plan: plan({ plan: "semester" }) };
     const panel = await openLicenceTab();
-    expect(await within(panel).findByText("Never expires")).toBeTruthy();
-    expect(within(panel).queryByRole("button", { name: "Manage or cancel your plan" })).toBeNull();
+    expect(await within(panel).findByRole("heading", { name: "Semester plan" })).toBeTruthy();
+    expect(within(panel).getByText("Renews automatically. Valid until 19 March 2027.")).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Manage or cancel your plan" })).toBeTruthy();
   });
 
   it("says while renewing, and when the plan was not renewed", async () => {
@@ -288,10 +289,10 @@ describe("Plans", () => {
     expect(within(plans).getByText(/2 of 3 free lectures left\./)).toBeTruthy();
     expect(within(plans).getByText("Best value")).toBeTruthy();
     expect(within(plans).getByText(/No VAT is charged/)).toBeTruthy();
-    for (const name of ["Buy monthly", "Buy yearly", "Buy lifetime"]) {
+    for (const name of ["Buy monthly", "Buy semester", "Buy yearly"]) {
       fireEvent.click(within(plans).getByRole("button", { name }));
     }
-    expect(calls("open_plan_page")).toEqual([{ page: "monthly" }, { page: "yearly" }, { page: "lifetime" }]);
+    expect(calls("open_plan_page")).toEqual([{ page: "monthly" }, { page: "semester" }, { page: "yearly" }]);
     fireEvent.click(sidebar("Settings"));
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
@@ -304,8 +305,8 @@ describe("Plans", () => {
     await openPlans();
     for (const [name, long, short] of [
       ["Monthly", "Pay month by month and stop whenever you like.", "Stop whenever you like"],
-      ["Yearly", "€8.33 a month, saves €80.", "€8.33 a month, saves €80"],
-      ["Lifetime", "Pay once. You get every update for as long as we make Lectern.", "Every update, no end date"],
+      ["Semester", "€8.33 a month, saves €10. One payment covers a whole semester.", "€8.33 a month, saves €10"],
+      ["Yearly", "€7.50 a month, saves €30.", "€7.50 a month, saves €30"],
     ]) {
       expect(within(planCard(name)).getByText(long)).toBeTruthy();
       expect(within(planCard(name)).getByText(short)).toBeTruthy();
@@ -350,8 +351,8 @@ describe("Plans", () => {
     expect(within(plans).getByRole("button", { name: "Manage your plan" })).toBeTruthy();
   });
 
-  it("with a Lifetime plan, keeps Plans in the sidebar and shows Your plan without an end or Manage", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }) };
+  it("with a Semester plan, keeps Plans in the sidebar and shows Your plan with its end date and Manage", async () => {
+    licence = { ...licence, plan: plan({ plan: "semester" }) };
     const plans = await openPlans("Your plan");
     expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("button").map((entry) => entry.textContent)).toEqual([
       "Transcribe",
@@ -359,10 +360,9 @@ describe("Plans", () => {
       "Plans",
       "Settings",
     ]);
-    expect(within(plans).getByRole("heading", { name: "Lifetime" })).toBeTruthy();
-    expect(within(plans).getByText("No end date.")).toBeTruthy();
-    expect(within(plans).getByText(/^You paid once\. .* There is nothing to renew\.$/)).toBeTruthy();
-    expect(within(plans).getAllByRole("button").map((button) => button.textContent)).toEqual(["Settings, Licence"]);
+    expect(within(plans).getByRole("heading", { name: "Semester" })).toBeTruthy();
+    expect(within(plans).getByText("Active until 19 March 2027.")).toBeTruthy();
+    expect(within(plans).getAllByRole("button").map((button) => button.textContent)).toEqual(["Manage your plan", "Settings, Licence"]);
   });
 
   it("after a plan ended, offers every plan and the key field as without a plan", async () => {
@@ -526,7 +526,7 @@ describe("Main screen", () => {
   });
 
   it("says how to free a Mac when the key could not be activated at start because it is on all its Macs", async () => {
-    licence = { ...licence, plan: plan({ plan: "lifetime", expires: null, renews: false }), notice: "tooManyMacs" };
+    licence = { ...licence, plan: plan({ plan: "semester" }), notice: "tooManyMacs" };
     const main = await withLink();
     expect(await within(main).findByText("This Mac is not counted for your key")).toBeTruthy();
     expect(within(main).getByText(/free one on Your Macs in Settings, Licence, or on the website/)).toBeTruthy();

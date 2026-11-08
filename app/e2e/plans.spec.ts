@@ -26,7 +26,7 @@ test("without a key, offers three plans, each Buy opening its page through Rust"
   await expect(plans.getByText("Best value")).toBeVisible();
   await expect(plans.getByText(/No VAT is charged/)).toBeVisible();
   await expectNothingCutOff(page);
-  for (const name of ["monthly", "yearly", "lifetime"]) {
+  for (const name of ["monthly", "semester", "yearly"]) {
     await plans.getByRole("button", { name: `Buy ${name}` }).click();
     await expectCall(page, "open_plan_page", { page: name });
   }
@@ -66,12 +66,12 @@ test("says on Your plan when the plan will not renew", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Manage your plan" })).toBeVisible();
 });
 
-test("with a Lifetime key, shows No end date and no button but the way to the key", async ({ page }) => {
-  await openPlans(page, { ...NO_PLAN, plan: plan({ plan: "lifetime", expires: null, renews: false }) });
+test("with a Semester key, shows Your plan with its end date and Manage your plan", async ({ page }) => {
+  await openPlans(page, { ...NO_PLAN, plan: plan({ plan: "semester" }) });
   const yours = page.getByRole("region", { name: "Your plan" });
-  await expect(yours.getByRole("heading", { name: "Lifetime" })).toBeVisible();
-  await expect(yours.getByText("No end date.")).toBeVisible();
-  await expect(yours.getByRole("button")).toHaveText(["Settings, Licence"]);
+  await expect(yours.getByRole("heading", { name: "Semester" })).toBeVisible();
+  await expect(yours.getByText("Active until 19 March 2027.")).toBeVisible();
+  await expect(yours.getByRole("button")).toHaveText(["Manage your plan", "Settings, Licence"]);
   await expectNothingCutOff(page);
 });
 

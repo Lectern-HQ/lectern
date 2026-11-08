@@ -14,8 +14,8 @@ use super::activation::{self, ACTIVATE_PATH, Activation, DEACTIVATE_PATH, SERVIC
 use super::key::tests::at;
 use super::key::{self, Licence, NotAKey, Plan};
 use super::macs::{self, FREE_PATH, Holder, MACS_PATH, Refused};
-use super::renewal::{self, Outcome, RENEW_BEFORE, RENEW_PATH};
-use crate::shared::macs_per_key;
+use super::renewal::{self, Outcome, RENEW_PATH};
+use crate::shared::{grace_days, macs_per_key};
 use crate::system::http::Client;
 use crate::testing::server::{Behaviour, Server};
 
@@ -34,7 +34,7 @@ struct Contract {
     grace_days: i64,
     /// The limits the service keeps for each key.
     limits: Limits,
-    /// The keys `/key` gave for a monthly, a yearly and a lifetime checkout.
+    /// The keys `/key` gave for a monthly, a semester and a yearly checkout.
     keys: Vec<Issued>,
     /// How `/renew` is asked and what it answered.
     renew: Route<Meaning>,
@@ -76,8 +76,8 @@ struct Issued {
     case: String,
     /// The Checkout Session id the thank-you page asked with.
     session_id: String,
-    /// When the subscription's paid period ends; none for Lifetime.
-    period_end: Option<String>,
+    /// When the subscription's paid period ends.
+    period_end: String,
     /// The JSON the thank-you page receives.
     body: KeyReply,
     /// What the service signed into the key.
@@ -91,8 +91,8 @@ struct KeyReply {
     key: String,
     /// Its plan.
     plan: Plan,
-    /// When it ends; none for Lifetime.
-    expires: Option<String>,
+    /// When it ends.
+    expires: String,
 }
 
 /// What a key says, as the service signed it.
@@ -104,8 +104,8 @@ struct Payload {
     email: String,
     /// The plan.
     plan: Plan,
-    /// When it ends; none for Lifetime.
-    expires: Option<String>,
+    /// When it ends.
+    expires: String,
     /// Whether it was bought in Stripe's live mode.
     livemode: bool,
     /// When it was issued, in seconds since 1970.
@@ -236,7 +236,7 @@ fn every_key_the_service_issues_is_read_as_it_was_signed() {
     assert_eq!(
         contract.keys.len(),
         3,
-        "a monthly, a yearly and a lifetime key"
+        "a monthly, a semester and a yearly key"
     );
     for issued in &contract.keys {
         let licence = key::read(&issued.body.key, &public_key(&contract)).unwrap();
@@ -244,7 +244,7 @@ fn every_key_the_service_issues_is_read_as_it_was_signed() {
         assert_eq!(licence.id, signed.id, "{}", issued.case);
         assert_eq!(licence.email, signed.email, "{}", issued.case);
         assert_eq!((licence.plan, issued.body.plan), (signed.plan, signed.plan));
-        assert_eq!(licence.expires, signed.expires.as_deref().map(at));
+        assert_eq!(licence.expires, at(&signed.expires));
         assert_eq!(issued.body.expires, signed.expires, "{}", issued.case);
         assert_eq!(licence.issued.timestamp(), signed.issued, "{}", issued.case);
         let live = issued.session_id.starts_with("cs_live_");
@@ -262,12 +262,8 @@ fn a_subscription_key_renews_from_the_end_of_its_paid_period_and_ends_after_the_
     let second = TimeDelta::seconds(1);
     for issued in &contract.keys {
         let licence = key::read(&issued.body.key, &public_key(&contract)).unwrap();
-        let Some(period_end) = issued.period_end.as_deref().map(at) else {
-            assert_eq!((licence.plan, licence.expires), (Plan::Lifetime, None));
-            assert!(!renewal::is_due(&licence, at("2127-01-01T00:00:00Z")));
-            continue;
-        };
-        let end = licence.expires.unwrap();
+        let period_end = at(&issued.period_end);
+        let end = licence.expires;
         assert_eq!(end - period_end, TimeDelta::days(contract.grace_days));
         assert!(
             !renewal::is_due(&licence, period_end - second),
@@ -281,7 +277,10 @@ fn a_subscription_key_renews_from_the_end_of_its_paid_period_and_ends_after_the_
 
 #[test]
 fn the_app_starts_renewing_as_many_days_before_the_end_as_the_service_adds() {
-    assert_eq!(RENEW_BEFORE, TimeDelta::days(contract().grace_days));
+    assert_eq!(
+        renewal::renew_before(),
+        TimeDelta::days(contract().grace_days)
+    );
 }
 
 #[test]
@@ -517,5 +516,7 @@ fn the_app_lists_and_frees_macs_where_and_with_what_the_service_reads() {
 fn the_service_keeps_the_limits_the_app_and_the_website_show() {
     let shared: SharedPlans =
         serde_json::from_str(include_str!("../../../shared/plans.json")).unwrap();
-    assert_eq!(contract().limits, shared.licence);
+    let contract = contract();
+    assert_eq!(contract.limits, shared.licence);
+    assert_eq!(contract.grace_days, i64::from(grace_days()));
 }
