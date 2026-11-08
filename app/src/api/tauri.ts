@@ -414,6 +414,38 @@ export function removeLicence(): Promise<LicenceView> {
   return invoke<LicenceView>("remove_licence");
 }
 
+/** One Mac the saved key is active on (`MacView` in `licence/macs.rs`). */
+export interface MacRow {
+  /** Its random machine id, passed back to free it. */
+  machineId: string;
+  /** The day the key was activated on it, `YYYY-MM-DD`. */
+  activatedOn: string;
+  /** Whether it is this Mac, which Remove key frees instead. */
+  thisMac: boolean;
+}
+
+/** The Macs the saved key is active on (`MacsView` in `licence/macs.rs`). */
+export interface MacsView {
+  /** The Macs, newest first. */
+  macs: MacRow[];
+  /** How many Macs one key works on. */
+  macsPerKey: number;
+  /** How many more Macs may be freed from the list this year. */
+  freesLeft: number;
+  /** The day a free is possible again, `YYYY-MM-DD`; null while some are left. */
+  nextFreeOn: string | null;
+}
+
+/** Has Rust ask the licence service which Macs the saved key is active on. Rejects with the words to show. */
+export function licenceMacs(): Promise<MacsView> {
+  return invoke<MacsView>("licence_macs");
+}
+
+/** Has Rust free the Mac `machineId`, another one the key is active on. Rejects with the words to show. */
+export function freeMac(machineId: string): Promise<MacsView> {
+  return invoke<MacsView>("free_mac", { machineId });
+}
+
 /** Has Rust renew a Monthly or Yearly key if it is due, sending only its licence id.
  *  `onAsking` is called when Rust goes online to renew, and not when nothing is due. */
 export function renewLicence(onAsking: () => void): Promise<LicenceView> {

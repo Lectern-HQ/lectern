@@ -13,6 +13,7 @@ use serde::Deserialize;
 use super::activation::{self, ACTIVATE_PATH, Activation, DEACTIVATE_PATH, MACS_PER_KEY, SERVICE};
 use super::key::tests::at;
 use super::key::{self, Licence, NotAKey, Plan};
+use super::macs::{self, FREE_PATH, Holder, MACS_PATH, Refused};
 use super::renewal::{self, Outcome, RENEW_BEFORE, RENEW_URL};
 use crate::system::http::Client;
 use crate::testing::server::{Behaviour, Server};
@@ -38,6 +39,10 @@ struct Contract {
     activate: Route<ActivationMeaning>,
     /// How `/deactivate` is asked and what it answered.
     deactivate: Route<String>,
+    /// How `/macs` is asked and what it answered.
+    macs: Route<MacsMeaning>,
+    /// How `/macs/free` is asked and what it answered, from a Mac not active to the yearly cap.
+    macs_free: Route<MacsMeaning>,
     /// Keys that must be refused.
     tampered: Vec<Tampered>,
 }
@@ -142,6 +147,22 @@ enum ActivationMeaning {
     /// Not a request the service reads.
     Invalid,
     /// Busy or broken: try again later.
+    Retry,
+}
+
+/// What a `/macs` or `/macs/free` answer means for the list of Macs, in the service's words.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum MacsMeaning {
+    /// The Macs and the frees left.
+    List,
+    /// The key freed as many Macs as it may this year.
+    FreeLimit,
+    /// The licence was revoked.
+    Revoked,
+    /// Not a key the service signed.
+    InvalidKey,
+    /// Busy or broken: try again shortly.
     Retry,
 }
 
@@ -409,4 +430,64 @@ fn a_key_works_on_as_many_macs_as_the_service_allows() {
         .collect();
     macs.dedup();
     assert_eq!(macs.len(), MACS_PER_KEY as usize);
+}
+
+/// Whether `said`, what the app made of an answer, is what the service `meaning` says.
+fn macs_mean(said: &Result<macs::MacsView, Refused>, meaning: &MacsMeaning) -> bool {
+    matches!(
+        (said, meaning),
+        (Ok(_), MacsMeaning::List)
+            | (Err(Refused::FreeLimit(Some(_))), MacsMeaning::FreeLimit)
+            | (Err(Refused::Revoked), MacsMeaning::Revoked)
+            | (Err(Refused::InvalidKey), MacsMeaning::InvalidKey)
+            | (
+                Err(Refused::RateLimited | Refused::Busy),
+                MacsMeaning::Retry
+            )
+    )
+}
+
+#[test]
+fn each_macs_answer_means_to_the_app_what_the_service_means_by_it() {
+    let contract = contract();
+    let answers = contract.macs.answers.iter();
+    for answer in answers.chain(&contract.macs_free.answers) {
+        let body = serde_json::to_vec(&answer.body).unwrap();
+        let server = Server::new(body, Behaviour::Answer(answer.status));
+        let said = tauri::async_runtime::block_on(macs::ask(&Client::plain(), &server.url(), "k"));
+        let meant = &answer.meaning;
+        assert!(
+            macs_mean(&said, meant),
+            "{}: {said:?}, not {meant:?}",
+            answer.case
+        );
+    }
+}
+
+#[test]
+fn the_app_lists_and_frees_macs_where_and_with_what_the_service_reads() {
+    let contract = contract();
+    let routes = [
+        (&contract.macs, MACS_PATH),
+        (&contract.macs_free, FREE_PATH),
+    ];
+    for (route, ours) in routes {
+        assert_eq!((route.method.as_str(), route.path.as_str()), ("POST", ours));
+    }
+    let server = Server::new(Vec::new(), Behaviour::Status(200));
+    let holder = Holder::new("k", Some("here"));
+    tauri::async_runtime::block_on(async {
+        drop(macs::list(&Client::plain(), &server.url(), &holder).await);
+        drop(macs::free(&Client::plain(), &server.url(), &holder, "there").await);
+    });
+    let sent: Vec<serde_json::Value> = server
+        .bodies()
+        .iter()
+        .map(|b| serde_json::from_str(b).unwrap())
+        .collect();
+    for (route, ours) in [(&contract.macs, &sent[0]), (&contract.macs_free, &sent[1])] {
+        for answer in &route.answers {
+            assert_eq!(fields(&answer.sent), fields(ours), "{}", answer.case);
+        }
+    }
 }

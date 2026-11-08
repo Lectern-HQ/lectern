@@ -3,7 +3,7 @@
  * Rust decides whether a lecture may be transcribed, when a plan ends and which notice shows.
  */
 
-import type { LicenceNotice, LicenceView, PlanView } from "../api/tauri";
+import type { LicenceNotice, LicenceView, MacRow, MacsView, PlanView } from "../api/tauri";
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
 import { planName, SUPPORT_EMAIL } from "./plans";
@@ -165,4 +165,31 @@ export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
   if (!licence.notice || !plan?.expires) return null;
   return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).banner;
+}
+
+/** `Your Macs (2 of 3)`, the heading of the key's Macs in Settings, once Rust sent them. */
+export function macsTitle(macs: MacsView | undefined): string {
+  return macs ? `Your Macs (${macs.macs.length} of ${macs.macsPerKey})` : "Your Macs";
+}
+
+/** One Mac's line: `This Mac, activated 6 November 2026` or `Activated 27 September 2026`. */
+export function macLine(mac: MacRow): string {
+  const day = formatDay(mac.activatedOn, true);
+  return mac.thisMac ? `This Mac, activated ${day}` : `Activated ${day}`;
+}
+
+/** How freeing a Mac counts, under the key's Macs. */
+const REMOVING_FREES = "Removing the key on a Mac frees it without counting.";
+
+/** How many more Macs may be freed from the list this year, and how to free one without counting. */
+export function freesLine(macs: MacsView): string {
+  const left = macs.freesLeft;
+  if (left > 0) return `You can free ${left} more ${left === 1 ? "Mac" : "Macs"} this year. ${REMOVING_FREES}`;
+  const next = macs.nextFreeOn ? ` You can free another on ${formatDay(macs.nextFreeOn, true)}.` : "";
+  return `You cannot free more Macs from here this year.${next} ${REMOVING_FREES}`;
+}
+
+/** What freeing `mac` does, asked before Rust frees it. */
+export function freeMacBody(mac: MacRow): string {
+  return `The Mac activated on ${formatDay(mac.activatedOn, true)} stops counting, so the key can be activated on another. This uses one of this year's frees. ${APP_NAME} keeps working on that Mac until the key is removed there.`;
 }

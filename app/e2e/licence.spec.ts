@@ -3,13 +3,13 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, KEY_REVOKED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS } from "../tests/answers";
+import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, KEY_REVOKED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS, TWO_MACS } from "../tests/answers";
 import { answer, CHANNEL, expectCall, expectNothingCutOff, finish, hold, openApp, refuse, sendAsking, sidebar } from "./app";
 import { openSettings } from "./settings";
 
 /** Opens Settings on the Licence tab, with Rust's licence `licence`; returns the tab. */
 function openLicence(page: Page, licence = NO_PLAN) {
-  return openSettings(page, "Licence", { licence_status: licence, open_plan_page: null, remove_licence: NO_PLAN });
+  return openSettings(page, "Licence", { licence_status: licence, open_plan_page: null, remove_licence: NO_PLAN, licence_macs: TWO_MACS });
 }
 
 test("refuses a key that does not check out, and activates one that does", async ({ page }) => {
