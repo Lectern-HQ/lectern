@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::licence::activation::{self, SERVICE};
 use crate::licence::macs::{self, MacsView};
-use crate::licence::renewal::{RENEW_URL, Renewals};
+use crate::licence::renewal::Renewals;
 use crate::licence::{self, LicenceView};
 use crate::shared;
 use crate::system::http::Client;
@@ -91,7 +91,7 @@ pub async fn renew_licence<R: Runtime>(
     }
     let client = Client::secure();
     activation::at_start(&app, &renewals, &client, SERVICE).await;
-    licence::renew(&app, &renewals, &client, RENEW_URL, now).await?;
+    licence::renew(&app, &renewals, &client, SERVICE, now).await?;
     off_main(&app, move |app, renewals| status(app, renewals, now)).await
 }
 

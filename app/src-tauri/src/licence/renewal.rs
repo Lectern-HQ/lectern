@@ -13,8 +13,8 @@ use super::activation::Activation;
 use super::key::{self, Licence, Plan};
 use crate::system::http::{Answer, Client};
 
-/// Where the licence service renews keys.
-pub const RENEW_URL: &str = "https://licence.lecternstudy.com/renew";
+/// The licence service's path that renews keys.
+pub(super) const RENEW_PATH: &str = "/renew";
 /// How long before its end date a key is renewed: the days the licence service adds after
 /// the paid period (`graceDays` in `contract.json`, which a test ties it to).
 pub(super) const RENEW_BEFORE: TimeDelta = TimeDelta::days(7);
@@ -88,11 +88,12 @@ pub fn should_ask(licence: &Licence, renewals: &Renewals, now: DateTime<Utc>) ->
     is_due(licence, now) && renewals.may_ask(&licence.id, Instant::now())
 }
 
-/// Asks the licence service at `url` to renew `licence`, sending only its id, and checks a
-/// new key against `public_key`.
-pub async fn ask(client: &Client, url: &str, licence: &Licence, public_key: &[u8]) -> Outcome {
+/// Asks the licence service at `service` to renew `licence`, sending only its id, and checks
+/// a new key against `public_key`.
+pub async fn ask(client: &Client, service: &str, licence: &Licence, public_key: &[u8]) -> Outcome {
     let body = serde_json::json!({ "licenceId": licence.id });
-    match client.post_json(url, &body).await {
+    let url = format!("{service}{RENEW_PATH}");
+    match client.post_json(&url, &body).await {
         Ok(answer) => outcome(licence, &answer, public_key),
         Err(_) => Outcome::Unreachable,
     }

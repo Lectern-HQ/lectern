@@ -31,11 +31,6 @@ export function hasActivePlan(licence: LicenceView): boolean {
   return licence.plan !== null && !licence.plan.ended;
 }
 
-/** Whether `plan` renews, as Monthly and Yearly do, so it has a page to manage it on. */
-export function renews(plan: PlanView): boolean {
-  return plan.plan !== "lifetime";
-}
-
 /** `2 of 3 free lectures left`, once a free lecture was used and while no plan covers lectures. */
 export function freeLine(licence: LicenceView): string | null {
   if (hasActivePlan(licence) || licence.keychainUnreadable || licence.freeLeft === licence.freeTotal) return null;

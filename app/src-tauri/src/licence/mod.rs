@@ -24,12 +24,11 @@ use serde::Serialize;
 use tauri::{AppHandle, Runtime};
 
 use crate::settings;
+use crate::shared::free_lectures;
 use crate::system::http::Client;
 use key::{Licence, Plan};
 use renewal::{Heard, Outcome, Renewals};
 
-/// How many lectures are free before a plan is needed.
-pub const FREE_LECTURES: u32 = 3;
 /// What the window says for a key that does not check out, whatever the reason.
 pub(crate) const NOT_VALID: &str =
     "This key is not valid. Check that you copied all of it, then try again.";
@@ -79,7 +78,7 @@ fn free_used<R: Runtime>(app: &AppHandle<R>) -> u32 {
 fn used_in(record: &Result<vault::Record, String>) -> u32 {
     record
         .as_ref()
-        .map_or(FREE_LECTURES, |record| record.free_used)
+        .map_or(free_lectures(), |record| record.free_used)
 }
 
 /// The saved key, if there is one, it checks out and it is not older than the newest taken.
@@ -156,7 +155,7 @@ pub fn cover<R: Runtime>(app: &AppHandle<R>, now: DateTime<Utc>) -> Option<Cover
     if has_plan(app, now) {
         return Some(Cover::Plan);
     }
-    (free_used(app) < FREE_LECTURES).then_some(Cover::Free)
+    (free_used(app) < free_lectures()).then_some(Cover::Free)
 }
 
 /// Counts a lecture whose transcript was saved as free, unless a plan covered it when its
@@ -228,14 +227,14 @@ fn forget<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
 }
 
 /// Renews the saved key if it is due at `now` and was not asked about in the last hour:
-/// asks the licence service at `url` with `client`, saves a renewed key and remembers the
+/// asks the licence service at `service` with `client`, saves a renewed key and remembers the
 /// answer in `renewals`. A key with the same end date is not saved, but its issue time
 /// still sets the time seen. A key removed or replaced while it asked is left as it is.
 pub async fn renew<R: Runtime>(
     app: &AppHandle<R>,
     renewals: &Renewals,
     client: &Client,
-    url: &str,
+    service: &str,
     now: DateTime<Utc>,
 ) -> Result<(), String> {
     let Some(licence) = saved(app) else {
@@ -244,7 +243,7 @@ pub async fn renew<R: Runtime>(
     if !renewal::should_ask(&licence, renewals, now) {
         return Ok(());
     }
-    let outcome = renewal::ask(client, url, &licence, &public_key()).await;
+    let outcome = renewal::ask(client, service, &licence, &public_key()).await;
     renewals.record(&licence.id, Instant::now(), outcome.heard());
     match outcome {
         Outcome::Renewed(new) => take_reply(app, &licence, &new, true),
@@ -310,6 +309,8 @@ pub struct PlanView {
     expires: Option<String>,
     /// Whether it has ended.
     ended: bool,
+    /// Whether it renews, as Monthly and Yearly do, so it has a page to manage it on.
+    renews: bool,
 }
 
 /// A notice for the main screen while a Monthly or Yearly plan is due for renewal, or after the
@@ -351,15 +352,16 @@ fn view_of(
     let heard = licence.as_ref().and_then(|l| renewals.last(&l.id));
     let active = licence.as_ref().is_some_and(|l| !l.has_ended(now));
     LicenceView {
-        free_left: FREE_LECTURES.saturating_sub(used),
-        free_total: FREE_LECTURES,
-        may_transcribe: active || used < FREE_LECTURES,
+        free_left: free_lectures().saturating_sub(used),
+        free_total: free_lectures(),
+        may_transcribe: active || used < free_lectures(),
         keychain_unreadable: record.is_err(),
         notice: licence.as_ref().and_then(|l| {
             refused_activation(l, &record, renewals).or_else(|| notice(l, heard, now))
         }),
         plan: licence.map(|l| PlanView {
             ended: l.has_ended(now),
+            renews: l.plan != Plan::Lifetime,
             expires: l.expires.map(local_day),
             plan: l.plan,
             email: l.email,
@@ -416,7 +418,7 @@ fn notice(licence: &Licence, heard: Option<Heard>, now: DateTime<Utc>) -> Option
 pub fn use_up_free_lectures<R: Runtime>(app: &AppHandle<R>) {
     vault::change(app, |record| {
         Some(vault::Record {
-            free_used: FREE_LECTURES,
+            free_used: free_lectures(),
             ..record
         })
     })
@@ -483,8 +485,8 @@ mod tests {
         let shown = view(handle, &Renewals::default(), now);
         let plan = shown.plan.unwrap();
         assert_eq!(
-            (plan.plan, plan.expires, plan.ended),
-            (Plan::Lifetime, None, false)
+            (plan.plan, plan.expires, plan.ended, plan.renews),
+            (Plan::Lifetime, None, false, false)
         );
         assert_eq!(plan.email, "élodie@example.com");
     }
@@ -800,6 +802,7 @@ mod tests {
         assert_eq!(sent["freeLeft"], 3);
         assert_eq!(sent["mayTranscribe"], true);
         assert_eq!(sent["plan"]["plan"], "yearly");
+        assert_eq!(sent["plan"]["renews"], true);
         assert!(
             sent["plan"]["expires"]
                 .as_str()
@@ -831,7 +834,7 @@ mod tests {
         assert!(view_of(lifetime, refused(), &renewals, now).may_transcribe);
         let read = view_of(None, Ok(vault::Record::default()), &renewals, now);
         assert!(!read.keychain_unreadable);
-        assert_eq!(read.free_left, FREE_LECTURES);
+        assert_eq!(read.free_left, free_lectures());
     }
 
     #[test]

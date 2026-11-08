@@ -67,7 +67,7 @@ test("says a Yearly plan renews, opens the manage page and removes the key after
 });
 
 test("shows a Lifetime plan without an end date or a manage link", async ({ page }) => {
-  const panel = await openLicence(page, { ...NO_PLAN, plan: plan({ plan: "lifetime", expires: null }) });
+  const panel = await openLicence(page, { ...NO_PLAN, plan: plan({ plan: "lifetime", expires: null, renews: false }) });
   await expect(panel.getByText("Never expires")).toBeVisible();
   await expect(panel.getByRole("button", { name: "Manage or cancel your plan" })).toHaveCount(0);
 });

@@ -10,11 +10,12 @@ use base64::engine::general_purpose::STANDARD;
 use chrono::TimeDelta;
 use serde::Deserialize;
 
-use super::activation::{self, ACTIVATE_PATH, Activation, DEACTIVATE_PATH, MACS_PER_KEY, SERVICE};
+use super::activation::{self, ACTIVATE_PATH, Activation, DEACTIVATE_PATH, SERVICE};
 use super::key::tests::at;
 use super::key::{self, Licence, NotAKey, Plan};
 use super::macs::{self, FREE_PATH, Holder, MACS_PATH, Refused};
-use super::renewal::{self, Outcome, RENEW_BEFORE, RENEW_URL};
+use super::renewal::{self, Outcome, RENEW_BEFORE, RENEW_PATH};
+use crate::shared::macs_per_key;
 use crate::system::http::Client;
 use crate::testing::server::{Behaviour, Server};
 
@@ -31,6 +32,8 @@ struct Contract {
     public_key: String,
     /// The days the service adds after a paid period before a key ends.
     grace_days: i64,
+    /// The limits the service keeps for each key.
+    limits: Limits,
     /// The keys `/key` gave for a monthly, a yearly and a lifetime checkout.
     keys: Vec<Issued>,
     /// How `/renew` is asked and what it answered.
@@ -45,6 +48,24 @@ struct Contract {
     macs_free: Route<MacsMeaning>,
     /// Keys that must be refused.
     tampered: Vec<Tampered>,
+}
+
+/// The limits the service keeps for each key, which `app/shared/plans.json` also writes in
+/// its `licence` block for the app and the website.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Limits {
+    /// How many Macs one key works on (`MAX_MACS` in the service).
+    macs_per_key: u32,
+    /// How many Macs a key may free from Your Macs each year (`REMOTE_FREES_PER_YEAR`).
+    frees_per_year: u32,
+}
+
+/// `app/shared/plans.json`, only its `licence` block.
+#[derive(Deserialize)]
+struct SharedPlans {
+    /// The limits the app and the website show.
+    licence: Limits,
 }
 
 /// One checkout's answer from `/key`.
@@ -282,8 +303,8 @@ fn every_tampered_key_is_refused() {
 fn the_app_asks_renew_where_and_with_what_the_service_reads() {
     let contract = contract();
     assert_eq!(
-        RENEW_URL,
-        format!("{}{}", contract.service, contract.renew.path)
+        (SERVICE, RENEW_PATH),
+        (contract.service.as_str(), contract.renew.path.as_str())
     );
     assert_eq!(contract.renew.method, "POST", "the app posts JSON");
     let licence = monthly(&contract);
@@ -429,7 +450,7 @@ fn a_key_works_on_as_many_macs_as_the_service_allows() {
         .map(|a| &a.sent["machineId"])
         .collect();
     macs.dedup();
-    assert_eq!(macs.len(), MACS_PER_KEY as usize);
+    assert_eq!(macs.len(), macs_per_key() as usize);
 }
 
 /// Whether `said`, what the app made of an answer, is what the service `meaning` says.
@@ -490,4 +511,11 @@ fn the_app_lists_and_frees_macs_where_and_with_what_the_service_reads() {
             assert_eq!(fields(&answer.sent), fields(ours), "{}", answer.case);
         }
     }
+}
+
+#[test]
+fn the_service_keeps_the_limits_the_app_and_the_website_show() {
+    let shared: SharedPlans =
+        serde_json::from_str(include_str!("../../../shared/plans.json")).unwrap();
+    assert_eq!(contract().limits, shared.licence);
 }

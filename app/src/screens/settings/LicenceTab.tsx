@@ -7,7 +7,7 @@ import type { Licence } from "../../hooks/useLicence";
 import { APP_NAME } from "../../job/messages";
 import { TryAgain } from "../../components/TryAgain";
 import { useFocusOnAccess } from "../../hooks/useFocusOnAccess";
-import { freeCount, freeNote, planLine, renews } from "../../job/licence";
+import { freeCount, freeNote, planLine } from "../../job/licence";
 import { YourMacs } from "./YourMacs";
 
 /** Props of {@link LicenceTab}. */
@@ -59,8 +59,8 @@ function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceVie
     <div className="settings-licence">
       <PlanSummary
         plan={plan}
-        line={planLine(view, plan, licence.renewing && renews(plan))}
-        onManage={renews(plan) && !plan.ended ? () => licence.open("manage") : undefined}
+        line={planLine(view, plan, licence.renewing && plan.renews)}
+        onManage={plan.renews && !plan.ended ? () => licence.open("manage") : undefined}
         onRemove={() => void licence.remove()}
       >
         {plan.ended && (
