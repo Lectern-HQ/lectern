@@ -5,8 +5,6 @@ name: Windows build
 # by hand: the repository is private and Windows minutes count double.
 on:
   workflow_dispatch:
-  push:
-    branches: [48-windows-tools]
 
 permissions:
   contents: read
