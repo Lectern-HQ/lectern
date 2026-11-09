@@ -267,6 +267,14 @@ mod tests {
         let (_dir, path) = file_with("changed", b"another");
         assert!(!matches(&path, 7, &hex_of(BODY)));
         std::fs::write(&path, b"a model").unwrap();
+        // Dated later, as a real change is: Windows can give two quick writes one time.
+        let later = std::time::SystemTime::now() + Duration::from_secs(1);
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
         assert!(may_match(&path, 7, &hex_of(BODY)));
     }
 }
