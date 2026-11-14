@@ -2220,7 +2220,7 @@ dependencies = [
 [[package]]
 name = "lectern-cookie-reader"
 version = "0.5.1"
-source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?tag=v0.5.1#12b9ea0e64597f0510688d8a6986fa73c93cd7af"
+source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?rev=12b9ea0e64597f0510688d8a6986fa73c93cd7af#12b9ea0e64597f0510688d8a6986fa73c93cd7af"
 dependencies = [
  "aes",
  "aes-gcm",

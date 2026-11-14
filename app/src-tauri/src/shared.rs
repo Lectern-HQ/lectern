@@ -56,6 +56,21 @@ pub fn export_formats() -> impl Iterator<Item = &'static str> {
     EXPORTS.iter().map(|e| e.format.as_str())
 }
 
+/// The file extensions a downloaded recording may have, parsed once from the file built
+/// into the app: the kinds the bundled ffmpeg reads, and the only ones a kept recording
+/// is given, so a site can never name a file that would run when opened.
+static RECORDINGS: LazyLock<Vec<String>> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/recordings.json"),
+        "app/shared/recordings.json",
+    )
+});
+
+/// Whether a downloaded recording may have the extension `extension` (any case).
+pub fn is_recording_extension(extension: &str) -> bool {
+    RECORDINGS.iter().any(|e| e.eq_ignore_ascii_case(extension))
+}
+
 /// `app/shared/words.json`: phrases said in more than one place, only those Rust writes.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

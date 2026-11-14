@@ -66,12 +66,12 @@ pub struct ToolNotFound {
 
 impl std::fmt::Display for ToolNotFound {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{} was not found; looked in {}",
-            self.tool.file_name(),
-            super::folder_list(&self.searched)
-        )
+        let name = self.tool.file_name();
+        if self.searched.is_empty() {
+            return write!(f, "{name} was not found: the app's own folder is unknown");
+        }
+        let folders = super::folder_list(&self.searched);
+        write!(f, "{name} was not found; looked in {folders}")
     }
 }
 
@@ -102,12 +102,24 @@ pub fn search_folders(
 
 /// Finds `tool` for this running app.
 pub fn locate(tool: Tool) -> Result<PathBuf, ToolNotFound> {
-    let app_dir = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(Path::to_owned))
-        .unwrap_or_default();
     let path_var = std::env::var_os("PATH");
-    locate_in(tool, &search_folders(tool, &app_dir, path_var.as_deref()))
+    locate_from(tool, std::env::current_exe().ok(), path_var.as_deref())
+}
+
+/// Finds `tool` for the app whose program is `exe`. Without it, nothing is searched: a
+/// guessed folder, such as the current one, could hold a program planted there.
+fn locate_from(
+    tool: Tool,
+    exe: Option<PathBuf>,
+    path_var: Option<&std::ffi::OsStr>,
+) -> Result<PathBuf, ToolNotFound> {
+    let Some(app_dir) = exe.as_deref().and_then(Path::parent) else {
+        return Err(ToolNotFound {
+            tool,
+            searched: Vec::new(),
+        });
+    };
+    locate_in(tool, &search_folders(tool, app_dir, path_var))
 }
 
 #[cfg(test)]
@@ -187,6 +199,24 @@ mod tests {
         assert_eq!(err.searched, vec![empty.to_path_buf()]);
         assert!(err.to_string().contains("whisper-cli"));
         assert!(err.to_string().contains(&empty.display().to_string()));
+    }
+
+    #[test]
+    fn without_the_apps_own_folder_nothing_is_searched() {
+        let path = TempFolder::new("tools-no-exe");
+        fs::write(path.join(Tool::FFMPEG.file_name()), "").unwrap();
+        let err = locate_from(Tool::FFMPEG, None, Some(path.as_os_str())).unwrap_err();
+        assert!(err.searched.is_empty());
+        assert!(err.to_string().contains("own folder is unknown"));
+        let root = locate_from(Tool::FFMPEG, Some(PathBuf::from("/")), None).unwrap_err();
+        assert!(root.searched.is_empty());
+    }
+
+    #[test]
+    fn the_apps_own_folder_comes_from_its_program() {
+        let app = folder_with("from-exe", Tool::FFMPEG);
+        let found = locate_from(Tool::FFMPEG, Some(app.join("Lectern")), None).unwrap();
+        assert_eq!(found, app.join(Tool::FFMPEG.file_name()));
     }
 
     #[test]
