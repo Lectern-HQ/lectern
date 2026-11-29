@@ -50,7 +50,7 @@ pub fn empty(dir: &Path) -> io::Result<()> {
 
 /// Keeps the computer from sleeping while it is alive. On macOS this runs the system's
 /// `caffeinate`, tied to this app's process so the hold also ends if the app crashes.
-/// Other systems: nothing yet (Windows comes with #21).
+/// Other systems: nothing yet (#104).
 pub struct KeepAwake {
     /// The running `caffeinate`, if it could be started.
     #[cfg(target_os = "macos")]
@@ -72,21 +72,17 @@ impl KeepAwake {
                 .ok();
             Self { child }
         }
+        // shortcut: a no-op off macOS, so a Windows job may let the computer sleep; upgrade with #104.
         #[cfg(not(target_os = "macos"))]
         Self {}
     }
 
     /// Whether the computer is being kept awake.
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     pub fn is_active(&mut self) -> bool {
-        #[cfg(target_os = "macos")]
-        {
-            self.child
-                .as_mut()
-                .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
-        }
-        #[cfg(not(target_os = "macos"))]
-        false
+        self.child
+            .as_mut()
+            .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
 }
 

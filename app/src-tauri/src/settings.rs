@@ -419,18 +419,19 @@ pub mod tests {
     fn each_folder_transcripts_were_saved_in_is_remembered_once_in_order() {
         let app = app();
         let handle = app.handle();
+        // Absolute on every system: `/one` has no drive on Windows.
+        let one = std::env::temp_dir().join("one");
+        let gone = std::env::temp_dir().join("two").join("gone");
         assert!(history_folders(handle).is_empty());
-        remember_history_folder(handle, Path::new("/one")).unwrap();
-        remember_history_folder(handle, Path::new("/two/gone")).unwrap();
-        remember_history_folder(handle, Path::new("/one")).unwrap();
-        assert_eq!(
-            history_folders(handle),
-            [Path::new("/one"), Path::new("/two/gone")]
-        );
+        remember_history_folder(handle, &one).unwrap();
+        remember_history_folder(handle, &gone).unwrap();
+        remember_history_folder(handle, &one).unwrap();
+        assert_eq!(history_folders(handle), [one.clone(), gone]);
         assert!(remember_history_folder(handle, Path::new("relative")).is_err());
         let store = handle.store(file()).unwrap();
-        store.set(HISTORY_FOLDERS, serde_json::json!(["/one", 4, "relative"]));
-        assert_eq!(history_folders(handle), [Path::new("/one")]);
+        let listed = serde_json::json!([one.to_str().unwrap(), 4, "relative"]);
+        store.set(HISTORY_FOLDERS, listed);
+        assert_eq!(history_folders(handle), [one]);
         store.set(HISTORY_FOLDERS, "not a list");
         assert!(history_folders(handle).is_empty());
     }

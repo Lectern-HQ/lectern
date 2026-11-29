@@ -103,7 +103,9 @@ fn matches_by(
     let stamp = Stamp::of(&meta);
     let turn = turn_of(path);
     let _hashing = turn.lock();
-    let found = remembered(path, stamp).or_else(|| hashed_now(path, &mut file, stamp, hash));
+    let found = remembered(path, stamp)
+        .filter(|_| TRUSTS_REMEMBERED)
+        .or_else(|| hashed_now(path, &mut file, stamp, hash));
     found.is_some_and(|found| found == sha256)
 }
 
@@ -177,6 +179,13 @@ fn open_regular(path: &Path) -> std::io::Result<File> {
     options.open(path)
 }
 
+/// Whether [`matches`] trusts a remembered hash: only where the [`Stamp`] tells every
+/// version of a file apart. [`may_match`] always uses them, as a job checks again anyway.
+// shortcut: stable Rust gives no change time or file id on Windows, so a file rewritten with
+// its old size and modified time looks unchanged; there each full check reads the file
+// again. Upgrade with #104 (the file id and change time from the Windows API).
+const TRUSTS_REMEMBERED: bool = cfg!(unix);
+
 /// The hash remembered for `path`, if it was computed for the version `stamp` describes.
 fn remembered(path: &Path, stamp: Stamp) -> Option<String> {
     HASHED
@@ -241,7 +250,9 @@ mod tests {
         for check in checks {
             assert!(check.join().unwrap());
         }
-        assert_eq!(SLOW_HASHES.load(Ordering::SeqCst), 1);
+        // Where a remembered hash is not trusted, the second check waits, then reads too.
+        let reads = if TRUSTS_REMEMBERED { 1 } else { 2 };
+        assert_eq!(SLOW_HASHES.load(Ordering::SeqCst), reads);
     }
 
     #[test]
@@ -315,6 +326,14 @@ mod tests {
         let (_dir, path) = file_with("changed", b"another");
         assert!(!matches(&path, 7, &hex_of(BODY)));
         std::fs::write(&path, b"a model").unwrap();
+        // Dated later, as a real change is: Windows can give two quick writes one time.
+        let later = std::time::SystemTime::now() + Duration::from_secs(1);
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
         assert!(may_match(&path, 7, &hex_of(BODY)));
     }
 }

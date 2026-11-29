@@ -1,7 +1,8 @@
 name: CI
 
 # The checks run locally (scripts/check.sh, run by git before each push). This workflow
-# runs only when started by hand, so the private repository uses no paid minutes.
+# runs only when started by hand, so the private repository uses no paid minutes. Each job
+# runs on macOS and Windows; Windows minutes count double, macOS ten times.
 on:
   workflow_dispatch:
 
@@ -10,12 +11,22 @@ permissions:
 
 jobs:
   app-rust:
-    name: app-rust
-    runs-on: macos-latest
+    name: app-rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
+        shell: bash
         working-directory: app/src-tauri
     steps:
+      # Keep the files' line endings as committed, so the format check and the tests that
+      # read sources see the same text on Windows.
+      - name: Line endings as committed
+        working-directory: .
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -34,12 +45,20 @@ jobs:
         run: cargo test --locked
 
   app-ui:
-    name: app-ui
-    runs-on: macos-latest
+    name: app-ui (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
+        shell: bash
         working-directory: app
     steps:
+      - name: Line endings as committed
+        working-directory: .
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
