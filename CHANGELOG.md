@@ -4,6 +4,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Security
+- Settings refuses an output folder that belongs to another account on this Mac, or that every account can change, and says so: another account could otherwise plant links where transcripts are saved.
+
 ## [0.4.1] - 2026-11-08
 
 ### Added
