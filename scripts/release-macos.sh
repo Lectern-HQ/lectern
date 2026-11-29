@@ -123,15 +123,16 @@ sign_app() {
   env $hide LECTERN_SIGN_IDENTITY=$1 node $root/app/sidecars/build.mjs sign $app
 }
 
-# Makes the DMG from the run's (Tauri's window and icon layout) with the signed app in place
-# of the one inside: a sparse copy, so the signed app fits, then compressed as before.
+# Makes the DMG from the run's (Tauri's volume icon and Applications link) with the signed app
+# in place of the one inside: a sparse copy, so the signed app fits, then compressed as Tauri
+# compresses it.
 make_dmg() {
   local work=$(mktemp -d) mount=$(mktemp -d) unsigned=$bundle/dmg/unsigned.dmg
   hdiutil convert -quiet $unsigned -format UDSP -o $work/dmg.sparseimage
   hdiutil resize -quiet -size 4g $work/dmg.sparseimage
   hdiutil attach -quiet -nobrowse -mountpoint $mount $work/dmg.sparseimage
   { rm -rf $mount/Lectern.app && ditto $app $mount/Lectern.app } always { hdiutil detach -quiet $mount }
-  hdiutil convert -quiet $work/dmg.sparseimage -format UDZO -o $dmg
+  hdiutil convert -quiet $work/dmg.sparseimage -format UDZO -imagekey zlib-level=9 -o $dmg
   rm -rf $work $unsigned
 }
 
