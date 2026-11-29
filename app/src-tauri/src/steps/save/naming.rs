@@ -9,8 +9,9 @@ use crate::system::new_file;
 /// The title used when the site gives none, or none of it is safe in a file name.
 pub const FALLBACK_TITLE: &str = "lecture";
 
-/// File names are cut at this many characters.
-const NAME_MAX_CHARS: usize = 120;
+/// Titles are cut at this many bytes of UTF-8, well under the 255 bytes a file name may
+/// have on macOS, with room for the date, a ` (2)` and the extension.
+const NAME_MAX_BYTES: usize = 200;
 
 /// A title that is safe as a file name on macOS and Windows: letters, digits, spaces and
 /// `( ) , -`; dots are left out so nothing looks like an extension.
@@ -26,13 +27,21 @@ pub fn safe_name(title: &str) -> String {
         })
         .collect();
     let name = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-    let name: String = name.chars().take(NAME_MAX_CHARS).collect();
-    let name = name.trim().to_owned();
+    let name = cut_at_bytes(&name, NAME_MAX_BYTES).trim().to_owned();
     if name.is_empty() {
         FALLBACK_TITLE.into()
     } else {
         name
     }
+}
+
+/// The longest start of `text` of at most `max` bytes that ends between two characters.
+fn cut_at_bytes(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 /// `<date> <title>`, with ` (2)`, ` (3)`... added if one of that name's files is taken (see
@@ -76,7 +85,15 @@ mod tests {
             "Macro 2 1 Keynes IS-LM"
         );
         assert_eq!(safe_name("../.."), "lecture");
-        assert_eq!(safe_name(&"a".repeat(300)).chars().count(), 120);
+        assert_eq!(safe_name(&"a".repeat(300)).len(), 200);
         assert_eq!(safe_name("Économie à l'UNIGE"), "Économie à l UNIGE");
+    }
+
+    /// Three bytes each: 200 bytes would end inside the 67th, so 66 are kept.
+    #[test]
+    fn a_long_title_is_cut_by_bytes_between_two_characters() {
+        let name = safe_name(&"語".repeat(100));
+        assert_eq!(name, "語".repeat(66));
+        assert_eq!(cut_at_bytes("ab", 5), "ab");
     }
 }

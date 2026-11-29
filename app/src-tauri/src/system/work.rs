@@ -10,8 +10,9 @@ use std::path::Path;
 
 use super::own_dir::{self, OwnDir};
 
-/// Creates `dir` (and its parents) readable only by the user. A link already at `dir` is
-/// refused, as is a folder of another account: neither is the app's private folder.
+/// Creates `dir` (and its parents) readable only by the user, and makes it so again if it
+/// was there already, as each start and each job do. A link already at `dir` is refused,
+/// as is a folder of another account: neither is the app's private folder.
 pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
@@ -26,7 +27,7 @@ pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     if !own_dir::is_own_real_dir(&meta, own_dir::current_user()) {
         return Err(own_dir::not_own_folder());
     }
-    Ok(())
+    OwnDir::make_private(dir)
 }
 
 /// Makes `dir` an empty private folder: what is in it is deleted, a missing one is
@@ -112,6 +113,18 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reset_makes_a_folder_opened_up_since_private_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempFolder::new("work-reopened");
+        let work = dir.join("work");
+        std::fs::create_dir(&work).unwrap();
+        std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o755)).unwrap();
+        reset(&work).unwrap();
+        assert!(is_private_folder(&work));
     }
 
     #[test]

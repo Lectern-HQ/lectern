@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::system::fetch::{self, Expected, FetchError};
+use crate::system::hashed;
 use crate::system::http::Client;
 use crate::system::models::Model;
 use crate::system::own_dir::{Kind, OwnDir};
@@ -117,7 +118,8 @@ pub fn install(
     // The folder is tidied first, so what is missing is decided in the folder kept.
     let home = folders.first().ok_or_else(no_models_folder)?;
     remove_unknown_files(home, models)?;
-    std::fs::create_dir_all(home)?;
+    // A real folder of the user's own, never a link put in its place.
+    crate::system::work::create_private_dir(home)?;
     let (dir, missing) = to_download(folders, models, Model::is_in)?;
     if missing.is_empty() {
         return Ok(());
@@ -136,7 +138,7 @@ pub fn install(
             sha256: &model.sha256,
         };
         // The install runs on the job's worker thread; the download itself is async.
-        tauri::async_runtime::block_on(fetch::fetch(
+        let checked = tauri::async_runtime::block_on(fetch::fetch(
             client,
             expected,
             &part,
@@ -144,7 +146,9 @@ pub fn install(
             &mut |have| reporter.report(before + have),
         ))
         .map_err(InstallError::Fetch)?;
-        std::fs::rename(&part, dir.join(&model.file))?;
+        let installed = dir.join(&model.file);
+        std::fs::rename(&part, &installed)?;
+        hashed::remember_checked(&installed, &checked, &model.sha256);
         before += model.bytes;
     }
     reporter.report(before);
@@ -353,6 +357,20 @@ mod tests {
         assert!(after.installed);
         assert_eq!(after.download_bytes, 0);
         assert_eq!((before.total_bytes, after.total_bytes), (301_000, 301_000));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_models_folder_is_made_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempFolder::new("install-folder");
+        let folder = dir.join("models");
+        run(&folder, &[]).0.unwrap();
+        let mode = std::fs::symlink_metadata(&folder)
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[test]

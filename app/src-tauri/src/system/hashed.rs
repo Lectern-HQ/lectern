@@ -109,6 +109,34 @@ fn matches_by(
     found.is_some_and(|found| found == sha256)
 }
 
+/// Remembers `sha256` as the hash of the file now at `path`, which a download checked
+/// when its metadata was `checked`, so a job right after the install does not read it
+/// again. Only if it is still that file, with nothing changed but its name (a rename
+/// changes only the time of the last change); otherwise it is hashed when next checked.
+pub(crate) fn remember_checked(path: &Path, checked: &Metadata, sha256: &str) {
+    let Ok(now) = open_regular(path).and_then(|file| file.metadata()) else {
+        return;
+    };
+    let now = Stamp::of(&now);
+    if now.is_renamed(&Stamp::of(checked)) {
+        HASHED
+            .lock()
+            .insert(path.to_path_buf(), (now, sha256.to_owned()));
+    }
+}
+
+impl Stamp {
+    /// Whether `self` is the file `before` describes, with only its name changed since.
+    fn is_renamed(&self, before: &Stamp) -> bool {
+        let renamed = Stamp {
+            #[cfg(unix)]
+            changed: self.changed,
+            ..*before
+        };
+        renamed == *self
+    }
+}
+
 /// The lock held while `path` is hashed.
 fn turn_of(path: &Path) -> Arc<Mutex<()>> {
     Arc::clone(HASHING.lock().entry(path.to_path_buf()).or_default())
@@ -260,6 +288,37 @@ mod tests {
         let (_dir, path) = file_with("right-hash", BODY);
         assert!(matches(&path, BODY.len() as u64, &hex_of(BODY)));
         assert!(may_match(&path, BODY.len() as u64, &hex_of(BODY)));
+    }
+
+    /// A hash function that fails the test: the file must not be read.
+    fn never_hashed(_: &mut File, _: u64) -> Option<String> {
+        panic!("the file was read again")
+    }
+
+    #[test]
+    fn a_file_checked_by_its_download_is_not_read_again_once_renamed() {
+        let (dir, part) = file_with("checked", BODY);
+        let checked = std::fs::metadata(&part).unwrap();
+        let path = dir.join("model.final");
+        std::fs::rename(&part, &path).unwrap();
+        remember_checked(&path, &checked, &hex_of(BODY));
+        assert!(matches_by(
+            &path,
+            BODY.len() as u64,
+            &hex_of(BODY),
+            &never_hashed
+        ));
+    }
+
+    #[test]
+    fn another_file_in_the_checked_ones_place_is_not_remembered() {
+        let (dir, part) = file_with("swapped", BODY);
+        let checked = std::fs::metadata(&part).unwrap();
+        let path = dir.join("model.final");
+        std::fs::write(&path, b"a mode!").unwrap();
+        remember_checked(&path, &checked, &hex_of(BODY));
+        assert!(!matches(&path, BODY.len() as u64, &hex_of(BODY)));
+        remember_checked(&dir.join("gone"), &checked, &hex_of(BODY));
     }
 
     #[test]
