@@ -161,4 +161,8 @@ A comment says what the item is for or why it exists, in plain words, not what t
 
 ## Building the DMG
 
-`npm run dmg` in `app/`: builds the tools pinned in `app/sidecars/tools.json` (yt-dlp from its signed release, a minimal LGPL ffmpeg and a static whisper.cpp from pinned commits; needs Xcode's command line tools, cmake and gpg), then the app and its DMG with `src-tauri/binaries/release.conf.json`. The tools are bundled only by that config, so `cargo build` and CI never need them. The DMG is signed ad hoc and not notarized until the Apple Developer account exists (#13).
+The released app is universal (Apple Silicon and Intel, decision 9). `app/sidecars/build.mjs` builds the tools pinned in `app/sidecars/tools.json` (yt-dlp from its signed release, already universal; a minimal LGPL ffmpeg and a static whisper.cpp from pinned commits, each built for arm64 and x86_64 and joined with `lipo`, whisper.cpp's Intel half for the processor only (AVX2, no Metal); needs Xcode's command line tools, cmake, nasm and gpg) and checks that every program and library holds both architectures. The tools are bundled only by `src-tauri/binaries/release.conf.json`, so `cargo build` and CI never need them.
+
+Homebrew's Rust has no x86_64 standard library, so the universal app is built on GitHub: `.github/workflows/macos-universal.yml` (started by hand) builds the tools and `tauri build --target universal-apple-darwin` with the Rust release and both targets of `rust-toolchain.toml`, signed ad hoc, checks `lipo -archs` of every program, starts each tool as both architectures (Intel under Rosetta), times a short transcription as each, and keeps the app and its DMG as the artifact `lectern-macos-universal`. `scripts/release-macos.sh` signs, notarizes and packs that app on the release manager's Mac (docs/RELEASING.md).
+
+`npm run dmg` in `app/` builds the tools, then an app and DMG for this Mac's architecture only, signed ad hoc and not notarized: for a local test.

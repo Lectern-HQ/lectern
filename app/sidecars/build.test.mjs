@@ -122,10 +122,12 @@ test("a macOS program must hold every pinned architecture", () => {
   assert.deepEqual(missingArchitectures("", wanted), wanted);
 });
 
-test("the macOS tools are universal and whisper.cpp needs nothing newer than AVX2 on Intel", () => {
+test("the macOS tools are universal and whisper.cpp runs on the CPU, with nothing newer than AVX2, on Intel", () => {
   assert.equal(PINS.target, "universal-apple-darwin");
   const whisper = PINS.tools.find((tool) => tool.program === "whisper-cli");
   assert.equal(whisper.options.some((o) => o.startsWith("-DCMAKE_OSX_ARCHITECTURES")), false);
   assert.ok(whisper.architectureOptions.x86_64.includes("-DGGML_AVX512=OFF"));
   assert.ok(whisper.architectureOptions.x86_64.includes("-DGGML_AVX2=ON"));
+  // Metal in the Intel half gave wrong text (macos-universal run 46293123035): the CPU only.
+  assert.ok(whisper.architectureOptions.x86_64.includes("-DGGML_METAL=OFF"));
 });

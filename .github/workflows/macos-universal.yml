@@ -99,8 +99,8 @@ jobs:
             echo "## whisper-cli, ggml-base.en, ${seconds} s of speech made with \`say\`"
             echo "GitHub's macOS runners have no usable GPU and the Intel half runs under Rosetta, so these times do not predict a real Intel Mac."
             echo
-            echo '| Architecture | Seconds | Backend |'
-            echo '| --- | --- | --- |'
+            echo '| Architecture | Seconds | Backend | Start of the transcript |'
+            echo '| --- | --- | --- | --- |'
           } >>$GITHUB_STEP_SUMMARY
           for arch in arm64 x86_64; do
             /usr/bin/time -p arch -$arch "$app/Contents/MacOS/whisper-cli" -m model.bin -f speech.wav -l en -nt \
@@ -108,8 +108,8 @@ jobs:
             cat text-$arch.txt
             grep -i -E 'metal|gpu|backend' log-$arch.txt | head -10 || true
             real=$(awk '/^real/ {print $2}' log-$arch.txt)
-            backend=$(grep -i -E 'GPU name|no GPU|using .* backend|failed to' log-$arch.txt | head -2 | tr '\n|' '; ' || true)
-            echo "| $arch | $real | $backend |" >>$GITHUB_STEP_SUMMARY
+            backend=$(grep -q 'ggml_metal_device_init' log-$arch.txt && echo Metal || echo CPU)
+            echo "| $arch | $real | $backend | $(tr -d '|\n' <text-$arch.txt | cut -c1-70) |" >>$GITHUB_STEP_SUMMARY
             grep -q -i heart text-$arch.txt || { echo "::error::the $arch transcript lacks the words spoken"; exit 1; }
           done
       # ditto keeps the links and attributes in yt-dlp's folder, which the signature covers.

@@ -84,6 +84,7 @@
       ],
       "architectureOptions": {
         "x86_64": [
+          "-DGGML_METAL=OFF",
           "-DGGML_SSE42=ON",
           "-DGGML_AVX=ON",
           "-DGGML_AVX2=ON",
