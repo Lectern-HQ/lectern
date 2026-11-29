@@ -9,8 +9,9 @@
 use std::path::{Path, PathBuf};
 
 /// Where the bundle keeps a tool shipped as a folder of files, from the app's program's
-/// folder (`Contents/MacOS`): a folder named after the tool in `Contents/Resources`.
-const FOLDER_TOOLS: &str = "../Resources";
+/// folder: on macOS (`Contents/MacOS`) a folder named after the tool in `Contents/Resources`;
+/// on Windows the installer puts it next to the program, as it does every resource.
+const FOLDER_TOOLS: &str = if cfg!(windows) { "." } else { "../Resources" };
 
 /// A command line tool bundled with the app, known by its program's name. Adding a tool is
 /// one more constant here; nothing else lists the tools.
@@ -158,7 +159,7 @@ mod tests {
                 .find(|t| t["program"] == tool.program)
                 .unwrap();
             let expected = if pin.get("executable").is_some() {
-                app.join("../Resources").join(tool.program)
+                app.join(FOLDER_TOOLS).join(tool.program)
             } else {
                 app.to_owned()
             };

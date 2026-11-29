@@ -2,6 +2,10 @@
 
 How a version of Lectern goes from `dev` to a DMG people can open. macOS only for now; Windows comes with Sprint 6.
 
+## Windows test build
+
+There is no Windows release yet: no signing (#59) and no update feed. For testing, the **Windows build** workflow (`.github/workflows/windows-build.yml`, started by hand: `gh workflow run windows-build.yml -R Lectern-HQ/lectern --ref <branch>`) runs `app/sidecars/build.mjs` on Windows x64 and builds the unsigned NSIS installer. It builds the same pinned tools as on macOS (`windows` blocks in `app/sidecars/tools.json`): yt-dlp's `yt-dlp_win.zip` folder build from the same signed release, ffmpeg and whisper.cpp from the same commits with MinGW from the runner's MSYS2, linked statically (whisper.cpp for the CPU only, which needs AVX2). The run keeps the installer (`lectern-windows-installer`) and the tools (`windows-tools`) as artifacts: download one from the run's page, or with `gh run download <run id> -R Lectern-HQ/lectern -n lectern-windows-installer`. Windows warns before opening an unsigned installer: More info, then Run anyway.
+
 ## What is needed once
 
 - An Apple Developer account (Lectern's team), with a **Developer ID Application** certificate in the keychain of the Mac that builds. Its name is the signing identity, for example `Developer ID Application: <Name> (<TEAMID>)`.

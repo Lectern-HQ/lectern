@@ -1,0 +1,61 @@
+name: Windows build
+
+# Builds the bundled tools for Windows x64 (app/sidecars/build.mjs) and the app's NSIS
+# installer, unsigned (#59), and keeps both as the run's artifacts. Runs only when started
+# by hand: the repository is private and Windows minutes count double.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: windows-installer
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # The runner's MSYS2: ffmpeg's configure needs its shell, and MinGW links both tools
+      # statically, so they need no runtime installed. Node comes from the runner's PATH.
+      - name: MinGW and build tools
+        shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
+        env:
+          MSYSTEM: UCRT64
+          CHERE_INVOKING: "1"
+          MSYS2_PATH_TYPE: inherit
+        run: >-
+          pacman -Sy --needed --noconfirm make diffutils unzip
+          mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nasm
+          mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - name: Bundled tools
+        shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
+        env:
+          MSYSTEM: UCRT64
+          CHERE_INVOKING: "1"
+          MSYS2_PATH_TYPE: inherit
+        run: node app/sidecars/build.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-tools
+          path: app/src-tauri/binaries/
+          if-no-files-found: error
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Install
+        working-directory: app
+        run: npm ci
+      - name: Installer
+        working-directory: app
+        run: npx tauri build --config src-tauri/binaries/release.conf.json -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lectern-windows-installer
+          path: app/src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

@@ -1,6 +1,7 @@
 {
   "target": "aarch64-apple-darwin",
   "macosMin": "13.0",
+  "windows": { "target": "x86_64-pc-windows-msvc", "windowsMin": "10.0" },
   "tools": [
     {
       "program": "yt-dlp",
@@ -22,11 +23,19 @@
       "keyFingerprint": "AC0CBBE6848D6A873464AF4E57CF65933B5A7581",
       "license": { "url": "https://raw.githubusercontent.com/yt-dlp/yt-dlp/2026.08.19/LICENSE", "name": "LICENSE" },
       "combinedLicense": {
-        "url": "https://www.gnu.org/licenses/gpl-3.0.txt",
+        "url": "https://raw.githubusercontent.com/coreutils/coreutils/8e075ff8ee11692c5504d8e82a48ed47a7f07ba9/COPYING",
         "name": "GPL-3.0.txt",
         "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
       },
-      "source": "https://github.com/yt-dlp/yt-dlp at tag 2026.08.19, release file yt-dlp_macos.zip (a PyInstaller folder build that includes GPLv3+ code, so the combined work is GPLv3+)"
+      "source": "https://github.com/yt-dlp/yt-dlp at tag 2026.08.19, release file yt-dlp_macos.zip (a PyInstaller folder build that includes GPLv3+ code, so the combined work is GPLv3+)",
+      "windows": {
+        "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_win.zip",
+        "sha256": "30b4c14aafab6082becff7881e41b76df46dc43ea7633479410a91e29da492bf",
+        "executable": "yt-dlp.exe",
+        "unpackedSize": 31081723,
+        "links": [],
+        "source": "https://github.com/yt-dlp/yt-dlp at tag 2026.08.19, release file yt-dlp_win.zip (a PyInstaller folder build that includes GPLv3+ code, so the combined work is GPLv3+)"
+      }
     },
     {
       "program": "ffmpeg",
@@ -73,6 +82,19 @@
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_OSX_ARCHITECTURES=arm64"
       ],
+      "windows": {
+        "options": [
+          "-G",
+          "Ninja",
+          "-DBUILD_SHARED_LIBS=OFF",
+          "-DGGML_OPENMP=OFF",
+          "-DGGML_NATIVE=OFF",
+          "-DWHISPER_BUILD_TESTS=OFF",
+          "-DWHISPER_SDL2=OFF",
+          "-DCMAKE_BUILD_TYPE=Release",
+          "-DCMAKE_EXE_LINKER_FLAGS=-static"
+        ]
+      },
       "license": { "file": "LICENSE", "name": "LICENSE" }
     }
   ]
