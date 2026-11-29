@@ -45,6 +45,9 @@ jobs:
           name: windows-tools
           path: app/src-tauri/binaries/
           if-no-files-found: error
+      # The release rust-toolchain.toml pins.
+      - name: Rust
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri

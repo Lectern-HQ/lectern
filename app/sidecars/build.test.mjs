@@ -10,6 +10,7 @@ import {
   forPlatform,
   importedLibraries,
   isWindowsLibrary,
+  missingArchitectures,
   releaseConfig,
   subsystemVersion,
 } from "./build.mjs";
@@ -111,4 +112,20 @@ test("only Windows' own libraries count as the system's", () => {
   assert.equal(isWindowsLibrary("api-ms-win-crt-heap-l1-1-0.dll", inSystem32), true);
   assert.equal(isWindowsLibrary("VCRUNTIME140.dll", inSystem32), false);
   assert.equal(isWindowsLibrary("libwinpthread-1.dll", inSystem32), false);
+});
+
+test("a macOS program must hold every pinned architecture", () => {
+  const wanted = Object.keys(PINS.architectures);
+  assert.deepEqual(wanted, ["arm64", "x86_64"]);
+  assert.deepEqual(missingArchitectures("x86_64 arm64\n", wanted), []);
+  assert.deepEqual(missingArchitectures("arm64\n", wanted), ["x86_64"]);
+  assert.deepEqual(missingArchitectures("", wanted), wanted);
+});
+
+test("the macOS tools are universal and whisper.cpp needs nothing newer than AVX2 on Intel", () => {
+  assert.equal(PINS.target, "universal-apple-darwin");
+  const whisper = PINS.tools.find((tool) => tool.program === "whisper-cli");
+  assert.equal(whisper.options.some((o) => o.startsWith("-DCMAKE_OSX_ARCHITECTURES")), false);
+  assert.ok(whisper.architectureOptions.x86_64.includes("-DGGML_AVX512=OFF"));
+  assert.ok(whisper.architectureOptions.x86_64.includes("-DGGML_AVX2=ON"));
 });
