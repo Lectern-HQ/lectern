@@ -7,6 +7,8 @@ name: macOS universal build
 # update on the release manager's Mac (docs/RELEASING.md). Runs only when started by hand:
 # the repository is private and macOS minutes count ten times.
 on:
+  push:
+    branches: [327-universal]
   workflow_dispatch:
     inputs:
       identity:
