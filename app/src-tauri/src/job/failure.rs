@@ -447,12 +447,12 @@ mod tests {
         let folder = Path::new("/out");
         let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
         assert_eq!(JobFailure::of_saving(full, folder), JobFailure::DiskFull);
-        let os_full = std::io::Error::from_raw_os_error(28);
-        assert_eq!(
-            JobFailure::of_saving(os_full, folder),
-            JobFailure::DiskFull,
-            "ENOSPC on macOS and Linux"
-        );
+        // ENOSPC on macOS and Linux; ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL on Windows.
+        let codes: &[i32] = if cfg!(windows) { &[112, 39] } else { &[28] };
+        for &code in codes {
+            let os_full = std::io::Error::from_raw_os_error(code);
+            assert_eq!(JobFailure::of_saving(os_full, folder), JobFailure::DiskFull);
+        }
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         let JobFailure::Other { detail } = JobFailure::of_saving(denied, folder) else {
             panic!("a refused write is not a full disk");

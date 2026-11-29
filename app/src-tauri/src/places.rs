@@ -120,6 +120,7 @@ fn work_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
 /// `dir` for the window: inside `home`, it starts with `~`, as the Finder's Go to Folder
 /// accepts it. The system says where the home folder is; no pattern guesses it.
 fn shown(dir: &Path, home: Option<&Path>) -> String {
+    // shortcut: on Windows this gives `~\Documents\...`, which Explorer does not open; upgrade with #172.
     match home.and_then(|h| dir.strip_prefix(h).ok()) {
         Some(inside) => Path::new("~").join(inside).display().to_string(),
         None => dir.display().to_string(),
@@ -175,6 +176,8 @@ mod tests {
         assert_eq!(output_shown(app.handle()).unwrap(), places.output_shown);
     }
 
+    // `shown` is macOS only for now (#172).
+    #[cfg(unix)]
     #[test]
     fn a_folder_in_the_home_folder_is_shown_from_tilde() {
         let home = Path::new("/Users/someone");

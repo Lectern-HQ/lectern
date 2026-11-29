@@ -12,8 +12,11 @@ use std::time::Duration;
 use crate::system::http::{Client, Head};
 use crate::system::process::Cancel;
 use crate::system::sha256::Sha256;
-/// A download that sends nothing for this long has stalled.
-const IDLE_LIMIT: Duration = if cfg!(test) {
+/// A download that sends nothing for this long has stalled. In tests on Windows, longer:
+/// it takes about two seconds there to report a refused connection.
+const IDLE_LIMIT: Duration = if cfg!(all(test, windows)) {
+    Duration::from_secs(5)
+} else if cfg!(test) {
     Duration::from_secs(1)
 } else {
     Duration::from_secs(60)
@@ -75,20 +78,15 @@ impl From<std::io::Error> for FetchError {
 
 /// Downloads `expected` into `part`, continuing after the bytes already there, and checks
 /// it. `on_progress` receives the bytes present after each chunk. On success `part` holds
-/// exactly the expected file.
+/// exactly the expected file, and its metadata at the check is returned.
 pub async fn fetch(
     client: &Client,
     expected: Expected<'_>,
     part: &Path,
     cancel: &Cancel,
     on_progress: &mut dyn FnMut(u64),
-) -> Result<(), FetchError> {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(part)?;
+) -> Result<std::fs::Metadata, FetchError> {
+    let file = open_part(part)?;
     let mut have = file.metadata()?.len();
     if have > expected.bytes {
         file.set_len(0)?;
@@ -105,6 +103,24 @@ pub async fn fetch(
         download.receive(client, cancel, on_progress).await?;
     }
     download.finish(part)
+}
+
+/// Opens `part` for reading and writing, creating it if it is missing. Never through a
+/// link, and only a regular file: a pipe or anything else in its place is refused.
+fn open_part(part: &Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
+        options.custom_flags(flags.bits().cast_signed());
+    }
+    let file = options.open(part)?;
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("it is not a regular file"));
+    }
+    Ok(file)
 }
 
 /// A download in progress: the `.part` file and the hash of what it holds so far.
@@ -176,9 +192,9 @@ impl Download<'_> {
         Ok(())
     }
 
-    /// Checks size and SHA-256 and makes sure the file is on disk; deletes a file that
-    /// does not match.
-    fn finish(self, part: &Path) -> Result<(), FetchError> {
+    /// Checks size and SHA-256 and makes sure the file is on disk, then returns its
+    /// metadata; deletes a file that does not match.
+    fn finish(self, part: &Path) -> Result<std::fs::Metadata, FetchError> {
         let hash = self.hasher.hex();
         if self.have != self.expected.bytes || hash != self.expected.sha256 {
             drop(self.file);
@@ -186,7 +202,7 @@ impl Download<'_> {
             return Err(FetchError::Corrupt);
         }
         self.file.sync_all()?;
-        Ok(())
+        Ok(self.file.metadata()?)
     }
 }
 
@@ -265,7 +281,7 @@ mod tests {
         body: &[u8],
         part: &Path,
         cancel: &Cancel,
-    ) -> (Result<(), FetchError>, Vec<u64>) {
+    ) -> (Result<std::fs::Metadata, FetchError>, Vec<u64>) {
         let hash = sha256(body);
         let url = server.url();
         let expected = Expected {
@@ -278,6 +294,32 @@ mod tests {
             progress.push(n)
         }));
         (result, progress)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_the_parts_place_is_never_written_through() {
+        let body = content();
+        let server = Server::serving(body.clone());
+        let dir = TempFolder::new("fetch-link");
+        let target = dir.join("target");
+        std::fs::write(&target, "keep me").unwrap();
+        let part = dir.join("model.part");
+        std::os::unix::fs::symlink(&target, &part).unwrap();
+        let (result, _) = run(&server, &body, &part, &Cancel::default());
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"keep me");
+    }
+
+    #[test]
+    fn a_folder_in_the_parts_place_is_refused() {
+        let body = content();
+        let server = Server::serving(body.clone());
+        let dir = TempFolder::new("fetch-folder");
+        let part = dir.join("model.part");
+        std::fs::create_dir(&part).unwrap();
+        let (result, _) = run(&server, &body, &part, &Cancel::default());
+        assert!(result.is_err());
     }
 
     #[test]

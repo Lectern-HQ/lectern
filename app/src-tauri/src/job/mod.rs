@@ -416,9 +416,7 @@ fn keep_recording(
 
 #[cfg(test)]
 mod tests {
-    use super::view::JobState;
     use super::*;
-    use crate::licence::{self, Cover, renewal::Renewals};
     use crate::steps::transcribe::TranscribeError;
     use crate::system::models::Models;
     use parking_lot::Mutex;
@@ -510,6 +508,7 @@ mod tests {
 
     /// A login from Arc whose cookie file's path is added to `paths`, to check that it was
     /// deleted.
+    #[cfg(unix)]
     fn remembered_login(paths: &mut Vec<PathBuf>) -> Result<SiteLogin, SessionError> {
         let cookies = CookieFile::create(&[]).unwrap();
         paths.push(cookies.path().to_owned());
@@ -530,6 +529,7 @@ mod tests {
 
     /// A login whose cookie is `old` for the first `old_reads` reads, then `new`. Each
     /// cookie file's path is added to `paths`, to check that it was deleted.
+    #[cfg(unix)]
     fn login_saved_late(
         paths: &mut Vec<PathBuf>,
         old_reads: usize,
@@ -614,7 +614,9 @@ mod tests {
 
     #[cfg(unix)]
     mod with_fake_tools {
+        use super::super::view::JobState;
         use super::*;
+        use crate::licence::{self, Cover, renewal::Renewals};
         use crate::testing::{FakeTool, TempFolder};
 
         /// Fake yt-dlp, ffmpeg and whisper.cpp that work in `work`, named after `test` so
@@ -718,7 +720,7 @@ mod tests {
         }
 
         #[test]
-        fn a_recording_named_like_the_transcripts_own_file_is_a_warning_and_still_counted() {
+        fn a_recording_named_like_the_transcripts_own_file_is_refused_and_not_counted() {
             let work = TempFolder::new("job-clash");
             let (_fakes, tools) = fake_tools_leaving("job-clash", &work, "media.json");
             let out = work.join("out");
@@ -727,18 +729,9 @@ mod tests {
                 ..request(&work, &out)
             };
             let (result, calls) = run_counting(asked, &tools);
-            let transcript = result.unwrap();
-            assert_eq!(calls, [true]);
-            assert_eq!(transcript.media, None);
-            assert_eq!(transcript.warnings.len(), 1);
-            assert!(transcript.warnings[0].starts_with("The recording could not be kept: "));
-            let files = &transcript.files;
-            assert_eq!(save::read(files).unwrap().0, transcript.segments);
-            let about = save::about(&files.json).unwrap();
-            assert_eq!(
-                about.media, None,
-                "History does not name a missing recording"
-            );
+            assert_eq!(result.unwrap_err(), JobFailure::UnsupportedStream);
+            assert!(calls.is_empty());
+            assert!(!out.join("2026-10-14 Macro (1).json").exists());
         }
 
         #[test]

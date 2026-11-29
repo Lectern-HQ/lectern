@@ -45,13 +45,18 @@ static KEY_CHANGING: Mutex<()> = Mutex::new(());
 
 /// The public key the licence service signs with: `licence-key.public.txt`, 32 bytes in
 /// standard base64, the same file as in the licence service's repository.
-#[cfg(not(test))]
-fn public_key() -> Vec<u8> {
+fn built_in_public_key() -> Vec<u8> {
     use base64::Engine;
     let text = include_str!("../../licence-key.public.txt").trim();
     base64::engine::general_purpose::STANDARD
         .decode(text)
         .expect("licence-key.public.txt is base64, checked by a test")
+}
+
+/// The key keys are checked against: the built-in one (the tests use their own).
+#[cfg(not(test))]
+fn public_key() -> Vec<u8> {
+    built_in_public_key()
 }
 
 /// The tests' public key, so tests can make keys; the real one is checked by a test below.
@@ -447,12 +452,22 @@ mod tests {
 
     #[test]
     fn the_built_in_public_key_is_32_bytes_of_base64() {
+        assert_eq!(built_in_public_key().len(), 32);
+    }
+
+    /// A shipped app that took the tests' key, or the contract's throwaway one, would read
+    /// keys anyone can sign.
+    #[test]
+    fn the_built_in_public_key_is_not_a_test_key() {
         use base64::Engine;
-        let text = include_str!("../../licence-key.public.txt").trim();
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(text)
+        let contract: serde_json::Value =
+            serde_json::from_str(include_str!("contract.json")).unwrap();
+        let throwaway = base64::engine::general_purpose::STANDARD
+            .decode(contract["publicKey"].as_str().unwrap())
             .unwrap();
-        assert_eq!(bytes.len(), 32);
+        let shipped = built_in_public_key();
+        assert_ne!(shipped, key::tests::public_key());
+        assert_ne!(shipped, throwaway);
     }
 
     #[test]

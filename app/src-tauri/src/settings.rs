@@ -9,7 +9,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
 
 use crate::shared::is_offered_language;
-use crate::system::new_file;
+use crate::system::{new_file, own_dir};
 
 /// The settings file, in the app's data folder.
 #[cfg(not(test))]
@@ -37,6 +37,16 @@ const LICENCE_RECORD: &str = "licenceRecord";
 /// The start of the file's name written and removed to check that Lectern can write in a
 /// chosen folder; the rest of the name is random (see [`new_file::unguessable`]).
 const WRITE_CHECK: &str = ".lectern-write-check";
+/// Why a folder of another account is refused as the output folder.
+const ANOTHER_ACCOUNTS: &str =
+    "this folder belongs to another account on this Mac: choose a folder of your own";
+/// Why a folder every account may write in is refused as the output folder.
+#[cfg(unix)]
+const SHARED: &str =
+    "every account on this Mac can change this folder: choose a folder of your own";
+/// The mode bit that lets every account write in a folder.
+#[cfg(unix)]
+const EVERYONE_WRITES: u32 = 0o002;
 
 /// The browser the user chose, if any and if this version still knows it.
 pub fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
@@ -189,10 +199,26 @@ fn check_writable(folder: &Path) -> Result<(), String> {
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("the folder does not exist".into());
     }
+    check_not_shared(folder)?;
     let probe = folder.join(format!("{WRITE_CHECK}-{}", new_file::unguessable()));
     new_file::write(&probe, b"")
         .and_then(|()| std::fs::remove_file(&probe))
         .map_err(|e| format!("cannot write in this folder: {e}"))
+}
+
+/// Refuses `folder` when another account could plant links in it: it is another account's,
+/// or every account may write in it. Other systems check only the owner (Windows comes
+/// with #21).
+fn check_not_shared(folder: &Path) -> Result<(), String> {
+    let meta = std::fs::metadata(folder).map_err(|e| format!("cannot read this folder: {e}"))?;
+    if !own_dir::is_own_real_dir(&meta, own_dir::current_user()) {
+        return Err(ANOTHER_ACCOUNTS.into());
+    }
+    #[cfg(unix)]
+    if std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & EVERYONE_WRITES != 0 {
+        return Err(SHARED.into());
+    }
+    Ok(())
 }
 
 /// The settings file. In tests, each test thread has a file of its own in the temporary
@@ -331,6 +357,33 @@ pub mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_folder_every_account_can_write_in_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let app = app();
+        let folder = crate::testing::TempFolder::new("settings-shared");
+        std::fs::set_permissions(&*folder, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(
+            choose_output_folder(app.handle(), &folder).unwrap_err(),
+            SHARED
+        );
+        assert_eq!(output_folder(app.handle()), None, "nothing saved");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_of_another_account_is_refused() {
+        let app = app();
+        // The root folder is the system's own; a test run as that account has nothing to check.
+        if own_dir::current_user() != 0 {
+            assert_eq!(
+                choose_output_folder(app.handle(), Path::new("/")).unwrap_err(),
+                ANOTHER_ACCOUNTS
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn the_write_check_never_writes_through_a_planted_link() {
         let app = app();
         let folder = crate::testing::TempFolder::new("settings-link");
@@ -366,18 +419,19 @@ pub mod tests {
     fn each_folder_transcripts_were_saved_in_is_remembered_once_in_order() {
         let app = app();
         let handle = app.handle();
+        // Absolute on every system: `/one` has no drive on Windows.
+        let one = std::env::temp_dir().join("one");
+        let gone = std::env::temp_dir().join("two").join("gone");
         assert!(history_folders(handle).is_empty());
-        remember_history_folder(handle, Path::new("/one")).unwrap();
-        remember_history_folder(handle, Path::new("/two/gone")).unwrap();
-        remember_history_folder(handle, Path::new("/one")).unwrap();
-        assert_eq!(
-            history_folders(handle),
-            [Path::new("/one"), Path::new("/two/gone")]
-        );
+        remember_history_folder(handle, &one).unwrap();
+        remember_history_folder(handle, &gone).unwrap();
+        remember_history_folder(handle, &one).unwrap();
+        assert_eq!(history_folders(handle), [one.clone(), gone]);
         assert!(remember_history_folder(handle, Path::new("relative")).is_err());
         let store = handle.store(file()).unwrap();
-        store.set(HISTORY_FOLDERS, serde_json::json!(["/one", 4, "relative"]));
-        assert_eq!(history_folders(handle), [Path::new("/one")]);
+        let listed = serde_json::json!([one.to_str().unwrap(), 4, "relative"]);
+        store.set(HISTORY_FOLDERS, listed);
+        assert_eq!(history_folders(handle), [one]);
         store.set(HISTORY_FOLDERS, "not a list");
         assert!(history_folders(handle).is_empty());
     }

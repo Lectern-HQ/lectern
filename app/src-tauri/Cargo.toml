@@ -19,7 +19,8 @@ base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 # Free disk space, and the lock on the work folder while a job runs (system/work_lock.rs).
 fs4 = { version = "1.1.0", default-features = false, features = ["sync"] }
-lectern-cookie-reader = { git = "https://github.com/Lectern-HQ/lectern-cookie-reader", tag = "v0.5.1" }
+# Pinned by commit, so moving the tag cannot change what is built: v0.5.1.
+lectern-cookie-reader = { git = "https://github.com/Lectern-HQ/lectern-cookie-reader", rev = "12b9ea0e64597f0510688d8a6986fa73c93cd7af" }
 parking_lot = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

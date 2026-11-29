@@ -221,6 +221,14 @@ fn is_inside(file: &Path, dir: &Path) -> bool {
     file.starts_with(dir) && !file.components().any(|c| c == Component::ParentDir)
 }
 
+/// Whether `file` has the extension of a recording (`app/shared/recordings.json`). The
+/// site chooses it, and a kept recording keeps it, so nothing else is used.
+fn is_recording(file: &Path) -> bool {
+    file.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(crate::shared::is_recording_extension)
+}
+
 /// What a download leaves: the file, and the lecture's title if the site gives one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Downloaded {
@@ -331,8 +339,9 @@ pub fn run(
         .map(|t| t.trim().to_owned())
         .filter(|t| !t.is_empty() && t != "NA");
     match (finished.status.success(), done.filepath) {
-        (true, Some(file)) if is_inside(&file, target.work_dir) => Ok(Downloaded { file, title }),
-        (true, Some(_)) => Err(DownloadError::FileOutside),
+        (true, Some(file)) if !is_inside(&file, target.work_dir) => Err(DownloadError::FileOutside),
+        (true, Some(file)) if !is_recording(&file) => Err(DownloadError::UnsupportedStream),
+        (true, Some(file)) => Ok(Downloaded { file, title }),
         (true, None) => Err(DownloadError::NoFile),
         (false, _) => Err(
             site_reason(&finished.stderr_tail, &lecture_host(target.link))
@@ -403,6 +412,15 @@ mod tests {
         assert!(!is_inside(Path::new("/workshop/media.mp4"), work));
     }
 
+    #[test]
+    fn only_a_recordings_extension_is_accepted() {
+        assert!(is_recording(Path::new("/work/media.mp4")));
+        assert!(is_recording(Path::new("/work/media.M4A")));
+        assert!(!is_recording(Path::new("/work/media.command")));
+        assert!(!is_recording(Path::new("/work/media.app")));
+        assert!(!is_recording(Path::new("/work/media")));
+    }
+
     /// The arguments for the lecture the tests download into `/work`.
     fn test_arguments() -> Vec<String> {
         arguments(
@@ -422,7 +440,8 @@ mod tests {
         let args = test_arguments();
         let at = |flag: &str| value_of(&args, flag);
         assert_eq!(at("--cookies"), "/private/c.txt");
-        assert_eq!(at("-o"), "/work/media.%(ext)s");
+        let in_work = |name| Path::new("/work").join(name).display().to_string();
+        assert_eq!(at("-o"), in_work("media.%(ext)s"));
         assert_eq!(
             at("--format"),
             "bestaudio[protocol!*=rtmp]/best[protocol!*=rtmp]"
@@ -459,7 +478,10 @@ mod tests {
     fn arguments_give_yt_dlp_no_ffmpeg_so_it_never_hands_a_stream_to_one() {
         let args = test_arguments();
         let location = value_of(&args, "--ffmpeg-location");
-        assert_eq!(location, "/work/no-ffmpeg");
+        assert_eq!(
+            location,
+            Path::new("/work").join("no-ffmpeg").display().to_string()
+        );
         assert!(is_inside(Path::new(&location), Path::new("/work")));
         assert!(
             args.iter().position(|a| a == "--ffmpeg-location")
@@ -646,6 +668,20 @@ mod tests {
                 seen.iter().map(|p| p.downloaded_bytes).collect::<Vec<_>>(),
                 [50, 200]
             );
+        }
+
+        #[test]
+        fn a_file_without_a_recordings_extension_is_refused() {
+            let media = super::WORK_DIR.join("media.command");
+            let fake = FakeTool::new(
+                "ytdlp-command",
+                &format!(
+                    "echo 'lectern-done {{\"filepath\": \"{}\"}}'",
+                    media.display()
+                ),
+            );
+            let err = run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
+            assert_eq!(err, DownloadError::UnsupportedStream);
         }
 
         #[test]

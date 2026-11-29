@@ -103,8 +103,38 @@ fn matches_by(
     let stamp = Stamp::of(&meta);
     let turn = turn_of(path);
     let _hashing = turn.lock();
-    let found = remembered(path, stamp).or_else(|| hashed_now(path, &mut file, stamp, hash));
+    let found = remembered(path, stamp)
+        .filter(|_| TRUSTS_REMEMBERED)
+        .or_else(|| hashed_now(path, &mut file, stamp, hash));
     found.is_some_and(|found| found == sha256)
+}
+
+/// Remembers `sha256` as the hash of the file now at `path`, which a download checked
+/// when its metadata was `checked`, so a job right after the install does not read it
+/// again. Only if it is still that file, with nothing changed but its name (a rename
+/// changes only the time of the last change); otherwise it is hashed when next checked.
+pub(crate) fn remember_checked(path: &Path, checked: &Metadata, sha256: &str) {
+    let Ok(now) = open_regular(path).and_then(|file| file.metadata()) else {
+        return;
+    };
+    let now = Stamp::of(&now);
+    if now.is_renamed(&Stamp::of(checked)) {
+        HASHED
+            .lock()
+            .insert(path.to_path_buf(), (now, sha256.to_owned()));
+    }
+}
+
+impl Stamp {
+    /// Whether `self` is the file `before` describes, with only its name changed since.
+    fn is_renamed(&self, before: &Stamp) -> bool {
+        let renamed = Stamp {
+            #[cfg(unix)]
+            changed: self.changed,
+            ..*before
+        };
+        renamed == *self
+    }
 }
 
 /// The lock held while `path` is hashed.
@@ -148,6 +178,13 @@ fn open_regular(path: &Path) -> std::io::Result<File> {
     }
     options.open(path)
 }
+
+/// Whether [`matches`] trusts a remembered hash: only where the [`Stamp`] tells every
+/// version of a file apart. [`may_match`] always uses them, as a job checks again anyway.
+// shortcut: stable Rust gives no change time or file id on Windows, so a file rewritten with
+// its old size and modified time looks unchanged; there each full check reads the file
+// again. Upgrade with #104 (the file id and change time from the Windows API).
+const TRUSTS_REMEMBERED: bool = cfg!(unix);
 
 /// The hash remembered for `path`, if it was computed for the version `stamp` describes.
 fn remembered(path: &Path, stamp: Stamp) -> Option<String> {
@@ -213,7 +250,9 @@ mod tests {
         for check in checks {
             assert!(check.join().unwrap());
         }
-        assert_eq!(SLOW_HASHES.load(Ordering::SeqCst), 1);
+        // Where a remembered hash is not trusted, the second check waits, then reads too.
+        let reads = if TRUSTS_REMEMBERED { 1 } else { 2 };
+        assert_eq!(SLOW_HASHES.load(Ordering::SeqCst), reads);
     }
 
     #[test]
@@ -251,11 +290,50 @@ mod tests {
         assert!(may_match(&path, BODY.len() as u64, &hex_of(BODY)));
     }
 
+    /// A hash function that fails the test: the file must not be read.
+    fn never_hashed(_: &mut File, _: u64) -> Option<String> {
+        panic!("the file was read again")
+    }
+
+    #[test]
+    fn a_file_checked_by_its_download_is_not_read_again_once_renamed() {
+        let (dir, part) = file_with("checked", BODY);
+        let checked = std::fs::metadata(&part).unwrap();
+        let path = dir.join("model.final");
+        std::fs::rename(&part, &path).unwrap();
+        remember_checked(&path, &checked, &hex_of(BODY));
+        assert!(matches_by(
+            &path,
+            BODY.len() as u64,
+            &hex_of(BODY),
+            &never_hashed
+        ));
+    }
+
+    #[test]
+    fn another_file_in_the_checked_ones_place_is_not_remembered() {
+        let (dir, part) = file_with("swapped", BODY);
+        let checked = std::fs::metadata(&part).unwrap();
+        let path = dir.join("model.final");
+        std::fs::write(&path, b"a mode!").unwrap();
+        remember_checked(&path, &checked, &hex_of(BODY));
+        assert!(!matches(&path, BODY.len() as u64, &hex_of(BODY)));
+        remember_checked(&dir.join("gone"), &checked, &hex_of(BODY));
+    }
+
     #[test]
     fn a_file_changed_after_a_failed_hash_may_match_again() {
         let (_dir, path) = file_with("changed", b"another");
         assert!(!matches(&path, 7, &hex_of(BODY)));
         std::fs::write(&path, b"a model").unwrap();
+        // Dated later, as a real change is: Windows can give two quick writes one time.
+        let later = std::time::SystemTime::now() + Duration::from_secs(1);
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
         assert!(may_match(&path, 7, &hex_of(BODY)));
     }
 }
