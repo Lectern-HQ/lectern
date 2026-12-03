@@ -1,0 +1,124 @@
+name: macOS universal build
+
+# Builds the bundled tools (app/sidecars/build.mjs) and the app for Apple Silicon and Intel
+# as one universal app, signed ad hoc only (no Apple certificate is kept on GitHub), proves
+# both halves run, and keeps the app and its DMG as the run's artifact. scripts/release-macos.sh
+# takes them from the run of the commit it releases, then signs, notarizes and makes the
+# update on the release manager's Mac (docs/RELEASING.md). Runs only when started by hand:
+# the repository is private and macOS minutes count ten times.
+on:
+  workflow_dispatch:
+    inputs:
+      identity:
+        description: >-
+          The Developer ID Application identity the release is signed with, as in
+          "Developer ID Application: <Name> (<TEAMID>)". The app is built with it and installs
+          only updates of that team. Empty for a test build, which refuses updates.
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # The bundle of the universal build.
+  BUNDLE: app/src-tauri/target/universal-apple-darwin/release/bundle
+  # A small speech model for the timing below only (the app uses large-v3-turbo), pinned.
+  MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin
+  MODEL_SHA256: a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002
+
+jobs:
+  app:
+    name: macos-universal
+    # macOS 15 or later: only there does Rosetta run the AVX2 code of whisper.cpp's Intel half.
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # The release and both macOS targets rust-toolchain.toml pins.
+      - name: Rust
+        run: rustup toolchain install
+      # nasm assembles ffmpeg's Intel code; gpg checks yt-dlp's signed checksums.
+      - name: Build tools
+        run: brew install nasm gnupg
+      - name: Bundled tools
+        run: node app/sidecars/build.mjs
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Install
+        working-directory: app
+        run: npm ci
+      # The identity is only built in (system/signature.rs); the tools step above never sees
+      # it, so everything is signed ad hoc.
+      - name: Universal app
+        working-directory: app
+        env:
+          LECTERN_SIGN_IDENTITY: ${{ inputs.identity }}
+        run: >-
+          npx tauri build --target universal-apple-darwin --bundles app,dmg
+          --config src-tauri/binaries/release.conf.json -- --locked
+      - name: Both architectures in every program
+        run: |
+          app=$BUNDLE/macos/Lectern.app
+          echo '## Architectures (`lipo -archs`)' >>$GITHUB_STEP_SUMMARY
+          echo '```' >>$GITHUB_STEP_SUMMARY
+          find "$app/Contents" -type f | sort | while read -r file; do
+            file -b "$file" | grep -q '^Mach-O' || continue
+            archs=$(lipo -archs "$file")
+            echo "$archs  ${file#$app/Contents/}" | tee -a $GITHUB_STEP_SUMMARY
+            [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]] || { echo "::error::$file is $archs"; exit 1; }
+          done
+          echo '```' >>$GITHUB_STEP_SUMMARY
+      - name: Rosetta
+        run: softwareupdate --install-rosetta --agree-to-license
+      - name: Each tool starts as each architecture
+        run: |
+          app=$BUNDLE/macos/Lectern.app
+          for arch in arm64 x86_64; do
+            arch -$arch "$app/Contents/MacOS/ffmpeg" -hide_banner -version | head -1
+            arch -$arch "$app/Contents/Resources/yt-dlp/yt-dlp" --version
+            arch -$arch "$app/Contents/MacOS/whisper-cli" --version
+          done
+      - name: A short transcription as each architecture, timed
+        run: |
+          app=$BUNDLE/macos/Lectern.app
+          curl -sSfL --retry 3 -o model.bin "$MODEL_URL"
+          echo "$MODEL_SHA256  model.bin" | shasum -a 256 -c
+          say -o speech.wav --file-format=WAVE --data-format=LEI16@16000 \
+            "Today we look at how the heart moves blood through the body. The right side pumps blood to the lungs, where it takes up oxygen. The left side then pumps it to every other organ. Next week we will see how the valves keep it flowing one way."
+          seconds=$(afinfo speech.wav | sed -n 's/.*estimated duration: \([0-9.]*\).*/\1/p')
+          {
+            echo "## whisper-cli, ggml-base.en, ${seconds} s of speech made with \`say\`"
+            echo "GitHub's macOS runners have no usable GPU and the Intel half runs under Rosetta, so these times do not predict a real Intel Mac."
+            echo
+            echo '| Architecture | Seconds | Backend | Start of the transcript |'
+            echo '| --- | --- | --- | --- |'
+          } >>$GITHUB_STEP_SUMMARY
+          for arch in arm64 x86_64; do
+            /usr/bin/time -p arch -$arch "$app/Contents/MacOS/whisper-cli" -m model.bin -f speech.wav -l en -nt \
+              >text-$arch.txt 2>log-$arch.txt
+            cat text-$arch.txt
+            grep -i -E 'metal|gpu|backend' log-$arch.txt | head -10 || true
+            real=$(awk '/^real/ {print $2}' log-$arch.txt)
+            backend=$(grep -q 'ggml_metal_device_init' log-$arch.txt && echo Metal || echo CPU)
+            echo "| $arch | $real | $backend | $(tr -d '|\n' <text-$arch.txt | cut -c1-70) |" >>$GITHUB_STEP_SUMMARY
+            grep -q -i heart text-$arch.txt || { echo "::error::the $arch transcript lacks the words spoken"; exit 1; }
+          done
+      # ditto keeps the links and attributes in yt-dlp's folder, which the signature covers.
+      - name: Pack the app
+        run: |
+          mkdir out
+          ditto -c -k --keepParent "$BUNDLE/macos/Lectern.app" out/Lectern.app.zip
+          cp "$BUNDLE"/dmg/Lectern_*_universal.dmg out/Lectern_universal.dmg
+          ls -l out | tee -a $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lectern-macos-universal
+          path: out/
+          if-no-files-found: error

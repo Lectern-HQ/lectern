@@ -143,9 +143,9 @@ wait_live() {
 
 version=$1
 [[ -n $version ]] || fail "usage: publish-update.sh <version>"
-archive=$bundle/updates/Lectern_${version}_aarch64.app.tar.gz
+archive=$bundle/updates/Lectern_universal.app.tar.gz
 feed=$bundle/updates/latest.json
-dmg=$bundle/dmg/Lectern_${version}_aarch64.dmg
+dmg=$bundle/dmg/Lectern_universal.dmg
 check_built $version
 check_site
 release $version

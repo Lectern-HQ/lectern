@@ -28,9 +28,9 @@ jobs:
         working-directory: .
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # The release and components rust-toolchain.toml pins.
+      - name: Rust
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri

@@ -1,27 +1,43 @@
 #!/bin/zsh
-# Builds, signs and notarizes the macOS DMG in one step, then checks it as a tester's Mac
-# would. No password is typed or kept in the environment: notarization uses the Keychain
-# profile made once with
+# Makes the universal macOS DMG of the commit checked out, then checks it as a tester's Mac
+# would. The app is built on GitHub (.github/workflows/macos-universal.yml, unsigned): the
+# script takes it from the successful run of exactly this commit, starting one if there is
+# none, then signs it here with the Developer ID, puts it in the run's DMG, and has Apple
+# notarize the DMG. No password is typed or kept in the environment: notarization uses the
+# Keychain profile made once with
 #   xcrun notarytool store-credentials lectern-notary --apple-id <Apple ID> --team-id <TEAMID>
 # The signing identity is the one Developer ID Application certificate in the keychain, or
-# LECTERN_SIGN_IDENTITY. With --no-build, only the DMG already built is notarized and checked.
+# LECTERN_SIGN_IDENTITY. With --no-build, only the DMG already made is notarized and checked.
 # When the update key exists (~/.tauri/lectern-updater.key, or LECTERN_UPDATE_KEY), the script
 # also packs and signs the update archive and writes latest.json in bundle/updates. The key's
 # password is read from the login Keychain item lectern-updater-key, or asked once if it is not
-# there. The build never sees the key or its password: only the signing step gets them.
-# scripts/publish-update.sh then publishes them.
+# there. Only the signing step gets the key or its password. scripts/publish-update.sh then
+# publishes them.
 set -e
 root=${0:A:h:h}
 profile=${LECTERN_NOTARY_PROFILE:-lectern-notary}
 bundle=$root/app/src-tauri/target/release/bundle
 update_key=${LECTERN_UPDATE_KEY:-$HOME/.tauri/lectern-updater.key}
 site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
+app_repo=${LECTERN_APP_REPO:-Lectern-HQ/lectern}
 tauri=$root/app/node_modules/.bin/tauri
-# Removed from the build's environment: Tauri notarizes when Apple's credentials are set (the
-# DMG is notarized below instead, app included), and no build step may see the update key.
+# The workflow that builds the universal app, and the name of the artifact it keeps.
+workflow=macos-universal.yml
+artifact=lectern-macos-universal
+# The app as signed here, and the DMG made of it (no version in its name: the version is in
+# the release's tag and link).
+app=$bundle/macos/Lectern.app
+dmg=$bundle/dmg/Lectern_universal.dmg
+# How long to wait for a run started here to show up: tries, seconds apart.
+run_tries=60
+run_seconds=5
+# Removed from the environment of npm and of the signing of the app: no step but the update's
+# signing may see the update key, nor Apple's credentials.
 build_hidden=(APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
   TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   TAURI_PRIVATE_KEY TAURI_PRIVATE_KEY_PATH TAURI_PRIVATE_KEY_PASSWORD)
+hide=()
+for name in $build_hidden; do hide+=(-u $name); done
 
 fail() { print -u2 "release: $1"; exit 1; }
 
@@ -48,14 +64,85 @@ requirement() {
   print -r -- "identifier \"$id\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$1\""
 }
 
-# Installs the locked dependencies, then builds the tools and the app (cargo --locked), signed
-# with identity $1, all without the variables in build_hidden.
+# The id of the newest successful run of the workflow for commit $1, or nothing.
+successful_run() {
+  gh run list -R $app_repo --workflow $workflow --commit $1 --status success --limit 1 \
+    --json databaseId --jq '.[0].databaseId // ""'
+}
+
+# The id of the newest run of the workflow started by hand for commit $1, or 0.
+newest_run() {
+  gh run list -R $app_repo --workflow $workflow --commit $1 --event workflow_dispatch --limit 1 \
+    --json databaseId --jq '.[0].databaseId // 0'
+}
+
+# Starts the workflow on branch $2 for identity $3 and waits until its run for commit $1 ends,
+# which sets run_id. Fails if the run does not start or fails.
+start_run() {
+  local before=$(newest_run $1)
+  gh workflow run $workflow -R $app_repo --ref $2 -f identity=$3
+  repeat $run_tries; do
+    run_id=$(newest_run $1)
+    (( run_id != before )) && break
+    sleep $run_seconds
+  done
+  (( run_id != before )) || fail "no run of $workflow started for $1"
+  print "Building on GitHub: https://github.com/$app_repo/actions/runs/$run_id"
+  gh run watch $run_id -R $app_repo --exit-status >/dev/null ||
+    fail "run $run_id failed: gh run view $run_id -R $app_repo --log-failed"
+}
+
+# Takes the app and its DMG from the workflow's successful run for the commit checked out,
+# starting one for identity $1 if there is none, into bundle/macos and bundle/dmg/unsigned.dmg.
+# Refuses a run of another commit, and an app not built with identity $1 (it would refuse
+# every update: system/signature.rs).
+fetch_app() {
+  [[ -z $(git -C $root status --porcelain) ]] || fail "$root has changes not committed"
+  local commit=$(git -C $root rev-parse HEAD) branch=$(git -C $root branch --show-current)
+  [[ -n $branch ]] || fail "$root is on no branch: switch to the branch to release"
+  run_id=$(successful_run $commit)
+  [[ -n $run_id ]] || start_run $commit $branch $1
+  local built=$(gh run view $run_id -R $app_repo --json headSha --jq .headSha)
+  [[ $built == $commit ]] || fail "run $run_id built $built, not $commit"
+  local download=$(mktemp -d)
+  gh run download $run_id -R $app_repo -n $artifact -D $download
+  rm -rf $bundle/macos $bundle/dmg && mkdir -p $bundle/macos $bundle/dmg
+  ditto -x -k $download/Lectern.app.zip $bundle/macos
+  mv $download/Lectern_universal.dmg $bundle/dmg/unsigned.dmg
+  rm -rf $download
+  local program=$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw $app/Contents/Info.plist)
+  grep -q -a -F -- $1 $program || fail "run $run_id built the app without the identity $1: start a new run:
+  gh workflow run $workflow -R $app_repo --ref $branch -f identity=\"$1\""
+}
+
+# Signs the app taken from the run, every program in it, with identity $1 and the hardened
+# runtime, as Tauri signs the app it builds (app/sidecars/build.mjs sign). The extended
+# attributes a download may add are removed first: codesign refuses a bundle with them.
+sign_app() {
+  xattr -cr $app
+  env $hide LECTERN_SIGN_IDENTITY=$1 node $root/app/sidecars/build.mjs sign $app
+}
+
+# Makes the DMG from the run's (Tauri's volume icon and Applications link) with the signed app
+# in place of the one inside: a sparse copy, so the signed app fits, then compressed as Tauri
+# compresses it.
+make_dmg() {
+  local work=$(mktemp -d) mount=$(mktemp -d) unsigned=$bundle/dmg/unsigned.dmg
+  hdiutil convert -quiet $unsigned -format UDSP -o $work/dmg.sparseimage
+  hdiutil resize -quiet -size 4g $work/dmg.sparseimage
+  hdiutil attach -quiet -nobrowse -mountpoint $mount $work/dmg.sparseimage
+  { rm -rf $mount/Lectern.app && ditto $app $mount/Lectern.app } always { hdiutil detach -quiet $mount }
+  hdiutil convert -quiet $work/dmg.sparseimage -format UDZO -imagekey zlib-level=9 -o $dmg
+  rm -rf $work $unsigned
+}
+
+# Takes the app built on GitHub for the commit checked out and makes the DMG with it signed
+# by identity $1, after installing the locked npm dependencies (Tauri's signer is one).
 build() {
-  cd $root/app
-  local hide=()
-  for name in $build_hidden; do hide+=(-u $name); done
-  env $hide npm ci
-  env $hide LECTERN_SIGN_IDENTITY=$1 npm run dmg
+  (cd $root/app && env $hide npm ci)
+  fetch_app $1
+  sign_app $1
+  make_dmg
 }
 
 # Reads the update key's password into update_password, a shell variable that is not exported,
@@ -67,7 +154,7 @@ read_update_key() {
   signing=1
 }
 
-# Packs the app just built into bundle/macos/Lectern.app.tar.gz and signs it for version $1,
+# Packs the app just signed into bundle/macos/Lectern.app.tar.gz and signs it for version $1,
 # which writes Lectern.app.tar.gz.sig. Only this step is given the key (by its path) and its
 # password. The archive holds Lectern.app at its top, as the updater expects, with no extended
 # attributes and no AppleDouble files (COPYFILE_DISABLE), which would break the app's signature
@@ -88,7 +175,7 @@ sign_update() {
 make_feed() {
   local archive=$bundle/macos/Lectern.app.tar.gz out=$bundle/updates
   [[ -f $archive.sig ]] || fail "the update archive in $bundle/macos has no signature"
-  local name=Lectern_$1_aarch64.app.tar.gz
+  local name=Lectern_universal.app.tar.gz
   local url=https://github.com/$site_repo/releases/download/v$1/$name
   mkdir -p $out && cp $archive $out/$name
   # Written beside latest.json and moved over it once complete, so a failed run never
@@ -163,15 +250,14 @@ check_app() {
 
 who=$(identity)
 team_of $who >/dev/null
+# The version, from the one place the app's bundle takes it from.
+version=$(node -p "require('$root/app/src-tauri/tauri.conf.json').version")
 [[ $1 == --no-build ]] || { read_update_key; build $who }
-dmgs=($bundle/dmg/Lectern_*_aarch64.dmg(N))
-(( ${#dmgs} == 1 )) || fail "expected one DMG in $bundle/dmg, found ${#dmgs}"
-dmg_name=${dmgs[1]:t}
-version=${${dmg_name#Lectern_}%_aarch64.dmg}
-# Only the app this run built is signed as an update, before the wait for Apple, so a wrong
+[[ -f $dmg ]] || fail "$dmg is missing: run without --no-build"
+# Only the app this run signed is signed as an update, before the wait for Apple, so a wrong
 # password shows at once. With --no-build, the app may be of another version: no update.
 if [[ -n $signing ]]; then sign_update $version; fi
-notarize $dmgs[1] $who
-check $dmgs[1] $who
-if [[ -n $signing ]]; then make_feed $version $who $dmgs[1]; fi
-print "Ready to publish: $dmgs[1]"
+notarize $dmg $who
+check $dmg $who
+if [[ -n $signing ]]; then make_feed $version $who $dmg; fi
+print "Ready to publish: $dmg"

@@ -5,7 +5,8 @@
 //   node scripts/release-version.mjs feed <latest.json> <version> <DMG SHA-256>   prints dmg_url
 // `compare` refuses a version that is not X.Y.Z or is older than the current one. `bump`
 // sets the version in the app's four version files and releases the changelog's [Unreleased]
-// section as that version. `feed` refuses a feed that names another version or DMG.
+// section as that version. `feed` refuses a feed that names another version or DMG, or does
+// not offer the update to both kinds of Mac.
 // Tested by scripts/release-version.test.mjs.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,8 +26,11 @@ const JSON_VERSION = /("version": ")[^"]*(")/g;
 const CARGO_VERSION = /^(\[package\]\n(?:(?!\[).*\n)*?version = ")[^"]*(")/m;
 /** The changelog's link for [Unreleased]: the previous version, compared with HEAD. */
 const UNRELEASED_LINK = /^\[Unreleased\]: (.*)\/compare\/v([^.\s]+\.[^.\s]+\.[^.\s]+)\.\.\.HEAD$/m;
-/** The updater's name for the one platform there is a build for. */
-const PLATFORM = "darwin-aarch64";
+/**
+ * The updater's names for the Macs the one universal archive is for: Apple Silicon first, the
+ * platform whose DMG fields the website reads, then Intel.
+ */
+export const PLATFORMS = ["darwin-aarch64", "darwin-x86_64"];
 
 /** Throws `message` as the error the command line prints. */
 function fail(message) {
@@ -112,10 +116,15 @@ export function bump(root, version, day) {
   files.forEach(([path, text]) => writeFileSync(path, text));
 }
 
-/** The DMG's link in `feed` (latest.json, parsed); throws unless it names `version` and the DMG's `sha256`. */
+/**
+ * The DMG's link in `feed` (latest.json, parsed); throws unless it names `version` and the
+ * DMG's `sha256`, and offers the same archive on every platform of PLATFORMS.
+ */
 export function checkFeed(feed, version, sha256) {
   if (feed?.version !== version) fail(`the feed names ${feed?.version ?? "no version"}, not ${version}`);
-  const platform = feed.platforms?.[PLATFORM] ?? {};
+  const platform = feed.platforms?.[PLATFORMS[0]] ?? {};
+  const missing = PLATFORMS.filter((name) => !feed.platforms?.[name]?.url || feed.platforms[name].url !== platform.url);
+  if (missing.length) fail(`the feed does not offer the archive to ${missing.join(", ")}`);
   if (platform.dmg_sha256 !== sha256) {
     fail(`the feed gives the DMG's SHA-256 as ${platform.dmg_sha256 ?? "nothing"}, not ${sha256}`);
   }
