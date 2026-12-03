@@ -1,6 +1,7 @@
 //! Logging in to a lecture's site inside Lectern, and signing out of it (`in_app_login`).
 
 use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use tauri::webview::PageLoadEvent;
@@ -10,13 +11,17 @@ use tauri::{
 
 use super::in_background;
 use crate::browsers;
-use crate::in_app_login::{self, CookieStore, InsideBefore, LOGIN_WINDOW, OFFERED, ReturnWatch};
+use crate::in_app_login::{self, CookieStore, InsideBefore, LOGIN_WINDOW, ReturnWatch};
 use crate::settings;
 use crate::steps::session::site_of;
 use crate::window::MAIN;
 
-/// Why a login inside is refused where it is not offered.
-const NOT_OFFERED: &str = "logging in inside the app is offered on Windows only";
+/// How often a sign out checks that the store is empty: the webview clears it in the
+/// background (WKWebView and WebView2 alike).
+const CLEARED_POLL: Duration = Duration::from_millis(100);
+/// How many checks a sign out waits for at most, about two seconds, before the login line
+/// is checked again either way.
+const CLEARED_CHECKS: u32 = 20;
 /// Why the login cannot be read once the main window is gone.
 const NO_WINDOW: &str = "the app's window is closed";
 
@@ -27,9 +32,6 @@ const NO_WINDOW: &str = "the app's window is closed";
 /// false.
 #[tauri::command]
 pub async fn log_in_inside<R: Runtime>(app: AppHandle<R>, link: String) -> Result<bool, String> {
-    if !OFFERED {
-        return Err(NOT_OFFERED.into());
-    }
     let Some(closed) = open(&app, &link)? else {
         return Ok(false);
     };
@@ -39,19 +41,32 @@ pub async fn log_in_inside<R: Runtime>(app: AppHandle<R>, link: String) -> Resul
 }
 
 /// Forgets every login made inside Lectern: clears its webview store, which only the login
-/// window fills (the app's own window keeps nothing there).
+/// window fills (the app's own window keeps nothing there), and waits until it is empty, so
+/// the login line checked next no longer finds the login.
 #[tauri::command]
 pub async fn sign_out_inside<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    if !OFFERED {
-        return Err(NOT_OFFERED.into());
-    }
     let main = main_window(&app)?;
-    in_background(move || main.clear_all_browsing_data().map_err(|e| e.to_string())).await?
+    in_background(move || {
+        main.clear_all_browsing_data().map_err(|e| e.to_string())?;
+        wait_until_empty(|| main.cookies().map(|c| c.is_empty()).unwrap_or(true));
+        Ok(())
+    })
+    .await?
+}
+
+/// Checks `empty` every [`CLEARED_POLL`] until it is true, at most [`CLEARED_CHECKS`] times.
+fn wait_until_empty(empty: impl Fn() -> bool) {
+    for _ in 0..CLEARED_CHECKS {
+        if empty() {
+            return;
+        }
+        std::thread::sleep(CLEARED_POLL);
+    }
 }
 
 /// How the login made inside Lectern stands before any link is pasted, for the chosen
-/// browser or else the best guess ([`in_app_login::before_link`]); none where it is not
-/// offered or the browser's login is read.
+/// browser or else the best guess ([`in_app_login::before_link`]); none where the browser's
+/// login is read, or once the app's window is gone.
 #[tauri::command]
 pub async fn login_before<R: Runtime>(app: AppHandle<R>) -> Result<Option<InsideBefore>, String> {
     let Some(store) = store(&app) else {
@@ -69,11 +84,11 @@ pub async fn login_before<R: Runtime>(app: AppHandle<R>) -> Result<Option<Inside
     .await
 }
 
-/// Lectern's own cookie store, read through its main window, where the login inside is
-/// offered; `None` elsewhere, so the browser's login is read as before there.
+/// Lectern's own cookie store, read through its main window; `None` once that window is
+/// gone, so the browser's login is read alone then.
 pub(super) fn store<R: Runtime>(app: &AppHandle<R>) -> Option<Box<dyn CookieStore>> {
     let main = app.get_webview_window(MAIN)?;
-    OFFERED.then(|| Box::new(main) as Box<dyn CookieStore>)
+    Some(Box::new(main))
 }
 
 /// The app's own window, whose webview shares the login window's store.
@@ -139,9 +154,8 @@ mod tests {
         use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
         use tauri::webview::InvokeRequest;
         let app = mock_builder()
-            .manage(crate::drops::Drops::default())
             .invoke_handler(tauri::generate_handler![
-                crate::commands::drops::forget_dropped
+                crate::commands::platform::platform
             ])
             .build(mock_context(noop_assets()))
             .unwrap();
@@ -152,7 +166,7 @@ mod tests {
             get_ipc_response(
                 &window,
                 InvokeRequest {
-                    cmd: "forget_dropped".into(),
+                    cmd: "platform".into(),
                     callback: tauri::ipc::CallbackFn(0),
                     error: tauri::ipc::CallbackFn(1),
                     url: url.parse().unwrap(),
@@ -173,27 +187,35 @@ mod tests {
     }
 
     #[test]
-    fn the_commands_are_refused_where_not_offered_and_need_the_main_window() {
+    fn the_commands_need_the_main_window() {
         let app = crate::settings::tests::app();
         let handle = app.handle().clone();
-        let link = "https://a.ch/1".to_owned();
-        if OFFERED {
-            assert_eq!(
-                tauri::async_runtime::block_on(sign_out_inside(handle.clone())),
-                Err(NO_WINDOW.into())
-            );
-        } else {
-            assert_eq!(
-                tauri::async_runtime::block_on(log_in_inside(handle.clone(), link)),
-                Err(NOT_OFFERED.into())
-            );
-            assert_eq!(
-                tauri::async_runtime::block_on(sign_out_inside(handle.clone())),
-                Err(NOT_OFFERED.into())
-            );
-        }
+        assert_eq!(
+            tauri::async_runtime::block_on(sign_out_inside(handle.clone())),
+            Err(NO_WINDOW.into())
+        );
         assert_eq!(main_window(&handle).err(), Some(NO_WINDOW.into()));
         let before = tauri::async_runtime::block_on(login_before(handle.clone()));
         assert_eq!(before, Ok(None), "no store to say anything from");
+    }
+
+    #[test]
+    fn a_sign_out_waits_until_the_store_is_empty_but_not_forever() {
+        let checks = std::cell::Cell::new(0);
+        wait_until_empty(|| {
+            checks.set(checks.get() + 1);
+            checks.get() == 3
+        });
+        assert_eq!(checks.get(), 3, "stops once empty");
+        checks.set(0);
+        wait_until_empty(|| {
+            checks.set(checks.get() + 1);
+            false
+        });
+        assert_eq!(
+            checks.get(),
+            CLEARED_CHECKS,
+            "gives up after the last check"
+        );
     }
 }

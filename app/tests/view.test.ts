@@ -41,9 +41,7 @@ describe("the job state from Rust", () => {
     expect(stepOf(viewAt("login", "done", browser), "login")?.detail).toBe("Dia, mediaserver.unige.ch");
     const inside = { kind: "login", browser: null, host: "mediaserver.unige.ch", inside: true } as const;
     expect(stepOf(viewAt("login", "running", inside), "login")?.detail).toBe("Lectern login, mediaserver.unige.ch");
-    const file = { kind: "login", browser: null, host: "mediaserver.unige.ch" } as const;
-    expect(stepOf(viewAt("login", "running", file), "login")?.detail).toBe("Checking the cookies.txt…");
-    expect(stepOf(viewAt("login", "done", file), "login")?.detail).toBe("cookies.txt, mediaserver.unige.ch");
+    expect(stepOf(viewAt("login", "done", inside), "login")?.detail).toBe("Lectern login, mediaserver.unige.ch");
   });
 
   it("says what a finished step counted and how long it took", () => {

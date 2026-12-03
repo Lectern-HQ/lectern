@@ -1,23 +1,23 @@
-//! Logging in to a lecture's site inside Lectern, on Windows, instead of reading a Chromium
-//! browser's login: those keep it to themselves (app-bound encryption) or lock it while open.
-//! The rule is [`replaces`], decided from the browser's engine in the cookie reader's catalog,
-//! never from a browser's name. Lectern opens the site in a window of its own, the user logs
-//! in there, and the job reads that window's cookies for the lecture's site only, from
-//! Lectern's own webview store. Nothing of the user's browser is read
-//! (docs/decisions/0011-log-in-inside-when-the-browser-keeps-its-login.md).
+//! Logging in to a lecture's site inside Lectern when the browser's login cannot be used.
+//! The rule, in one place for both systems: [`replaces`] says when the browser is not read at
+//! all (on Windows, a Chromium browser, decided from its engine in the cookie reader's
+//! catalog, never from its name), and [`gives_way`] when a browser read that failed is
+//! replaced (any failure, on both systems). Lectern opens the site in a window of its own, the user
+//! logs in there, and the job reads that window's cookies for the lecture's site only, from
+//! Lectern's own webview store (docs/decisions/0011 and 0012).
 
 use lectern_cookie_reader::{Browser, Cookie, Engine, SecretValue};
 use tauri::webview::Cookie as WebCookie;
 use tauri::{Runtime, Url, WebviewWindow};
 
 use crate::steps::session::{
-    self, Inside, LinkCheck, LoginSource, LoginStatus, Reading, Refusal, SessionError, SiteLogin,
-    site_of,
+    self, Inside, LinkCheck, LoginSource, LoginStatus, Reading, SessionError, SiteLogin, site_of,
 };
 
-/// Whether the login inside Lectern is offered: on Windows, where Chromium browsers keep
-/// their login to themselves.
-pub const OFFERED: bool = cfg!(windows);
+/// Whether the app runs on Windows, where Chromium browsers keep their login to themselves;
+/// else on macOS, where every browser is read first. The rule's functions take it, so the
+/// tests check both systems on either.
+const ON_WINDOWS: bool = cfg!(windows);
 
 /// The login window's label. No capability names it, so the site it shows cannot call any
 /// of the app's commands.
@@ -31,21 +31,64 @@ pub trait CookieStore: Send + Sync {
 
 impl<R: Runtime> CookieStore for WebviewWindow<R> {
     fn cookies_for(&self, link: Url) -> Result<Vec<WebCookie<'static>>, String> {
-        // Called off the main thread only: on Windows it waits for the webview there.
-        self.cookies_for_url(link).map_err(|e| e.to_string())
+        // Called off the main thread only: the webview answers there. WKWebView's own
+        // `cookies_for_url` keeps only the cookies set for the link's exact host, which loses
+        // a parent domain's login (`.unige.ch`), so on macOS every cookie is read and sorted.
+        let cookies = if ON_WINDOWS {
+            self.cookies_for_url(link.clone())
+        } else {
+            self.cookies()
+        };
+        Ok(sent_to(cookies.map_err(|e| e.to_string())?, &link))
     }
 }
 
-/// The rule, in one place: whether the login made inside Lectern replaces the login of the
-/// browser `uses` (`None` when no browser's login can be used), where a store is offered.
-/// Every Chromium browser is replaced; the Firefox family is read as everywhere.
+/// The cookies of `all` a browser sends to `link`: set for its host or a parent domain of
+/// it, and a secure one only over https.
+/// shortcut: ignores each cookie's path, as the job's cookie file is for one link anyway;
+/// check the path too if a site keeps two logins on one host.
+fn sent_to(all: Vec<WebCookie<'static>>, link: &Url) -> Vec<WebCookie<'static>> {
+    let host = link.host_str().unwrap_or_default();
+    let https = link.scheme() == "https";
+    all.into_iter()
+        .filter(|cookie| {
+            let domain = cookie.domain().unwrap_or(host);
+            let on_site = host == domain || host.ends_with(&format!(".{domain}"));
+            on_site && (https || !cookie.secure().unwrap_or(false))
+        })
+        .collect()
+}
+
+/// The rule, first part: whether the login made inside Lectern replaces the login of the
+/// browser `uses` (`None` when no browser's login can be used) without reading it.
 pub fn replaces(uses: Option<Browser>) -> bool {
-    uses.is_none_or(|browser| matches!(browser.engine(), Engine::Chromium))
+    replaces_on(ON_WINDOWS, uses)
+}
+
+/// [`replaces`] on Windows (`windows`) or macOS: always when no browser's login can be used;
+/// on Windows also for every Chromium browser, while the Firefox family is read. On macOS
+/// every browser is read first.
+fn replaces_on(windows: bool, uses: Option<Browser>) -> bool {
+    uses.is_none_or(|browser| windows && matches!(browser.engine(), Engine::Chromium))
+}
+
+/// The rule, second part: whether a browser read that failed with `error` gives way to the
+/// login made inside Lectern. Any failure to read it does, on both systems: a refusal (the
+/// Keychain, Full Disk Access, app-bound encryption, an open browser), no login, or a
+/// browser that cannot be read. So every failure that offers to log in inside finds that
+/// login on Retry. A link that cannot be used never does.
+fn gives_way(error: &SessionError) -> bool {
+    match error {
+        SessionError::Refused { .. }
+        | SessionError::NotLoggedIn { .. }
+        | SessionError::Cookies(_) => true,
+        SessionError::InvalidLink(_) | SessionError::NotLoggedInInside { .. } => false,
+    }
 }
 
 /// `check` with how the login inside stands, where it replaces the browser's: signed in when
-/// `store` has a login for the site, else offered. Unchanged without `store` (where not
-/// offered) or for a browser that is read.
+/// `store` has a login for the site, else offered. Unchanged without `store` (the app's
+/// window is gone) or for a browser that is read.
 pub fn with_inside(check: LinkCheck, link: &str, store: Option<&dyn CookieStore>) -> LinkCheck {
     let (LinkCheck::Usable(status), Some(store)) = (&check, store) else {
         return check;
@@ -102,7 +145,8 @@ pub fn before_link(
 
 /// The login a job for `link` uses, with the browser `chosen`: the one made inside Lectern
 /// where it replaces the browser's ([`replaces`]), else the browser's, itself replaced when
-/// that browser refuses ([`instead_of`]). Without `store` (where not offered), the browser's.
+/// reading it fails ([`gives_way`], [`instead_of`]). Without `store` (the app's window is
+/// gone), the browser's.
 pub fn job_login(
     link: &str,
     chosen: Option<Browser>,
@@ -117,26 +161,35 @@ pub fn job_login(
         return inside_login(store, link, uses.map(|b| b.name().to_owned()), reading);
     }
     match session::cookie_file_for(link, chosen, reading) {
-        Err(error) => instead_of(error, link, store, reading),
+        Err(error) if gives_way(&error) => instead_of(
+            error,
+            link,
+            store,
+            uses.map(|b| b.name().to_owned()),
+            reading,
+        ),
         read => read,
     }
 }
 
-/// The login made inside Lectern for `link`, instead of a browser's that failed with
-/// `error`: only when the browser keeps its login to itself or is open and locks it. Any
-/// other error is returned as it is.
+/// The login made inside Lectern for `link`, instead of the login of the browser `uses`
+/// that failed with `error`. Without one, `error` stays, as its failure says what to change
+/// and offers to log in inside; only a failure without such advice (`Cookies`) becomes the
+/// offer to log in inside.
 fn instead_of(
     error: SessionError,
     link: &str,
     store: &dyn CookieStore,
+    uses: Option<String>,
     reading: Reading,
 ) -> Result<SiteLogin, SessionError> {
-    match error {
-        SessionError::Refused {
-            browser,
-            refusal: Refusal::AppBound | Refusal::BrowserOpen,
-        } => inside_login(store, link, Some(browser), reading),
-        other => Err(other),
+    match (inside_login(store, link, uses, reading), error) {
+        (Err(SessionError::NotLoggedInInside { browser }), SessionError::Cookies(reason)) => {
+            eprintln!("The browser's login could not be read: {reason}");
+            Err(SessionError::NotLoggedInInside { browser })
+        }
+        (Err(SessionError::NotLoggedInInside { .. }), error) => Err(error),
+        (inside, _) => inside,
     }
 }
 
@@ -157,8 +210,8 @@ fn inside_login(
     SiteLogin::from_cookies(&cookies, LoginSource::Inside)
 }
 
-/// Whether `store` holds a login for the site of `link`: an unexpired cookie for it, the
-/// same check as for a browser's login and a dropped `cookies.txt`.
+/// Whether `store` holds a login for the site of `link`: a cookie sent to it, the same check
+/// as for a browser's login.
 pub fn has_login(store: &dyn CookieStore, link: &str) -> Result<bool, SessionError> {
     let host = site_of(link)?;
     Ok(!site_cookies(store, link, &host)?.is_empty())
@@ -228,8 +281,10 @@ impl ReturnWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::steps::session::Refusal;
 
-    /// A store with one cookie for `.unige.ch`, or none, or one that fails.
+    /// A store with a host-only cookie and one for `.no-such-site.invalid`, or none, or one
+    /// that fails.
     struct FakeStore(Result<Vec<WebCookie<'static>>, String>);
 
     impl CookieStore for FakeStore {
@@ -242,21 +297,28 @@ mod tests {
         }
     }
 
-    /// A lecture link.
-    const LINK: &str = "https://mediaserver.unige.ch/play/1";
+    /// A lecture link on a site no browser is logged in to, so no test reads a real login.
+    const LINK: &str = "https://media.no-such-site.invalid/play/1";
+    /// The site of [`LINK`].
+    const HOST: &str = "media.no-such-site.invalid";
+
+    /// A cookie parsed from `text`.
+    fn cookie(text: &str) -> WebCookie<'static> {
+        WebCookie::parse(text.to_owned()).unwrap()
+    }
 
     /// A store logged in to the site, with a host-only cookie and a domain cookie.
     fn logged_in() -> FakeStore {
-        let domain = WebCookie::parse(
-            "shib=fake-value; Domain=.unige.ch; Path=/; Secure; HttpOnly; \
+        let domain = cookie(
+            "shib=fake-value; Domain=.no-such-site.invalid; Path=/; Secure; HttpOnly; \
              Expires=Wed, 21 Oct 2099 07:28:00 GMT",
-        )
-        .unwrap()
-        .into_owned();
-        FakeStore(Ok(vec![
-            WebCookie::new("mediaserver_session", "fake"),
-            domain,
-        ]))
+        );
+        FakeStore(Ok(vec![WebCookie::new("media_session", "fake"), domain]))
+    }
+
+    /// An empty store.
+    fn empty() -> FakeStore {
+        FakeStore(Ok(Vec::new()))
     }
 
     /// The refusal of `browser` for `refusal`.
@@ -272,101 +334,158 @@ mod tests {
         Some(Browser::by_id(id).unwrap())
     }
 
+    /// A browser choice the login inside replaces on this system without reading it:
+    /// Google Chrome on Windows; on macOS none chosen, for a site no browser is logged in to.
+    fn replaced() -> Option<Browser> {
+        if ON_WINDOWS { browser("chrome") } else { None }
+    }
+
     /// The names of the cookies in `login`'s file for the lecture's site.
     fn written(login: &SiteLogin) -> Vec<String> {
         let text = std::fs::read_to_string(login.cookies.path()).unwrap();
-        let read_back =
-            lectern_cookie_reader::cookies_from_netscape(&text, "mediaserver.unige.ch").unwrap();
+        let read_back = lectern_cookie_reader::cookies_from_netscape(&text, HOST).unwrap();
         assert!(read_back.iter().all(|c| c.secure), "sent over https only");
         read_back.into_iter().map(|c| c.name).collect()
     }
 
     #[test]
-    fn every_chromium_browser_is_replaced_and_the_firefox_family_is_read() {
+    fn on_windows_every_chromium_browser_is_replaced_and_on_macos_every_browser_is_read() {
         for id in ["chrome", "edge", "dia", "arc", "brave"] {
-            assert!(replaces(browser(id)), "{id}");
+            assert!(replaces_on(true, browser(id)), "{id}");
+            assert!(!replaces_on(false, browser(id)), "{id}");
         }
-        assert!(!replaces(browser("firefox")));
-        assert!(replaces(None), "no browser's login can be used");
+        for windows in [true, false] {
+            assert!(!replaces_on(windows, browser("firefox")));
+            assert!(replaces_on(windows, None), "no browser's login can be used");
+        }
+        assert_eq!(replaces(browser("chrome")), ON_WINDOWS);
     }
 
     #[test]
-    fn a_job_with_a_chromium_browser_uses_the_login_made_inside_without_reading_it() {
-        for id in ["chrome", "edge", "dia"] {
-            let mut named = Vec::new();
-            let login = job_login(
-                LINK,
-                browser(id),
-                Some(&logged_in()),
-                &mut |source, host| named.push((source.clone(), host.to_owned())),
-            )
-            .unwrap();
-            assert_eq!(login.source, LoginSource::Inside);
-            assert_eq!(
-                named,
-                [(LoginSource::Inside, "mediaserver.unige.ch".to_owned())]
-            );
-            assert_eq!(written(&login), ["mediaserver_session", "shib"]);
+    fn every_failure_to_read_the_browser_gives_way_to_the_login_made_inside() {
+        let not_logged_in = SessionError::NotLoggedIn {
+            host: HOST.into(),
+            browser: Some("Safari".into()),
+            unreadable: Vec::new(),
+            needs_access: Vec::new(),
+        };
+        let unsupported = SessionError::Cookies("not supported yet".into());
+        let refusals = [
+            Refusal::KeychainDenied,
+            Refusal::NeedsAccess,
+            Refusal::AppBound,
+            Refusal::BrowserOpen,
+        ];
+        let failures = refusals.map(|refusal| refused("Dia", refusal));
+        for error in failures.iter().chain([&not_logged_in, &unsupported]) {
+            assert!(gives_way(error), "{error}");
         }
-        let empty = FakeStore(Ok(Vec::new()));
-        let err = job_login(LINK, browser("chrome"), Some(&empty), &mut |_, _| {})
+        let never = [
+            SessionError::InvalidLink("only https links are accepted".into()),
+            SessionError::NotLoggedInInside { browser: None },
+        ];
+        for error in never {
+            assert!(!gives_way(&error), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_job_for_a_replaced_browser_uses_the_login_made_inside_without_reading_it() {
+        let mut named = Vec::new();
+        let login = job_login(LINK, replaced(), Some(&logged_in()), &mut |source, host| {
+            named.push((source.clone(), host.to_owned()))
+        })
+        .unwrap();
+        assert_eq!(login.source, LoginSource::Inside);
+        assert_eq!(named, [(LoginSource::Inside, HOST.to_owned())]);
+        assert_eq!(written(&login), ["media_session", "shib"]);
+        let err = job_login(LINK, replaced(), Some(&empty()), &mut |_, _| {})
             .err()
             .unwrap();
         assert_eq!(
             crate::job::JobFailure::from(err),
             crate::job::JobFailure::NotLoggedInInside {
-                browser: Some("Google Chrome".into())
+                browser: replaced().map(|b| b.name().to_owned())
             }
         );
     }
 
     #[test]
-    fn a_job_with_firefox_or_without_the_offer_reads_the_browser() {
-        let site = "https://no-such-site.invalid/play/1";
-        let firefox = job_login(site, browser("firefox"), Some(&logged_in()), &mut |_, _| {});
-        assert!(
-            !matches!(firefox, Ok(_) | Err(SessionError::NotLoggedInInside { .. })),
-            "Firefox is read, never replaced"
+    fn a_job_with_firefox_reads_it_first_then_falls_back_to_the_login_made_inside() {
+        let mut named = Vec::new();
+        let firefox = job_login(
+            LINK,
+            browser("firefox"),
+            Some(&logged_in()),
+            &mut |source, _| named.push(source.clone()),
         );
-        let chrome = job_login(site, browser("chrome"), None, &mut |_, _| {});
+        assert_eq!(firefox.unwrap().source, LoginSource::Inside);
+        assert_eq!(named.last(), Some(&LoginSource::Inside));
+        let without = job_login(LINK, replaced(), None, &mut |_, _| {});
         assert!(
-            !matches!(chrome, Ok(_) | Err(SessionError::NotLoggedInInside { .. })),
-            "where not offered, the browser is read"
+            !matches!(without, Ok(_) | Err(SessionError::NotLoggedInInside { .. })),
+            "without the app's window, the browser is read"
         );
     }
 
     #[test]
-    fn a_browser_that_refuses_or_is_open_is_replaced_by_the_login_made_inside() {
-        for refusal in [Refusal::AppBound, Refusal::BrowserOpen] {
-            let login =
-                instead_of(refused("Dia", refusal), LINK, &logged_in(), &mut |_, _| {}).unwrap();
+    fn a_browser_that_failed_is_replaced_by_the_login_made_inside_or_keeps_its_advice() {
+        for refusal in [
+            Refusal::AppBound,
+            Refusal::BrowserOpen,
+            Refusal::KeychainDenied,
+        ] {
+            let login = instead_of(
+                refused("Dia", refusal),
+                LINK,
+                &logged_in(),
+                Some("Dia".into()),
+                &mut |_, _| {},
+            )
+            .unwrap();
             assert_eq!(login.source, LoginSource::Inside);
         }
-        let err = instead_of(
+        let kept = instead_of(
+            refused("Dia", Refusal::KeychainDenied),
+            LINK,
+            &empty(),
+            Some("Dia".into()),
+            &mut |_, _| panic!("nothing is read"),
+        );
+        assert_eq!(kept.err(), Some(refused("Dia", Refusal::KeychainDenied)));
+        let unreadable = instead_of(
+            SessionError::Cookies("not supported yet".into()),
+            LINK,
+            &empty(),
+            Some("Dia".into()),
+            &mut |_, _| {},
+        );
+        assert_eq!(
+            unreadable.err(),
+            Some(SessionError::NotLoggedInInside {
+                browser: Some("Dia".into())
+            }),
+            "a failure without advice of its own offers the login inside"
+        );
+        let failing = FakeStore(Err("webview gone".into()));
+        let gone = instead_of(
             refused("Dia", Refusal::AppBound),
             LINK,
-            &FakeStore(Ok(Vec::new())),
-            &mut |_, _| panic!("nothing is read"),
-        )
-        .err()
-        .unwrap();
-        assert_eq!(
-            err,
-            SessionError::NotLoggedInInside {
-                browser: Some("Dia".into())
-            }
+            &failing,
+            None,
+            &mut |_, _| {},
         );
-        let keychain = refused("Dia", Refusal::KeychainDenied);
-        let expected = keychain.to_string();
-        let kept = instead_of(keychain, LINK, &logged_in(), &mut |_, _| {});
-        assert_eq!(kept.err().unwrap().to_string(), expected);
+        assert_eq!(
+            gone.err(),
+            Some(SessionError::Cookies("webview gone".into()))
+        );
     }
 
     #[test]
     fn the_link_check_says_how_the_login_inside_stands_where_it_replaces_the_browsers() {
         let status = |uses: Option<Browser>| {
             LinkCheck::Usable(LoginStatus {
-                host: "mediaserver.unige.ch".into(),
+                host: HOST.into(),
                 browser: None,
                 unreadable: vec!["Google Chrome".into()],
                 needs_access: Vec::new(),
@@ -378,10 +497,9 @@ mod tests {
             LinkCheck::Usable(status) => status.inside,
             LinkCheck::Unusable { .. } => panic!("usable"),
         };
-        let empty = FakeStore(Ok(Vec::new()));
         let failing = FakeStore(Err("webview gone".into()));
         assert_eq!(
-            inside(with_inside(status(None), LINK, Some(&empty))),
+            inside(with_inside(status(None), LINK, Some(&empty()))),
             Some(Inside::Offer)
         );
         assert_eq!(
@@ -389,29 +507,36 @@ mod tests {
             Some(Inside::Offer)
         );
         assert_eq!(
-            inside(with_inside(
-                status(browser("chrome")),
-                LINK,
-                Some(&logged_in())
-            )),
+            inside(with_inside(status(None), LINK, Some(&logged_in()))),
             Some(Inside::SignedIn)
         );
         assert_eq!(
-            inside(with_inside(status(browser("firefox")), LINK, Some(&empty))),
+            inside(with_inside(
+                status(browser("firefox")),
+                LINK,
+                Some(&empty())
+            )),
             None
         );
-        assert_eq!(inside(with_inside(status(None), LINK, None)), None, "macOS");
+        assert_eq!(
+            inside(with_inside(status(None), LINK, None)),
+            None,
+            "the app's window is gone"
+        );
         let unusable = LinkCheck::Unusable {
             problem: crate::steps::session::LinkProblem::NotALink,
         };
-        assert_eq!(with_inside(unusable.clone(), LINK, Some(&empty)), unusable);
+        assert_eq!(
+            with_inside(unusable.clone(), LINK, Some(&empty())),
+            unusable
+        );
     }
 
     #[test]
     fn a_store_that_fails_or_a_bad_link_is_an_error() {
         let failing = FakeStore(Err("webview gone".into()));
         assert_eq!(
-            job_login(LINK, browser("dia"), Some(&failing), &mut |_, _| {})
+            job_login(LINK, replaced(), Some(&failing), &mut |_, _| {})
                 .err()
                 .unwrap(),
             SessionError::Cookies("webview gone".into())
@@ -421,30 +546,53 @@ mod tests {
             Err(SessionError::InvalidLink(_))
         ));
         assert!(matches!(
-            job_login(
-                "ftp://x",
-                browser("dia"),
-                Some(&logged_in()),
-                &mut |_, _| {}
-            ),
+            job_login("ftp://x", replaced(), Some(&logged_in()), &mut |_, _| {}),
             Err(SessionError::InvalidLink(_))
         ));
         assert_eq!(has_login(&logged_in(), LINK), Ok(true));
-        assert_eq!(has_login(&FakeStore(Ok(Vec::new())), LINK), Ok(false));
+        assert_eq!(has_login(&empty(), LINK), Ok(false));
+    }
+
+    #[test]
+    fn only_the_cookies_sent_to_the_link_are_kept_from_the_whole_store() {
+        let all = vec![
+            cookie("own=1; Domain=media.no-such-site.invalid"),
+            cookie("parent=1; Domain=.no-such-site.invalid; Secure"),
+            WebCookie::new("no_domain", "1"),
+            cookie("sibling=1; Domain=other.no-such-site.invalid"),
+            cookie("suffix=1; Domain=dia.no-such-site.invalid.evil"),
+            cookie("lookalike=1; Domain=such-site.invalid"),
+        ];
+        let names = |link: &str| -> Vec<String> {
+            sent_to(all.clone(), &Url::parse(link).unwrap())
+                .iter()
+                .map(|c| c.name().to_owned())
+                .collect()
+        };
+        assert_eq!(names(LINK), ["own", "parent", "no_domain"]);
+        assert_eq!(
+            names("http://media.no-such-site.invalid/"),
+            ["own", "no_domain"],
+            "a secure cookie only over https"
+        );
     }
 
     #[test]
     fn a_host_only_cookie_gets_the_sites_domain() {
-        let cookie = reader_cookie(&WebCookie::new("n", "v"), "a.ch");
-        assert_eq!(cookie.domain, "a.ch");
-        let own = WebCookie::parse("n=v; Domain=a.ch").unwrap();
-        assert_eq!(reader_cookie(&own, "a.ch").domain, "a.ch");
-        let parent = WebCookie::parse("n=v; Domain=.ch").unwrap();
-        assert_eq!(reader_cookie(&parent, "a.ch").domain, ".ch");
-        assert_eq!(cookie.path, "/");
-        assert_eq!(cookie.expires, None);
+        let host_only = reader_cookie(&WebCookie::new("n", "v"), "a.ch");
+        assert_eq!(host_only.domain, "a.ch");
+        assert_eq!(
+            reader_cookie(&cookie("n=v; Domain=a.ch"), "a.ch").domain,
+            "a.ch"
+        );
+        assert_eq!(
+            reader_cookie(&cookie("n=v; Domain=.ch"), "a.ch").domain,
+            ".ch"
+        );
+        assert_eq!(host_only.path, "/");
+        assert_eq!(host_only.expires, None);
         assert!(
-            !format!("{cookie:?}").contains("\"v\""),
+            !format!("{host_only:?}").contains("\"v\""),
             "the value is hidden"
         );
     }
@@ -452,7 +600,7 @@ mod tests {
     #[test]
     fn the_login_is_seen_only_on_a_return_to_the_site() {
         let url = |s: &str| Url::parse(s).unwrap();
-        let mut watch = ReturnWatch::new("mediaserver.unige.ch".into());
+        let mut watch = ReturnWatch::new(HOST.into());
         assert!(
             !watch.page_finished(&url(LINK)),
             "the first page sets cookies too"
@@ -463,18 +611,14 @@ mod tests {
     }
 
     #[test]
-    fn before_a_link_the_line_says_how_the_login_inside_stands_for_a_chromium_browser() {
-        let site = || Some("mediaserver.unige.ch".to_owned());
-        for id in ["chrome", "edge", "dia"] {
-            assert_eq!(
-                before_link(browser(id), &logged_in(), site()),
-                Some(InsideBefore { signed_in: site() }),
-                "{id}"
-            );
-        }
-        let empty = FakeStore(Ok(Vec::new()));
+    fn before_a_link_the_line_says_how_the_login_inside_stands_where_it_replaces_the_browser() {
+        let site = || Some(HOST.to_owned());
         let neutral = Some(InsideBefore { signed_in: None });
-        assert_eq!(before_link(browser("chrome"), &empty, site()), neutral);
+        assert_eq!(
+            before_link(replaced(), &logged_in(), site()),
+            Some(InsideBefore { signed_in: site() })
+        );
+        assert_eq!(before_link(replaced(), &empty(), site()), neutral);
         assert_eq!(
             before_link(None, &logged_in(), None),
             neutral,

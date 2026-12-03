@@ -69,18 +69,6 @@ pub enum JobFailure {
     },
     /// The site refused the login made inside Lectern: it has expired.
     InsideLoginExpired,
-    /// The site refused the login from the dropped `cookies.txt`: it has expired.
-    CookiesFileExpired,
-    /// The dropped `cookies.txt` has no cookie for the lecture's site.
-    NotInCookiesFile {
-        /// The lecture's site.
-        host: String,
-    },
-    /// The dropped `cookies.txt` cannot be used (too big, unreadable, not Netscape).
-    CookiesFileUnusable {
-        /// Why, never its content.
-        detail: String,
-    },
     /// yt-dlp cannot read the lecture's site.
     UnsupportedSite,
     /// The recording is protected against downloading.
@@ -149,9 +137,6 @@ impl JobFailure {
                     browser: browser.clone(),
                 }
             }
-            (DownloadError::SessionExpired, LoginSource::CookiesFile) => {
-                JobFailure::CookiesFileExpired
-            }
             (DownloadError::SessionExpired, LoginSource::Inside) => JobFailure::InsideLoginExpired,
             (DownloadError::UnsupportedSite, _) => JobFailure::UnsupportedSite,
             (DownloadError::ProtectedStream, _) => JobFailure::ProtectedStream,
@@ -201,8 +186,6 @@ impl From<SessionError> for JobFailure {
                 Refusal::AppBound => JobFailure::AppBound { browser },
                 Refusal::KeychainDenied => JobFailure::KeychainDenied { browser },
             },
-            SessionError::CookiesFile(detail) => JobFailure::CookiesFileUnusable { detail },
-            SessionError::NotInCookiesFile { host } => JobFailure::NotInCookiesFile { host },
             SessionError::NotLoggedInInside { browser } => {
                 JobFailure::NotLoggedInInside { browser }
             }
@@ -320,20 +303,6 @@ mod tests {
         );
         assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
-            serde_json::to_value(JobFailure::from(SessionError::NotInCookiesFile {
-                host: "a.ch".into()
-            }))
-            .unwrap(),
-            json!({"kind": "notInCookiesFile", "host": "a.ch"})
-        );
-        assert_eq!(
-            serde_json::to_value(JobFailure::from(SessionError::CookiesFile(
-                "too big".into()
-            )))
-            .unwrap(),
-            json!({"kind": "cookiesFileUnusable", "detail": "too big"})
-        );
-        assert_eq!(
             serde_json::to_value(JobFailure::other("x")).unwrap(),
             json!({"kind": "other", "detail": "x"})
         );
@@ -347,10 +316,6 @@ mod tests {
     fn download_errors_map_to_their_kinds_with_the_browser() {
         let arc = LoginSource::Browser("Arc".into());
         let of = |e| JobFailure::of_download(e, &arc);
-        assert_eq!(
-            JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::CookiesFile),
-            JobFailure::CookiesFileExpired
-        );
         assert_eq!(
             JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::Inside),
             JobFailure::InsideLoginExpired
