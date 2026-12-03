@@ -60,5 +60,11 @@ flate2 = "1"
 security-framework = { version = "3", default-features = false }
 tar = "0.4"
 
+# Keeps the licence's record in the user's Credential Manager (licence/vault.rs) and the
+# computer awake while a job runs (system/work.rs); already in the tree through
+# lectern-cookie-reader and fs4.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Power"] }
+
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }

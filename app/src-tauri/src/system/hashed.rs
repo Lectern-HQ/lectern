@@ -302,12 +302,15 @@ mod tests {
         let path = dir.join("model.final");
         std::fs::rename(&part, &path).unwrap();
         remember_checked(&path, &checked, &hex_of(BODY));
-        assert!(matches_by(
-            &path,
-            BODY.len() as u64,
-            &hex_of(BODY),
-            &never_hashed
-        ));
+        let now = Stamp::of(&std::fs::metadata(&path).unwrap());
+        assert_eq!(remembered(&path, now), Some(hex_of(BODY)));
+        // Where a remembered hash is not trusted (Windows), a full check reads the file again.
+        let hash = if TRUSTS_REMEMBERED {
+            never_hashed
+        } else {
+            hash_of
+        };
+        assert!(matches_by(&path, BODY.len() as u64, &hex_of(BODY), &hash));
     }
 
     #[test]

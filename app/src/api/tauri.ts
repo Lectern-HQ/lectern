@@ -487,6 +487,11 @@ export function openPlanPage(page: PlanPage): Promise<void> {
   return invoke("open_plan_page", { page });
 }
 
+/** The system the app runs on, as Rust names it (`macos`, `windows`). */
+export function platform(): Promise<string> {
+  return invoke<string>("platform");
+}
+
 /** Has Rust open System Settings on Privacy & Security, Full Disk Access; the window never
  *  passes a link. Rejects with the reason when it cannot, for example on another system. */
 export function openFullDiskAccessSettings(): Promise<void> {
