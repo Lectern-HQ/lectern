@@ -72,7 +72,7 @@ test("says to close an open browser and try again, or use a cookies.txt", async 
 
 test("names no Keychain on the Privacy tab", async ({ page }) => {
   const panel = await openSettings(page, "Privacy", WINDOWS);
-  await expect(panel.getByText(/a random id for this PC, kept with Lectern's settings\./)).toBeVisible();
+  await expect(panel.getByText(/a random id for this PC, kept in Windows Credential Manager for your account\./)).toBeVisible();
   await expect(panel.getByText(/Keychain/)).toHaveCount(0);
   await expectNothingCutOff(page);
 });

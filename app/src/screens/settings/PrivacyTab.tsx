@@ -39,9 +39,9 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
 }
 
 /** Where the free lectures used and this computer's random id are kept: the Keychain on
- *  macOS, Lectern's settings on Windows (`licence/vault.rs`). */
+ *  macOS, Windows Credential Manager on Windows (`licence/vault.rs`). */
 function licenceRecordLine(): string {
-  const kept = onWindows() ? `with ${APP_NAME}'s settings` : "in your Keychain";
+  const kept = onWindows() ? "in Windows Credential Manager for your account" : "in your Keychain";
   return `How many free lectures you used, the latest date it saw and a random id for this ${computerName()}, kept ${kept}.`;
 }
 
