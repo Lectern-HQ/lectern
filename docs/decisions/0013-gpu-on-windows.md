@@ -21,7 +21,7 @@ What we found at the pinned commit (d1be6fd):
 - Build the Windows whisper-cli with `-DGGML_VULKAN=ON`, static as before, with MinGW from MSYS2.
 - Apply a small patch (`app/sidecars/patches/whisper-vulkan-loader.patch`, listed in tools.json): `VK_NO_PROTOTYPES`, so no call can go straight to `vulkan-1.dll`; the plain C calls go through the dispatcher; and `ggml_vk_instance_init` loads `vulkan-1.dll` with `DynamicLoader`. A Vulkan 1.0 loader, which lacks `vkEnumerateInstanceVersion`, is treated as too old instead of being called.
 - `build.mjs` refuses a whisper-cli whose import table still names `vulkan-1.dll` (tools.json `loadedAtRunTime`).
-- If whisper-cli fails, Lectern runs it once more with `--no-gpu` (`Whisper::transcribe`, the only place). That covers model memory the chip cannot hold and a driver that fails. Nothing is shown to the user; the job only takes longer.
+- If whisper-cli fails after choosing a graphics chip (its error output says `whisper_backend_init_gpu: using <chip> backend`, `uses_gpu`), Lectern runs it once more with `--no-gpu` (`Whisper::transcribe`, the only place). That covers model memory the chip cannot hold and a driver that fails. A run that failed on the CPU is not repeated. Nothing is shown to the user; the job only takes longer.
 
 ## Consequences
 
@@ -30,5 +30,6 @@ What we found at the pinned commit (d1be6fd):
 - whisper-cli is larger, because the compiled shaders are built in.
 - The patch must be checked at each whisper.cpp update: if it no longer applies, the Windows build stops.
 - The notices of the Vulkan and SPIR-V headers built into whisper-cli are shipped in `licenses/` (MIT for Vulkan-Headers, which is under Apache-2.0 or MIT).
-- A failure that is not the chip's (a damaged recording) is run twice before it is reported.
+- A failure on a PC whose chip was used is run twice before it is reported, even when the chip was not the cause (a damaged recording). On the CPU it is reported at once.
+- The retry depends on that whisper.cpp log line: if an update changes it, the retry silently stops happening (the unit test for `uses_gpu` names the expected line).
 - Revisit if upstream ggml loads Vulkan at run time itself (then drop the patch), or if `GGML_BACKEND_DL` becomes worth a folder tool (for example to ship several CPU variants).

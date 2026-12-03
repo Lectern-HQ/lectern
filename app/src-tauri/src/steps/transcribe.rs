@@ -6,12 +6,14 @@
 //! using the silences the audio step found.
 //!
 //! whisper.cpp uses the graphics chip when it finds one (Metal on a Mac, Vulkan on
-//! Windows) and the CPU otherwise. When a run fails, it runs once more on the CPU alone:
-//! a chip that cannot hold the model or a driver that fails still gives a transcript
+//! Windows) and the CPU otherwise. When a run that used the chip fails, it runs once more
+//! on the CPU alone: a chip that cannot hold the model or a driver that fails still gives a
+//! transcript. A run that failed on the CPU is not repeated
 //! (docs/decisions/0013-gpu-on-windows.md).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::Mutex;
 
@@ -135,6 +137,12 @@ impl<F: FnMut(f64)> Furthest<F> {
 
 /// The argument that keeps whisper.cpp off the graphics chip, for the run after a failed one.
 const CPU_ONLY: &str = "--no-gpu";
+
+/// Whether whisper.cpp's error output `line` says it chose a graphics chip for this run.
+/// It prints this before setting the chip up, so a chip that then fails counts too.
+pub fn uses_gpu(line: &str) -> bool {
+    line.starts_with("whisper_backend_init_gpu: using ")
+}
 
 /// whisper.cpp's JSON output, only the parts the app reads.
 #[derive(Deserialize)]
@@ -268,11 +276,11 @@ impl Whisper {
         }));
         let args = arguments(&self.models, wav, language, &out_base);
         match run_once(whisper, &args, cancel, length, &furthest) {
-            Err(ToolError::Stopped { .. }) => {
+            (Err(ToolError::Stopped { .. }), true) => {
                 let cpu_only = [args, vec![CPU_ONLY.into()]].concat();
-                run_once(whisper, &cpu_only, cancel, length, &furthest)?
+                run_once(whisper, &cpu_only, cancel, length, &furthest).0?
             }
-            other => other?,
+            (result, _) => result?,
         }
         let json = std::fs::read_to_string(out_base.with_extension("json"))
             .map_err(|e| TranscribeError::Output(format!("no output file: {e}")))?;
@@ -281,16 +289,19 @@ impl Whisper {
 }
 
 /// Runs whisper.cpp once with `args`, its progress going to `furthest`: the segments it
-/// prints against the audio's `length` in seconds, and its percentage callback.
+/// prints against the audio's `length` in seconds, and its percentage callback. Also
+/// returns whether it chose a graphics chip ([`uses_gpu`]).
 fn run_once<F: FnMut(f64) + Send + 'static>(
     whisper: Program,
     args: &[String],
     cancel: &Cancel,
     length: Option<f64>,
     furthest: &Arc<Mutex<Furthest<F>>>,
-) -> Result<(), ToolError> {
+) -> (Result<(), ToolError>, bool) {
     let from_callback = furthest.clone();
-    process::run_to_success(
+    let used_gpu = Arc::new(AtomicBool::new(false));
+    let from_stderr = used_gpu.clone();
+    let result = process::run_to_success(
         whisper,
         args,
         cancel,
@@ -300,12 +311,16 @@ fn run_once<F: FnMut(f64) + Send + 'static>(
             }
         },
         move |line| {
+            if uses_gpu(line) {
+                from_stderr.store(true, Ordering::Relaxed);
+            }
             if let Some(fraction) = parse_progress(line) {
                 from_callback.lock().offer(fraction);
             }
         },
-    )?;
-    Ok(())
+    )
+    .map(|_| ());
+    (result, used_gpu.load(Ordering::Relaxed))
 }
 
 #[cfg(test)]
@@ -349,6 +364,17 @@ mod tests {
             furthest.offer(share);
         }
         assert_eq!(seen, [0.05, 0.2, 1.0]);
+    }
+
+    #[test]
+    fn only_a_chosen_graphics_chip_counts_as_using_it() {
+        assert!(uses_gpu("whisper_backend_init_gpu: using Vulkan0 backend"));
+        assert!(uses_gpu("whisper_backend_init_gpu: using MTL0 backend"));
+        assert!(!uses_gpu("whisper_backend_init_gpu: no GPU found"));
+        assert!(!uses_gpu(
+            "whisper_backend_init_gpu: device 0: CPU (type: 0)"
+        ));
+        assert!(!uses_gpu("whisper_backend_init: using BLAS backend"));
     }
 
     #[test]
@@ -541,20 +567,24 @@ mod tests {
             assert_eq!(*seen.lock(), [0.5]);
         }
 
-        #[test]
-        fn a_run_that_fails_on_the_graphics_chip_is_run_again_on_the_cpu() {
-            let dir = TempFolder::new("transcribe-cpu");
+        /// A fake whisper that prints `chip_line` and fails, but writes a transcript when
+        /// run with `--no-gpu`. Returns what `transcribe` gave and the progress it reported.
+        fn transcribe_with_failing_first_run(
+            name: &str,
+            chip_line: &str,
+        ) -> (Result<Vec<Segment>, TranscribeError>, Vec<f64>) {
+            let dir = TempFolder::new(name);
             let json = r#"{"transcription":[{"offsets":{"from":0,"to":1000},"text":" Hi."}]}"#;
             let fake = FakeTool::new(
-                "whisper-gpu-fails",
+                name,
                 &format!(
-                    "echo 'whisper_print_progress_callback: progress =  50%' >&2\ncase \" $* \" in\n*' --no-gpu '*) cat > {}/transcript.json <<'JSON'\n{json}\nJSON\n;;\n*) echo 'error: failed to initialize whisper context' >&2; exit 3;;\nesac",
+                    "echo '{chip_line}' >&2\necho 'whisper_print_progress_callback: progress =  50%' >&2\ncase \" $* \" in\n*' --no-gpu '*) cat > {}/transcript.json <<'JSON'\n{json}\nJSON\n;;\n*) echo 'error: failed to initialize whisper context' >&2; exit 3;;\nesac",
                     dir.display()
                 ),
             );
             let seen = Arc::new(Mutex::new(Vec::new()));
             let progress = seen.clone();
-            let segments = Whisper {
+            let result = Whisper {
                 program: fake.path(),
                 models: Models {
                     speech: "/m/a".into(),
@@ -570,11 +600,29 @@ mod tests {
                 "en",
                 &Cancel::default(),
                 move |f| progress.lock().push(f),
-            )
-            .unwrap();
-            assert_eq!(segments[0].text, "Hi.");
+            );
+            let seen = seen.lock().clone();
+            (result, seen)
+        }
+
+        #[test]
+        fn a_run_that_fails_on_the_graphics_chip_is_run_again_on_the_cpu() {
+            let (result, seen) = transcribe_with_failing_first_run(
+                "whisper-gpu-fails",
+                "whisper_backend_init_gpu: using Vulkan0 backend",
+            );
+            assert_eq!(result.unwrap()[0].text, "Hi.");
             // The second run's 50% is not reported again: the bar never goes back.
-            assert_eq!(*seen.lock(), [0.5]);
+            assert_eq!(seen, [0.5]);
+        }
+
+        #[test]
+        fn a_run_that_fails_without_a_graphics_chip_is_not_run_again() {
+            let (result, _) = transcribe_with_failing_first_run(
+                "whisper-cpu-fails",
+                "whisper_backend_init_gpu: no GPU found",
+            );
+            assert!(result.is_err());
         }
 
         /// The real whisper.cpp on speech made with macOS `say`, a 35 s gap, and the same
