@@ -22,6 +22,7 @@ The login window has no capability, so the site it shows cannot call any of Lect
 
 - Most Windows students can use Lectern with the browser they already have, without a `cookies.txt`.
 - Lectern shows a login page now, but still never asks for, sees or stores a password: the page is the university's own, in a plain webview. Decision 4 holds everywhere else, and on macOS nothing changes.
-- The login made inside lasts as long as the site keeps it. When it expires, the job says so and offers the login inside again.
-- A site whose login never leaves the lecture's site does not close the window by itself; the user closes it once logged in.
+- The login made inside lasts as long as the site and the webview keep it: a session cookie (one with no end date, as UNIGE's) may not survive quitting Lectern. When it has expired, the job says so and offers the login inside again.
+- A site whose login never leaves the lecture's site does not close the window by itself; its title asks the user to close it once logged in.
+- Sign out clears Lectern's whole webview store, which holds nothing but these logins; on Windows it needs a WebView2 runtime recent enough to clear a profile.
 - Revisit if a browser offers a supported way to share its login with other apps, or if the cookie reader can read app-bound cookies without getting around their protection.

@@ -65,7 +65,7 @@ fn open<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<Option<Receiver<()
     }
     let watch = Mutex::new(ReturnWatch::new(host.clone()));
     let window = WebviewWindowBuilder::new(app, LOGIN_WINDOW, WebviewUrl::External(url))
-        .title(format!("Log in to {host}"))
+        .title(format!("Log in to {host}, then close this window"))
         .on_page_load(move |window, page| {
             if page.event() == PageLoadEvent::Finished && watch.lock().page_finished(page.url()) {
                 // A window already closing is closed either way.
@@ -101,6 +101,40 @@ mod tests {
             open(&handle, link).unwrap().is_none(),
             "focused, not opened twice"
         );
+    }
+
+    /// The site shown in the login window is remote: Tauri refuses it the app's commands,
+    /// since no capability names the window.
+    #[test]
+    fn the_site_in_the_login_window_cannot_call_the_apps_commands() {
+        use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+        use tauri::webview::InvokeRequest;
+        let app = mock_builder()
+            .manage(crate::drops::Drops::default())
+            .invoke_handler(tauri::generate_handler![
+                crate::commands::drops::forget_dropped
+            ])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, LOGIN_WINDOW, Default::default())
+            .build()
+            .unwrap();
+        let from = |url: &str| {
+            get_ipc_response(
+                &window,
+                InvokeRequest {
+                    cmd: "forget_dropped".into(),
+                    callback: tauri::ipc::CallbackFn(0),
+                    error: tauri::ipc::CallbackFn(1),
+                    url: url.parse().unwrap(),
+                    body: tauri::ipc::InvokeBody::default(),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.to_string(),
+                },
+            )
+        };
+        assert!(from("https://login.eduid.ch/x").is_err());
+        assert!(from("tauri://localhost").is_ok(), "the app's own page may");
     }
 
     #[test]
