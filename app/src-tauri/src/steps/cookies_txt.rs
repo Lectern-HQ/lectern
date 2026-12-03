@@ -127,6 +127,15 @@ mod tests {
     }
 
     #[test]
+    fn a_cookies_txt_saved_on_windows_is_read() {
+        let export = "\u{feff}# Netscape HTTP Cookie File\r\n\
+            mediaserver.unige.ch\tFALSE\t/\tTRUE\t0\tmediaserver_session\tabc\r\n";
+        let (_dir, path) = file("txt-windows", export.as_bytes());
+        check(&path).unwrap();
+        assert_eq!(count_for(&path, LINK).unwrap().1, 1);
+    }
+
+    #[test]
     fn a_file_without_the_site_names_the_site() {
         let (_dir, path) = file("txt-other", EXPORT.as_bytes());
         let other = "https://moodle.unige.ch/x";
