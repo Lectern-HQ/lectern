@@ -66,6 +66,7 @@ export const GENERAL: GeneralSettings = {
   outputFolder: "~/Documents/Lectern Transcripts",
   keepMedia: false,
   deleteDropped: null,
+  logInInside: false,
 };
 
 /** `licence_status` without a key, 2 of the 3 free lectures left. */

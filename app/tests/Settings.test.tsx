@@ -176,6 +176,26 @@ describe("Settings", () => {
     expect(await screen.findByText(/^Off\. Lectern leaves the file where it is\./)).toBeTruthy();
   });
 
+  it("signs out of the logins made inside Lectern only where they are offered", async () => {
+    await openSettings();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    cleanup();
+    general = { ...general, logInInside: true };
+    let fails = false;
+    fake.handlers.set("sign_out_inside", () => {
+      if (fails) throw new Error("the app's window is closed");
+    });
+    await openSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(invoke).toHaveBeenCalledWith("sign_out_inside");
+    expect(await screen.findByText(/^Signed out\./)).toBeTruthy();
+    fails = true;
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText(/^Could not sign out: .*window is closed/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    expect(screen.getByText(/the login you make inside Lectern, only for the lecture's site/)).toBeTruthy();
+  });
+
   it("has no output folder line when Rust could not give the settings", async () => {
     fake.handlers.delete("general_settings");
     await openSettings();
@@ -188,6 +208,7 @@ describe("Settings", () => {
     const panel = screen.getByRole("tabpanel", { name: "Privacy" });
     expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
     expect(within(panel).getByText("The recording, the audio or the transcript.")).toBeTruthy();
+    expect(within(panel).queryByText(/the login you make inside Lectern/)).toBeNull();
     expect(within(panel).getByText("Your licence key, checked on this computer.")).toBeTruthy();
     expect(within(panel).getByText(/apart from your key's licence id: sent with this Mac's random id once/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));

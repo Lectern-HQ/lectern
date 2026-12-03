@@ -14,3 +14,4 @@ One short file per decision, so the reasons are not lost. Copy [TEMPLATE.md](TEM
 | [8](0008-pricing.md) | Pricing |
 | [9](0009-supported-computers.md) | Supported computers: Apple Silicon on macOS 13 or later, Windows x64 |
 | [10](0010-teacher-download-permission.md) | Ask whether the teacher allows downloads, until it can be checked |
+| [11](0011-log-in-inside-when-the-browser-keeps-its-login.md) | Log in inside Lectern when the browser keeps its login to itself (Windows) |

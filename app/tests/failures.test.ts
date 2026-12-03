@@ -56,7 +56,7 @@ describe("failure messages", () => {
       retry: true,
       error: false,
       step: "Not logged in to the site",
-      action: "chooseBrowser",
+      actions: ["chooseBrowser"],
     });
   });
 
@@ -78,7 +78,7 @@ describe("failure messages", () => {
       retry: true,
       error: false,
       step: "Browser is open",
-      action: undefined,
+      actions: [],
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
     expect(access.title).toBe("Lectern cannot read Google Chrome");
@@ -88,8 +88,12 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
       "Google Chrome keeps its login to itself",
     );
-    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).action).toBe("cookiesFile");
+    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).actions).toEqual(["cookiesFile"]);
     expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("Try again and choose Allow");
+    const inside = failureMessage({ kind: "appBoundInside", browser: "Dia" });
+    expect(inside.title).toBe("Dia keeps its login to itself");
+    expect(inside.actions).toEqual(["logInInside", "cookiesFile"]);
+    expect(failureMessage({ kind: "insideLoginExpired" }).actions).toEqual(["logInInside"]);
   });
 
   it("put where the failed step stopped and why in its line, as the design writes it", () => {

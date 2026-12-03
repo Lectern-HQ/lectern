@@ -41,6 +41,12 @@ pub enum SessionError {
         /// The lecture's site.
         host: String,
     },
+    /// The browser keeps its login to itself, and the user has not logged in to the site
+    /// inside Lectern yet (`in_app_login`).
+    NotLoggedInInside {
+        /// The browser's name, for example `Google Chrome`.
+        browser: String,
+    },
 }
 
 /// What stopped Lectern from reading a browser's login, each with its own advice.
@@ -87,6 +93,12 @@ impl std::fmt::Display for SessionError {
             }
             SessionError::NotInCookiesFile { host } => {
                 write!(f, "the cookies.txt has no login for {host}")
+            }
+            SessionError::NotLoggedInInside { browser } => {
+                write!(
+                    f,
+                    "{browser} keeps its login to itself and no login was made inside"
+                )
             }
         }
     }
@@ -159,6 +171,8 @@ pub enum LoginSource {
     Browser(String),
     /// A `cookies.txt` the user dropped on the window.
     CookiesFile,
+    /// The window Lectern opened on the site, where the user logged in (`in_app_login`).
+    Inside,
 }
 
 /// Told which login is about to be read, so the window can name it while the system's

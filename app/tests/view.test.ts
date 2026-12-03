@@ -39,6 +39,8 @@ describe("the job state from Rust", () => {
     const browser = { kind: "login", browser: "Dia", host: "mediaserver.unige.ch" } as const;
     expect(stepOf(viewAt("login", "running", browser), "login")?.detail).toBe("Dia, mediaserver.unige.ch");
     expect(stepOf(viewAt("login", "done", browser), "login")?.detail).toBe("Dia, mediaserver.unige.ch");
+    const inside = { kind: "login", browser: null, host: "mediaserver.unige.ch", inside: true } as const;
+    expect(stepOf(viewAt("login", "running", inside), "login")?.detail).toBe("Lectern login, mediaserver.unige.ch");
     const file = { kind: "login", browser: null, host: "mediaserver.unige.ch" } as const;
     expect(stepOf(viewAt("login", "running", file), "login")?.detail).toBe("Checking the cookies.txt…");
     expect(stepOf(viewAt("login", "done", file), "login")?.detail).toBe("cookies.txt, mediaserver.unige.ch");

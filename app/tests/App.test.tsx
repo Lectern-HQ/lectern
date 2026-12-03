@@ -141,6 +141,38 @@ describe("transcribing a lecture", () => {
     expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("logs in inside the app when the browser keeps its login to itself, then runs the job again", async () => {
+    let loggedIn = false;
+    fake.handlers.set("log_in_inside", () => loggedIn);
+    await startTranscribing();
+    send(viewAt("login", "failed"));
+    await act(async () => failJob({ kind: "appBoundInside", browser: "Dia" }));
+    const buttons = within(screen.getByRole("main"))
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(buttons.indexOf("Log in inside Lectern")).toBeLessThan(buttons.indexOf("Log in with a cookies.txt instead"));
+
+    invoke.mockClear();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
+    expect(invoke).toHaveBeenCalledWith("log_in_inside", { link: LINK });
+    expect(invoke).not.toHaveBeenCalledWith("start_job", expect.anything());
+
+    loggedIn = true;
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
+    expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
+  });
+
+  it("shows the cookies.txt guide when the login window cannot open", async () => {
+    fake.handlers.set("log_in_inside", () => {
+      throw new Error("offered on Windows only");
+    });
+    await startTranscribing();
+    await act(async () => failJob({ kind: "insideLoginExpired" }));
+    expect(screen.getByText("Your login inside Lectern has expired")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
+    expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
+  });
+
   it("opens Full Disk Access in System Settings from the failure that needs it", async () => {
     fake.handlers.set("open_full_disk_access_settings", () => undefined);
     await startTranscribing();

@@ -286,12 +286,16 @@ mod tests {
             JobFailure::AppBound {
                 browser: String::new(),
             },
+            JobFailure::AppBoundInside {
+                browser: String::new(),
+            },
             JobFailure::KeychainDenied {
                 browser: String::new(),
             },
             JobFailure::SessionExpired {
                 browser: String::new(),
             },
+            JobFailure::InsideLoginExpired,
             JobFailure::CookiesFileExpired,
             JobFailure::NotInCookiesFile {
                 host: String::new(),
@@ -344,8 +348,10 @@ mod tests {
                 | JobFailure::NeedsAccess { .. }
                 | JobFailure::BrowserOpen { .. }
                 | JobFailure::AppBound { .. }
+                | JobFailure::AppBoundInside { .. }
                 | JobFailure::KeychainDenied { .. }
                 | JobFailure::SessionExpired { .. }
+                | JobFailure::InsideLoginExpired
                 | JobFailure::CookiesFileExpired
                 | JobFailure::NotInCookiesFile { .. }
                 | JobFailure::CookiesFileUnusable { .. }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { historyRows, type GeneralSettings, type Transcript } from "../api/tauri";
+import { historyRows, logInInside, type GeneralSettings, type Transcript } from "../api/tauri";
 import { LinkOutcomeBanner } from "../components/LicenceLink";
 import { LicenceNotice } from "../components/LicenceNotice";
 import { NeedsPlan } from "../components/NeedsPlan";
@@ -102,7 +102,8 @@ function Banners({ updates, licence, licenceLink }: Pick<Props, "updates" | "lic
 }
 
 /** The running job's screen. After a failed login, its action opens Settings to choose a
- *  browser (`chooseBrowser`), or goes back with the link and the cookies.txt guide. After
+ *  browser (`chooseBrowser`), opens the site for the user to log in inside the app and runs the
+ *  job again once logged in (`logInInside`), or goes back with the link and the cookies.txt guide. After
  *  Rust refused the job for want of a plan, the licence says why; Try again runs it again. */
 function runningJob(props: Props, setGuideFor: (link: string) => void, setReadingJob: (id: string) => void) {
   const { state, cancel, retry } = props.jobs;
@@ -125,11 +126,27 @@ function runningJob(props: Props, setGuideFor: (link: string) => void, setReadin
       onRetry={retry}
       onFailureAction={(action) => {
         if (action === "chooseBrowser") return props.views.openBrowserSettings();
-        setGuideFor(state.job.source);
-        props.onBackToStart();
+        const toGuide = () => {
+          setGuideFor(state.job.source);
+          props.onBackToStart();
+        };
+        if (action === "logInInside") return logInThenRetry(state.job.source, retry, toGuide);
+        toGuide();
       }}
       onOpen={() => setReadingJob(state.job.id)}
       needsPlan={needsPlan || undefined}
     />
+  );
+}
+
+/** Opens the login window for `link` and runs the job again once the user logged in there.
+ *  Closed without a login, the failure stays, with its ways out. If the window cannot open,
+ *  `instead` takes the other way out, the cookies.txt guide. */
+function logInThenRetry(link: string, retry: () => void, instead: () => void) {
+  logInInside(link).then(
+    (loggedIn) => {
+      if (loggedIn) retry();
+    },
+    () => instead(),
   );
 }

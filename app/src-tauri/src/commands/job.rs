@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager, Runtime, State};
 
 use super::{exclusive, in_background};
 use crate::drops::Drops;
+use crate::in_app_login::{self, CookieStore};
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::licence::{self, Cover};
@@ -45,6 +46,7 @@ pub async fn start_job<R: Runtime>(
         link,
         language,
         dropped: dropped.clone(),
+        inside: inside_store(&app),
     };
     // The window may have closed; the job goes on until it ends or is cancelled.
     let mut events = Events::new(move |view| drop(on_event.send(view)));
@@ -71,6 +73,15 @@ struct Asked {
     language: String,
     /// The `cookies.txt` the user dropped, if any.
     dropped: Option<PathBuf>,
+    /// Lectern's own cookie store, where the login made inside is, where it is offered.
+    inside: Option<Box<dyn CookieStore>>,
+}
+
+/// Lectern's own cookie store, read through its main window, where the login inside is
+/// offered; `None` elsewhere, so a browser's refusal stays as it is there.
+fn inside_store<R: Runtime>(app: &AppHandle<R>) -> Option<Box<dyn CookieStore>> {
+    let main = app.get_webview_window(crate::window::MAIN)?;
+    in_app_login::OFFERED.then(|| Box::new(main) as Box<dyn CookieStore>)
 }
 
 /// Runs the job in the one job slot with the user's settings, sending its state to `events`,
@@ -100,6 +111,7 @@ async fn run_in_slot<R: Runtime, F: Sink>(
             chosen,
             keep_media,
             dropped: asked.dropped.as_deref(),
+            inside: asked.inside.as_deref(),
             on_saved: &count,
         };
         let result = run_job(&places, &request, &cancel, &mut events);
@@ -187,6 +199,8 @@ struct JobRequest<'a> {
     keep_media: bool,
     /// The `cookies.txt` the user dropped, used instead of a browser's login.
     dropped: Option<&'a Path>,
+    /// Lectern's own cookie store, used when the browser keeps its login to itself.
+    inside: Option<&'a dyn CookieStore>,
     /// Counts the lecture, called once the transcript files are saved.
     on_saved: &'a dyn Fn(),
 }
@@ -220,7 +234,8 @@ fn run_job<F: Sink>(
     let session = Session {
         login: |link: &str, reading: session::Reading| match asked.dropped {
             Some(file) => cookies_txt::login_from(file, link, reading),
-            None => session::cookie_file_for(link, asked.chosen, reading),
+            None => session::cookie_file_for(link, asked.chosen, reading)
+                .or_else(|e| in_app_login::instead_of(e, link, asked.inside, reading)),
         },
         poll: job::SESSION_POLL,
         patience: job::SESSION_PATIENCE,
