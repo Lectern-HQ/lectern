@@ -4,6 +4,11 @@
 //! whisper.cpp sometimes starts a segment inside a long silence, so a subtitle would show
 //! during the break. `fix_starts_in_silence` moves such starts to the end of the silence,
 //! using the silences the audio step found.
+//!
+//! whisper.cpp uses the graphics chip when it finds one (Metal on a Mac, Vulkan on
+//! Windows) and the CPU otherwise. When a run fails, it runs once more on the CPU alone:
+//! a chip that cannot hold the model or a driver that fails still gives a transcript
+//! (docs/decisions/0011-gpu-on-windows.md).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -127,6 +132,9 @@ impl<F: FnMut(f64)> Furthest<F> {
         }
     }
 }
+
+/// The argument that keeps whisper.cpp off the graphics chip, for the run after a failed one.
+const CPU_ONLY: &str = "--no-gpu";
 
 /// whisper.cpp's JSON output, only the parts the app reads.
 #[derive(Deserialize)]
@@ -258,26 +266,46 @@ impl Whisper {
             seen: 0.0,
             report: move |share| on_progress(share),
         }));
-        let from_callback = furthest.clone();
-        process::run_to_success(
-            whisper,
-            &arguments(&self.models, wav, language, &out_base),
-            cancel,
-            |line| {
-                if let (Some(end), Some(length)) = (parse_segment_end(line), length) {
-                    furthest.lock().offer(end / length);
-                }
-            },
-            move |line| {
-                if let Some(fraction) = parse_progress(line) {
-                    from_callback.lock().offer(fraction);
-                }
-            },
-        )?;
+        let args = arguments(&self.models, wav, language, &out_base);
+        match run_once(whisper, &args, cancel, length, &furthest) {
+            Err(ToolError::Stopped { .. }) => {
+                let cpu_only = [args, vec![CPU_ONLY.into()]].concat();
+                run_once(whisper, &cpu_only, cancel, length, &furthest)?
+            }
+            other => other?,
+        }
         let json = std::fs::read_to_string(out_base.with_extension("json"))
             .map_err(|e| TranscribeError::Output(format!("no output file: {e}")))?;
         Ok(fix_starts_in_silence(parse_output(&json)?, silences))
     }
+}
+
+/// Runs whisper.cpp once with `args`, its progress going to `furthest`: the segments it
+/// prints against the audio's `length` in seconds, and its percentage callback.
+fn run_once<F: FnMut(f64) + Send + 'static>(
+    whisper: Program,
+    args: &[String],
+    cancel: &Cancel,
+    length: Option<f64>,
+    furthest: &Arc<Mutex<Furthest<F>>>,
+) -> Result<(), ToolError> {
+    let from_callback = furthest.clone();
+    process::run_to_success(
+        whisper,
+        args,
+        cancel,
+        |line| {
+            if let (Some(end), Some(length)) = (parse_segment_end(line), length) {
+                furthest.lock().offer(end / length);
+            }
+        },
+        move |line| {
+            if let Some(fraction) = parse_progress(line) {
+                from_callback.lock().offer(fraction);
+            }
+        },
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -510,6 +538,42 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(segments[0].start, 42.31);
+            assert_eq!(*seen.lock(), [0.5]);
+        }
+
+        #[test]
+        fn a_run_that_fails_on_the_graphics_chip_is_run_again_on_the_cpu() {
+            let dir = TempFolder::new("transcribe-cpu");
+            let json = r#"{"transcription":[{"offsets":{"from":0,"to":1000},"text":" Hi."}]}"#;
+            let fake = FakeTool::new(
+                "whisper-gpu-fails",
+                &format!(
+                    "echo 'whisper_print_progress_callback: progress =  50%' >&2\ncase \" $* \" in\n*' --no-gpu '*) cat > {}/transcript.json <<'JSON'\n{json}\nJSON\n;;\n*) echo 'error: failed to initialize whisper context' >&2; exit 3;;\nesac",
+                    dir.display()
+                ),
+            );
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let progress = seen.clone();
+            let segments = Whisper {
+                program: fake.path(),
+                models: Models {
+                    speech: "/m/a".into(),
+                    voice_detection: "/m/b".into(),
+                },
+            }
+            .transcribe(
+                Audio {
+                    wav: &dir.join("audio.wav"),
+                    silences: &[],
+                    work_dir: &dir,
+                },
+                "en",
+                &Cancel::default(),
+                move |f| progress.lock().push(f),
+            )
+            .unwrap();
+            assert_eq!(segments[0].text, "Hi.");
+            // The second run's 50% is not reported again: the bar never goes back.
             assert_eq!(*seen.lock(), [0.5]);
         }
 
