@@ -1,6 +1,7 @@
 import type { BrowserChoice } from "../../api/tauri";
 import { chosenBrowser } from "../../job/browsers";
 import { APP_NAME } from "../../job/messages";
+import { computerName, onWindows } from "../../job/platform";
 import { SavedHere } from "./SavedHere";
 
 /** What Lectern reads and what it never sends, as the app does today. */
@@ -19,7 +20,7 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
             "The name of the last lecture site.",
             "The folders your transcripts were saved in, to list them in History.",
             "Your licence key, checked on this computer.",
-            "How many free lectures you used, the latest date it saw and a random id for this Mac, kept in your Keychain.",
+            licenceRecordLine(),
           ]}
         />
         <PrivacyList
@@ -35,6 +36,13 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
       <SavedHere />
     </div>
   );
+}
+
+/** Where the free lectures used and this computer's random id are kept: the Keychain on
+ *  macOS, Lectern's settings on Windows (`licence/vault.rs`). */
+function licenceRecordLine(): string {
+  const kept = onWindows() ? `with ${APP_NAME}'s settings` : "in your Keychain";
+  return `How many free lectures you used, the latest date it saw and a random id for this ${computerName()}, kept ${kept}.`;
 }
 
 /** One titled list on the Privacy tab. */
