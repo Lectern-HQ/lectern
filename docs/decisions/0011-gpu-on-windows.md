@@ -1,6 +1,6 @@
 # 11. The graphics chip on Windows: Vulkan, loaded at run time
 
-Status: proposed, 2026-12-03 (#350). Accepted once Luca has timed the test build against the CPU build.
+Status: accepted, 2026-12-03 (#350). Not yet timed against the CPU build on a real PC: that is done with the next installer, built once the open changes are merged.
 
 ## Context
 
