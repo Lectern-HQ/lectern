@@ -15,7 +15,6 @@
 
 mod browsers;
 mod commands;
-mod drops;
 mod history;
 mod in_app_login;
 mod job;
@@ -84,10 +83,6 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::history::history_rows,
         commands::history::open_history,
         commands::history::delete_history,
-        commands::drops::watch_drops,
-        commands::drops::dropped_cookies,
-        commands::drops::forget_dropped,
-        commands::settings::choose_delete_dropped,
         commands::in_app_login::log_in_inside,
         commands::in_app_login::sign_out_inside,
         commands::in_app_login::login_before,
@@ -112,12 +107,11 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
     ])
 }
 
-/// The state the commands share: the one job, the dropped file, the quit question, the last
+/// The state the commands share: the one job, the quit question, the last
 /// licence renewal and the key a link opened.
 fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
         .manage(jobs::Jobs::default())
-        .manage(drops::Drops::default())
         .manage(quit::QuitWatch::default())
         .manage(licence::renewal::Renewals::default())
         .manage(links::Links::default())

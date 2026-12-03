@@ -18,4 +18,4 @@ Lectern has its own small Rust library, `lectern-cookie-reader`, published as op
 
 - The macOS permission belongs to Lectern's own signed app.
 - We maintain the browser table ourselves (folders and Keychain names, checked against yt-dlp's table).
-- If a browser changes its format, the library refuses instead of returning wrong values, and the `cookies.txt` drop-in remains the fallback.
+- If a browser changes its format, the library refuses instead of returning wrong values, and the login made inside Lectern is the fallback ([decision 12](0012-sign-in-window-instead-of-cookies-txt.md); until then, a dropped `cookies.txt`).

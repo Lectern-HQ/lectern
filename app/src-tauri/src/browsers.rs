@@ -20,7 +20,7 @@ pub struct BrowserOption {
     /// Whether macOS protects the browser's data, so Lectern needs Full Disk Access.
     pub full_disk_access: bool,
     /// Whether the user logs in inside Lectern instead of Lectern reading this browser's
-    /// login ([`in_app_login::replaces`], where offered).
+    /// login ([`in_app_login::replaces`]).
     pub inside: bool,
 }
 
@@ -66,7 +66,7 @@ fn option(
         name: browser.name().to_owned(),
         keychain: asks_for_key(engine),
         full_disk_access: protected || matches!(engine, Engine::Safari),
-        inside: in_app_login::OFFERED && in_app_login::replaces(Some(browser)),
+        inside: in_app_login::replaces(Some(browser)),
     })
 }
 

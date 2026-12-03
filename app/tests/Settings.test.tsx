@@ -35,10 +35,6 @@ beforeEach(() => {
   fake.handlers.set("general_settings", () => general);
   fake.handlers.set("choose_language", (args) => (general = { ...general, language: args.code as string }));
   fake.handlers.set("choose_keep_media", (args) => (general = { ...general, keepMedia: args.keep as boolean }));
-  fake.handlers.set(
-    "choose_delete_dropped",
-    (args) => (general = { ...general, deleteDropped: args.delete as boolean }),
-  );
 });
 
 afterEach(() => {
@@ -164,23 +160,7 @@ describe("Settings", () => {
     expect(screen.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeTruthy();
   });
 
-  it("says Lectern asks before deleting a dropped cookies.txt, until the user chooses", async () => {
-    await openSettings();
-    const toggle = screen.getByRole("switch", { name: /Delete a dropped cookies\.txt/ }) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    expect(screen.getByText("Lectern asks the first time you drop one.")).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(invoke).toHaveBeenCalledWith("choose_delete_dropped", { delete: true });
-    expect(await screen.findByText(/^On\. Lectern deletes it permanently/)).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(await screen.findByText(/^Off\. Lectern leaves the file where it is\./)).toBeTruthy();
-  });
-
-  it("signs out of the logins made inside Lectern only where they are offered", async () => {
-    await openSettings();
-    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
-    cleanup();
-    general = { ...general, logInInside: true };
+  it("signs out of the logins made inside Lectern", async () => {
     let fails = false;
     fake.handlers.set("sign_out_inside", () => {
       if (fails) throw new Error("the app's window is closed");
@@ -205,7 +185,6 @@ describe("Settings", () => {
       ],
       guess: "chrome",
     };
-    general = { ...general, logInInside: true };
     fake.handlers.set("site_logins", () => ({ site: "mediaserver.unige.ch", loggedIn: ["chrome"] }));
     await openSettings("Browser");
     await screen.findByText("Last site: mediaserver.unige.ch");
@@ -231,7 +210,8 @@ describe("Settings", () => {
     const panel = screen.getByRole("tabpanel", { name: "Privacy" });
     expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
     expect(within(panel).getByText("The recording, the audio or the transcript.")).toBeTruthy();
-    expect(within(panel).queryByText(/the login you make inside Lectern/)).toBeNull();
+    expect(within(panel).getByText(/cannot read your browser.s login, the login you make inside Lectern/)).toBeTruthy();
+    expect(within(panel).queryByText(/cookies\.txt/)).toBeNull();
     expect(within(panel).getByText("Your licence key, checked on this computer.")).toBeTruthy();
     expect(within(panel).getByText(/apart from your key's licence id: sent with this Mac's random id once/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));

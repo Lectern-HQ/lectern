@@ -49,14 +49,15 @@ describe("failure messages", () => {
     expect(message).toEqual({
       title: "You are not logged in",
       body:
-        "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then try again. " +
+        "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then try again, " +
+        "or log in to the site inside Lectern. " +
         "Lectern could check Google Chrome, Firefox only with Full Disk Access, which lets an app read all " +
         "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
         "Lectern could not check Brave.",
       retry: true,
       error: false,
       step: "Not logged in to the site",
-      actions: ["chooseBrowser"],
+      actions: ["logInInside", "chooseBrowser"],
     });
   });
 
@@ -68,17 +69,19 @@ describe("failure messages", () => {
       unreadable: [],
       needsAccess: [],
     });
-    expect(body).toBe("No browser is logged in to a.ch. Log in to a.ch in your browser, then try again.");
+    expect(body).toBe(
+      "No browser is logged in to a.ch. Log in to a.ch in your browser, then try again, or log in to the site inside Lectern.",
+    );
   });
 
   it("name the browser, in the title too, when its login cannot be read", () => {
     expect(failureMessage({ kind: "browserOpen", browser: "Microsoft Edge" })).toEqual({
       title: "Close Microsoft Edge first",
-      body: "Microsoft Edge is open and keeps its login locked. Close every Microsoft Edge window, then try again.",
+      body: "Microsoft Edge is open and keeps its login locked. Close every Microsoft Edge window, then try again, or log in to the site inside Lectern.",
       retry: true,
       error: false,
       step: "Browser is open",
-      actions: ["cookiesFile"],
+      actions: ["logInInside"],
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
     expect(access.title).toBe("Lectern cannot read Google Chrome");
@@ -88,14 +91,31 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
       "Google Chrome keeps its login to itself",
     );
-    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).actions).toEqual(["cookiesFile"]);
+    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).actions).toEqual(["logInInside", "chooseBrowser"]);
     expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("Try again and choose Allow");
     const inside = failureMessage({ kind: "notLoggedInInside", browser: "Dia" });
     expect(inside.title).toBe("Log in to the site inside Lectern");
-    expect(inside.body).toMatch(/^On Windows, Lectern does not read the login of Dia\. Log in to the site once/);
-    expect(inside.actions).toEqual(["logInInside", "cookiesFile"]);
+    expect(inside.body).toMatch(/^Lectern cannot use the login of Dia\. Log in to the site once/);
+    expect(inside.actions).toEqual(["logInInside"]);
     expect(failureMessage({ kind: "notLoggedInInside", browser: null }).body).toMatch(/^Log in to the site once/);
     expect(failureMessage({ kind: "insideLoginExpired" }).actions).toEqual(["logInInside"]);
+  });
+
+  it("offer to log in inside the app for every login that cannot be read, and never a cookies.txt", () => {
+    const browserFailures: JobFailure[] = [
+      { kind: "notLoggedIn", host: "a.ch", browser: "Safari", unreadable: [], needsAccess: [] },
+      { kind: "needsAccess", browser: "Safari" },
+      { kind: "browserOpen", browser: "Firefox" },
+      { kind: "appBound", browser: "Google Chrome" },
+      { kind: "keychainDenied", browser: "Dia" },
+      { kind: "notLoggedInInside", browser: null },
+    ];
+    for (const failure of browserFailures) {
+      const message = failureMessage(failure);
+      expect(message.actions, failure.kind).toContain("logInInside");
+      expect(message.body, failure.kind).toMatch(/inside Lectern/);
+      expect(`${message.title} ${message.body}`, failure.kind).not.toMatch(/cookies\.txt/);
+    }
   });
 
   it("put where the failed step stopped and why in its line, as the design writes it", () => {

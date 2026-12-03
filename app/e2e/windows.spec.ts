@@ -1,10 +1,11 @@
 /** The app on Windows: no Keychain or Full Disk Access step, what Windows does instead, Show
- *  in folder, the whole folder path, and the ways out when Chrome or Edge keep their login. */
+ *  in folder, the whole folder path, and logging in inside Lectern when Chrome or Edge keep
+ *  their login. */
 
 import { expect, test } from "@playwright/test";
 
-import { GENERAL, MODELS_MISSING, TRANSCRIPT, WINDOWS_FIRST_RUN, WINDOWS_FOLDER } from "../tests/answers";
-import { expectCall, expectNothingCutOff, fail, finish, openApp, sendDone, startTranscribing } from "./app";
+import { GENERAL, LINK, MODELS_MISSING, TRANSCRIPT, WINDOWS_FIRST_RUN, WINDOWS_FOLDER } from "../tests/answers";
+import { calls, expectCall, expectNothingCutOff, fail, finish, openApp, sendDone, startTranscribing } from "./app";
 import { openSettings } from "./settings";
 
 /** Rust's answer to `platform` on Windows. */
@@ -48,27 +49,29 @@ test("says Show in folder, and shows the whole folder a transcript was saved in"
   await expectNothingCutOff(page);
 });
 
-test("leads to a cookies.txt when Chrome keeps its login to itself", async ({ page }) => {
-  await openApp(page, WINDOWS);
+test("logs in inside Lectern when Chrome keeps its login to itself", async ({ page }) => {
+  await openApp(page, { ...WINDOWS, log_in_inside: true });
   await startTranscribing(page);
   await fail(page, "start_job", { kind: "appBound", browser: "Google Chrome" });
-  await expect(page.getByText(/Export a cookies\.txt from Google Chrome and drop it on Lectern/)).toBeVisible();
+  await expect(page.getByText(/Log in to the site inside Lectern, or in another browser/)).toBeVisible();
   await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Log in with a cookies.txt instead" }).click();
-  await expect(page.getByRole("switch", { name: /cookies\.txt/ })).toBeChecked();
+  await page.getByRole("button", { name: "Log in inside Lectern" }).click();
+  await expectCall(page, "log_in_inside", { link: LINK });
+  await expect.poll(async () => (await calls(page, "start_job")).length).toBe(2);
 });
 
-test("says to close an open browser and try again, or use a cookies.txt", async ({ page }) => {
-  await openApp(page, WINDOWS);
+test("says to close an open browser and try again, or log in inside Lectern", async ({ page }) => {
+  await openApp(page, { ...WINDOWS, log_in_inside: false });
   await startTranscribing(page);
   await fail(page, "start_job", { kind: "browserOpen", browser: "Microsoft Edge" });
   await expect(page.getByText("Close Microsoft Edge first")).toBeVisible();
-  await expect(page.getByText(/Close every Microsoft Edge window, then try again\./)).toBeVisible();
+  await expect(page.getByText(/Close every Microsoft Edge window, then try again, or log in to the site inside Lectern\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open System Settings" })).toHaveCount(0);
   await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Log in with a cookies.txt instead" }).click();
-  await expect(page.getByRole("switch", { name: /cookies\.txt/ })).toBeChecked();
+  await page.getByRole("button", { name: "Log in inside Lectern" }).click();
+  await expectCall(page, "log_in_inside", { link: LINK });
+  await expect(page.getByText("Close Microsoft Edge first")).toBeVisible();
 });
 
 test("names no Keychain on the Privacy tab", async ({ page }) => {

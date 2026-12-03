@@ -18,8 +18,6 @@ const FILE: &str = "settings.json";
 const BROWSER: &str = "browser";
 /// The key of the transcript language selected when the app opens, saved as its code.
 const LANGUAGE: &str = "language";
-/// The key of whether a dropped `cookies.txt` is deleted after use; absent until asked.
-const DELETE_DROPPED: &str = "deleteDroppedCookies";
 /// The key of whether the downloaded recording is kept next to the transcript.
 const KEEP_MEDIA: &str = "keepMedia";
 /// The key of the last lecture site, saved as its host name only, never the link.
@@ -73,17 +71,6 @@ pub fn choose_language<R: Runtime>(app: &AppHandle<R>, code: &str) -> Result<(),
         return Err(format!("unknown language: {code}"));
     }
     save(app, LANGUAGE, code)
-}
-
-/// Whether a dropped `cookies.txt` is deleted for good after a successful download; `None`
-/// until the user has answered.
-pub fn delete_dropped<R: Runtime>(app: &AppHandle<R>) -> Option<bool> {
-    get(app, DELETE_DROPPED)?.as_bool()
-}
-
-/// Saves whether a dropped `cookies.txt` is deleted after use.
-pub fn choose_delete_dropped<R: Runtime>(app: &AppHandle<R>, delete: bool) -> Result<(), String> {
-    save(app, DELETE_DROPPED, delete)
 }
 
 /// Whether the user keeps the downloaded recordings; off unless they turned it on.
@@ -443,17 +430,6 @@ pub mod tests {
         assert_eq!(history_folders(handle), [one]);
         store.set(HISTORY_FOLDERS, "not a list");
         assert!(history_folders(handle).is_empty());
-    }
-
-    #[test]
-    fn deleting_a_dropped_file_is_unanswered_until_the_user_says() {
-        let app = app();
-        let handle = app.handle();
-        assert_eq!(delete_dropped(handle), None);
-        choose_delete_dropped(handle, true).unwrap();
-        assert_eq!(delete_dropped(handle), Some(true));
-        choose_delete_dropped(handle, false).unwrap();
-        assert_eq!(delete_dropped(handle), Some(false));
     }
 
     #[test]

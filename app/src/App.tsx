@@ -7,7 +7,6 @@ import { AppShell } from "./components/AppShell";
 import { LinkQuestion } from "./components/LicenceLink";
 import { QuitDialog } from "./components/QuitDialog";
 import { useBrowsers } from "./hooks/useBrowsers";
-import { useDrops } from "./hooks/useDrops";
 import { useGeneralSettings, type General } from "./hooks/useGeneralSettings";
 import { useHistory } from "./hooks/useHistory";
 import { useJob } from "./hooks/useJob";
@@ -35,7 +34,6 @@ export function App() {
   const models = useModels();
   const { choice, choose } = useBrowsers();
   const settings = useGeneralSettings();
-  const drops = useDrops();
   const updates = useUpdate();
   const licence = useLicence();
   const views = useView();
@@ -65,7 +63,7 @@ export function App() {
       {view === "history" && <HistoryArea />}
       {view === "plans" && plansScreen(licence, views)}
       {view === "transcribe" &&
-        mainArea({ jobs, settings, drops, updates, views, choice, licence, licenceLink: link, onBackToStart: backToStart })}
+        mainArea({ jobs, settings, updates, views, choice, licence, licenceLink: link, onBackToStart: backToStart })}
       <LinkQuestion link={link} />
       {quitDialog}
     </AppShell>
@@ -74,7 +72,7 @@ export function App() {
 
 /** What {@link mainArea} shows: the main screen's props, with Rust's settings and the browsers
  *  in place of the ones worked out from them. */
-type MainState = Omit<ComponentProps<typeof MainArea>, "general" | "onDeleteDropped" | "browser"> & {
+type MainState = Omit<ComponentProps<typeof MainArea>, "general" | "browser"> & {
   /** The general settings and their calls. */
   settings: General;
   /** The installed browsers and the chosen one. */
@@ -87,7 +85,6 @@ function mainArea({ settings, choice, ...props }: MainState) {
     <MainArea
       {...props}
       general={settings.general ?? null}
-      onDeleteDropped={settings.chooseDeleteDropped}
       browser={chosenBrowser(choice)}
     />
   );
@@ -158,7 +155,6 @@ function settingsScreen({ choice, choose, settings, updates, licence, views, mod
       onChooseLanguage={(code) => void settings.chooseLanguage(code)}
       onChooseFolder={settings.chooseOutputFolder}
       onKeepMedia={(keep) => void settings.chooseKeepMedia(keep)}
-      onDeleteDropped={(remove) => void settings.chooseDeleteDropped(remove)}
       updates={updates}
       licence={licence}
       onSeePlans={views.openPlans}

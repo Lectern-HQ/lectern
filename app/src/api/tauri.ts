@@ -78,36 +78,6 @@ export interface GeneralSettings {
   outputFolder: string;
   /** Whether the downloaded recording is kept next to the transcript. */
   keepMedia: boolean;
-  /** Whether a dropped cookies.txt is deleted after use; null until the user answered. */
-  deleteDropped: boolean | null;
-  /** Whether logging in to a lecture site inside the app is offered (Windows), so Settings can sign out. */
-  logInInside: boolean;
-}
-
-/** What Rust says about files dragged onto the window (`DropEvent` in Rust). */
-export type DropEvent =
-  | { kind: "hover" | "leave" }
-  | {
-      kind: "taken";
-      /** The dropped cookies.txt's name. */
-      fileName: string;
-    }
-  | {
-      kind: "refused";
-      /** Why it cannot be used, never its content. */
-      reason: string;
-      /** The cookies.txt still in use from an earlier drop, if any. */
-      kept: string | null;
-    };
-
-/** The dropped cookies.txt for a link (`DroppedCookies` in Rust). */
-export interface DroppedCookies {
-  /** The file's name. */
-  fileName: string;
-  /** The lecture's site. */
-  host: string;
-  /** How many of its cookies are for that site. */
-  count: number;
 }
 
 /** The last lecture site and which browsers have a login for it (`SiteLogins` in Rust). */
@@ -234,8 +204,8 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
 }
 
 /**
- * Opens the lecture's site in a window of the app's own for the user to log in, instead of reading
- * a Chromium browser on Windows. Resolves once that window closes: true if the app now holds
+ * Opens the lecture's site in a window of the app's own for the user to log in, where the browser's
+ * login is not read or cannot be. Resolves once that window closes: true if the app now holds
  * a login for the site, so the job can run again.
  */
 export function logInInside(link: string): Promise<boolean> {
@@ -289,26 +259,6 @@ export function deleteHistory(id: number): Promise<HistoryRow[]> {
 /** Shows transcript `id` selected in the Finder; Rust asks the system. Rejects with the reason. */
 export function showTranscript(id: number): Promise<void> {
   return invoke("show_transcript", { id });
-}
-
-/** Calls `onDrop` for each file drag over the window, as Rust sees it. Called once, at start. */
-export function watchDrops(onDrop: (event: DropEvent) => void): Promise<void> {
-  return invokeStreaming<void, DropEvent>("watch_drops", {}, "onDrop", onDrop);
-}
-
-/** The dropped cookies.txt for `link`, or null when none was dropped. Keeps no cookie. */
-export function droppedCookies(link: string): Promise<DroppedCookies | null> {
-  return invoke<DroppedCookies | null>("dropped_cookies", { link });
-}
-
-/** Stops using the dropped cookies.txt; the file is left alone. */
-export function forgetDropped(): Promise<void> {
-  return invoke("forget_dropped");
-}
-
-/** Saves whether a dropped cookies.txt is deleted after use, and returns the settings as Rust now has them. */
-export function chooseDeleteDropped(remove: boolean): Promise<GeneralSettings> {
-  return invoke<GeneralSettings>("choose_delete_dropped", { delete: remove });
 }
 
 /** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */

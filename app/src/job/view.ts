@@ -16,12 +16,12 @@ export interface Silence {
   end: number | null;
 }
 
-/** The login step's source: a browser, a dropped cookies.txt (`browser` null) or the login made
- *  inside the app (`inside`, sent only then), and the lecture's site. */
+/** The login step's source: a browser, or the login made inside the app (`browser` null,
+ *  `inside` sent only then), and the lecture's site. */
 export interface LoginMeasure {
   /** Its kind. */
   kind: "login";
-  /** The browser's name, or null for a dropped cookies.txt or a login made inside the app. */
+  /** The browser's name, or null for the login made inside the app. */
   browser: string | null;
   /** The lecture's site. */
   host: string;
@@ -74,7 +74,7 @@ function stepOf({ id, state, measure, tookSeconds }: StepView): Step {
       return { id, state, progress: share, detail, minutesLeft: measure.minutesLeft };
     }
     case "login":
-      return { id, state, detail: loginDetail(state, measure) };
+      return { id, state, detail: loginDetail(measure) };
     case "break":
       return { id, state, progress: 1, detail: breakDetail(measure.minutes) };
     case "waitingForLogin":
@@ -86,13 +86,10 @@ function stepOf({ id, state, measure, tookSeconds }: StepView): Step {
   }
 }
 
-/** The login a job reads and then used: "Dia, mediaserver.unige.ch", for a login made inside the
- * app "Lectern login, mediaserver.unige.ch", or for a dropped cookies.txt "Checking the cookies.txt…"
- * while it is read and "cookies.txt, mediaserver.unige.ch" once done. */
-function loginDetail(state: StepState, { browser, host, inside }: LoginMeasure): string {
-  if (inside) return `${APP_NAME} login, ${host}`;
-  if (browser !== null) return `${browser}, ${host}`;
-  return state === "running" ? "Checking the cookies.txt…" : `cookies.txt, ${host}`;
+/** The login a job reads and then used: "Dia, mediaserver.unige.ch", or for the login made
+ * inside the app "Lectern login, mediaserver.unige.ch". */
+function loginDetail({ browser, host }: LoginMeasure): string {
+  return browser === null ? `${APP_NAME} login, ${host}` : `${browser}, ${host}`;
 }
 
 /** "Break skipped, 17 min", or "No break found". Which silence is the break is decided on

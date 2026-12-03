@@ -5,7 +5,6 @@
 
 import type {
   BrowserChoice,
-  DroppedCookies,
   GeneralSettings,
   HistoryRow,
   LicenceView,
@@ -79,8 +78,6 @@ export const GENERAL: GeneralSettings = {
   language: null,
   outputFolder: "~/Documents/Lectern Transcripts",
   keepMedia: false,
-  deleteDropped: null,
-  logInInside: false,
 };
 
 /** `licence_status` without a key, 2 of the 3 free lectures left. */
@@ -195,5 +192,3 @@ export const TRANSCRIPT: Transcript = {
   warnings: [],
 };
 
-/** `dropped_cookies` for a cookies.txt with two cookies for the lecture's site. */
-export const DROPPED: DroppedCookies = { fileName: "cookies.txt", host: "mediaserver.unige.ch", count: 2 };
