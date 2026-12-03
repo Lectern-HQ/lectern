@@ -115,7 +115,7 @@ jobs:
         run: |
           mkdir out
           ditto -c -k --keepParent "$BUNDLE/macos/Lectern.app" out/Lectern.app.zip
-          cp "$BUNDLE"/dmg/Lectern_*_universal.dmg out/Lectern_universal.dmg
+          cp "$BUNDLE"/dmg/Lectern_*_universal.dmg out/Lectern_mac_universal.dmg
           ls -l out | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:

@@ -253,7 +253,7 @@ done
 (( ${#args} == 2 )) || fail $usage
 version=$args[2]
 node $versions compare $version 0.0.0 >/dev/null || exit 1
-dmg=$bundle/dmg/Lectern_universal.dmg
+dmg=$bundle/dmg/Lectern_mac_universal.dmg
 feed=$bundle/updates/latest.json
 case $args[1] in
   prepare) prepare $version ;;

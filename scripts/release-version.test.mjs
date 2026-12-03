@@ -25,7 +25,7 @@ const DAY = "2026-11-09";
 /** A DMG's SHA-256, as latest.json gives it. */
 const SHA = "a".repeat(64);
 /** The universal update archive's link, as latest.json gives it. */
-const ARCHIVE = "https://example.com/v0.4.2/Lectern_universal.app.tar.gz";
+const ARCHIVE = "https://example.com/v0.4.2/Lectern_mac_universal.app.tar.gz";
 
 /** A feed for 0.4.2 offering ARCHIVE to both kinds of Mac, with `fields` (the DMG's) on each. */
 function feedOf(fields) {
@@ -161,7 +161,7 @@ test("bump writes nothing when one edit fails", () => {
 });
 
 test("checkFeed gives the DMG's link of a feed for this version and DMG", () => {
-  const url = "https://example.com/v0.4.2/Lectern_universal.dmg";
+  const url = "https://example.com/v0.4.2/Lectern_mac_universal.dmg";
   assert.equal(checkFeed(feedOf({ dmg_sha256: SHA, dmg_url: url }), "0.4.2", SHA), url);
 });
 
