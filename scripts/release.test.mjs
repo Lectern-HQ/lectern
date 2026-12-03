@@ -55,7 +55,7 @@ const FAKE_BUILD = `#!/bin/zsh
 root=\${0:A:h:h}
 bundle=$root/app/src-tauri/target/release/bundle
 version=$(node -p "require('$root/app/package.json').version")
-dmg=$bundle/dmg/Lectern_universal.dmg
+dmg=$bundle/dmg/Lectern_mac_universal.dmg
 mkdir -p $bundle/dmg $bundle/updates
 print "disk image $version" >$dmg
 sha=\${\${(z)"$(shasum -a 256 $dmg)"}[1]}
@@ -215,7 +215,7 @@ test("prepare run again skips each step already done", () => {
   rmSync(join(box.dir, "calls"));
   const again = release(box, ["prepare", "0.4.2"]);
   assert.equal(again.status, 0, again.stderr);
-  for (const done of ["dev is already at 0.4.2: skipped.", "main is already at 0.4.2: skipped.", "v0.4.2 is already on origin: skipped.", "Lectern_universal.dmg and its feed are built: skipped."]) {
+  for (const done of ["dev is already at 0.4.2: skipped.", "main is already at 0.4.2: skipped.", "v0.4.2 is already on origin: skipped.", "Lectern_mac_universal.dmg and its feed are built: skipped."]) {
     assert.ok(again.stdout.includes(done), done);
   }
   assert.equal(again.calls, "gh auth status\n");
@@ -252,7 +252,7 @@ test("publish refuses a version not tagged or not built", () => {
   assertRefused(release(box, ["publish", "0.4.2"]), /v0\.4\.2 is not on origin: run zsh scripts\/release\.sh prepare 0\.4\.2 first/);
   git(box.checkout, "tag", "v0.4.2");
   git(box.checkout, "push", "-q", "origin", "v0.4.2");
-  assertRefused(release(box, ["publish", "0.4.2"]), /Lectern_universal\.dmg is missing/);
+  assertRefused(release(box, ["publish", "0.4.2"]), /Lectern_mac_universal\.dmg is missing/);
 });
 
 test("publish runs publish-update.sh, then checks the live feed names this DMG and the DMG answers", () => {

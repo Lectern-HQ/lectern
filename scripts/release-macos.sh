@@ -27,7 +27,7 @@ artifact=lectern-macos-universal
 # The app as signed here, and the DMG made of it (no version in its name: the version is in
 # the release's tag and link).
 app=$bundle/macos/Lectern.app
-dmg=$bundle/dmg/Lectern_universal.dmg
+dmg=$bundle/dmg/Lectern_mac_universal.dmg
 # How long to wait for a run started here to show up: tries, seconds apart.
 run_tries=60
 run_seconds=5
@@ -108,7 +108,7 @@ fetch_app() {
   gh run download $run_id -R $app_repo -n $artifact -D $download
   rm -rf $bundle/macos $bundle/dmg && mkdir -p $bundle/macos $bundle/dmg
   ditto -x -k $download/Lectern.app.zip $bundle/macos
-  mv $download/Lectern_universal.dmg $bundle/dmg/unsigned.dmg
+  mv $download/Lectern_mac_universal.dmg $bundle/dmg/unsigned.dmg
   rm -rf $download
   local program=$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw $app/Contents/Info.plist)
   grep -q -a -F -- $1 $program || fail "run $run_id built the app without the identity $1: start a new run:
@@ -175,7 +175,7 @@ sign_update() {
 make_feed() {
   local archive=$bundle/macos/Lectern.app.tar.gz out=$bundle/updates
   [[ -f $archive.sig ]] || fail "the update archive in $bundle/macos has no signature"
-  local name=Lectern_universal.app.tar.gz
+  local name=Lectern_mac_universal.app.tar.gz
   local url=https://github.com/$site_repo/releases/download/v$1/$name
   mkdir -p $out && cp $archive $out/$name
   # Written beside latest.json and moved over it once complete, so a failed run never

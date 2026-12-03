@@ -14,7 +14,7 @@ const SCRIPT = join(import.meta.dirname, "latest-json.mjs");
 /** The version the feed is made for. */
 const VERSION = "0.2.0";
 /** The update archive's address in the feed, in the release the DMG is uploaded to. */
-const ARCHIVE_URL = "https://example.com/releases/download/v0.2.0/Lectern_universal.app.tar.gz";
+const ARCHIVE_URL = "https://example.com/releases/download/v0.2.0/Lectern_mac_universal.app.tar.gz";
 /** What the fake DMG holds. */
 const DMG_BYTES = "not a real disk image, only bytes to hash\n";
 /** What the website accepts as a SHA-256. */
@@ -86,12 +86,12 @@ test("offers the same universal archive to Apple Silicon and Intel Macs", () => 
 
 test("writes the DMG's link: its file name in the release the archive is in", () => {
   const files = fixtures();
-  const dmg = join(files.dir, "Lectern_universal.dmg");
+  const dmg = join(files.dir, "Lectern_mac_universal.dmg");
   writeFileSync(dmg, DMG_BYTES);
   const result = run(files, dmg);
   assert.equal(result.status, 0, result.stderr);
   const platform = JSON.parse(result.stdout).platforms["darwin-aarch64"];
-  assert.equal(platform.dmg_url, "https://example.com/releases/download/v0.2.0/Lectern_universal.dmg");
+  assert.equal(platform.dmg_url, "https://example.com/releases/download/v0.2.0/Lectern_mac_universal.dmg");
 });
 
 test("stops, and writes no feed, when the archive is signed for another version", () => {
