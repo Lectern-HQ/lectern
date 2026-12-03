@@ -60,5 +60,10 @@ flate2 = "1"
 security-framework = { version = "3", default-features = false }
 tar = "0.4"
 
+# Keeps the computer awake while a job runs on Windows (system/work.rs); already in the
+# tree through fs4.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+
 [dev-dependencies]
 tauri = { version = "2.12", features = ["test"] }

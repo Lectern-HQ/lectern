@@ -49,12 +49,17 @@ pub fn empty(dir: &Path) -> io::Result<()> {
 }
 
 /// Keeps the computer from sleeping while it is alive. On macOS this runs the system's
-/// `caffeinate`, tied to this app's process so the hold also ends if the app crashes.
-/// Other systems: nothing yet (#104).
+/// `caffeinate`, tied to this app's process so the hold also ends if the app crashes. On
+/// Windows it asks the system with `SetThreadExecutionState`, which Windows ends with the
+/// process too. Other systems: nothing.
 pub struct KeepAwake {
     /// The running `caffeinate`, if it could be started.
     #[cfg(target_os = "macos")]
     child: Option<std::process::Child>,
+    /// Windows keeps the request per thread, so the guard must be dropped on the thread
+    /// that started it: this makes it impossible to send to another one.
+    #[cfg(windows)]
+    _this_thread: std::marker::PhantomData<*const ()>,
 }
 
 impl KeepAwake {
@@ -72,8 +77,14 @@ impl KeepAwake {
                 .ok();
             Self { child }
         }
-        // shortcut: a no-op off macOS, so a Windows job may let the computer sleep; upgrade with #104.
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            windows::hold();
+            Self {
+                _this_thread: std::marker::PhantomData,
+            }
+        }
+        #[cfg(not(any(target_os = "macos", windows)))]
         Self {}
     }
 
@@ -94,6 +105,29 @@ impl Drop for KeepAwake {
             let _ = child.kill();
             let _ = child.wait();
         }
+        #[cfg(windows)]
+        windows::release();
+    }
+}
+
+/// The Windows calls that keep the computer awake for the thread that makes them.
+#[cfg(windows)]
+mod windows {
+    use windows_sys::Win32::System::Power::{
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+    };
+
+    /// Asks Windows not to sleep until [`release`] on this thread. If it refuses, the job
+    /// still runs; the computer may just sleep.
+    pub fn hold() {
+        // SAFETY: a system call with flags only; it reads and keeps no memory of ours.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+    }
+
+    /// Lets Windows sleep again, ending this thread's request from [`hold`].
+    pub fn release() {
+        // SAFETY: as in `hold`.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
     }
 }
 
@@ -245,5 +279,21 @@ mod tests {
             .unwrap()
             .success();
         assert!(!still_there, "caffeinate ended with the guard");
+    }
+
+    /// Windows returns the thread's state before each call; each probe sets what is
+    /// expected, so it changes nothing.
+    #[cfg(windows)]
+    #[test]
+    fn windows_is_kept_awake_until_the_guard_is_dropped() {
+        use windows_sys::Win32::System::Power::{
+            ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+        };
+        let awake = KeepAwake::start();
+        let held = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+        assert_ne!(held & ES_SYSTEM_REQUIRED, 0, "awake while the guard lives");
+        drop(awake);
+        let after = unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        assert_eq!(after & ES_SYSTEM_REQUIRED, 0, "free to sleep once dropped");
     }
 }

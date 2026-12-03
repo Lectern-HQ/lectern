@@ -195,6 +195,29 @@ mod tests {
         assert!(dir.is_dir());
     }
 
+    /// %LOCALAPPDATA% stays on this computer; the roaming folder would be copied between
+    /// computers with the user's account.
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_work_and_models_folders_are_in_local_app_data() {
+        let app = crate::settings::tests::app();
+        let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+        let work = work_path(app.handle()).unwrap();
+        let data = data_dir(app.handle()).unwrap();
+        assert!(
+            work.starts_with(&local),
+            "{} in {}",
+            work.display(),
+            local.display()
+        );
+        assert!(
+            data.starts_with(&local),
+            "{} in {}",
+            data.display(),
+            local.display()
+        );
+    }
+
     #[test]
     fn a_work_folder_a_job_holds_is_left_alone() {
         let dir = crate::testing::TempFolder::new("places-held");
