@@ -4,6 +4,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+- Lectern now runs on Intel Macs too, more slowly: transcribing a lecture takes much longer there than on Apple Silicon. One app, for both kinds of Mac, with macOS 13 or later.
+
 ### Security
 - Settings refuses an output folder that belongs to another account on this Mac, or that every account can change, and says so: another account could otherwise plant links where transcripts are saved.
 

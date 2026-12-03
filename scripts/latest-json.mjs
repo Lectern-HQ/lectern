@@ -12,12 +12,10 @@ import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { notesFor } from "./release-version.mjs";
+import { notesFor, PLATFORMS } from "./release-version.mjs";
 
 /** How to run this script. */
 const USAGE = "usage: latest-json.mjs <version> <archive url> <archive .sig file> <CHANGELOG.md> <DMG>";
-/** The updater's name for the one platform there is a build for. */
-const PLATFORM = "darwin-aarch64";
 
 /** Prints `message` to stderr and stops with a failure. */
 function fail(message) {
@@ -74,12 +72,13 @@ const signed = signedVersion(signature);
 if (signed !== version) fail(`the archive is signed for ${signed ?? "no version"}, not ${version}: sign it with --app-version ${version}`);
 const notes = notesFor(version, readFileSync(changelogFile, "utf8"));
 if (!notes) console.error(`latest-json: CHANGELOG.md has no section for ${version}; the notes are empty`);
+// The one universal archive and DMG, offered to every platform: installed apps up to 0.4.1
+// look up darwin-aarch64 only, and the website reads its dmg_url and dmg_sha256.
+const platform = { url, signature, dmg_sha256: await dmgSha256(dmgFile), dmg_url: dmgUrlNextTo(url, dmgFile) };
 const feed = {
   version,
   notes,
   pub_date: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-  platforms: {
-    [PLATFORM]: { url, signature, dmg_sha256: await dmgSha256(dmgFile), dmg_url: dmgUrlNextTo(url, dmgFile) },
-  },
+  platforms: Object.fromEntries(PLATFORMS.map((name) => [name, platform])),
 };
 console.log(JSON.stringify(feed, null, 2));

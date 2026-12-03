@@ -24,6 +24,14 @@ const SCRIPT = join(import.meta.dirname, "release-version.mjs");
 const DAY = "2026-11-09";
 /** A DMG's SHA-256, as latest.json gives it. */
 const SHA = "a".repeat(64);
+/** The universal update archive's link, as latest.json gives it. */
+const ARCHIVE = "https://example.com/v0.4.2/Lectern_mac_universal.app.tar.gz";
+
+/** A feed for 0.4.2 offering ARCHIVE to both kinds of Mac, with `fields` (the DMG's) on each. */
+function feedOf(fields) {
+  const platform = { url: ARCHIVE, ...fields };
+  return { version: "0.4.2", platforms: { "darwin-aarch64": platform, "darwin-x86_64": platform } };
+}
 /** Where the compare links point. */
 const BASE = "https://github.com/Lectern-HQ/lectern";
 
@@ -153,20 +161,28 @@ test("bump writes nothing when one edit fails", () => {
 });
 
 test("checkFeed gives the DMG's link of a feed for this version and DMG", () => {
-  const url = "https://example.com/v0.4.2/Lectern_0.4.2_aarch64.dmg";
-  const feed = { version: "0.4.2", platforms: { "darwin-aarch64": { dmg_sha256: SHA, dmg_url: url } } };
-  assert.equal(checkFeed(feed, "0.4.2", SHA), url);
+  const url = "https://example.com/v0.4.2/Lectern_mac_universal.dmg";
+  assert.equal(checkFeed(feedOf({ dmg_sha256: SHA, dmg_url: url }), "0.4.2", SHA), url);
+});
+
+test("checkFeed refuses a feed that does not offer the same archive to both kinds of Mac", () => {
+  const platform = { url: ARCHIVE, dmg_sha256: SHA, dmg_url: "u" };
+  const intelOnly = { version: "0.4.2", platforms: { "darwin-x86_64": platform } };
+  assert.throws(() => checkFeed(intelOnly, "0.4.2", SHA), /does not offer the archive to darwin-aarch64, darwin-x86_64/);
+  const appleOnly = { version: "0.4.2", platforms: { "darwin-aarch64": platform } };
+  assert.throws(() => checkFeed(appleOnly, "0.4.2", SHA), /does not offer the archive to darwin-x86_64$/);
+  const other = { version: "0.4.2", platforms: { "darwin-aarch64": platform, "darwin-x86_64": { url: "other" } } };
+  assert.throws(() => checkFeed(other, "0.4.2", SHA), /to darwin-x86_64$/);
 });
 
 test("checkFeed refuses another version, another DMG or no link", () => {
   const platform = { dmg_sha256: SHA, dmg_url: "https://example.com/x.dmg" };
-  const feed = { version: "0.4.2", platforms: { "darwin-aarch64": platform } };
+  const feed = feedOf(platform);
   assert.throws(() => checkFeed({ ...feed, version: "0.4.1" }, "0.4.2", SHA), /names 0\.4\.1, not 0\.4\.2/);
   assert.throws(() => checkFeed(undefined, "0.4.2", SHA), /names no version/);
   assert.throws(() => checkFeed(feed, "0.4.2", "b".repeat(64)), /SHA-256 as a+, not b+/);
-  assert.throws(() => checkFeed({ version: "0.4.2" }, "0.4.2", SHA), /SHA-256 as nothing/);
-  const noLink = { version: "0.4.2", platforms: { "darwin-aarch64": { dmg_sha256: SHA } } };
-  assert.throws(() => checkFeed(noLink, "0.4.2", SHA), /no dmg_url/);
+  assert.throws(() => checkFeed(feedOf({}), "0.4.2", SHA), /SHA-256 as nothing/);
+  assert.throws(() => checkFeed(feedOf({ dmg_sha256: SHA }), "0.4.2", SHA), /no dmg_url/);
 });
 
 test("main runs each command and refuses a wrong command or count of arguments", () => {
@@ -176,7 +192,7 @@ test("main runs each command and refuses a wrong command or count of arguments",
   assert.equal(main(["bump", dir, "0.4.2", DAY]), "");
   assert.equal(JSON.parse(read(dir, "app/package.json")).version, "0.4.2");
   const feed = join(dir, "latest.json");
-  writeFileSync(feed, JSON.stringify({ version: "0.4.2", platforms: { "darwin-aarch64": { dmg_sha256: SHA, dmg_url: "u" } } }));
+  writeFileSync(feed, JSON.stringify(feedOf({ dmg_sha256: SHA, dmg_url: "u" })));
   assert.equal(main(["feed", feed, "0.4.2", SHA]), "u");
   for (const args of [[], ["compare", "0.4.2"], ["release", "a", "b"], ["notes", "", "x"], ["bump", dir, "0.4.3"]]) {
     assert.throws(() => main(args), /usage: release-version\.mjs compare/, args.join(" "));
