@@ -34,7 +34,7 @@ export interface Step {
 export interface Job {
   /** Tells one job from the next, so late states from an old job are ignored. */
   readonly id: string;
-  /** The lecture link or the dropped file, as the user gave it. */
+  /** The lecture link, as the user gave it. */
   readonly source: string;
   /** The transcript's language code. */
   readonly language: string;

@@ -34,13 +34,6 @@ pub enum SessionError {
     },
     /// Reading the cookies failed for another reason.
     Cookies(String),
-    /// The dropped `cookies.txt` cannot be used; why, never its content.
-    CookiesFile(String),
-    /// The dropped `cookies.txt` has no cookie for the lecture's site.
-    NotInCookiesFile {
-        /// The lecture's site.
-        host: String,
-    },
     /// Lectern logs in inside instead of reading the browser, and the user has not logged in
     /// to the site inside Lectern yet (`in_app_login`).
     NotLoggedInInside {
@@ -88,12 +81,6 @@ impl std::fmt::Display for SessionError {
             }
             SessionError::Cookies(reason) => {
                 write!(f, "your browser login could not be read: {reason}")
-            }
-            SessionError::CookiesFile(reason) => {
-                write!(f, "the cookies.txt cannot be used: {reason}")
-            }
-            SessionError::NotInCookiesFile { host } => {
-                write!(f, "the cookies.txt has no login for {host}")
             }
             SessionError::NotLoggedInInside { .. } => {
                 write!(f, "no login was made inside the app for this site")
@@ -186,8 +173,6 @@ pub enum Inside {
 pub enum LoginSource {
     /// A browser, by its name, for example `Google Chrome`, so messages can name it.
     Browser(String),
-    /// A `cookies.txt` the user dropped on the window.
-    CookiesFile,
     /// The window Lectern opened on the site, where the user logged in (`in_app_login`).
     Inside,
 }
@@ -206,8 +191,7 @@ pub struct SiteLogin {
 
 impl SiteLogin {
     /// The login of `cookies`, read from `source`, written to a private cookie file for
-    /// yt-dlp. Every cookie is written secure-only, whatever the browser or the dropped file
-    /// says: every lecture link is https, so a site that redirects to http never gets the
+    /// yt-dlp. Every cookie is written secure-only, whatever the browser or the webview says: every lecture link is https, so a site that redirects to http never gets the
     /// login sent in the clear.
     pub fn from_cookies(cookies: &[Cookie], source: LoginSource) -> Result<Self, SessionError> {
         let https_only: Vec<Cookie> = cookies
@@ -302,7 +286,7 @@ fn browser_name(profile: &Profile) -> String {
 }
 
 /// The site of `link`, checked by the cookie library: the one place a link is turned into
-/// its site, for a browser's login and a dropped `cookies.txt` alike.
+/// its site, for a browser's login and the login made inside Lectern alike.
 pub fn site_of(link: &str) -> Result<String, SessionError> {
     host_of_link(link).map_err(|e| match e {
         Error::InvalidLink(reason) => SessionError::InvalidLink(reason),
@@ -477,14 +461,14 @@ mod tests {
             expires: None,
         };
         let cookies = [cookie("plain", false), cookie("secure", true)];
-        let login = SiteLogin::from_cookies(&cookies, LoginSource::CookiesFile).unwrap();
+        let login = SiteLogin::from_cookies(&cookies, LoginSource::Inside).unwrap();
         let written = std::fs::read_to_string(login.cookies.path()).unwrap();
         let read_back =
             lectern_cookie_reader::cookies_from_netscape(&written, "video.uni.example").unwrap();
         assert_eq!(read_back.len(), 2);
         assert!(read_back.iter().all(|c| c.secure), "{written}");
         assert!(!cookies[0].secure, "the cookies read are left as they are");
-        assert_eq!(login.source, LoginSource::CookiesFile);
+        assert_eq!(login.source, LoginSource::Inside);
     }
 
     /// What the window says is in `app/shared/failures.json`; this text is for logs only.

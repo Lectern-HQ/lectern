@@ -70,7 +70,7 @@ impl<F: Sink> Events<F> {
     pub fn reading_login(&mut self, source: &LoginSource, host: &str) {
         let browser = match source {
             LoginSource::Browser(name) => Some(name.clone()),
-            LoginSource::CookiesFile | LoginSource::Inside => None,
+            LoginSource::Inside => None,
         };
         let inside = *source == LoginSource::Inside;
         let host = host.to_owned();
@@ -174,15 +174,9 @@ mod tests {
     }
 
     #[test]
-    fn the_login_step_names_the_browser_or_the_cookies_file_and_the_site_only() {
+    fn the_login_step_names_the_browser_or_the_login_inside_and_the_site_only() {
         let (mut events, sent) = recorded();
         events.started(StepId::Login);
-        events.reading_login(&LoginSource::CookiesFile, "mediaserver.unige.ch");
-        let file = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
-        assert_eq!(
-            file["steps"][0]["measure"],
-            serde_json::json!({"kind": "login", "browser": null, "host": "mediaserver.unige.ch"})
-        );
         events.reading_login(&LoginSource::Inside, "mediaserver.unige.ch");
         let inside = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         assert_eq!(

@@ -125,32 +125,21 @@ describe("transcribing a lecture", () => {
     await screen.findByRole("heading", { name: "Transcribing your lecture" });
   });
 
-  it("goes to the Browser tab, or back with the link and the cookies.txt guide, from a failed login", async () => {
+  it("goes to the Browser tab from a failed login", async () => {
     await startTranscribing();
     send(viewAt("login", "failed"));
-    await act(async () => failJob({ kind: "appBound", browser: "Google Chrome" }));
-    fireEvent.click(screen.getByRole("button", { name: "Log in with a cookies.txt instead" }));
-    expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
-    expect((screen.getByRole("switch", { name: /cookies\.txt/ }) as HTMLInputElement).checked).toBe(true);
-
-    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
-    await screen.findByRole("heading", { name: "Transcribing your lecture" });
     await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
     expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("logs in inside the app when the browser keeps its login to itself, then runs the job again", async () => {
+  it("logs in inside the app when the browser cannot be read, then runs the job again", async () => {
     let loggedIn = false;
     fake.handlers.set("log_in_inside", () => loggedIn);
     await startTranscribing();
     send(viewAt("login", "failed"));
-    await act(async () => failJob({ kind: "notLoggedInInside", browser: "Dia" }));
-    const buttons = within(screen.getByRole("main"))
-      .getAllByRole("button")
-      .map((b) => b.textContent);
-    expect(buttons.indexOf("Log in inside Lectern")).toBeLessThan(buttons.indexOf("Log in with a cookies.txt instead"));
+    await act(async () => failJob({ kind: "keychainDenied", browser: "Dia" }));
+    expect(screen.queryByText(/cookies\.txt/)).toBeNull();
 
     invoke.mockClear();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
@@ -162,7 +151,7 @@ describe("transcribing a lecture", () => {
     expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
   });
 
-  it("on Windows, logs in inside the app from the login line, then says so with Sign out", async () => {
+  it("logs in inside the app from the login line, then says so with Sign out", async () => {
     let signedIn = false;
     fake.handlers.set("check_link", () => ({ ...USABLE_LINK, inside: signedIn ? "signedIn" : "offer" }));
     fake.handlers.set("log_in_inside", () => (signedIn = true));
@@ -181,7 +170,7 @@ describe("transcribing a lecture", () => {
     expect(invoke).toHaveBeenCalledWith("sign_out_inside");
   });
 
-  it("on Windows, Transcribe opens the login window first and starts the job once logged in", async () => {
+  it("Transcribe opens the login window first and starts the job once logged in", async () => {
     let loggedIn = false;
     fake.handlers.set("check_link", () => ({ ...USABLE_LINK, inside: "offer" }));
     fake.handlers.set("log_in_inside", () => loggedIn);
@@ -204,7 +193,7 @@ describe("transcribing a lecture", () => {
   it("keeps the offer when the login window cannot open", async () => {
     fake.handlers.set("check_link", () => ({ ...USABLE_LINK, inside: "offer" }));
     fake.handlers.set("log_in_inside", () => {
-      throw new Error("offered on Windows only");
+      throw new Error("the app's window is closed");
     });
     render(<App />);
     fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
@@ -213,15 +202,17 @@ describe("transcribing a lecture", () => {
     expect(await screen.findByText("Log in to mediaserver.unige.ch inside Lectern")).toBeTruthy();
   });
 
-  it("shows the cookies.txt guide when the login window cannot open", async () => {
+  it("keeps the failure when the login window cannot open", async () => {
     fake.handlers.set("log_in_inside", () => {
-      throw new Error("offered on Windows only");
+      throw new Error("the app's window is closed");
     });
     await startTranscribing();
     await act(async () => failJob({ kind: "insideLoginExpired" }));
     expect(screen.getByText("Your login inside Lectern has expired")).toBeTruthy();
+    invoke.mockClear();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
-    expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
+    expect(screen.getByText("Your login inside Lectern has expired")).toBeTruthy();
+    expect(invoke).not.toHaveBeenCalledWith("start_job", expect.anything());
   });
 
   it("opens Full Disk Access in System Settings from the failure that needs it", async () => {

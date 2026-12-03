@@ -2,7 +2,7 @@
 
 A desktop app that turns a university lecture recording you can already watch into a timestamped transcript, entirely on your computer.
 
-Paste the lecture's link. Lectern uses the login of the browser you watch lectures in, downloads the recording, transcribes it with Whisper, skips the break, and saves `.txt`, `.srt`, `.vtt` and `.json` files to `~/Documents/Lectern Transcripts` (or the folder chosen in Settings). You can also drop a `cookies.txt` file on the window instead of using a browser's login.
+Paste the lecture's link. Lectern uses the login of the browser you watch lectures in, downloads the recording, transcribes it with Whisper, skips the break, and saves `.txt`, `.srt`, `.vtt` and `.json` files to `~/Documents/Lectern Transcripts` (or the folder chosen in Settings). When the browser's login cannot be used, you log in to the lecture site once in a window inside Lectern instead.
 
 Only use Lectern on recordings you are allowed to download, for your own study. Before every download Lectern asks whether the teacher allows downloads, and downloads nothing if not ([decision 10](docs/decisions/0010-teacher-download-permission.md)).
 

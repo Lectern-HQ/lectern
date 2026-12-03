@@ -38,7 +38,7 @@ export function SettingsScreen(props: SettingsProps) {
         {tab === "general" && <GeneralTab {...props} />}
         {tab === "browser" && <BrowserTab choice={props.choice} onChoose={props.onChooseBrowser} />}
         {tab === "licence" && <LicenceTab licence={props.licence} onSeePlans={props.onSeePlans} />}
-        {tab === "privacy" && <PrivacyTab choice={props.choice} logInInside={props.general?.logInInside === true} />}
+        {tab === "privacy" && <PrivacyTab choice={props.choice} />}
       </div>
     </section>
   );

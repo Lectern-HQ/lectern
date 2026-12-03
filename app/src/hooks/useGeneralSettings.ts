@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 
 import {
-  chooseDeleteDropped,
   chooseKeepMedia,
   chooseLanguage,
   chooseOutputFolder,
@@ -27,8 +26,6 @@ export interface General {
   chooseOutputFolder: () => Promise<string | undefined>;
   /** Saves whether the downloaded recording is kept. A failed save keeps the old setting. */
   chooseKeepMedia: (keep: boolean) => Promise<void>;
-  /** Saves whether a dropped cookies.txt is deleted after use. */
-  chooseDeleteDropped: (remove: boolean) => Promise<void>;
 }
 
 /** The default transcript language and the output folder. */
@@ -37,15 +34,10 @@ export function useGeneralSettings(): General {
   const language = useCallback((code: LanguageCode) => save(chooseLanguage(code)).then(() => undefined), [save]);
   const folder = useCallback(() => save(chooseOutputFolder()), [save]);
   const keep = useCallback((on: boolean) => save(chooseKeepMedia(on)).then(() => undefined), [save]);
-  const deleteDropped = useCallback(
-    (remove: boolean) => save(chooseDeleteDropped(remove)).then(() => undefined),
-    [save],
-  );
   return {
     general: value,
     chooseLanguage: language,
     chooseOutputFolder: folder,
     chooseKeepMedia: keep,
-    chooseDeleteDropped: deleteDropped,
   };
 }

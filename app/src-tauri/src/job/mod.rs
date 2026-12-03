@@ -228,7 +228,7 @@ where
 
 /// The download step. If the site says a browser's session has expired, the browser may
 /// not have saved a login made just now: waits for a new one and downloads once more with
-/// it. A dropped `cookies.txt` never changes, so its expiry is reported at once.
+/// it. A login made inside Lectern is not polled: its expiry is reported at once.
 fn download<L, F>(
     job: &Context,
     session: &mut Session<L>,
@@ -957,10 +957,10 @@ mod tests {
         }
 
         #[test]
-        fn an_expired_cookies_txt_is_reported_at_once_without_waiting() {
-            let work = TempFolder::new("job-txt-expired");
+        fn an_expired_login_made_inside_is_reported_at_once_without_waiting() {
+            let work = TempFolder::new("job-inside-expired");
             let count = work.join("runs");
-            let yt_dlp = expired_yt_dlp("job-ytdlp-txt", &count);
+            let yt_dlp = expired_yt_dlp("job-ytdlp-inside", &count);
             let mut tools = unused_tools();
             tools.yt_dlp = yt_dlp.path();
             let mut reads = 0;
@@ -973,7 +973,7 @@ mod tests {
                     login: |_: &str, _: Reading| {
                         reads += 1;
                         let mut login = crate::testing::login_with("old");
-                        login.source = LoginSource::CookiesFile;
+                        login.source = LoginSource::Inside;
                         Ok(login)
                     },
                     poll: Duration::from_secs(30),
@@ -982,7 +982,7 @@ mod tests {
                 &mut Sent::default().events(),
             )
             .unwrap_err();
-            assert_eq!(err, JobFailure::CookiesFileExpired);
+            assert_eq!(err, JobFailure::InsideLoginExpired);
             assert_eq!(reads, 1);
             assert_eq!(runs(&count), 1);
             assert!(started.elapsed() < Duration::from_secs(10));

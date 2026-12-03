@@ -1,22 +1,21 @@
 //! Running a transcription job and stopping it.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, Runtime, State};
+use tauri::{AppHandle, Runtime, State};
 
 use super::{exclusive, in_background};
-use crate::drops::Drops;
 use crate::in_app_login::{self, CookieStore};
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::licence::{self, Cover};
 use crate::places::{self, Places};
 use crate::settings;
+use crate::steps::session;
 use crate::steps::transcribe::Whisper;
-use crate::steps::{cookies_txt, session};
 use crate::system::models;
 use crate::system::process::Cancel;
 use crate::system::tools::{self, Tool};
@@ -41,11 +40,9 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
-    let dropped = app.state::<Drops>().file();
     let asked = Asked {
         link,
         language,
-        dropped: dropped.clone(),
         inside: super::in_app_login::store(&app),
     };
     // The window may have closed; the job goes on until it ends or is cancelled.
@@ -58,11 +55,7 @@ pub async fn start_job<R: Runtime>(
     // A job that could not start (no plan, another one runs, a folder is missing) ends its
     // state here; one that ran has ended it already, and this changes nothing.
     events.end(&result);
-    let transcript = remember(&app, result?);
-    if let Some(file) = dropped {
-        super::drops::delete_dropped_if_asked(&app, &file);
-    }
-    Ok(transcript)
+    Ok(remember(&app, result?))
 }
 
 /// What the window asked a job to do, kept until the job's thread takes it.
@@ -71,9 +64,7 @@ struct Asked {
     link: String,
     /// The transcript's language code.
     language: String,
-    /// The `cookies.txt` the user dropped, if any.
-    dropped: Option<PathBuf>,
-    /// Lectern's own cookie store, where the login made inside is, where it is offered.
+    /// Lectern's own cookie store, where the login made inside is.
     inside: Option<Box<dyn CookieStore>>,
 }
 
@@ -103,7 +94,6 @@ async fn run_in_slot<R: Runtime, F: Sink>(
             language: &asked.language,
             chosen,
             keep_media,
-            dropped: asked.dropped.as_deref(),
             inside: asked.inside.as_deref(),
             on_saved: &count,
         };
@@ -190,9 +180,7 @@ struct JobRequest<'a> {
     chosen: Option<lectern_cookie_reader::Browser>,
     /// Whether to keep the downloaded recording next to the transcript.
     keep_media: bool,
-    /// The `cookies.txt` the user dropped, used instead of a browser's login.
-    dropped: Option<&'a Path>,
-    /// Lectern's own cookie store, used when the browser keeps its login to itself.
+    /// Lectern's own cookie store, used when the browser's login is not ([`in_app_login`]).
     inside: Option<&'a dyn CookieStore>,
     /// Counts the lecture, called once the transcript files are saved.
     on_saved: &'a dyn Fn(),
@@ -225,9 +213,8 @@ fn run_job<F: Sink>(
         on_saved: asked.on_saved,
     };
     let session = Session {
-        login: |link: &str, reading: session::Reading| match asked.dropped {
-            Some(file) => cookies_txt::login_from(file, link, reading),
-            None => in_app_login::job_login(link, asked.chosen, asked.inside, reading),
+        login: |link: &str, reading: session::Reading| {
+            in_app_login::job_login(link, asked.chosen, asked.inside, reading)
         },
         poll: job::SESSION_POLL,
         patience: job::SESSION_PATIENCE,
@@ -245,7 +232,6 @@ mod tests {
         let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
         let app = crate::settings::tests::app();
         app.manage(Jobs::default());
-        app.manage(Drops::default());
         let handle = app.handle().clone();
         let jobs = app.state::<Jobs>();
         let states = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
@@ -310,7 +296,6 @@ mod tests {
     fn a_job_is_refused_without_a_plan_once_the_free_lectures_are_used() {
         let app = crate::settings::tests::app();
         app.manage(Jobs::default());
-        app.manage(Drops::default());
         licence::use_up_free_lectures(app.handle());
         let channel = Channel::new(|_| Ok(()));
         let refused = tauri::async_runtime::block_on(start_job(

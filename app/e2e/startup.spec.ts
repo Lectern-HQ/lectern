@@ -10,6 +10,5 @@ test("loads the browsers, the settings, the model, the licence and History, and 
     await expectCall(page, command);
   }
   await expectCall(page, "renew_licence", { onAsking: CHANNEL });
-  await expectCall(page, "watch_drops", { onDrop: CHANNEL });
   await expectCall(page, "watch_quit", { onRequest: CHANNEL });
 });

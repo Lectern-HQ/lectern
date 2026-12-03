@@ -47,8 +47,7 @@ export type JobFailure =
         | "modelMissing"
         | "noPlan"
         | "cancelled"
-        | "insideLoginExpired"
-        | "cookiesFileExpired";
+        | "insideLoginExpired";
     }
   | {
       kind: "tooBig";
@@ -59,16 +58,6 @@ export type JobFailure =
       kind: "tooLong";
       /** The longest recording the app transcribes, in hours. */
       maxHours: number;
-    }
-  | {
-      kind: "notInCookiesFile";
-      /** The lecture's site. */
-      host: string;
-    }
-  | {
-      kind: "cookiesFileUnusable";
-      /** Why, never the file's content. */
-      detail: string;
     }
   | {
       kind: "modelDownloadFailed";
@@ -116,9 +105,8 @@ interface FailureText {
   readonly error?: boolean;
 }
 
-/** A way out of a failure besides Retry: another browser, logging in inside the app, or a
- *  cookies.txt. */
-export type FailureAction = "chooseBrowser" | "logInInside" | "cookiesFile";
+/** A way out of a failure besides Retry: another browser, or logging in inside the app. */
+export type FailureAction = "chooseBrowser" | "logInInside";
 
 /** What the window shows for a failure. */
 export interface FailureMessage {

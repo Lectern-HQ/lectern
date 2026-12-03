@@ -17,7 +17,6 @@ interface Props {
 const ACTION_LABELS: Readonly<Record<FailureAction, string>> = {
   chooseBrowser: "Choose another browser",
   logInInside: phrase("logInInside"),
-  cookiesFile: "Log in with a cookies.txt instead",
 };
 
 /** Why a job stopped and what to do about it, in the words of `app/shared/failures.json`, as
