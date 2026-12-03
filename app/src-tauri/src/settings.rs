@@ -31,7 +31,8 @@ const HISTORY_FOLDERS: &str = "historyFolders";
 /// The key of the licence key the user activated, as text; checked again each time it is read.
 const LICENCE_KEY: &str = "licenceKey";
 /// The key of the licence's record (free lectures used, latest time seen), as JSON text, on
-/// systems where it is not kept in a store of their own (`licence/vault.rs`).
+/// systems where it is not kept in a store of their own (`licence/vault.rs`), and where an
+/// earlier version of Lectern for Windows kept it.
 #[cfg(any(test, not(target_os = "macos")))]
 const LICENCE_RECORD: &str = "licenceRecord";
 /// The start of the file's name written and removed to check that Lectern can write in a
@@ -179,9 +180,17 @@ pub fn licence_record<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
 }
 
 /// Saves `record` as the licence's record.
-#[cfg(any(test, not(target_os = "macos")))]
+#[cfg(any(test, not(any(target_os = "macos", windows))))]
 pub fn save_licence_record<R: Runtime>(app: &AppHandle<R>, record: &str) -> Result<(), String> {
     save(app, LICENCE_RECORD, record)
+}
+
+/// Removes the licence's record, once it is kept in Credential Manager on Windows.
+#[cfg(any(test, windows))]
+pub fn forget_licence_record<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    change(app, |store| {
+        store.delete(LICENCE_RECORD);
+    })
 }
 
 /// `folder` as the settings file keeps it: its full path as text. A relative path, or one
@@ -487,6 +496,8 @@ pub mod tests {
         assert_eq!(licence_record(handle), None);
         save_licence_record(handle, "{\"freeUsed\":2}").unwrap();
         assert_eq!(licence_record(handle).as_deref(), Some("{\"freeUsed\":2}"));
+        forget_licence_record(handle).unwrap();
+        assert_eq!(licence_record(handle), None);
     }
 
     #[test]

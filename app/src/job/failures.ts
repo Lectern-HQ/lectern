@@ -38,6 +38,7 @@ export type JobFailure =
         | "protectedStream"
         | "unsupportedStream"
         | "diskFull"
+        | "processorTooOld"
         | "modelMissing"
         | "noPlan"
         | "cancelled"

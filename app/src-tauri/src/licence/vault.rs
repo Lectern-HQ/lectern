@@ -3,13 +3,15 @@
 //! plan back: the free lectures used, the latest time Lectern has seen and the newest key
 //! taken. It also holds this Mac's random machine id, which the licence service counts a key's
 //! Macs by (`activation.rs`). On macOS it is one item in the user's Keychain, read and written through Apple's
-//! Security framework. Elsewhere, until Windows has its own store, it is kept in the settings
-//! file.
+//! Security framework. On Windows it is one generic credential in the user's Credential
+//! Manager; a record an earlier version left in the settings file is moved there once.
+//! Elsewhere it is kept in the settings file.
 //!
-//! It is not protected against the user: whoever owns the Keychain can rewrite or delete the
-//! item. Spoiled bytes count every free lecture as used, but a record reset to valid empty
-//! JSON, or deleted, also forgets the latest time seen and the newest key, and gives this Mac a
-//! new machine id, which then takes a key's place on another of its 3 Macs.
+//! It is not protected against the user: whoever owns the Keychain or Credential Manager can
+//! rewrite or delete the item. Spoiled bytes count every free lecture as used, but a record
+//! reset to valid empty JSON, or deleted, also forgets the latest time seen and the newest
+//! key, and gives this Mac a new machine id, which then takes a key's place on another of its
+//! 3 Macs.
 
 use std::sync::{Mutex, Once, PoisonError};
 
@@ -27,6 +29,9 @@ const SERVICE: &str = "com.lecternstudy.lectern";
 /// The Keychain item's account.
 #[cfg(all(target_os = "macos", not(test)))]
 const ACCOUNT: &str = "licence";
+/// The Credential Manager credential's target name, so the user can find it by name.
+#[cfg(all(windows, not(test)))]
+const TARGET: &str = "com.lecternstudy.lectern/licence";
 /// How far the clock must move on before the latest time seen is saved again, so the
 /// Keychain is not written on every look.
 const SAVE_EVERY: TimeDelta = TimeDelta::hours(1);
@@ -181,9 +186,25 @@ mod backend {
     }
 }
 
-/// The settings file, on systems without a store of their own yet, and in tests, where each
-/// test thread has a settings file of its own and the user's Keychain is never touched.
-#[cfg(any(test, not(target_os = "macos")))]
+/// The user's Credential Manager on Windows.
+#[cfg(all(windows, not(test)))]
+mod backend {
+    use tauri::{AppHandle, Runtime};
+
+    /// The credential's bytes, moved from the settings file the first time.
+    pub fn read<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Vec<u8>>, String> {
+        super::read_moving_settings(app, super::TARGET)
+    }
+
+    /// Writes the credential, creating it the first time.
+    pub fn write<R: Runtime>(_: &AppHandle<R>, bytes: &[u8]) -> Result<(), String> {
+        super::credential::write(super::TARGET, bytes)
+    }
+}
+
+/// The settings file, on systems without a store of their own, and in tests, where each test
+/// thread has a settings file of its own and the user's Keychain is never touched.
+#[cfg(any(test, not(any(target_os = "macos", windows))))]
 mod backend {
     use tauri::{AppHandle, Runtime};
 
@@ -251,6 +272,174 @@ mod keychain {
                 Ok(Some(b"{\"freeUsed\":2}".to_vec()))
             );
             passwords::delete_generic_password(service, "licence").unwrap();
+        }
+    }
+}
+
+/// The credential named `target`. When there is none, a record an earlier version kept in the
+/// settings file is written to it and only then removed from the settings, so it is moved
+/// once and never lost.
+#[cfg(windows)]
+fn read_moving_settings<R: Runtime>(
+    app: &AppHandle<R>,
+    target: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    if let Some(bytes) = credential::read(target)? {
+        return Ok(Some(bytes));
+    }
+    let Some(text) = crate::settings::licence_record(app) else {
+        return Ok(None);
+    };
+    credential::write(target, text.as_bytes())?;
+    crate::settings::forget_licence_record(app)?;
+    Ok(Some(text.into_bytes()))
+}
+
+/// One generic credential in the user's Credential Manager, through the Windows API.
+#[cfg(windows)]
+mod credential {
+    use std::io::Error;
+    use std::ptr;
+
+    use windows_sys::Win32::Foundation::ERROR_NOT_FOUND;
+    use windows_sys::Win32::Security::Credentials::{
+        CRED_MAX_CREDENTIAL_BLOB_SIZE, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW,
+        CredFree, CredReadW, CredWriteW,
+    };
+
+    /// `text` as the Windows API takes it: UTF-16, ending with a zero.
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain([0]).collect()
+    }
+
+    /// The credential's bytes, or none if it does not exist.
+    pub fn read(target: &str) -> Result<Option<Vec<u8>>, String> {
+        let name = wide(target);
+        let mut found: *mut CREDENTIALW = ptr::null_mut();
+        // SAFETY: `name` is UTF-16 ending with a zero and lives past the call; `found` is a
+        // valid place for the pointer CredReadW writes.
+        if unsafe { CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &raw mut found) } == 0 {
+            let error = Error::last_os_error();
+            return match error.raw_os_error() {
+                Some(code) if code == ERROR_NOT_FOUND as i32 => Ok(None),
+                _ => Err(format!("Credential Manager could not be read: {error}")),
+            };
+        }
+        // SAFETY: CredReadW succeeded, so `found` points to a credential whose blob, unless
+        // null, holds `CredentialBlobSize` bytes. They are copied before the one CredFree.
+        let bytes = unsafe {
+            let credential = &*found;
+            let bytes = if credential.CredentialBlob.is_null() {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(
+                    credential.CredentialBlob,
+                    credential.CredentialBlobSize as usize,
+                )
+                .to_vec()
+            };
+            CredFree(found.cast_const().cast());
+            bytes
+        };
+        Ok(Some(bytes))
+    }
+
+    /// Writes the credential, creating it the first time. Fails, writing nothing, when the
+    /// bytes are more than Credential Manager keeps.
+    pub fn write(target: &str, bytes: &[u8]) -> Result<(), String> {
+        let size = u32::try_from(bytes.len())
+            .ok()
+            .filter(|size| *size <= CRED_MAX_CREDENTIAL_BLOB_SIZE)
+            .ok_or_else(|| {
+                format!(
+                    "the licence record is {} bytes, more than the {CRED_MAX_CREDENTIAL_BLOB_SIZE} \
+                     Credential Manager keeps",
+                    bytes.len()
+                )
+            })?;
+        let mut name = wide(target);
+        let credential = CREDENTIALW {
+            Type: CRED_TYPE_GENERIC,
+            TargetName: name.as_mut_ptr(),
+            CredentialBlobSize: size,
+            CredentialBlob: bytes.as_ptr().cast_mut(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            ..CREDENTIALW::default()
+        };
+        // SAFETY: `credential` names `name`, UTF-16 ending with a zero, and `size` bytes of
+        // `bytes`, both alive past the call; CredWriteW only reads them and keeps a copy.
+        if unsafe { CredWriteW(&raw const credential, 0) } == 0 {
+            let error = Error::last_os_error();
+            return Err(format!("Credential Manager could not be written: {error}"));
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use windows_sys::Win32::Security::Credentials::CredDeleteW;
+
+        use super::*;
+
+        /// A target name no other test or run uses.
+        fn throwaway(test: &str) -> String {
+            format!(
+                "com.lecternstudy.lectern.tests/{test}/{}",
+                std::process::id()
+            )
+        }
+
+        /// Deletes the credential, if it exists.
+        fn delete(target: &str) {
+            let name = wide(target);
+            // SAFETY: `name` is UTF-16 ending with a zero and lives past the call.
+            unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) };
+        }
+
+        #[test]
+        fn a_credential_is_written_read_back_and_missing_before() {
+            let target = throwaway("written");
+            delete(&target);
+            assert_eq!(read(&target), Ok(None));
+            write(&target, b"{\"freeUsed\":2}").unwrap();
+            assert_eq!(read(&target), Ok(Some(b"{\"freeUsed\":2}".to_vec())));
+            write(&target, b"{\"freeUsed\":3}").unwrap();
+            assert_eq!(read(&target), Ok(Some(b"{\"freeUsed\":3}".to_vec())));
+            delete(&target);
+        }
+
+        #[test]
+        fn a_record_too_big_for_credential_manager_is_refused_and_nothing_written() {
+            let target = throwaway("too-big");
+            delete(&target);
+            let too_big = vec![b'x'; CRED_MAX_CREDENTIAL_BLOB_SIZE as usize + 1];
+            assert!(write(&target, &too_big).unwrap_err().contains("2561 bytes"));
+            assert_eq!(read(&target), Ok(None));
+        }
+
+        #[test]
+        fn a_record_in_the_settings_file_is_moved_once_and_removed_from_it() {
+            let app = crate::settings::tests::app();
+            let handle = app.handle();
+            let target = throwaway("moved");
+            delete(&target);
+            assert_eq!(
+                crate::licence::vault::read_moving_settings(handle, &target),
+                Ok(None)
+            );
+            crate::settings::save_licence_record(handle, "{\"freeUsed\":2}").unwrap();
+            let moved = crate::licence::vault::read_moving_settings(handle, &target);
+            assert_eq!(moved, Ok(Some(b"{\"freeUsed\":2}".to_vec())));
+            assert_eq!(read(&target), Ok(Some(b"{\"freeUsed\":2}".to_vec())));
+            assert_eq!(crate::settings::licence_record(handle), None);
+            crate::settings::save_licence_record(handle, "{\"freeUsed\":0}").unwrap();
+            let kept = crate::licence::vault::read_moving_settings(handle, &target);
+            assert_eq!(
+                kept,
+                Ok(Some(b"{\"freeUsed\":2}".to_vec())),
+                "the credential wins"
+            );
+            delete(&target);
         }
     }
 }

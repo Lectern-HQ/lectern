@@ -117,10 +117,11 @@ fn work_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
         .map_err(|e| format!("no cache folder for the app: {e}"))
 }
 
-/// `dir` for the window: inside `home`, it starts with `~`, as the Finder's Go to Folder
-/// accepts it. The system says where the home folder is; no pattern guesses it.
+/// `dir` for the window: on macOS, inside `home`, it starts with `~`, as the Finder's Go to
+/// Folder accepts it; on Windows it is the whole path, as Explorer accepts it. The system
+/// says where the home folder is; no pattern guesses it.
 fn shown(dir: &Path, home: Option<&Path>) -> String {
-    // shortcut: on Windows this gives `~\Documents\...`, which Explorer does not open; upgrade with #172.
+    let home = home.filter(|_| !cfg!(windows));
     match home.and_then(|h| dir.strip_prefix(h).ok()) {
         Some(inside) => Path::new("~").join(inside).display().to_string(),
         None => dir.display().to_string(),
@@ -176,7 +177,6 @@ mod tests {
         assert_eq!(output_shown(app.handle()).unwrap(), places.output_shown);
     }
 
-    // `shown` is macOS only for now (#172).
     #[cfg(unix)]
     #[test]
     fn a_folder_in_the_home_folder_is_shown_from_tilde() {
@@ -185,6 +185,14 @@ mod tests {
         assert_eq!(shown(docs, Some(home)), "~/Documents/Lectern Transcripts");
         assert_eq!(shown(Path::new("/Volumes/x"), Some(home)), "/Volumes/x");
         assert_eq!(shown(docs, None), docs.display().to_string());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_folder_is_shown_whole() {
+        let home = Path::new(r"C:\Users\someone");
+        let docs = r"C:\Users\someone\Documents\Lectern Transcripts";
+        assert_eq!(shown(Path::new(docs), Some(home)), docs);
     }
 
     #[test]

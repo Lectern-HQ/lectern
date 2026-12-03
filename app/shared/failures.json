@@ -18,15 +18,16 @@
   },
   {
     "kind": "browserOpen",
-    "title": "Quit {browser} first",
-    "body": "{browser} is open and keeps its login locked. Quit {browser}, then try again.",
+    "title": "Close {browser} first",
+    "body": "{browser} is open and keeps its login locked. Close every {browser} window, then try again.",
     "step": "Browser is open",
-    "retry": true
+    "retry": true,
+    "action": "cookiesFile"
   },
   {
     "kind": "appBound",
     "title": "{browser} keeps its login to itself",
-    "body": "{browser} lets no other app read its login. Log in to the site in another browser, then try again.",
+    "body": "{browser} lets no other app read its login. Export a cookies.txt from {browser} and drop it on {app}, or log in to the site in another browser, then try again.",
     "step": "Browser keeps its login private",
     "retry": true,
     "action": "cookiesFile"
@@ -125,6 +126,14 @@
     "title": "{app} is incomplete",
     "body": "Part of the app is missing ({tool}). Install {app} again.",
     "step": "A part of the app is missing",
+    "retry": false,
+    "error": true
+  },
+  {
+    "kind": "processorTooOld",
+    "title": "This computer cannot transcribe",
+    "body": "This computer's processor is too old to run {app}'s speech model.",
+    "step": "Processor too old",
     "retry": false,
     "error": true
   },

@@ -37,6 +37,8 @@ pub enum TranscribeError {
     Output(String),
     /// whisper.cpp did not run to the end.
     Tool(ToolError),
+    /// The processor lacks AVX2, which the x86_64 builds of whisper.cpp need.
+    ProcessorTooOld,
 }
 
 impl std::fmt::Display for TranscribeError {
@@ -47,6 +49,9 @@ impl std::fmt::Display for TranscribeError {
                 write!(f, "the transcription could not be read: {reason}")
             }
             TranscribeError::Tool(e) => write!(f, "{e}"),
+            TranscribeError::ProcessorTooOld => {
+                write!(f, "the processor lacks AVX2, which the speech model needs")
+            }
         }
     }
 }
@@ -211,6 +216,20 @@ pub fn check_language(language: &str) -> Result<(), TranscribeError> {
         Ok(())
     } else {
         Err(TranscribeError::UnknownLanguage(language.into()))
+    }
+}
+
+/// Refuses a processor whisper.cpp cannot run on: its x86_64 builds (Windows, Intel Macs)
+/// need AVX2 and would crash without it. The job checks it before anything runs.
+pub fn check_processor() -> Result<(), TranscribeError> {
+    #[cfg(target_arch = "x86_64")]
+    let can_run = std::arch::is_x86_feature_detected!("avx2");
+    #[cfg(not(target_arch = "x86_64"))]
+    let can_run = true;
+    if can_run {
+        Ok(())
+    } else {
+        Err(TranscribeError::ProcessorTooOld)
     }
 }
 
@@ -436,6 +455,15 @@ mod tests {
             TranscribeError::from(ToolError::DiskFull).to_string(),
             "the disk is full"
         );
+        assert_eq!(
+            TranscribeError::ProcessorTooOld.to_string(),
+            "the processor lacks AVX2, which the speech model needs"
+        );
+    }
+
+    #[test]
+    fn the_processors_ci_runs_on_can_run_the_speech_model() {
+        assert_eq!(check_processor(), Ok(()));
     }
 
     #[cfg(unix)]

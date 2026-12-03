@@ -108,8 +108,8 @@ struct PreparedAudio {
     silences: Vec<Silence>,
 }
 
-/// Runs every step of a job. The language is checked first, so a wrong one never costs a
-/// download. Each cookie file the session gives is deleted as soon as its download has
+/// Runs every step of a job. The language and the processor are checked first, so neither
+/// ever costs a download. Each cookie file the session gives is deleted as soon as its download has
 /// ended, whatever the result.
 pub fn run<L, F>(
     request: &Request,
@@ -128,6 +128,7 @@ where
         cancel,
     };
     transcribe::check_language(request.language)?;
+    transcribe::check_processor()?;
     let login = log_in(&job, &mut session, events)?;
     let downloaded = download(&job, &mut session, login, events)?;
     let wav = prepare_audio(&job, &downloaded.file, events)?;
