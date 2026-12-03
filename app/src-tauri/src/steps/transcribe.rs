@@ -8,7 +8,7 @@
 //! whisper.cpp uses the graphics chip when it finds one (Metal on a Mac, Vulkan on
 //! Windows) and the CPU otherwise. When a run fails, it runs once more on the CPU alone:
 //! a chip that cannot hold the model or a driver that fails still gives a transcript
-//! (docs/decisions/0011-gpu-on-windows.md).
+//! (docs/decisions/0013-gpu-on-windows.md).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

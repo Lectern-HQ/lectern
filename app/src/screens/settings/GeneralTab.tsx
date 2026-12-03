@@ -6,11 +6,12 @@ import { DEFAULT_LANGUAGE } from "../../job/languages";
 import { APP_NAME } from "../../job/messages";
 import type { SettingsProps } from "./props";
 import { SavedHere } from "./SavedHere";
+import { SignOutCard } from "./SignOutCard";
 import { SpeechModelCard } from "./SpeechModelCard";
 import { UpdatesCard } from "./UpdatesCard";
 
 /** The default language, where transcripts go and what is kept after a job; beside them,
- *  updates and the speech model. */
+ *  updates, the speech model and, where the app offers logging in inside it, signing out. */
 export function GeneralTab(props: SettingsProps) {
   const { general } = props;
   return (
@@ -45,6 +46,7 @@ export function GeneralTab(props: SettingsProps) {
       <div className="settings-side settings-cards">
         <UpdatesCard updates={props.updates} />
         <SpeechModelCard bytes={props.modelBytes} />
+        {general?.logInInside && <SignOutCard />}
         <SavedHere />
       </div>
     </div>

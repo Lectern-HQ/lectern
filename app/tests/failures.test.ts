@@ -56,7 +56,7 @@ describe("failure messages", () => {
       retry: true,
       error: false,
       step: "Not logged in to the site",
-      action: "chooseBrowser",
+      actions: ["chooseBrowser"],
     });
   });
 
@@ -78,7 +78,7 @@ describe("failure messages", () => {
       retry: true,
       error: false,
       step: "Browser is open",
-      action: "cookiesFile",
+      actions: ["cookiesFile"],
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
     expect(access.title).toBe("Lectern cannot read Google Chrome");
@@ -88,8 +88,14 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
       "Google Chrome keeps its login to itself",
     );
-    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).action).toBe("cookiesFile");
+    expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).actions).toEqual(["cookiesFile"]);
     expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("Try again and choose Allow");
+    const inside = failureMessage({ kind: "notLoggedInInside", browser: "Dia" });
+    expect(inside.title).toBe("Log in to the site inside Lectern");
+    expect(inside.body).toMatch(/^On Windows, Lectern does not read the login of Dia\. Log in to the site once/);
+    expect(inside.actions).toEqual(["logInInside", "cookiesFile"]);
+    expect(failureMessage({ kind: "notLoggedInInside", browser: null }).body).toMatch(/^Log in to the site once/);
+    expect(failureMessage({ kind: "insideLoginExpired" }).actions).toEqual(["logInInside"]);
   });
 
   it("put where the failed step stopped and why in its line, as the design writes it", () => {
@@ -137,7 +143,7 @@ describe("failure messages", () => {
       retry: false,
       error: true,
       step: "Processor too old",
-      action: undefined,
+      actions: [],
     });
   });
 

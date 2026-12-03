@@ -12,7 +12,7 @@ import { Switch } from "../components/Switch";
 import type { Drops } from "../hooks/useDrops";
 import { useCookiesGuide, type CookiesGuideState } from "../hooks/useCookiesGuide";
 import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
-import { useLinkCheck } from "../hooks/useLinkCheck";
+import { useLinkCheck, type LinkCheckState } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { freeLine } from "../job/licence";
 import { LoginArea } from "./LinkLogin";
@@ -68,7 +68,8 @@ export function TranscribeScreen(props: Props) {
   const [refused, setRefused] = useState<string>();
   const [needsPlanFor, setNeedsPlanFor] = useState<string>();
   const link = text.trim();
-  const check = useLinkCheck(link || undefined);
+  const linkCheck = useLinkCheck(link || undefined);
+  const { check } = linkCheck;
   const unusable = check?.kind === "unusable";
   const cookies = useCookiesGuide(drops, props.openGuide);
   const blocked = !link || unusable || refused === link;
@@ -84,7 +85,7 @@ export function TranscribeScreen(props: Props) {
   const answer = (allowed: boolean) => {
     setAsking(false);
     setRefused(allowed ? undefined : link);
-    if (allowed) onTranscribe(link, language);
+    if (allowed) linkCheck.whenLoggedIn(() => onTranscribe(link, language));
   };
 
   return (
@@ -96,7 +97,7 @@ export function TranscribeScreen(props: Props) {
       {needsPlan ? (
         <PlanPanel {...props} licence={needsPlan} />
       ) : (
-        <LoginRow link={unusable ? "" : link} check={check} cookies={cookies} {...props} />
+        <LoginRow link={unusable ? "" : link} linkCheck={linkCheck} cookies={cookies} {...props} />
       )}
       {!needsPlan && <TranscribeRow language={language} onLanguage={setLanguage} blocked={blocked} {...props} />}
       {cookies.showGuide && <CookiesGuide />}
@@ -159,19 +160,22 @@ function TranscribeRow({ language, onLanguage, blocked, licence, onSeePlans }: T
 /** Props of {@link LoginRow}: the screen's, with the link, its check and the switch. */
 type RowProps = Props & {
   link: string;
-  check: ReturnType<typeof useLinkCheck>;
+  linkCheck: LinkCheckState;
   cookies: CookiesGuideState;
 };
 
 /** The login line with the cookies.txt switch beside it. Change opens Settings for a browser
  *  login, or the guide again for a dropped file. */
-function LoginRow({ link, check, cookies, drops, browser, onChangeBrowser }: RowProps) {
+function LoginRow({ link, linkCheck, cookies, drops, browser, onChangeBrowser }: RowProps) {
   const taken = drops?.taken;
   return (
     <div className="login-row">
       <LoginArea
         link={link}
-        status={check}
+        status={linkCheck.check}
+        before={linkCheck.before}
+        onLogIn={() => void linkCheck.logIn()}
+        onSignOut={linkCheck.signOut}
         taken={taken}
         browser={browser}
         onChange={taken ? cookies.changeFile : () => onChangeBrowser?.()}

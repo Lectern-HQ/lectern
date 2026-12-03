@@ -70,10 +70,20 @@ impl<F: Sink> Events<F> {
     pub fn reading_login(&mut self, source: &LoginSource, host: &str) {
         let browser = match source {
             LoginSource::Browser(name) => Some(name.clone()),
-            LoginSource::CookiesFile => None,
+            LoginSource::CookiesFile | LoginSource::Inside => None,
         };
+        let inside = *source == LoginSource::Inside;
         let host = host.to_owned();
-        self.change(|view| view.measure(StepId::Login, Measure::Login { browser, host }));
+        self.change(|view| {
+            view.measure(
+                StepId::Login,
+                Measure::Login {
+                    browser,
+                    host,
+                    inside,
+                },
+            )
+        });
     }
 
     /// Reports the long silences the silence step found, as the break's length.
@@ -172,6 +182,12 @@ mod tests {
         assert_eq!(
             file["steps"][0]["measure"],
             serde_json::json!({"kind": "login", "browser": null, "host": "mediaserver.unige.ch"})
+        );
+        events.reading_login(&LoginSource::Inside, "mediaserver.unige.ch");
+        let inside = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
+        assert_eq!(
+            inside["steps"][0]["measure"],
+            serde_json::json!({"kind": "login", "browser": null, "host": "mediaserver.unige.ch", "inside": true})
         );
         events.reading_login(&LoginSource::Browser("Dia".into()), "mediaserver.unige.ch");
         events.done(StepId::Login);

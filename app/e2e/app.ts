@@ -19,8 +19,8 @@ export const SMALLEST = { width: 720, height: 520 };
 export const DIA_CHOSEN = {
   chosen: "dia",
   browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
+    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
+    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
   ],
   guess: "dia",
 };

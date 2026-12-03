@@ -17,6 +17,7 @@ mod browsers;
 mod commands;
 mod drops;
 mod history;
+mod in_app_login;
 mod job;
 mod jobs;
 mod licence;
@@ -87,6 +88,9 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::drops::dropped_cookies,
         commands::drops::forget_dropped,
         commands::settings::choose_delete_dropped,
+        commands::in_app_login::log_in_inside,
+        commands::in_app_login::sign_out_inside,
+        commands::in_app_login::login_before,
         commands::models::model_status,
         commands::models::install_models,
         commands::quit::watch_quit,
