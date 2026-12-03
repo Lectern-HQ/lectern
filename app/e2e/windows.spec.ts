@@ -22,7 +22,8 @@ test("goes from the browser straight to the speech model, saying what Windows do
   });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText(/^Windows protects your browsers' logins for your account/)).toBeVisible();
-  await expect(page.getByText(/export a cookies\.txt and drop it on Lectern\.$/)).toBeVisible();
+  await expect(page.getByText(/you log in to your lecture site once inside Lectern, which keeps that login for that site only\.$/)).toBeVisible();
+  await expect(page.getByText("You log in to your lecture site inside Lectern")).toHaveCount(2);
   await expectNothingCutOff(page);
   await page.getByRole("radio", { name: /^Google Chrome/ }).check();
   await page.getByRole("button", { name: "Continue" }).click();

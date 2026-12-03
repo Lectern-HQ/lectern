@@ -21,6 +21,7 @@ fn current<R: Runtime>(app: &AppHandle<R>) -> Result<GeneralSettings, String> {
         output_folder: places::output_shown(app)?,
         keep_media: settings::keep_media(app),
         delete_dropped: settings::delete_dropped(app),
+        log_in_inside: crate::in_app_login::OFFERED,
     })
 }
 
@@ -97,6 +98,8 @@ pub struct GeneralSettings {
     keep_media: bool,
     /// Whether a dropped `cookies.txt` is deleted after use; none until the user answered.
     delete_dropped: Option<bool>,
+    /// Whether logging in inside Lectern is offered, so Settings can sign out of it.
+    log_in_inside: bool,
 }
 
 #[cfg(test)]
@@ -122,6 +125,7 @@ mod tests {
         );
         assert!(choose_language(handle.clone(), "xx".into()).is_err());
         assert_eq!(sent["keepMedia"], false);
+        assert_eq!(sent["logInInside"], cfg!(windows));
         assert!(choose_keep_media(handle, true).unwrap().keep_media);
     }
 }

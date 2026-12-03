@@ -11,7 +11,7 @@ use crate::jobs::Jobs;
 use crate::quit::{QuitWatch, ask_first};
 
 /// The window's label in tauri.conf.json.
-const MAIN: &str = "main";
+pub const MAIN: &str = "main";
 
 /// Brings the main window to the front: after a Dock click, a second launch, or a quit
 /// that waits for the user's answer.
@@ -34,8 +34,12 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) -> bool {
     waits
 }
 
-/// Handles the window's close button (and Cmd+W, Alt+F4), and files dragged onto it.
+/// Handles the main window's close button (and Cmd+W, Alt+F4), and files dragged onto it.
+/// Another window (the login window) closes as any window does.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if window.label() != MAIN {
+        return;
+    }
     if let WindowEvent::DragDrop(drag) = event {
         window.state::<Drops>().on_drag_drop(drag);
         return;

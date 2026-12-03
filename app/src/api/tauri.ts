@@ -18,6 +18,9 @@ export interface LoginStatus {
   unreadable: string[];
   /** Browsers Lectern can check only with Full Disk Access. */
   needsAccess: string[];
+  /** Where the login made inside the app replaces the browser's (Rust decides, on Windows),
+   *  whether it is still to be made (`offer`) or made (`signedIn`); absent elsewhere. */
+  inside?: "offer" | "signedIn";
 }
 
 /**
@@ -52,6 +55,9 @@ export interface BrowserOption {
   keychain: boolean;
   /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
   fullDiskAccess: boolean;
+  /** Whether the user logs in inside the app instead of the app reading this browser's
+   *  login (Chromium browsers on Windows). */
+  inside: boolean;
 }
 
 /** The browser the user chose, and the installed browsers to choose from. */
@@ -74,6 +80,8 @@ export interface GeneralSettings {
   keepMedia: boolean;
   /** Whether a dropped cookies.txt is deleted after use; null until the user answered. */
   deleteDropped: boolean | null;
+  /** Whether logging in to a lecture site inside the app is offered (Windows), so Settings can sign out. */
+  logInInside: boolean;
 }
 
 /** What Rust says about files dragged onto the window (`DropEvent` in Rust). */
@@ -223,6 +231,33 @@ export function chooseLanguage(code: LanguageCode): Promise<GeneralSettings> {
 /** Saves whether the downloaded recording is kept, and returns the settings as Rust now has them. */
 export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_keep_media", { keep });
+}
+
+/**
+ * Opens the lecture's site in a window of the app's own for the user to log in, instead of reading
+ * a Chromium browser on Windows. Resolves once that window closes: true if the app now holds
+ * a login for the site, so the job can run again.
+ */
+export function logInInside(link: string): Promise<boolean> {
+  return invoke<boolean>("log_in_inside", { link });
+}
+
+/** How the login made inside the app stands before any link is pasted, where it replaces
+ *  the browser's login. */
+export interface InsideBefore {
+  /** The last lecture site when the app holds a login for it, else null. */
+  signedIn: string | null;
+}
+
+/** How the login inside stands before a link, for the chosen (or guessed) browser; null
+ *  where the browser's login is read. */
+export function loginBefore(): Promise<InsideBefore | null> {
+  return invoke<InsideBefore | null>("login_before");
+}
+
+/** Forgets every login made inside the app. */
+export function signOutInside(): Promise<void> {
+  return invoke<void>("sign_out_inside");
 }
 
 /** A format a transcript can be exported in, from `app/shared/exports.json`. */

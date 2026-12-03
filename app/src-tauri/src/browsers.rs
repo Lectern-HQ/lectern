@@ -5,6 +5,8 @@
 use lectern_cookie_reader::{Browser, Engine, Error, Profile, default_browser};
 use serde::Serialize;
 
+use crate::in_app_login;
+
 /// One browser the user can choose.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,6 +19,9 @@ pub struct BrowserOption {
     pub keychain: bool,
     /// Whether macOS protects the browser's data, so Lectern needs Full Disk Access.
     pub full_disk_access: bool,
+    /// Whether the user logs in inside Lectern instead of Lectern reading this browser's
+    /// login ([`in_app_login::replaces`], where offered).
+    pub inside: bool,
 }
 
 /// The installed browsers, in the catalog's order, and the best guess among them.
@@ -61,6 +66,7 @@ fn option(
         name: browser.name().to_owned(),
         keychain: asks_for_key(engine),
         full_disk_access: protected || matches!(engine, Engine::Safari),
+        inside: in_app_login::OFFERED && in_app_login::replaces(Some(browser)),
     })
 }
 
@@ -131,6 +137,14 @@ mod tests {
     }
 
     #[test]
+    fn a_chromium_browser_is_logged_in_inside_on_windows_and_firefox_is_read() {
+        for id in ["chrome", "edge", "dia"] {
+            assert_eq!(found(id).inside, cfg!(windows), "{id}");
+        }
+        assert!(!found("firefox").inside);
+    }
+
+    #[test]
     fn the_guess_is_the_default_browser_if_installed_else_the_first() {
         let list = vec![found("arc"), found("dia")];
         assert_eq!(guess(&list, Some(browser("dia"))), Some("dia".into()));
@@ -148,7 +162,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(list).unwrap(),
             serde_json::json!({
-                "browsers": [{"id": "safari", "name": "Safari", "keychain": false, "fullDiskAccess": true}],
+                "browsers": [{"id": "safari", "name": "Safari", "keychain": false, "fullDiskAccess": true, "inside": false}],
                 "guess": "safari"
             })
         );

@@ -4,7 +4,6 @@
  * `app/src-tauri/src/commands/platform.rs`); until then, and on any other answer, macOS.
  */
 
-import { APP_NAME } from "./messages";
 
 /** The systems Lectern words differently. */
 export type Platform = "macos" | "windows";
@@ -31,6 +30,3 @@ export function showInFolderLabel(): string {
 export function computerName(): string {
   return onWindows() ? "PC" : "Mac";
 }
-
-/** What Windows does instead of the Keychain and Full Disk Access, said once on the first run. */
-export const WINDOWS_LOGINS = `Windows protects your browsers' logins for your account, so nothing asks for permission, but Chrome and Edge lock theirs: for those, export a cookies.txt and drop it on ${APP_NAME}.`;

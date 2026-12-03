@@ -6,7 +6,7 @@
     "step": "Not logged in to the site",
     "defaults": { "browser": "your browser" },
     "retry": true,
-    "action": "chooseBrowser"
+    "actions": ["chooseBrowser"]
   },
   {
     "kind": "needsAccess",
@@ -14,7 +14,7 @@
     "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site in another browser, then try again. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
     "step": "Cannot read the login",
     "retry": true,
-    "action": "chooseBrowser"
+    "actions": ["chooseBrowser"]
   },
   {
     "kind": "browserOpen",
@@ -22,7 +22,7 @@
     "body": "{browser} is open and keeps its login locked. Close every {browser} window, then try again.",
     "step": "Browser is open",
     "retry": true,
-    "action": "cookiesFile"
+    "actions": ["cookiesFile"]
   },
   {
     "kind": "appBound",
@@ -30,7 +30,15 @@
     "body": "{browser} lets no other app read its login. Export a cookies.txt from {browser} and drop it on {app}, or log in to the site in another browser, then try again.",
     "step": "Browser keeps its login private",
     "retry": true,
-    "action": "cookiesFile"
+    "actions": ["cookiesFile"]
+  },
+  {
+    "kind": "notLoggedInInside",
+    "title": "Log in to the site inside {app}",
+    "body": "[On Windows, {app} does not read the login of {browser}. ]Log in to the site once inside {app}: it opens the site in a window of its own and keeps that login for this site only. Or use a cookies.txt.",
+    "step": "Not logged in to the site",
+    "retry": true,
+    "actions": ["logInInside", "cookiesFile"]
   },
   {
     "kind": "keychainDenied",
@@ -45,6 +53,14 @@
     "body": "Open any lecture in {browser}, then try again. After you log in, {browser} can take up to half a minute to save the new login; {app} waits for it.",
     "step": "Login expired",
     "retry": true
+  },
+  {
+    "kind": "insideLoginExpired",
+    "title": "Your login inside {app} has expired",
+    "body": "Log in to the site again inside {app}; the job goes on once you are logged in.",
+    "step": "Login expired",
+    "retry": true,
+    "actions": ["logInInside"]
   },
   {
     "kind": "cookiesFileExpired",
