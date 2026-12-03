@@ -14,9 +14,9 @@ Everything about your lectures: the cookies, the browser's key, the recording, t
 
 ## Supported computers
 
-- macOS 13 Ventura or later, on Apple Silicon.
+- macOS 13 Ventura or later, on Apple Silicon or Intel (much slower to transcribe on Intel).
 - Windows 10 and 11 (x64) are planned, not available yet.
-- No Intel Macs and no Windows on ARM ([decision 9](docs/decisions/0009-supported-computers.md)).
+- No Windows on ARM ([decision 9](docs/decisions/0009-supported-computers.md)).
 
 Lectern works with any lecture platform whose player yt-dlp can read with your login. It has been tested on the University of Geneva's media server.
 

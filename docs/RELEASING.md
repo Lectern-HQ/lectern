@@ -2,9 +2,21 @@
 
 How a version of Lectern goes from `dev` to a DMG people can open. macOS only for now; Windows comes with Sprint 6.
 
+The macOS app is universal: one app for Apple Silicon and Intel Macs (decision 9), in `Lectern_mac_universal.dmg` and the update archive `Lectern_mac_universal.app.tar.gz`. Neither file name carries the version; it is in the release's tag and link (`releases/download/vX.Y.Z/Lectern_mac_universal.dmg`). The app is built on GitHub, because the Mac that releases has no Rust for Intel, and signed, notarized and packed on that Mac, where the certificate and the update key stay.
+
+## Universal build
+
+The **macOS universal build** workflow (`.github/workflows/macos-universal.yml`, started by hand: the repository is private and macOS minutes count ten times) runs on an Apple Silicon runner with the Rust release and both macOS targets pinned in `rust-toolchain.toml`. It builds the tools with `app/sidecars/build.mjs` (ffmpeg and whisper.cpp once per architecture, joined with `lipo`; yt-dlp's release is already universal) and the app with `tauri build --target universal-apple-darwin`, signed ad hoc only. Then it checks `lipo -archs` of the app's program and of every bundled program and library (each must say `x86_64 arm64`), installs Rosetta, starts each tool as each architecture, and times a short transcription (a sentence made with `say`, the small `ggml-base.en` model) as each; the job's summary shows both. It keeps `Lectern.app.zip` (made with `ditto`, which keeps yt-dlp's links) and Tauri's `Lectern_mac_universal.dmg` as the artifact `lectern-macos-universal`.
+
+The input `identity` is the Developer ID Application identity the release will be signed with (not a secret: every signed app shows it). It is built into the app, which then installs only updates of that team (Updates below). `scripts/release-macos.sh` gives it; a run started by hand for a test can leave it empty, and that app refuses updates:
+
+```sh
+gh workflow run macos-universal.yml -R Lectern-HQ/lectern --ref <branch> -f identity="Developer ID Application: <Name> (<TEAMID>)"
+```
+
 ## Windows test build
 
-There is no Windows release yet: no signing (#59) and no update feed. For testing, the **Windows build** workflow (`.github/workflows/windows-build.yml`, started by hand: `gh workflow run windows-build.yml -R Lectern-HQ/lectern --ref <branch>`) runs `app/sidecars/build.mjs` on Windows x64 and builds the unsigned NSIS installer. It builds the same pinned tools as on macOS (`windows` blocks in `app/sidecars/tools.json`): yt-dlp's `yt-dlp_win.zip` folder build from the same signed release, ffmpeg and whisper.cpp from the same commits with MinGW from the runner's MSYS2, linked statically (whisper.cpp for the CPU only, which needs AVX2). The run keeps the installer (`lectern-windows-installer`) and the tools (`windows-tools`) as artifacts: download one from the run's page, or with `gh run download <run id> -R Lectern-HQ/lectern -n lectern-windows-installer`. Windows warns before opening an unsigned installer: More info, then Run anyway.
+There is no Windows release yet: no signing (#59) and no update feed. For testing, the **Windows build** workflow (`.github/workflows/windows-build.yml`, started by hand: `gh workflow run windows-build.yml -R Lectern-HQ/lectern --ref <branch>`) runs `app/sidecars/build.mjs` on Windows x64 and builds the unsigned NSIS installer. It builds the same pinned tools as on macOS (`windows` blocks in `app/sidecars/tools.json`): yt-dlp's `yt-dlp_win.zip` folder build from the same signed release, ffmpeg and whisper.cpp from the same commits with MinGW from the runner's MSYS2, linked statically (whisper.cpp for the CPU only, which needs AVX2). The run keeps two artifacts: the installer, `Lectern_windows_setup.exe` (no version in its name, so a download link can stay the same; the version belongs in the release's tag), in `lectern-windows-installer`, and the tools in `windows-tools`. No update files are made: the build has no update key. Download an artifact from the run's page, or with `gh run download <run id> -R Lectern-HQ/lectern -n lectern-windows-installer`. Windows warns before opening an unsigned installer: More info, then Run anyway.
 
 ## What is needed once
 
@@ -14,7 +26,8 @@ There is no Windows release yet: no signing (#59) and no update feed. For testin
   ```sh
   xcrun notarytool store-credentials lectern-notary --apple-id <Apple ID> --team-id <TEAMID>
   ```
-- `gnupg`, `cmake` and Xcode's command line tools, for building the bundled tools (`app/sidecars/build.mjs`).
+- `gh`, logged in to the app's repository: the release starts the universal build and downloads its app.
+- For a local test build only (`npm run dmg`): `gnupg`, `cmake`, `nasm` and Xcode's command line tools, for building the bundled tools (`app/sidecars/build.mjs`).
 
 ## Steps
 
@@ -35,15 +48,17 @@ What the commands do, which is also how to release by hand:
 4. **Release pull request** from `dev` into `main`, title `release: vX.Y.Z`, listing what changed (the script puts the version's section of `CHANGELOG.md` in its body). Merge it with **Create a merge commit** (not squash).
 5. **Tag** the merge commit on `main`: `git switch main && git pull && git tag vX.Y.Z && git push origin vX.Y.Z`.
 6. **Licence service**, before the build, so it knows anything the new app sells: in `licence-worker` (the folder next to this repository, or `LECTERN_SERVICE_DIR`), clean and on `main`, `git pull`, `npm ci`, `npm test` (which includes the contract check), then `npx wrangler deploy`. Then `POST https://licence.lecternstudy.com/admin/overview` without a token must answer 401. `release.sh prepare X.Y.Z --no-service` skips this step, and it is skipped when the folder is missing.
-7. **Build, sign, notarize and check** from `main`, in one step:
+7. **Build on GitHub, then sign, notarize and check** from `main`, in one step:
 
    ```sh
    zsh scripts/release-macos.sh
    ```
 
-   It installs the locked npm dependencies (`npm ci`), then builds the pinned tools (`app/sidecars/tools.json`) and the app with the locked Rust dependencies (`cargo --locked`), signed with the hardened runtime by the one Developer ID Application certificate in the keychain (or `LECTERN_SIGN_IDENTITY`). No program gets an entitlement (`app/src-tauri/Entitlements.plist` is empty), so library validation stays on everywhere. yt-dlp is the release's folder build, in `Contents/Resources/yt-dlp`: `app/sidecars/build.mjs` signs each program and library in it with the same certificate. A build without a certificate (ad hoc, for a local test) is the one exception: there yt-dlp's program is signed with library validation off, because an ad hoc signature has no team and macOS would refuse yt-dlp's own libraries. The release script fails on such a build. Then it signs the DMG, has Apple notarize it (the app inside too) with the `lectern-notary` Keychain profile, staples the ticket, and checks the DMG, the app and each bundled tool as a tester's Mac would, including each program and library in yt-dlp's folder, and that none has library validation off. No password is typed. If Apple refuses, it prints the command that shows Apple's log. `--no-build` notarizes and checks the DMG already built.
+   It installs the locked npm dependencies (`npm ci`, for Tauri's update signer), then takes the app from the successful **macOS universal build** run of exactly the commit checked out (clean, on a branch, pushed). With no such run it starts one on that branch, with the identity below as `identity`, and waits for it (about half an hour); a failed run stops the script with the command that shows its log. It refuses a run whose commit is not the one checked out, and an app built without that identity (it would refuse every update), printing the command that starts a new run. The app comes from the run's `Lectern.app.zip`. Its version is the one in `app/src-tauri/tauri.conf.json`.
 
-   Without a Developer ID certificate, `npm run dmg` in `app/` still builds a DMG signed ad hoc, which cannot be notarized: testers then need System Settings > Privacy & Security > Open Anyway.
+   Then it signs the app here, inside out (`node app/sidecars/build.mjs sign`): each program and library in yt-dlp's folder (`Contents/Resources/yt-dlp`), each single-file tool, then the app, with the hardened runtime and a secure timestamp, by the one Developer ID Application certificate in the keychain (or `LECTERN_SIGN_IDENTITY`). The tools and the app get `app/src-tauri/Entitlements.plist`, which is empty: library validation stays on everywhere, and the ad hoc build's one exception (yt-dlp's program, signed there with library validation off because an ad hoc signature has no team) is signed again without it. It puts the signed app in place of the unsigned one in the run's DMG (Tauri's volume icon and Applications link; the runner cannot script Finder, so the window has no set layout), as `bundle/dmg/Lectern_mac_universal.dmg`. Then it signs the DMG, has Apple notarize it (the app inside too) with the `lectern-notary` Keychain profile, staples the ticket, and checks the DMG, the app and each bundled tool as a tester's Mac would, including each program and library in yt-dlp's folder, and that none has library validation off. No password is typed. If Apple refuses, it prints the command that shows Apple's log. `--no-build` notarizes and checks the DMG already made.
+
+   Without a Developer ID certificate, `npm run dmg` in `app/` still builds a DMG signed ad hoc, for this Mac's architecture only, which cannot be notarized: testers then need System Settings > Privacy & Security > Open Anyway.
 8. **Open it like a tester would.** Put the quarantine flag on a copy of the DMG (as a download from the browser does: `xattr -w com.apple.quarantine "0081;<time in hex>;Safari;" <copy>`), open it, drag Lectern to Applications, and open it: it must open with no warning. Check what changed in this version. Transcribe one real lecture with the installed app.
 9. **Publish** with `zsh scripts/publish-update.sh X.Y.Z` (see Updates below): the DMG and the update go to a release of the website's repository, and the app's update feed names the new version. It checks first that the website's folder is clean and on `main`, and pulls it. Then `https://lecternstudy.com/updates/latest.json` must name X.Y.Z with the local DMG's SHA-256 as `dmg_sha256`, and its `dmg_url` must answer 200.
 
@@ -69,7 +84,7 @@ On macOS the app installs an update itself, not with the updater plugin's instal
 
 A copy built without the key never updates itself: its users install the next version by hand.
 
-**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it reads the key's password from the login Keychain item `lectern-updater-key` (or asks for it once) into the script only, never into the build's environment. The build runs without the key or its password (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PATH`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` and their older `TAURI_PRIVATE_KEY*` names are removed from its environment, even if your shell sets them), so no build step (npm install scripts, the tools' builds, cargo build scripts) can read them from there. This does not stop build code running as your user from reading the key file itself (still encrypted with the password) or changing `app/node_modules`, where the signing tool lives. After the build, the script packs the app into `bundle/macos/Lectern.app.tar.gz` and signs it on its own with `tauri signer sign --app-version <version>`, the only step given the key and its password; a wrong password stops the script there, before notarization. The app refuses an update whose signature lacks `version:<X.Y.Z>` for the version the feed announces (`requireSignedVersion`), so every release must be signed with `--app-version`; `scripts/latest-json.mjs` stops the script if the signature does not name the version. It then writes, in `app/src-tauri/target/release/bundle/updates`, the archive named for the version and `latest.json` with that version's section of `CHANGELOG.md` as notes, the DMG's SHA-256 as `dmg_sha256` and its link in the same release as `dmg_url` (the website's download button), and checks the app inside the archive. The SHA-256 is taken after notarization, since stapling the ticket changes the DMG; the website's download page shows it next to the link. After step 8 (open it like a tester would), publish the update (`release.sh publish` does this):
+**For each version**, run `zsh scripts/release-macos.sh` as above. When the update key is at `~/.tauri/lectern-updater.key` (or `LECTERN_UPDATE_KEY`), it reads the key's password from the login Keychain item `lectern-updater-key` (or asks for it once) into the script only. The key never goes to GitHub: the build there never has it. `npm ci` and the app's signing run without the key or its password (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PATH`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` and their older `TAURI_PRIVATE_KEY*` names are removed from their environment, even if your shell sets them). This does not stop code running as your user from reading the key file itself (still encrypted with the password) or changing `app/node_modules`, where the signing tool lives. After the app is signed, the script packs it into `bundle/macos/Lectern.app.tar.gz` and signs it on its own with `tauri signer sign --app-version <version>`, the only step given the key and its password; a wrong password stops the script there, before notarization. The app refuses an update whose signature lacks `version:<X.Y.Z>` for the version the feed announces (`requireSignedVersion`), so every release must be signed with `--app-version`; `scripts/latest-json.mjs` stops the script if the signature does not name the version. It then writes, in `app/src-tauri/target/release/bundle/updates`, the archive as `Lectern_mac_universal.app.tar.gz` and `latest.json` with that version's section of `CHANGELOG.md` as notes, the DMG's SHA-256 as `dmg_sha256` and its link in the same release as `dmg_url` (the website's download button), and checks the app inside the archive. The one universal archive is listed twice, the same entry under `darwin-aarch64` and `darwin-x86_64`: installed copies up to 0.4.1 look for `darwin-aarch64`, Intel Macs for `darwin-x86_64`, and the website reads `dmg_url` and `dmg_sha256` of `darwin-aarch64`. `release.sh` refuses a feed that does not offer the same archive to both. The SHA-256 is taken after notarization, since stapling the ticket changes the DMG; the website's download page shows it next to the link. After step 8 (open it like a tester would), publish the update (`release.sh publish` does this):
 
 ```sh
 zsh scripts/publish-update.sh <version>
@@ -81,16 +96,17 @@ It first checks that `latest.json` has a `dmg_url` and that its `dmg_sha256` equ
 
 ```json
 {
-  "version": "0.2.0",
+  "version": "0.5.0",
   "notes": "<this version's section of CHANGELOG.md>",
   "pub_date": "2026-11-01T12:00:00Z",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.2.0/Lectern_0.2.0_aarch64.app.tar.gz",
+      "url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.5.0/Lectern_mac_universal.app.tar.gz",
       "signature": "<contents of Lectern.app.tar.gz.sig>",
-      "dmg_sha256": "<SHA-256 of Lectern_0.2.0_aarch64.dmg, 64 lower-case hex digits>",
-      "dmg_url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.2.0/Lectern_0.2.0_aarch64.dmg"
-    }
+      "dmg_sha256": "<SHA-256 of Lectern_mac_universal.dmg, 64 lower-case hex digits>",
+      "dmg_url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.5.0/Lectern_mac_universal.dmg"
+    },
+    "darwin-x86_64": { "<the same fields as darwin-aarch64>": "" }
   }
 }
 ```
@@ -98,12 +114,12 @@ It first checks that `latest.json` has a `dmg_url` and that its `dmg_sha256` equ
 **Check the download.** The SHA-256 of a DMG, the one built or one downloaded from the website, must equal the value the download page shows (the `dmg_sha256` of the published `latest.json`):
 
 ```sh
-shasum -a 256 Lectern_X.Y.Z_aarch64.dmg
+shasum -a 256 Lectern_mac_universal.dmg
 ```
 
 The update request carries nothing that identifies the user: only the plugin's name and version as its user agent.
 
 ## Not automated yet
 
-- Building and notarizing in CI: dropped for now (#51); `scripts/release-macos.sh` does it on the release manager's Mac.
+- Notarizing in CI: dropped for now (#51). GitHub builds the universal app, unsigned; `scripts/release-macos.sh` signs and notarizes it on the release manager's Mac.
 - Publishing a version: `scripts/release.sh publish` is run by hand, after the tester's check of the build.

@@ -23,9 +23,14 @@ export type JobFailure =
       needsAccess: string[];
     }
   | {
-      kind: "needsAccess" | "browserOpen" | "appBound" | "appBoundInside" | "keychainDenied";
+      kind: "needsAccess" | "browserOpen" | "appBound" | "keychainDenied";
       /** The browser logged in to the site. */
       browser: string;
+    }
+  | {
+      kind: "notLoggedInInside";
+      /** The browser the login inside the app replaces, or null when no browser's could be used. */
+      browser: string | null;
     }
   | {
       kind: "sessionExpired";

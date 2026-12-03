@@ -286,8 +286,8 @@ mod tests {
             JobFailure::AppBound {
                 browser: String::new(),
             },
-            JobFailure::AppBoundInside {
-                browser: String::new(),
+            JobFailure::NotLoggedInInside {
+                browser: Some(String::new()),
             },
             JobFailure::KeychainDenied {
                 browser: String::new(),
@@ -349,7 +349,7 @@ mod tests {
                 | JobFailure::NeedsAccess { .. }
                 | JobFailure::BrowserOpen { .. }
                 | JobFailure::AppBound { .. }
-                | JobFailure::AppBoundInside { .. }
+                | JobFailure::NotLoggedInInside { .. }
                 | JobFailure::KeychainDenied { .. }
                 | JobFailure::SessionExpired { .. }
                 | JobFailure::InsideLoginExpired

@@ -1,5 +1,6 @@
 {
-  "target": "aarch64-apple-darwin",
+  "target": "universal-apple-darwin",
+  "architectures": { "arm64": "aarch64-apple-darwin", "x86_64": "x86_64-apple-darwin" },
   "macosMin": "13.0",
   "windows": { "target": "x86_64-pc-windows-msvc", "windowsMin": "10.0" },
   "tools": [
@@ -71,7 +72,7 @@
       "repository": "https://github.com/ggml-org/whisper.cpp.git",
       "commit": "d1be6fde11ac6e0407606b4e42fe72d34add8037",
       "target": "whisper-cli",
-      "output": "build/bin/whisper-cli",
+      "output": "bin/whisper-cli",
       "options": [
         "-DBUILD_SHARED_LIBS=OFF",
         "-DGGML_METAL=ON",
@@ -79,9 +80,20 @@
         "-DGGML_NATIVE=OFF",
         "-DWHISPER_BUILD_TESTS=OFF",
         "-DWHISPER_SDL2=OFF",
-        "-DCMAKE_BUILD_TYPE=Release",
-        "-DCMAKE_OSX_ARCHITECTURES=arm64"
+        "-DCMAKE_BUILD_TYPE=Release"
       ],
+      "architectureOptions": {
+        "x86_64": [
+          "-DGGML_METAL=OFF",
+          "-DGGML_SSE42=ON",
+          "-DGGML_AVX=ON",
+          "-DGGML_AVX2=ON",
+          "-DGGML_FMA=ON",
+          "-DGGML_F16C=ON",
+          "-DGGML_BMI2=ON",
+          "-DGGML_AVX512=OFF"
+        ]
+      },
       "windows": {
         "options": [
           "-G",

@@ -3,6 +3,13 @@
 // shipped as a folder of files), with their licences in binaries/licenses and the release
 // build's config in binaries/release.conf.json.
 // Run: node app/sidecars/build.mjs. Sources are kept in ~/Library/Caches/Lectern/sidecars.
+// On macOS every tool is universal: ffmpeg and whisper.cpp are built once per architecture
+// in tools.json (x86_64 cross-compiled on Apple Silicon) and joined with lipo; yt-dlp's
+// release is already universal. Each per-architecture name Tauri looks for in the halves of
+// a universal build is a link to the universal program.
+// `node app/sidecars/build.mjs sign <Lectern.app>` signs an app built elsewhere (the
+// macos-universal workflow, ad hoc) with LECTERN_SIGN_IDENTITY, as Tauri signs the app it
+// builds (scripts/release-macos.sh).
 // On Windows x64 it makes the Windows tools instead (tools.json's `windows` blocks), with
 // MinGW from MSYS2 (see .github/workflows/windows-build.yml), into
 // %LOCALAPPDATA%\lectern-sidecars. Tested by build.test.mjs.
@@ -26,7 +33,7 @@ import {
   readFileSync, readSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** This folder, app/sidecars. */
@@ -103,6 +110,9 @@ const AD_HOC_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>
 `;
+
+/** The architectures every macOS program and library must hold (tools.json `architectures`). */
+const ARCHITECTURES = Object.keys(PINS.architectures);
 
 /** Runs `program` with `args`, showing its output, and stops on failure. */
 function run(program, args, options = {}) {
@@ -199,35 +209,62 @@ function release(tool) {
 }
 
 /**
- * The flags ffmpeg's configure gets for this platform: the pinned macOS, or on Windows static
- * linking, so the program needs none of MinGW's libraries.
+ * The flags ffmpeg's configure gets for this platform: architecture `arch` (cross-compiled
+ * when it is not this Mac's) and the pinned macOS, or on Windows static linking, so the
+ * program needs none of MinGW's libraries.
  */
-function configureFlags() {
+function configureFlags(arch) {
   if (WINDOWS) return ["--extra-ldflags=-static"];
-  const flags = minimumFlag();
-  return [`--extra-cflags=${flags}`, `--extra-ldflags=${flags}`];
+  const flags = `-arch ${arch} ${minimumFlag()}`;
+  return [`--arch=${arch}`, "--enable-cross-compile", `--extra-cflags=${flags}`, `--extra-ldflags=${flags}`];
 }
 
 /**
- * ffmpeg: configured with only the pieces Lectern uses (an LGPL build), then built. The
- * script runs through `sh`, which Windows cannot start by itself (MSYS2 has it).
+ * ffmpeg for architecture `arch` (none on Windows): configured with only the pieces Lectern
+ * uses (an LGPL build), then built in a checkout cleaned first, as each architecture is built
+ * in the same folder, and copied out. The script runs through `sh`, which Windows cannot
+ * start by itself (MSYS2 has it).
  */
-function configure(tool) {
+function configure(tool, arch) {
   const dir = checkout(tool);
-  run("sh", ["configure", ...tool.options, ...configureFlags()], { cwd: dir });
+  if (arch) run("git", ["-C", dir, "clean", "-fdxq"]);
+  run("sh", ["configure", ...tool.options, ...configureFlags(arch)], { cwd: dir });
   run("make", ["-j8"], { cwd: dir });
-  return { file: join(dir, tool.output + EXE), license: join(dir, tool.license.file) };
+  const file = join(CACHE, `${tool.program}-${arch ?? PLATFORM.target}${EXE}`);
+  copyFileSync(join(dir, tool.output + EXE), file);
+  return { file, license: join(dir, tool.license.file) };
 }
 
-/** whisper.cpp: one program with every library built in. */
-function cmake(tool) {
+/**
+ * The CMake flags for this platform: on macOS the pinned macOS and architecture `arch`, with
+ * the tool's own flags for it (tools.json `architectureOptions`).
+ */
+function cmakeFlags(tool, arch) {
+  if (WINDOWS) return [];
+  const own = tool.architectureOptions?.[arch] ?? [];
+  return [`-DCMAKE_OSX_DEPLOYMENT_TARGET=${PINS.macosMin}`, `-DCMAKE_OSX_ARCHITECTURES=${arch}`, ...own];
+}
+
+/** whisper.cpp for architecture `arch` (none on Windows): one program with every library built in. */
+function cmake(tool, arch) {
   const dir = checkout(tool);
-  const build = join(dir, "build");
+  const build = join(dir, arch ? `build-${arch}` : "build");
   rmSync(build, { recursive: true, force: true });
-  const minimum = WINDOWS ? [] : [`-DCMAKE_OSX_DEPLOYMENT_TARGET=${PINS.macosMin}`];
-  run("cmake", ["-S", dir, "-B", build, ...tool.options, ...minimum]);
+  run("cmake", ["-S", dir, "-B", build, ...tool.options, ...cmakeFlags(tool, arch)]);
   run("cmake", ["--build", build, "--target", tool.target, "-j8"]);
-  return { file: join(dir, tool.output + EXE), license: join(dir, tool.license.file) };
+  return { file: join(build, tool.output + EXE), license: join(dir, tool.license.file) };
+}
+
+/**
+ * `tool` made by `make`: on macOS once per architecture, the programs joined into one
+ * universal program with lipo; on Windows once, for x64.
+ */
+function universal(tool, make) {
+  if (WINDOWS) return make(tool);
+  const built = ARCHITECTURES.map((arch) => make(tool, arch));
+  const file = join(CACHE, `${tool.program}-${PINS.target}`);
+  run("lipo", ["-create", ...built.map((b) => b.file), "-output", file]);
+  return { file, license: built[0].license };
 }
 
 /**
@@ -353,7 +390,7 @@ function signProgram(tool, folder) {
 }
 
 /** How each kind of tool in tools.json is made. */
-const MAKE = { release, configure, cmake };
+const MAKE = { release, configure: (tool) => universal(tool, configure), cmake: (tool) => universal(tool, cmake) };
 
 /** The names of the libraries a Windows program loads, from `objdump -p`'s `dump` of it. */
 export function importedLibraries(dump) {
@@ -375,6 +412,15 @@ export function subsystemVersion(dump) {
  */
 export function isWindowsLibrary(name, inSystem32) {
   return API_SET.test(name) || (!REDISTRIBUTABLE.test(name) && inSystem32(name));
+}
+
+/**
+ * The architectures of `wanted` missing from `found` (what `lipo -archs` prints, for example
+ * `x86_64 arm64`).
+ */
+export function missingArchitectures(found, wanted) {
+  const archs = found.trim().split(/\s+/);
+  return wanted.filter((arch) => !archs.includes(arch));
 }
 
 /** Whether `library` (as `linking` lists it) is one of the system's own. */
@@ -409,10 +455,12 @@ function compareVersions(a, b) {
 }
 
 /**
- * Fails unless `binary` links only to system libraries (or those `isOwn` accepts) and runs
- * on the pinned macOS or Windows.
+ * Fails unless `binary` links only to system libraries (or those `isOwn` accepts), runs on
+ * the pinned macOS or Windows and, on macOS, holds every pinned architecture.
  */
 function check(program, binary, isOwn = () => false) {
+  const missing = WINDOWS ? [] : missingArchitectures(output("lipo", ["-archs", binary]), ARCHITECTURES);
+  if (missing.length) throw new Error(`${program} lacks the architectures ${missing.join(", ")}`);
   const { libraries, minimums } = linking(binary);
   const foreign = libraries.filter((l) => !isSystemLibrary(l) && !isOwn(l));
   if (foreign.length) throw new Error(`${program} links to libraries outside the system:\n${foreign.join("\n")}`);
@@ -439,12 +487,20 @@ function combinedLicense(tool) {
   return file;
 }
 
-/** Puts the single-file tool `file` in OUT, checked; Tauri signs it. Returns its SHA-256. */
+/**
+ * Puts the single-file tool `file` in OUT, checked, with a link to it under each name a half
+ * of a macOS universal build looks for; Tauri signs it. Returns its SHA-256.
+ */
 function installFile(tool, file) {
   const target = join(OUT, `${tool.program}-${PLATFORM.target}${EXE}`);
   copyFileSync(file, target);
   chmodSync(target, 0o755);
   check(tool.program, target);
+  for (const triple of WINDOWS ? [] : Object.values(PINS.architectures)) {
+    const link = join(OUT, `${tool.program}-${triple}`);
+    rmSync(link, { force: true });
+    symlinkSync(basename(target), link);
+  }
   return sha256(target);
 }
 
@@ -534,4 +590,23 @@ function main() {
   console.log(made.join("\n"));
 }
 
-if (import.meta.main) main();
+/**
+ * Signs the app at `app`, built and signed ad hoc elsewhere, with IDENTITY as Tauri signs the
+ * app it builds, inside out: each folder tool as `signFolder` does, each single-file tool,
+ * then the app, both with ENTITLEMENTS. Then checks the whole app as macOS will.
+ */
+function signApp(app) {
+  if (IDENTITY === AD_HOC) throw new Error("set LECTERN_SIGN_IDENTITY to the Developer ID Application identity");
+  if (!app || !existsSync(join(app, "Contents", "MacOS"))) throw new Error(`not an app: ${app}`);
+  for (const tool of TOOLS) {
+    if (tool.executable) signFolder(tool, join(app, "Contents", FOLDER_TOOLS, tool.program));
+    else sign(join(app, "Contents", "MacOS", tool.program), ["--entitlements", ENTITLEMENTS]);
+  }
+  sign(app, ["--entitlements", ENTITLEMENTS]);
+  run("codesign", ["--verify", "--deep", "--strict", app]);
+}
+
+if (import.meta.main) {
+  if (process.argv[2] === "sign") signApp(process.argv[3]);
+  else main();
+}

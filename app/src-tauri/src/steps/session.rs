@@ -41,11 +41,12 @@ pub enum SessionError {
         /// The lecture's site.
         host: String,
     },
-    /// The browser keeps its login to itself, and the user has not logged in to the site
-    /// inside Lectern yet (`in_app_login`).
+    /// Lectern logs in inside instead of reading the browser, and the user has not logged in
+    /// to the site inside Lectern yet (`in_app_login`).
     NotLoggedInInside {
-        /// The browser's name, for example `Google Chrome`.
-        browser: String,
+        /// The browser it replaces, for example `Google Chrome`; none when no browser's login
+        /// could be used.
+        browser: Option<String>,
     },
 }
 
@@ -94,11 +95,8 @@ impl std::fmt::Display for SessionError {
             SessionError::NotInCookiesFile { host } => {
                 write!(f, "the cookies.txt has no login for {host}")
             }
-            SessionError::NotLoggedInInside { browser } => {
-                write!(
-                    f,
-                    "{browser} keeps its login to itself and no login was made inside"
-                )
+            SessionError::NotLoggedInInside { .. } => {
+                write!(f, "no login was made inside the app for this site")
             }
         }
     }
@@ -162,6 +160,25 @@ pub struct LoginStatus {
     pub unreadable: Vec<String>,
     /// Browsers Lectern can check only with Full Disk Access.
     pub needs_access: Vec<String>,
+    /// The browser whose login a job would read: the chosen one, else the one logged in.
+    /// `None` when no browser's login can be used. Not sent: `in_app_login` decides from it.
+    #[serde(skip)]
+    pub uses: Option<Browser>,
+    /// Where the login made inside Lectern replaces the browser's (`in_app_login`), how it
+    /// stands; sent only there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inside: Option<Inside>,
+}
+
+/// How the login made inside Lectern stands for a link's site, where it replaces the
+/// browser's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Inside {
+    /// Lectern has no login for the site yet: the window offers to log in inside.
+    Offer,
+    /// Lectern has a login for the site, which the job uses.
+    SignedIn,
 }
 
 /// Where a login was read from.
@@ -232,6 +249,13 @@ struct Login {
     unreadable: Vec<String>,
     /// Browsers that can be checked only with Full Disk Access, by name.
     needs_access: Vec<String>,
+}
+
+impl Login {
+    /// The browser whose login a job would read: `chosen`, else the first candidate's.
+    fn uses(&self, chosen: Option<Browser>) -> Option<Browser> {
+        chosen.or_else(|| self.candidates.first().map(|c| c.profile.browser))
+    }
 }
 
 /// A profile that may hold the site's login.
@@ -343,15 +367,27 @@ pub fn check_link(link: &str, chosen: Option<Browser>) -> Result<LinkCheck, Sess
     match find_login(link, chosen) {
         Ok(login) => Ok(LinkCheck::Usable(LoginStatus {
             browser: login.candidates.first().map(|c| browser_name(&c.profile)),
+            uses: login.uses(chosen),
             host: login.host,
             unreadable: login.unreadable,
             needs_access: login.needs_access,
+            inside: None,
         })),
         Err(SessionError::InvalidLink(reason)) => Ok(LinkCheck::Unusable {
             problem: LinkProblem::of(link, reason),
         }),
         Err(other) => Err(other),
     }
+}
+
+/// The browser whose login a job for `link` would read: the chosen one, else the one
+/// logged in, or `None` when no browser's login can be used. Decrypts nothing.
+pub fn browser_used(link: &str, chosen: Option<Browser>) -> Result<Option<Browser>, SessionError> {
+    if chosen.is_some() {
+        site_of(link)?;
+        return Ok(chosen);
+    }
+    Ok(find_login(link, None)?.uses(None))
 }
 
 /// The ids of the browsers with a login for `host` (a host name, not a link), each once,
@@ -728,15 +764,25 @@ mod tests {
             serde_json::to_value(not_a_link).unwrap(),
             serde_json::json!({"kind": "unusable", "problem": {"kind": "notALink"}})
         );
-        let usable = LinkCheck::Usable(LoginStatus {
+        let status = LoginStatus {
             host: "a.ch".into(),
             browser: Some("Dia".into()),
             unreadable: Vec::new(),
             needs_access: Vec::new(),
+            uses: Browser::by_id("dia"),
+            inside: None,
+        };
+        assert_eq!(
+            serde_json::to_value(LinkCheck::Usable(status.clone())).unwrap(),
+            serde_json::json!({"kind": "usable", "host": "a.ch", "browser": "Dia", "unreadable": [], "needsAccess": []})
+        );
+        let signed_in = LinkCheck::Usable(LoginStatus {
+            inside: Some(Inside::SignedIn),
+            ..status
         });
         assert_eq!(
-            serde_json::to_value(usable).unwrap(),
-            serde_json::json!({"kind": "usable", "host": "a.ch", "browser": "Dia", "unreadable": [], "needsAccess": []})
+            serde_json::to_value(signed_in).unwrap()["inside"],
+            "signedIn"
         );
     }
 

@@ -9,7 +9,7 @@ use tauri::{
 };
 
 use super::in_background;
-use crate::in_app_login::{self, LOGIN_WINDOW, OFFERED, ReturnWatch};
+use crate::in_app_login::{self, CookieStore, LOGIN_WINDOW, OFFERED, ReturnWatch};
 use crate::steps::session::site_of;
 use crate::window::MAIN;
 
@@ -45,6 +45,13 @@ pub async fn sign_out_inside<R: Runtime>(app: AppHandle<R>) -> Result<(), String
     }
     let main = main_window(&app)?;
     in_background(move || main.clear_all_browsing_data().map_err(|e| e.to_string())).await?
+}
+
+/// Lectern's own cookie store, read through its main window, where the login inside is
+/// offered; `None` elsewhere, so the browser's login is read as before there.
+pub(super) fn store<R: Runtime>(app: &AppHandle<R>) -> Option<Box<dyn CookieStore>> {
+    let main = app.get_webview_window(MAIN)?;
+    OFFERED.then(|| Box::new(main) as Box<dyn CookieStore>)
 }
 
 /// The app's own window, whose webview shares the login window's store.

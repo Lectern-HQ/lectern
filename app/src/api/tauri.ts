@@ -18,6 +18,9 @@ export interface LoginStatus {
   unreadable: string[];
   /** Browsers Lectern can check only with Full Disk Access. */
   needsAccess: string[];
+  /** Where the login made inside the app replaces the browser's (Rust decides, on Windows),
+   *  whether it is still to be made (`offer`) or made (`signedIn`); absent elsewhere. */
+  inside?: "offer" | "signedIn";
 }
 
 /**
@@ -228,8 +231,8 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
 }
 
 /**
- * Opens the lecture's site in a window of the app's own for the user to log in, for a browser
- * that keeps its login to itself. Resolves once that window closes: true if the app now holds
+ * Opens the lecture's site in a window of the app's own for the user to log in, instead of reading
+ * a Chromium browser on Windows. Resolves once that window closes: true if the app now holds
  * a login for the site, so the job can run again.
  */
 export function logInInside(link: string): Promise<boolean> {

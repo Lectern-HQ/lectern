@@ -4,8 +4,9 @@
 #   zsh scripts/release.sh publish X.Y.Z
 # prepare sets the version and releases the changelog in a pull request into dev (made in a
 # temporary worktree and checked with scripts/check.sh), merges dev into main, tags it,
-# deploys the licence service (../licence-worker, or LECTERN_SERVICE_DIR), builds the DMG with
-# scripts/release-macos.sh and puts a copy of it, flagged as downloaded, in a temporary folder.
+# deploys the licence service (../licence-worker, or LECTERN_SERVICE_DIR), makes the DMG with
+# scripts/release-macos.sh (the universal app built on GitHub for main's commit, signed and
+# notarized here) and puts a copy of it, flagged as downloaded, in a temporary folder.
 # publish runs scripts/publish-update.sh, which checks that the website (../Lectern_web, or
 # LECTERN_SITE_DIR) is clean and on main and pulls it before it changes anything, then checks
 # the live feed. Run again after a failure, each step already done is skipped. The steps are
@@ -174,8 +175,8 @@ built() {
   [[ -f $dmg && -f $feed ]] && node $versions feed $feed $1 $(sha256_of $dmg) >/dev/null 2>&1
 }
 
-# Step 7: builds, signs, notarizes and checks the DMG of version $1 with
-# scripts/release-macos.sh. Skipped once it is built.
+# Step 7: has GitHub build the universal app of main's commit, then signs, notarizes and checks
+# the DMG of version $1 with scripts/release-macos.sh. Skipped once it is built.
 build_dmg() {
   step "Building the DMG with scripts/release-macos.sh"
   if built $1; then print "${dmg:t} and its feed are built: skipped."; return; fi
@@ -252,7 +253,7 @@ done
 (( ${#args} == 2 )) || fail $usage
 version=$args[2]
 node $versions compare $version 0.0.0 >/dev/null || exit 1
-dmg=$bundle/dmg/Lectern_${version}_aarch64.dmg
+dmg=$bundle/dmg/Lectern_mac_universal.dmg
 feed=$bundle/updates/latest.json
 case $args[1] in
   prepare) prepare $version ;;

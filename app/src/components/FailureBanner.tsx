@@ -1,5 +1,5 @@
 import { failureMessage, type FailureAction, type JobFailure } from "../job/failures";
-import { APP_NAME } from "../job/messages";
+import { phrase } from "../job/messages";
 import { Banner } from "./Banner";
 import { OpenAccessSettings } from "./OpenAccessSettings";
 
@@ -16,7 +16,7 @@ interface Props {
 /** The button for each way out besides Retry. */
 const ACTION_LABELS: Readonly<Record<FailureAction, string>> = {
   chooseBrowser: "Choose another browser",
-  logInInside: `Log in inside ${APP_NAME}`,
+  logInInside: phrase("logInInside"),
   cookiesFile: "Log in with a cookies.txt instead",
 };
 
