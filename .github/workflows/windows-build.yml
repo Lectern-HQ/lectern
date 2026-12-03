@@ -54,8 +54,16 @@ jobs:
       - name: Installer
         working-directory: app
         run: npx tauri build --config src-tauri/binaries/release.conf.json -- --locked
+      # No version in the name, so the website's link stays the same; the version is in the
+      # release's tag. No update files are made here: the build has no update key.
+      - name: Pack the installer
+        shell: bash
+        run: |
+          mkdir out
+          cp app/src-tauri/target/release/bundle/nsis/Lectern_*_x64-setup.exe out/Lectern_windows_setup.exe
+          ls -l out | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
           name: lectern-windows-installer
-          path: app/src-tauri/target/release/bundle/nsis/*.exe
+          path: out/
           if-no-files-found: error
