@@ -130,6 +130,17 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "diskFull" }).error).toBe(false);
   });
 
+  it("say plainly that a processor too old for the speech model cannot be helped by Retry", () => {
+    expect(failureMessage({ kind: "processorTooOld" })).toEqual({
+      title: "This computer cannot transcribe",
+      body: "This computer's processor is too old to run Lectern's speech model.",
+      retry: false,
+      error: true,
+      step: "Processor too old",
+      action: undefined,
+    });
+  });
+
   it("name the limit a recording is over, and offer no Retry", () => {
     const long = failureMessage({ kind: "tooLong", maxHours: 6 });
     expect(long.title).toBe("This recording is too long");
