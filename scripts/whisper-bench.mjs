@@ -55,6 +55,8 @@ const SAMPLE_RATE = 16000;
 const WAV_HEADER = 44;
 /** A segment line whisper.cpp prints: `[00:00:01.000 --> 00:00:04.000]  text`. */
 const SEGMENT_LINE = /^\s*\[\d\d:\d\d:\d\d\.\d+ --> /;
+/** How much of a segment line the log shows. */
+const LOG_WIDTH = 60;
 /** A progress line whisper.cpp prints with `--print-progress`. */
 const PROGRESS_LINE = /progress =\s*\d+%/;
 
@@ -200,11 +202,15 @@ function runWhisper(program, args) {
     const seen = { firstSegment: null, firstProgress: null, lastProgress: null, systemInfo: "" };
     const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"] });
     timedLines(child.stdout, start, (line, ms) => {
-      if (SEGMENT_LINE.test(line)) seen.firstSegment ??= ms;
+      if (!SEGMENT_LINE.test(line)) return;
+      seen.firstSegment ??= ms;
+      console.log(`${(ms / 1000).toFixed(1)} s, output: ${line.slice(0, LOG_WIDTH)}`);
     });
     timedLines(child.stderr, start, (line, ms) => {
       if (line.startsWith("system_info:")) seen.systemInfo = line;
-      if (PROGRESS_LINE.test(line)) [seen.firstProgress, seen.lastProgress] = [seen.firstProgress ?? ms, ms];
+      if (!PROGRESS_LINE.test(line)) return;
+      [seen.firstProgress, seen.lastProgress] = [seen.firstProgress ?? ms, ms];
+      console.log(`${(ms / 1000).toFixed(1)} s, error output: ${line}`);
     });
     child.on("error", reject);
     child.on("close", (code) => (code === 0 ? resolve({ ...seen, ms: Date.now() - start }) : reject(new Error(`whisper-cli ended with ${code}`))));
@@ -250,13 +256,15 @@ async function main([program, dir, minutes, ...runs]) {
   if (!program || !dir || !(Number(minutes) > 0) || runs.length === 0) throw new Error(USAGE);
   mkdirSync(dir, { recursive: true });
   const speech = await prepareSpeech(dir, Number(minutes));
-  const rows = [];
-  for (const run of runs) rows.push(await measure(program, dir, speech, run));
   const machine = `${cpus()[0]?.model.trim()}, ${cpus().length} logical processors`;
-  const text = table(machine, speech, rows);
-  writeFileSync(join(dir, "results.json"), JSON.stringify({ machine, seconds: speech.seconds, rows }, null, 2));
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-  console.log(text);
+  const rows = [];
+  for (const run of runs) {
+    rows.push(await measure(program, dir, speech, run));
+    // Written after each run, so a run cut short by the job's time limit keeps the others.
+    writeFileSync(join(dir, "results.json"), JSON.stringify({ machine, seconds: speech.seconds, words: speech.said.length, rows }, null, 2));
+    console.log(table(machine, speech, rows));
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, table(machine, speech, rows));
 }
 
 if (import.meta.main) {

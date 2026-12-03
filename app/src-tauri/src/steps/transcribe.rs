@@ -553,7 +553,7 @@ mod tests {
         assert!(!segments.is_empty());
         let (first, _) = reports.first().expect("no progress at all");
         assert!(*first < took / 2, "first progress at {first:?} of {took:?}");
-        assert!(reports.len() >= 10, "only {} reports", reports.len());
+        assert!(reports.len() >= 3, "only {} reports", reports.len());
     }
 
     #[cfg(unix)]

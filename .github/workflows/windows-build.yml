@@ -14,10 +14,10 @@ on:
         default: false
       bench_minutes:
         description: "Bench: minutes of French speech"
-        default: "10"
+        default: "5"
       bench_runs:
-        description: "Bench: <model>@<threads> runs, model f16, q8_0 or q5_0"
-        default: "f16@2 q8_0@2 q5_0@2 f16@1 q8_0@1"
+        description: "Bench: JSON list of <model>@<threads> runs, one job each; model f16, q8_0 or q5_0"
+        default: '["f16@2", "q8_0@2", "q5_0@2", "f16@1"]'
 
 permissions:
   contents: read
@@ -91,15 +91,19 @@ jobs:
           path: out/
           if-no-files-found: error
 
-  # whisper.cpp's speed and word error rate on public French speech, per model and thread
-  # count (scripts/whisper-bench.mjs), then the real-tool test that progress arrives while
-  # whisper.cpp runs on Windows (steps/transcribe.rs).
+  # whisper.cpp's speed and word error rate on public French speech (scripts/whisper-bench.mjs),
+  # one job per model and thread count, as one run of f16 on the 2-thread runner takes over
+  # an hour.
   bench:
-    name: whisper-bench
+    name: whisper-bench (${{ matrix.run }})
     if: ${{ inputs.bench }}
     needs: installer
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(inputs.bench_runs) }}
     runs-on: windows-latest
-    timeout-minutes: 240
+    timeout-minutes: 300
     defaults:
       run:
         shell: bash
@@ -121,12 +125,38 @@ jobs:
       - name: Bench
         env:
           BENCH_MINUTES: ${{ inputs.bench_minutes }}
-          BENCH_RUNS: ${{ inputs.bench_runs }}
-        run: node scripts/whisper-bench.mjs app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe "$RUNNER_TEMP/bench" "$BENCH_MINUTES" $BENCH_RUNS
+          BENCH_RUN: ${{ matrix.run }}
+        run: node scripts/whisper-bench.mjs app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe "$RUNNER_TEMP/bench" "$BENCH_MINUTES" "$BENCH_RUN"
       - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
         with:
-          name: whisper-bench
+          name: whisper-bench-${{ strategy.job-index }}
           path: ${{ runner.temp }}/bench/results.json
+
+  # The real-tool test that progress reaches the app while whisper.cpp runs on Windows
+  # (steps/transcribe.rs), on three minutes of the same speech.
+  progress:
+    name: whisper-progress
+    if: ${{ inputs.bench }}
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-tools
+          path: app/src-tauri/binaries
+      - name: Speech and models
+        run: node scripts/whisper-bench.mjs app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe "$RUNNER_TEMP/bench" 3 f16@2
       - name: Rust
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
