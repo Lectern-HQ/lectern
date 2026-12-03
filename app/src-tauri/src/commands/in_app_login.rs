@@ -134,7 +134,13 @@ mod tests {
             )
         };
         assert!(from("https://login.eduid.ch/x").is_err());
-        assert!(from("tauri://localhost").is_ok(), "the app's own page may");
+        // The app's own page: served as `http://tauri.localhost` on Windows.
+        let own = if cfg!(windows) {
+            "http://tauri.localhost"
+        } else {
+            "tauri://localhost"
+        };
+        assert!(from(own).is_ok(), "the app's own page may");
     }
 
     #[test]
