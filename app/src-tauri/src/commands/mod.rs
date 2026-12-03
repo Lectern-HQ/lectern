@@ -10,6 +10,7 @@ pub mod in_app_login;
 pub mod job;
 pub mod licence;
 pub mod models;
+pub mod platform;
 pub mod quit;
 pub mod settings;
 pub mod system_settings;

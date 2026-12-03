@@ -57,6 +57,20 @@ export const FIRST_RUN: BrowserChoice = {
   guess: "safari",
 };
 
+/** `browsers` on a first run on Windows: no browser asks for anything, Edge the best guess. */
+export const WINDOWS_FIRST_RUN: BrowserChoice = {
+  chosen: null,
+  browsers: [
+    { id: "edge", name: "Microsoft Edge", keychain: false, fullDiskAccess: false },
+    { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false },
+    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false },
+  ],
+  guess: "edge",
+};
+
+/** Where Windows saves transcripts, shown whole as Rust sends it there. */
+export const WINDOWS_FOLDER = "C:\\Users\\Camille Dupont-Rousseau\\Documents\\Lectern Transcripts";
+
 /** `browsers` when Lectern finds no browser it can read. */
 export const NO_BROWSERS: BrowserChoice = { chosen: null, browsers: [], guess: null };
 

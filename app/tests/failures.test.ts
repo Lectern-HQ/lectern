@@ -73,12 +73,12 @@ describe("failure messages", () => {
 
   it("name the browser, in the title too, when its login cannot be read", () => {
     expect(failureMessage({ kind: "browserOpen", browser: "Microsoft Edge" })).toEqual({
-      title: "Quit Microsoft Edge first",
-      body: "Microsoft Edge is open and keeps its login locked. Quit Microsoft Edge, then try again.",
+      title: "Close Microsoft Edge first",
+      body: "Microsoft Edge is open and keeps its login locked. Close every Microsoft Edge window, then try again.",
       retry: true,
       error: false,
       step: "Browser is open",
-      actions: [],
+      actions: ["cookiesFile"],
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
     expect(access.title).toBe("Lectern cannot read Google Chrome");
@@ -132,6 +132,17 @@ describe("failure messages", () => {
     expect(failureMessage({ kind: "toolMissing", tool: "ffmpeg" }).error).toBe(true);
     expect(failureMessage({ kind: "modelMissing" }).error).toBe(false);
     expect(failureMessage({ kind: "diskFull" }).error).toBe(false);
+  });
+
+  it("say plainly that a processor too old for the speech model cannot be helped by Retry", () => {
+    expect(failureMessage({ kind: "processorTooOld" })).toEqual({
+      title: "This computer cannot transcribe",
+      body: "This computer's processor is too old to run Lectern's speech model.",
+      retry: false,
+      error: true,
+      step: "Processor too old",
+      actions: [],
+    });
   });
 
   it("name the limit a recording is over, and offer no Retry", () => {

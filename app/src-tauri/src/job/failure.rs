@@ -112,6 +112,8 @@ pub enum JobFailure {
         /// The program's file name, for example `ffmpeg`.
         tool: String,
     },
+    /// The processor is too old to run the speech model (an x86_64 one without AVX2).
+    ProcessorTooOld,
     /// The speech model is not installed yet (the first run downloads it).
     ModelMissing,
     /// The speech model could not be downloaded; what was downloaded is kept for Retry.
@@ -236,6 +238,7 @@ impl From<TranscribeError> for JobFailure {
     fn from(error: TranscribeError) -> Self {
         match error {
             TranscribeError::Tool(e) => e.into(),
+            TranscribeError::ProcessorTooOld => JobFailure::ProcessorTooOld,
             other => JobFailure::other(other),
         }
     }
@@ -414,6 +417,10 @@ mod tests {
         assert_eq!(
             JobFailure::from(TranscribeError::Tool(ToolError::DiskFull)),
             JobFailure::DiskFull
+        );
+        assert_eq!(
+            serde_json::to_value(JobFailure::from(TranscribeError::ProcessorTooOld)).unwrap(),
+            json!({"kind": "processorTooOld"})
         );
         assert_eq!(
             JobFailure::from(TranscribeError::Output("x".into())),

@@ -27,6 +27,7 @@ export const DIA_CHOSEN = {
 
 /** Rust's answers once the first run is done: Dia chosen, the models installed, no key. */
 const READY: Record<string, unknown> = {
+  platform: "macos",
   browsers: DIA_CHOSEN,
   model_status: MODELS_INSTALLED,
   general_settings: GENERAL,

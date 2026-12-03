@@ -316,6 +316,7 @@ mod tests {
             JobFailure::ToolMissing {
                 tool: String::new(),
             },
+            JobFailure::ProcessorTooOld,
             JobFailure::ModelMissing,
             JobFailure::ModelDownloadFailed {
                 detail: String::new(),
@@ -363,6 +364,7 @@ mod tests {
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::ToolMissing { .. }
+                | JobFailure::ProcessorTooOld
                 | JobFailure::ModelMissing
                 | JobFailure::ModelDownloadFailed { .. }
                 | JobFailure::NoPlan

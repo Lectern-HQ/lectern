@@ -1,6 +1,7 @@
 import type { BrowserChoice } from "../../api/tauri";
 import { chosenBrowser } from "../../job/browsers";
 import { APP_NAME } from "../../job/messages";
+import { computerName, onWindows } from "../../job/platform";
 import { SavedHere } from "./SavedHere";
 
 /** Props of {@link PrivacyTab}. */
@@ -28,7 +29,7 @@ export function PrivacyTab({ choice, logInInside }: Props) {
             "The name of the last lecture site.",
             "The folders your transcripts were saved in, to list them in History.",
             "Your licence key, checked on this computer.",
-            "How many free lectures you used, the latest date it saw and a random id for this Mac, kept in your Keychain.",
+            licenceRecordLine(),
           ]}
         />
         <PrivacyList
@@ -48,6 +49,13 @@ export function PrivacyTab({ choice, logInInside }: Props) {
 
 /** The login made inside the app, where a browser keeps its own to itself. */
 const INSIDE = `When a browser keeps its login to itself, the login you make inside ${APP_NAME}, only for the lecture's site, kept in ${APP_NAME}'s own store until you sign out in General.`;
+
+/** Where the free lectures used and this computer's random id are kept: the Keychain on
+ *  macOS, Windows Credential Manager on Windows (`licence/vault.rs`). */
+function licenceRecordLine(): string {
+  const kept = onWindows() ? "in Windows Credential Manager for your account" : "in your Keychain";
+  return `How many free lectures you used, the latest date it saw and a random id for this ${computerName()}, kept ${kept}.`;
+}
 
 /** One titled list on the Privacy tab. */
 function PrivacyList({ title, items }: { title: string; items: string[] }) {
