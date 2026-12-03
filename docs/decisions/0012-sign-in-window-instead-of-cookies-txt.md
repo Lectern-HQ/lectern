@@ -17,7 +17,7 @@ Lectern no longer accepts a `cookies.txt`: no drop on the window, no file guide,
 The rule lives in one place, `in_app_login.rs`, for both systems:
 
 - `replaces`: the login inside Lectern is used without reading the browser when no browser's login can be used, and on Windows for every Chromium browser (unchanged from decision 11). macOS reads every browser first, exactly as before.
-- `gives_way`: when reading the browser fails for any reason (a refusal, no login, a browser that cannot be read), the job uses the login made inside Lectern if there is one. If there is none, the failure keeps its own advice (choose Allow, turn on Full Disk Access, close the browser, log in in the browser) and offers "Log in inside Lectern" next to Retry. A failure without advice of its own becomes the offer to log in inside Lectern.
+- `gives_way`: when reading the browser fails for any reason (a refusal, no login, a browser or a login scan that cannot be read), the job uses the login made inside Lectern if there is one. If there is none, the failure keeps its own advice (choose Allow, turn on Full Disk Access, close the browser, log in in the browser) and offers "Log in inside Lectern" next to Retry. A failure without advice of its own becomes the offer to log in inside Lectern.
 
 So every failure that offers to log in inside finds that login when the job runs again.
 
@@ -27,6 +27,6 @@ Lectern still hands a login to yt-dlp as a private cookie file, deleted after th
 
 - No student needs a `cookies.txt` any more, on either system.
 - On macOS, a student who refused the Keychain and then logged in inside Lectern is still asked by the Keychain at each job, as Lectern reads the browser first; refusing again uses the login made inside.
-- On Windows, a Firefox-family browser that is open, or has no login, now also offers to log in inside Lectern, and its job uses that login when it has one.
+- Windows changes too, on purpose, so that every failure that offers the login inside also finds it on Retry: a Firefox-family browser that is open, or has no login, now offers to log in inside Lectern, and its job uses that login when it has one. An app-bound or open browser without a login inside keeps its own failure (with the offer), where decision 11 turned it into "Log in to the site inside Lectern".
 - The macOS sign-in window was not tried in the running app when this was decided: WKWebView's store, the login window closing by itself and Sign out are checked against Tauri's and wry's source only.
 - Revisit if a browser offers a supported way to share its login with other apps.

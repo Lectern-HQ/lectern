@@ -35,11 +35,11 @@ impl<R: Runtime> CookieStore for WebviewWindow<R> {
         // `cookies_for_url` keeps only the cookies set for the link's exact host, which loses
         // a parent domain's login (`.unige.ch`), so on macOS every cookie is read and sorted.
         let cookies = if ON_WINDOWS {
-            self.cookies_for_url(link.clone())
+            self.cookies_for_url(link)
         } else {
-            self.cookies()
+            self.cookies().map(|all| sent_to(all, &link))
         };
-        Ok(sent_to(cookies.map_err(|e| e.to_string())?, &link))
+        cookies.map_err(|e| e.to_string())
     }
 }
 
@@ -156,7 +156,19 @@ pub fn job_login(
     let Some(store) = store else {
         return session::cookie_file_for(link, chosen, reading);
     };
-    let uses = session::browser_used(link, chosen)?;
+    let uses = match session::browser_used(link, chosen) {
+        Ok(uses) => uses,
+        Err(error) if gives_way(&error) => {
+            return instead_of(
+                error,
+                link,
+                store,
+                chosen.map(|b| b.name().to_owned()),
+                reading,
+            );
+        }
+        Err(error) => return Err(error),
+    };
     if replaces(uses) {
         return inside_login(store, link, uses.map(|b| b.name().to_owned()), reading);
     }
