@@ -8,5 +8,8 @@
   "logInInside": "Log in inside {app}",
   "logInInsideLine": "Log in to {host} inside {app}",
   "signedInInside": "Signed in to {host} in {app}",
-  "signOut": "Sign out"
+  "signOut": "Sign out",
+  "insideBefore": "You'll log in to your lecture site inside {app}",
+  "insideNote": "You log in to your lecture site inside {app}",
+  "windowsLogins": "Windows protects your browsers' logins for your account, so nothing asks for permission. Chrome, Edge and the other Chromium browsers keep theirs to themselves: with those, you log in to your lecture site once inside {app}, which keeps that login for that site only."
 }

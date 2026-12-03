@@ -173,6 +173,7 @@ function LoginRow({ link, linkCheck, cookies, drops, browser, onChangeBrowser }:
       <LoginArea
         link={link}
         status={linkCheck.check}
+        before={linkCheck.before}
         onLogIn={() => void linkCheck.logIn()}
         onSignOut={linkCheck.signOut}
         taken={taken}

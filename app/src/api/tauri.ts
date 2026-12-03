@@ -55,6 +55,9 @@ export interface BrowserOption {
   keychain: boolean;
   /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
   fullDiskAccess: boolean;
+  /** Whether the user logs in inside the app instead of the app reading this browser's
+   *  login (Chromium browsers on Windows). */
+  inside: boolean;
 }
 
 /** The browser the user chose, and the installed browsers to choose from. */
@@ -237,6 +240,19 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
  */
 export function logInInside(link: string): Promise<boolean> {
   return invoke<boolean>("log_in_inside", { link });
+}
+
+/** How the login made inside the app stands before any link is pasted, where it replaces
+ *  the browser's login. */
+export interface InsideBefore {
+  /** The last lecture site when the app holds a login for it, else null. */
+  signedIn: string | null;
+}
+
+/** How the login inside stands before a link, for the chosen (or guessed) browser; null
+ *  where the browser's login is read. */
+export function loginBefore(): Promise<InsideBefore | null> {
+  return invoke<InsideBefore | null>("login_before");
 }
 
 /** Forgets every login made inside the app. */

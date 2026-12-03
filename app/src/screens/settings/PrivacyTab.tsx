@@ -15,6 +15,7 @@ interface Props {
 /** What Lectern reads and what it never sends, as the app does today. */
 export function PrivacyTab({ choice, logInInside }: Props) {
   const browser = chosenBrowser(choice) ?? "your browser";
+  const inside = choice?.browsers.find((b) => b.id === choice.chosen)?.inside === true;
   return (
     <div className="settings-privacy">
       <div className="privacy-row">
@@ -23,7 +24,7 @@ export function PrivacyTab({ choice, logInInside }: Props) {
           items={[
             "The link you paste.",
             "When you paste it, which browsers have a login for its site, not the login itself.",
-            `When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`,
+            ...(inside ? [] : [`When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`]),
             "A dropped cookies.txt, only the lecture site's cookies.",
             ...(logInInside ? [INSIDE] : []),
             "The name of the last lecture site.",

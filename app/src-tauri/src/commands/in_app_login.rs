@@ -9,7 +9,9 @@ use tauri::{
 };
 
 use super::in_background;
-use crate::in_app_login::{self, CookieStore, LOGIN_WINDOW, OFFERED, ReturnWatch};
+use crate::browsers;
+use crate::in_app_login::{self, CookieStore, InsideBefore, LOGIN_WINDOW, OFFERED, ReturnWatch};
+use crate::settings;
 use crate::steps::session::site_of;
 use crate::window::MAIN;
 
@@ -45,6 +47,26 @@ pub async fn sign_out_inside<R: Runtime>(app: AppHandle<R>) -> Result<(), String
     }
     let main = main_window(&app)?;
     in_background(move || main.clear_all_browsing_data().map_err(|e| e.to_string())).await?
+}
+
+/// How the login made inside Lectern stands before any link is pasted, for the chosen
+/// browser or else the best guess ([`in_app_login::before_link`]); none where it is not
+/// offered or the browser's login is read.
+#[tauri::command]
+pub async fn login_before<R: Runtime>(app: AppHandle<R>) -> Result<Option<InsideBefore>, String> {
+    let Some(store) = store(&app) else {
+        return Ok(None);
+    };
+    let chosen = settings::chosen_browser(&app);
+    let site = settings::last_site(&app);
+    in_background(move || {
+        let uses = chosen.or_else(|| {
+            let guess = browsers::installed().guess?;
+            lectern_cookie_reader::Browser::by_id(&guess)
+        });
+        in_app_login::before_link(uses, store.as_ref(), site)
+    })
+    .await
 }
 
 /// Lectern's own cookie store, read through its main window, where the login inside is
@@ -171,5 +193,7 @@ mod tests {
             );
         }
         assert_eq!(main_window(&handle).err(), Some(NO_WINDOW.into()));
+        let before = tauri::async_runtime::block_on(login_before(handle.clone()));
+        assert_eq!(before, Ok(None), "no store to say anything from");
     }
 }

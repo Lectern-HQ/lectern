@@ -69,6 +69,37 @@ pub fn with_inside(check: LinkCheck, link: &str, store: Option<&dyn CookieStore>
     })
 }
 
+/// How the login made inside Lectern stands before any link is pasted, where it replaces the
+/// browser's: the main screen then never names the browser's login.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsideBefore {
+    /// The last lecture site, when the store holds a login for it; else none, and the line
+    /// says the user logs in inside Lectern.
+    pub signed_in: Option<String>,
+}
+
+/// [`InsideBefore`] for the browser `uses` (chosen, or else the best guess), with `store`
+/// and the last lecture `site`; none where the browser's login is read ([`replaces`]).
+pub fn before_link(
+    uses: Option<Browser>,
+    store: &dyn CookieStore,
+    site: Option<String>,
+) -> Option<InsideBefore> {
+    if !replaces(uses) {
+        return None;
+    }
+    // shortcut: checks the site's root page only; a login scoped to another path shows as
+    // not signed in until a link is pasted, which checks the lecture's own link.
+    let signed_in = site.filter(|site| {
+        has_login(store, &format!("https://{site}/")).unwrap_or_else(|e| {
+            eprintln!("The login made inside the app could not be checked: {e}");
+            false
+        })
+    });
+    Some(InsideBefore { signed_in })
+}
+
 /// The login a job for `link` uses, with the browser `chosen`: the one made inside Lectern
 /// where it replaces the browser's ([`replaces`]), else the browser's, itself replaced when
 /// that browser refuses ([`instead_of`]). Without `store` (where not offered), the browser's.
@@ -203,7 +234,10 @@ mod tests {
 
     impl CookieStore for FakeStore {
         fn cookies_for(&self, link: Url) -> Result<Vec<WebCookie<'static>>, String> {
-            assert_eq!(link.path(), "/play/1", "the lecture's own link");
+            assert!(
+                ["/play/1", "/"].contains(&link.path()),
+                "the lecture's own link, or the site's root before any link"
+            );
             self.0.clone()
         }
     }
@@ -426,5 +460,28 @@ mod tests {
         assert!(!watch.page_finished(&url("about:blank")));
         assert!(!watch.page_finished(&url("https://login.eduid.ch/x")));
         assert!(watch.page_finished(&url(LINK)));
+    }
+
+    #[test]
+    fn before_a_link_the_line_says_how_the_login_inside_stands_for_a_chromium_browser() {
+        let site = || Some("mediaserver.unige.ch".to_owned());
+        for id in ["chrome", "edge", "dia"] {
+            assert_eq!(
+                before_link(browser(id), &logged_in(), site()),
+                Some(InsideBefore { signed_in: site() }),
+                "{id}"
+            );
+        }
+        let empty = FakeStore(Ok(Vec::new()));
+        let neutral = Some(InsideBefore { signed_in: None });
+        assert_eq!(before_link(browser("chrome"), &empty, site()), neutral);
+        assert_eq!(
+            before_link(None, &logged_in(), None),
+            neutral,
+            "no site yet"
+        );
+        let failing = FakeStore(Err("store gone".into()));
+        assert_eq!(before_link(None, &failing, site()), neutral);
+        assert_eq!(before_link(browser("firefox"), &logged_in(), site()), None);
     }
 }

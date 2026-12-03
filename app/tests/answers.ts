@@ -49,10 +49,10 @@ export const MODELS_MISSING: ModelStatus = {
 export const FIRST_RUN: BrowserChoice = {
   chosen: null,
   browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
-    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false },
+    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
+    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
+    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true, inside: false },
+    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
   ],
   guess: "safari",
 };
@@ -61,9 +61,9 @@ export const FIRST_RUN: BrowserChoice = {
 export const WINDOWS_FIRST_RUN: BrowserChoice = {
   chosen: null,
   browsers: [
-    { id: "edge", name: "Microsoft Edge", keychain: false, fullDiskAccess: false },
-    { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false },
+    { id: "edge", name: "Microsoft Edge", keychain: false, fullDiskAccess: false, inside: true },
+    { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false, inside: true },
+    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
   ],
   guess: "edge",
 };
