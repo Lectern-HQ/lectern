@@ -3,8 +3,21 @@ name: Windows build
 # Builds the bundled tools for Windows x64 (app/sidecars/build.mjs) and the app's NSIS
 # installer, unsigned (#59), and keeps both as the run's artifacts. Runs only when started
 # by hand: the repository is private and Windows minutes count double.
+# With `bench` on, it then measures whisper.cpp with the tools it built (#349, see the bench
+# job and docs/decisions/0011-windows-transcription-speed.md).
 on:
   workflow_dispatch:
+    inputs:
+      bench:
+        description: "Also measure transcription speed and accuracy (about an hour more)"
+        type: boolean
+        default: false
+      bench_minutes:
+        description: "Bench: minutes of French speech"
+        default: "10"
+      bench_runs:
+        description: "Bench: <model>@<threads> runs, model f16, q8_0 or q5_0"
+        default: "f16@2 q8_0@2 q5_0@2 f16@1 q8_0@1"
 
 permissions:
   contents: read
@@ -70,3 +83,54 @@ jobs:
           name: lectern-windows-installer
           path: out/
           if-no-files-found: error
+
+  # whisper.cpp's speed and word error rate on public French speech, per model and thread
+  # count (scripts/whisper-bench.mjs), then the real-tool test that progress arrives while
+  # whisper.cpp runs on Windows (steps/transcribe.rs).
+  bench:
+    name: whisper-bench
+    if: ${{ inputs.bench }}
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-tools
+          path: app/src-tauri/binaries
+      - name: Processor
+        shell: pwsh
+        run: Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors
+      # The inputs go through the environment, never into the script's text.
+      - name: Bench
+        env:
+          BENCH_MINUTES: ${{ inputs.bench_minutes }}
+          BENCH_RUNS: ${{ inputs.bench_runs }}
+        run: node scripts/whisper-bench.mjs app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe "$RUNNER_TEMP/bench" "$BENCH_MINUTES" $BENCH_RUNS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whisper-bench
+          path: ${{ runner.temp }}/bench/results.json
+      - name: Rust
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+      - name: Progress while whisper.cpp runs
+        working-directory: app/src-tauri
+        env:
+          LECTERN_WHISPER: ${{ github.workspace }}/app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe
+          LECTERN_MODELS_DIR: ${{ runner.temp }}/bench
+          LECTERN_SPEECH_WAV: ${{ runner.temp }}/bench/speech.wav
+        run: |
+          mkdir -p ../dist
+          cargo test --locked real_whisper_reports_progress_while_it_runs -- --ignored --nocapture
