@@ -52,6 +52,18 @@ test("offers no Retry when trying again cannot help, only Back to start", async 
   await expect(page.getByLabel("Lecture link")).toBeVisible();
 });
 
+test("says a processor too old for the speech model plainly, with no Retry", async ({ page }) => {
+  await openApp(page);
+  await startTranscribing(page);
+  await fail(page, "start_job", { kind: "processorTooOld" });
+  await expect(page.getByText("This computer cannot transcribe")).toBeVisible();
+  await expect(page.getByText("This computer's processor is too old to run Lectern's speech model.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Back to start" }).click();
+  await expect(page.getByLabel("Lecture link")).toBeVisible();
+});
+
 test("shows a full disk whichever comes first, Rust's last state or the result", async ({ page }) => {
   await openApp(page);
   await startTranscribing(page);

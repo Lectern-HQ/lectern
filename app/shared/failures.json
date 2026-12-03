@@ -129,6 +129,14 @@
     "error": true
   },
   {
+    "kind": "processorTooOld",
+    "title": "This computer cannot transcribe",
+    "body": "This computer's processor is too old to run {app}'s speech model.",
+    "step": "Processor too old",
+    "retry": false,
+    "error": true
+  },
+  {
     "kind": "modelMissing",
     "title": "The speech model is missing",
     "body": "The speech model is not installed yet. Go back to the start to download it.",
