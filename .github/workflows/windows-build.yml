@@ -3,13 +3,13 @@ name: Windows build
 # Builds the bundled tools for Windows x64 (app/sidecars/build.mjs) and the app's NSIS
 # installer, unsigned (#59), and keeps both as the run's artifacts. Runs only when started
 # by hand: the repository is private and Windows minutes count double.
-# With `bench` on, it then measures whisper.cpp with the tools it built (#349, see the bench
-# job and docs/decisions/0011-windows-transcription-speed.md).
+# With `bench` on, it makes no installer and measures whisper.cpp with the tools it built
+# instead (#349, see the bench job and docs/decisions/0011-windows-transcription-speed.md).
 on:
   workflow_dispatch:
     inputs:
       bench:
-        description: "Also measure transcription speed and accuracy (about an hour more)"
+        description: "Measure transcription speed and accuracy instead of making the installer"
         type: boolean
         default: false
       bench_minutes:
@@ -58,27 +58,34 @@ jobs:
           name: windows-tools
           path: app/src-tauri/binaries/
           if-no-files-found: error
-      # The release rust-toolchain.toml pins.
+      # The release rust-toolchain.toml pins. A bench run makes no installer: it needs only
+      # the tools above.
       - name: Rust
+        if: ${{ !inputs.bench }}
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !inputs.bench }}
         with:
           workspaces: app/src-tauri
       - name: Install
+        if: ${{ !inputs.bench }}
         working-directory: app
         run: npm ci
       - name: Installer
+        if: ${{ !inputs.bench }}
         working-directory: app
         run: npx tauri build --config src-tauri/binaries/release.conf.json -- --locked
       # No version in the name, so the website's link stays the same; the version is in the
       # release's tag. No update files are made here: the build has no update key.
       - name: Pack the installer
+        if: ${{ !inputs.bench }}
         shell: bash
         run: |
           mkdir out
           cp app/src-tauri/target/release/bundle/nsis/Lectern_*_x64-setup.exe out/Lectern_windows_setup.exe
           ls -l out | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.bench }}
         with:
           name: lectern-windows-installer
           path: out/
