@@ -7,8 +7,14 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 ### Added
 - Lectern now runs on Intel Macs too, more slowly: transcribing a lecture takes much longer there than on Apple Silicon. One app, for both kinds of Mac, with macOS 13 or later.
 
+### Changed
+- A recording is accepted only as a file type the bundled ffmpeg reads (such as mp4, mkv, mp3 or wav). Any other is refused as "This recording cannot be downloaded".
+- Long transcript names are shortened to 200 bytes, instead of 120 characters.
+- A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
+
 ### Security
 - Settings refuses an output folder that belongs to another account on this Mac, or that every account can change, and says so: another account could otherwise plant links where transcripts are saved.
+- The work folder and the speech models folder are made private again at each start and each job. A speech model is only ever written into a plain file, never through a link.
 
 ## [0.4.1] - 2026-11-08
 
