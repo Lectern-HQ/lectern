@@ -51,7 +51,7 @@ jobs:
       # models pinned in models.json.
       - name: Transcribe on the CPU
         shell: pwsh
-        timeout-minutes: 20
+        timeout-minutes: 45
         run: |
           foreach ($m in (Get-Content app/src-tauri/models.json | ConvertFrom-Json).models) {
             curl.exe -sSfL --retry 3 -o $m.file $m.url
