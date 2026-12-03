@@ -6,7 +6,7 @@ Paste the lecture's link. Lectern uses the login of the browser you watch lectur
 
 Only use Lectern on recordings you are allowed to download, for your own study. Before every download Lectern asks whether the teacher allows downloads, and downloads nothing if not ([decision 10](docs/decisions/0010-teacher-download-permission.md)).
 
-Status: in development, version 0.1.0 is with beta testers. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+Status: in development. Changes are listed in [CHANGELOG.md](CHANGELOG.md). The Mac app is released; Windows has test builds only, not a release yet.
 
 ## What stays on your computer
 
@@ -14,21 +14,21 @@ Everything about your lectures: the cookies, the browser's key, the recording, t
 
 ## Supported computers
 
-- macOS 13 Ventura or later, on Apple Silicon or Intel (much slower to transcribe on Intel).
-- Windows 10 and 11 (x64) are planned, not available yet.
+- macOS 13 Ventura or later, on Apple Silicon or Intel (much slower to transcribe on Intel). One app serves both.
+- Windows 10 and 11 (x64): test builds only, no release yet.
 - No Windows on ARM ([decision 9](docs/decisions/0009-supported-computers.md)).
 
 Lectern works with any lecture platform whose player yt-dlp can read with your login. It has been tested on the University of Geneva's media server.
 
-## Installing a test build
+## Installing on a Mac
 
-Beta builds are not signed with a Developer ID yet, so macOS refuses them the first time:
+1. Open `Lectern_mac_universal.dmg` from the release and drag Lectern to Applications.
+2. Open Lectern.
+3. On the first download, allow Lectern to use the browser's "Safe Storage" key in the Keychain.
 
-1. Open the DMG and drag Lectern to Applications.
-2. Open Lectern. macOS refuses it.
-3. Open System Settings > Privacy & Security and choose Open Anyway.
-4. Open Lectern again.
-5. On the first download, allow Lectern to use the browser's "Safe Storage" key in the Keychain.
+A DMG built on your own Mac with `npm run dmg` is not notarized, so macOS refuses it the first time: open System Settings > Privacy & Security and choose Open Anyway, then open Lectern again.
+
+Windows has no release yet. A test installer is built by hand, see [docs/RELEASING.md](docs/RELEASING.md#windows-test-build).
 
 ## For developers
 
@@ -38,7 +38,7 @@ The app lives in `app/`: Tauri 2, with the interface in React and TypeScript (`a
 
 - Node 20 or newer, Rust (stable), and Xcode's command line tools.
 - To run the app from source: `yt-dlp`, `ffmpeg` and `whisper-cli` (whisper.cpp) on your `PATH`. Development builds look there; release builds use only the copies bundled with the app.
-- To build a DMG: `gnupg` and `cmake`, for building the bundled tools.
+- To build a DMG: `gnupg`, `cmake` and `nasm`, for building the bundled tools.
 
 ### Run and test
 
@@ -81,7 +81,7 @@ git config core.hooksPath .githooks
 
 Copied code fails the tests, but the same behaviour written a different way does not, so before a pull request also read `python3 scripts/functions.py` (every function with its description, sorted, or only those with the words given) and merge any two that do one job.
 
-CI does not run on its own for this repository; [.github/workflows/ci.yml](.github/workflows/ci.yml) can be started by hand.
+CI does not run on its own for this repository; [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the app's checks on macOS and Windows and can be started by hand.
 
 ### Bundled tools
 
@@ -92,6 +92,7 @@ CI does not run on its own for this repository; [.github/workflows/ci.yml](.gith
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts, one job step by step, and where each part lives.
 - [docs/decisions](docs/decisions/README.md): why the main choices were made.
 - [docs/RELEASING.md](docs/RELEASING.md): how a version is signed, notarized and published.
+- [docs/TESTING.md](docs/TESTING.md): the three kinds of tests and how to add one.
 - [app/shared/README.md](app/shared/README.md): the lists shared by Rust and the interface.
 - [spikes/whisper-engine/README.md](spikes/whisper-engine/README.md): how the speech engine was chosen.
 

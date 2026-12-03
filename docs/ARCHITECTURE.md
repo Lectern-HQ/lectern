@@ -10,13 +10,14 @@ flowchart LR
         ui["Interface<br/>React + TypeScript<br/>app/src"]
         rust["App core<br/>Rust, Tauri 2<br/>app/src-tauri"]
         reader["lectern-cookie-reader<br/>public Rust library"]
-        browser[("Browser cookie database<br/>and its key in the Keychain")]
+        browser[("Browser cookie database<br/>and its key (Keychain on macOS, DPAPI on Windows)")]
         tools["yt-dlp · ffmpeg · whisper.cpp<br/>bundled with the app"]
         work[("Private work folder<br/>emptied after each job")]
         out[("~/Documents/Lectern Transcripts<br/>.txt .srt .vtt .json")]
     end
     site["Lecture site<br/>(e.g. mediaserver.unige.ch)"]
-    updates["Update feed (planned)<br/>licence.lecternstudy.com"]
+    feed["Update feed<br/>lecternstudy.com/updates"]
+    licence["Licence service<br/>licence.lecternstudy.com"]
 
     ui -- "start job, cancel<br/>(named commands only)" --> rust
     rust -- "job state" --> ui
@@ -26,7 +27,8 @@ flowchart LR
     tools -- "download with the session" --> site
     tools --> work
     rust -- "saves" --> out
-    rust -. "licence id (and a random Mac id)<br/>to activate a key, free a Mac, renew a plan;<br/>the key itself for Your Macs" .-> updates
+    rust -. "checks for a signed update" .-> feed
+    rust -. "licence id (and a random Mac id)<br/>to activate a key, free a Mac, renew a plan;<br/>the key itself for Your Macs" .-> licence
     models["Model host<br/>(huggingface.co)"]
     rust -. "first run: speech models,<br/>pinned and checked" .-> models
 ```
@@ -62,6 +64,8 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | The browsers to choose on the first run, and the saved settings (browser, default language, output folder) | `browsers.rs`, `settings.rs` (the store plugin's file, read and written by Rust only) |
 | The licence: the 3 free lectures, the key checked on the computer (Ed25519, `licence-key.public.txt`), activating a key on up to 3 Macs, renewing a key, and what the window shows | `licence/mod.rs`, `licence/key.rs`, `licence/activation.rs`, `licence/renewal.rs`, `licence/vault.rs`; Buy and Manage open the pages in `app/shared/plans.json` |
 | The job: steps in order, its state as the window draws it, sending that state, and why a job stopped | `job/mod.rs`, `job/view.rs`, `job/events.rs`, `job/failure.rs` |
+| Whether the processor can run the speech model (AVX2 on Intel, checked before anything is downloaded) | `steps/transcribe.rs` (`check_processor`) |
+| Keeping the computer awake while a job runs (`caffeinate` on macOS, `SetThreadExecutionState` on Windows) | `system/work.rs` (`KeepAwake`) |
 | One module per step | `steps/session.rs`, `cookies_txt.rs` (a dropped `cookies.txt`, read for the lecture's site only), `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `reading.rs` for the reading view's paragraphs, `naming.rs`, `mod.rs` writes) |
 | What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `tool_env.rs` (every tool starts in the work folder with only a short list of settings), `priority.rs` (every tool starts at a lower priority), `tools.rs`, `models.rs`, `work.rs` (the private work folder), `work_lock.rs` (the work folder's lock while a job runs), `own_dir.rs` (deleting inside the work or models folder only after checking, on the open folder, that it is a real one of the user's own), `new_file.rs` (files in the output folder and the export are created new, never through a link); `system/mod.rs` (where to look for tools and models) |
 | Downloading the speech models on first run | `system/install.rs` (free space, which models, moving them into place), `fetch.rs` (one resumable, checked download), `http.rs` (HTTPS on its own thread) |
@@ -168,3 +172,7 @@ The released app is universal (Apple Silicon and Intel, decision 9). `app/sideca
 Homebrew's Rust has no x86_64 standard library, so the universal app is built on GitHub: `.github/workflows/macos-universal.yml` (started by hand) builds the tools and `tauri build --target universal-apple-darwin` with the Rust release and both targets of `rust-toolchain.toml`, signed ad hoc, checks `lipo -archs` of every program, starts each tool as both architectures (Intel under Rosetta), times a short transcription as each, and keeps the app and its DMG as the artifact `lectern-macos-universal`. `scripts/release-macos.sh` signs, notarizes and packs that app on the release manager's Mac (docs/RELEASING.md).
 
 `npm run dmg` in `app/` builds the tools, then an app and DMG for this Mac's architecture only, signed ad hoc and not notarized: for a local test.
+
+## Building on Windows
+
+There is no Windows release yet (no signing, no update feed). `app/sidecars/build.mjs` builds the Windows x64 tools (`windows` blocks in `tools.json`), and `.github/workflows/windows-build.yml` (started by hand) builds the unsigned NSIS installer, kept as `Lectern_windows_setup.exe`. [docs/RELEASING.md](RELEASING.md#windows-test-build) has the steps.

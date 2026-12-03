@@ -1,6 +1,6 @@
 # 5. Our own cookie reader instead of `rookie`
 
-Status: accepted, 2026-10-13.
+Status: accepted, 2026-10-13. Windows (lectern-cookie-reader 0.4.0, 2026-10-16) is the exception to the Apple Security framework below: the key is read from the browser's `Local State` file and unprotected with DPAPI for the current user, which shows no dialog.
 
 ## Context
 
