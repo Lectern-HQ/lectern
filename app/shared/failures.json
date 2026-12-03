@@ -33,10 +33,10 @@
     "actions": ["cookiesFile"]
   },
   {
-    "kind": "appBoundInside",
-    "title": "{browser} keeps its login to itself",
-    "body": "{browser} lets no other app read its login. Log in to the site once inside {app} instead: {app} opens the site in a window of its own and uses that login for this site only. Or use a cookies.txt.",
-    "step": "Browser keeps its login private",
+    "kind": "notLoggedInInside",
+    "title": "Log in to the site inside {app}",
+    "body": "[On Windows, {app} does not read the login of {browser}. ]Log in to the site once inside {app}: it opens the site in a window of its own and keeps that login for this site only. Or use a cookies.txt.",
+    "step": "Not logged in to the site",
     "retry": true,
     "actions": ["logInInside", "cookiesFile"]
   },

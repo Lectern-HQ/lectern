@@ -1,6 +1,6 @@
 # 4. No login inside the app
 
-Status: accepted, 2026-10-07. Partly replaced by [decision 11](0011-log-in-inside-when-the-browser-keeps-its-login.md), 2026-12-03, for a browser that keeps its login to itself on Windows.
+Status: accepted, 2026-10-07. Partly replaced by [decision 11](0011-log-in-inside-when-the-browser-keeps-its-login.md), 2026-12-03, for Chromium browsers on Windows.
 
 ## Context
 

@@ -46,7 +46,7 @@ pub async fn start_job<R: Runtime>(
         link,
         language,
         dropped: dropped.clone(),
-        inside: inside_store(&app),
+        inside: super::in_app_login::store(&app),
     };
     // The window may have closed; the job goes on until it ends or is cancelled.
     let mut events = Events::new(move |view| drop(on_event.send(view)));
@@ -75,13 +75,6 @@ struct Asked {
     dropped: Option<PathBuf>,
     /// Lectern's own cookie store, where the login made inside is, where it is offered.
     inside: Option<Box<dyn CookieStore>>,
-}
-
-/// Lectern's own cookie store, read through its main window, where the login inside is
-/// offered; `None` elsewhere, so a browser's refusal stays as it is there.
-fn inside_store<R: Runtime>(app: &AppHandle<R>) -> Option<Box<dyn CookieStore>> {
-    let main = app.get_webview_window(crate::window::MAIN)?;
-    in_app_login::OFFERED.then(|| Box::new(main) as Box<dyn CookieStore>)
 }
 
 /// Runs the job in the one job slot with the user's settings, sending its state to `events`,
@@ -234,8 +227,7 @@ fn run_job<F: Sink>(
     let session = Session {
         login: |link: &str, reading: session::Reading| match asked.dropped {
             Some(file) => cookies_txt::login_from(file, link, reading),
-            None => session::cookie_file_for(link, asked.chosen, reading)
-                .or_else(|e| in_app_login::instead_of(e, link, asked.inside, reading)),
+            None => in_app_login::job_login(link, asked.chosen, asked.inside, reading),
         },
         poll: job::SESSION_POLL,
         patience: job::SESSION_PATIENCE,

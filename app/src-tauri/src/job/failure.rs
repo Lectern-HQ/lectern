@@ -50,11 +50,11 @@ pub enum JobFailure {
         /// The browser logged in to the site.
         browser: String,
     },
-    /// The browser keeps its login readable only by itself, and the user can log in to the
-    /// site inside Lectern instead (`in_app_login`).
-    AppBoundInside {
-        /// The browser logged in to the site.
-        browser: String,
+    /// Lectern logs in inside instead of reading the browser, and the user has not logged
+    /// in to the site inside Lectern yet (`in_app_login`).
+    NotLoggedInInside {
+        /// The browser it replaces; none when no browser's login could be used.
+        browser: Option<String>,
     },
     /// The user said no to the Keychain dialog.
     KeychainDenied {
@@ -203,7 +203,9 @@ impl From<SessionError> for JobFailure {
             },
             SessionError::CookiesFile(detail) => JobFailure::CookiesFileUnusable { detail },
             SessionError::NotInCookiesFile { host } => JobFailure::NotInCookiesFile { host },
-            SessionError::NotLoggedInInside { browser } => JobFailure::AppBoundInside { browser },
+            SessionError::NotLoggedInInside { browser } => {
+                JobFailure::NotLoggedInInside { browser }
+            }
             other => JobFailure::other(other),
         }
     }
@@ -311,10 +313,10 @@ mod tests {
         assert_eq!(refused(Refusal::AppBound)["kind"], "appBound");
         assert_eq!(
             serde_json::to_value(JobFailure::from(SessionError::NotLoggedInInside {
-                browser: "Dia".into()
+                browser: Some("Dia".into())
             }))
             .unwrap(),
-            json!({"kind": "appBoundInside", "browser": "Dia"})
+            json!({"kind": "notLoggedInInside", "browser": "Dia"})
         );
         assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(

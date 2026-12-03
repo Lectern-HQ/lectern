@@ -90,9 +90,11 @@ describe("failure messages", () => {
     );
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).actions).toEqual(["cookiesFile"]);
     expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("Try again and choose Allow");
-    const inside = failureMessage({ kind: "appBoundInside", browser: "Dia" });
-    expect(inside.title).toBe("Dia keeps its login to itself");
+    const inside = failureMessage({ kind: "notLoggedInInside", browser: "Dia" });
+    expect(inside.title).toBe("Log in to the site inside Lectern");
+    expect(inside.body).toMatch(/^On Windows, Lectern does not read the login of Dia\. Log in to the site once/);
     expect(inside.actions).toEqual(["logInInside", "cookiesFile"]);
+    expect(failureMessage({ kind: "notLoggedInInside", browser: null }).body).toMatch(/^Log in to the site once/);
     expect(failureMessage({ kind: "insideLoginExpired" }).actions).toEqual(["logInInside"]);
   });
 

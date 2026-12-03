@@ -47,8 +47,8 @@ export function PrivacyTab({ choice, logInInside }: Props) {
   );
 }
 
-/** The login made inside the app, where a browser keeps its own to itself. */
-const INSIDE = `When a browser keeps its login to itself, the login you make inside ${APP_NAME}, only for the lecture's site, kept in ${APP_NAME}'s own store until you sign out in General.`;
+/** The login made inside the app, which replaces a Chromium browser's on Windows. */
+const INSIDE = `Instead of reading a Chromium browser's login, the login you make inside ${APP_NAME}, only for the lecture's site, kept in ${APP_NAME}'s own store until you sign out.`;
 
 /** Where the free lectures used and this computer's random id are kept: the Keychain on
  *  macOS, Windows Credential Manager on Windows (`licence/vault.rs`). */

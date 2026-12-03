@@ -20,17 +20,21 @@ interface Props {
   browser?: string;
   /** Change: goes to Settings for a browser login, or back to the cookies.txt guide for a file. */
   onChange: () => void;
+  /** Opens the login window on the site, where Rust offers it. */
+  onLogIn?: () => void;
+  /** Forgets the logins made inside the app. */
+  onSignOut?: () => void;
 }
 
 /** The main screen's login line: the dropped cookies.txt as Rust read it for the link, or the
  *  browser's login, with Change. Nothing when there is neither. */
-export function LoginArea({ link, status, taken, browser, onChange }: Props) {
+export function LoginArea({ link, status, taken, browser, onChange, onLogIn, onSignOut }: Props) {
   const dropped = useLoaded(taken && link ? `${taken}\n${link}` : undefined, loadDropped);
   const checked = !link ? null : status?.kind === "usable" ? status : status && null;
   if (!taken && !browser && !link) return null;
   return (
     <div className="quiet-line login-line" aria-live="polite">
-      {taken ? <DroppedLine fileName={taken} dropped={dropped} /> : <LoginLine status={checked} browser={browser} />}
+      {taken ? <DroppedLine fileName={taken} dropped={dropped} /> : <LoginLine status={checked} browser={browser} onLogIn={onLogIn} onSignOut={onSignOut} />}
       {(taken || browser) && (
         <button className="lnk" type="button" onClick={onChange}>
           Change
