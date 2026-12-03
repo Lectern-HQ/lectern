@@ -1,12 +1,12 @@
 # Releasing the app
 
-How a version of Lectern goes from `dev` to a DMG people can open. macOS only for now; Windows comes with Sprint 6.
+How a version of Lectern goes from `dev` to a DMG people can open. Only macOS has releases; Windows has test builds, see [Windows test build](#windows-test-build).
 
 The macOS app is universal: one app for Apple Silicon and Intel Macs (decision 9), in `Lectern_mac_universal.dmg` and the update archive `Lectern_mac_universal.app.tar.gz`. Neither file name carries the version; it is in the release's tag and link (`releases/download/vX.Y.Z/Lectern_mac_universal.dmg`). The app is built on GitHub, because the Mac that releases has no Rust for Intel, and signed, notarized and packed on that Mac, where the certificate and the update key stay.
 
 ## Universal build
 
-The **macOS universal build** workflow (`.github/workflows/macos-universal.yml`, started by hand: the repository is private and macOS minutes count ten times) runs on an Apple Silicon runner with the Rust release and both macOS targets pinned in `rust-toolchain.toml`. It builds the tools with `app/sidecars/build.mjs` (ffmpeg and whisper.cpp once per architecture, joined with `lipo`; yt-dlp's release is already universal) and the app with `tauri build --target universal-apple-darwin`, signed ad hoc only. Then it checks `lipo -archs` of the app's program and of every bundled program and library (each must say `x86_64 arm64`), installs Rosetta, starts each tool as each architecture, and times a short transcription (a sentence made with `say`, the small `ggml-base.en` model) as each; the job's summary shows both. It keeps `Lectern.app.zip` (made with `ditto`, which keeps yt-dlp's links) and Tauri's `Lectern_mac_universal.dmg` as the artifact `lectern-macos-universal`.
+The **macOS universal build** workflow (`.github/workflows/macos-universal.yml`, started by hand: the repository is private and macOS minutes count ten times) runs on an Apple Silicon runner with the Rust release and both macOS targets pinned in `rust-toolchain.toml`. It builds the tools with `app/sidecars/build.mjs` (ffmpeg and whisper.cpp once per architecture, joined with `lipo`; yt-dlp's release is already universal) and the app with `tauri build --target universal-apple-darwin`, signed ad hoc only. Then it checks `lipo -archs` of the app's program and of every bundled program and library (each must say `x86_64 arm64`), installs Rosetta, starts each tool as each architecture, and times a short transcription (a sentence made with `say`, the small `ggml-base.en` model) as each; the job's summary shows both. It keeps `Lectern.app.zip` (made with `ditto`, which keeps yt-dlp's links) and the DMG, named `Lectern_mac_universal.dmg`, as the artifact `lectern-macos-universal`.
 
 The input `identity` is the Developer ID Application identity the release will be signed with (not a secret: every signed app shows it). It is built into the app, which then installs only updates of that team (Updates below). `scripts/release-macos.sh` gives it; a run started by hand for a test can leave it empty, and that app refuses updates:
 
@@ -78,7 +78,7 @@ On macOS the app installs an update itself, not with the updater plugin's instal
 
    Keep a copy of the key file and its password in the password manager. A lost key means the installed copies can never be updated again: their users must download the app anew.
 
-2. Put the public key (the contents of `~/.tauri/lectern-updater.key.pub`) in `app/src-tauri/tauri.conf.json`, under `plugins.updater.pubkey`. The feed's address is already there: `https://lecternstudy.com/updates/latest.json`. While either is empty, the app never checks for updates.
+2. The public key (the contents of `~/.tauri/lectern-updater.key.pub`) is in `app/src-tauri/tauri.conf.json`, under `plugins.updater.pubkey`, with the feed's address `https://lecternstudy.com/updates/latest.json`. Only a new key needs this step again. While the key is empty, the app never checks for updates.
 
 3. The website is served by GitHub Pages from `Lectern-HQ/Lectern_web`, which must be public (Pages on a free organisation plan). Its releases hold the update archives and the DMG; `latest.json` is a file of the website, at `public/updates/latest.json`. Everything there can be downloaded by anyone.
 
@@ -106,7 +106,12 @@ It first checks that `latest.json` has a `dmg_url` and that its `dmg_sha256` equ
       "dmg_sha256": "<SHA-256 of Lectern_mac_universal.dmg, 64 lower-case hex digits>",
       "dmg_url": "https://github.com/Lectern-HQ/Lectern_web/releases/download/v0.5.0/Lectern_mac_universal.dmg"
     },
-    "darwin-x86_64": { "<the same fields as darwin-aarch64>": "" }
+    "darwin-x86_64": {
+      "url": "<the same as darwin-aarch64>",
+      "signature": "<the same as darwin-aarch64>",
+      "dmg_sha256": "<the same as darwin-aarch64>",
+      "dmg_url": "<the same as darwin-aarch64>"
+    }
   }
 }
 ```

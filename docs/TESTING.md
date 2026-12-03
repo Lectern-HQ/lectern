@@ -10,6 +10,8 @@ Lectern has three kinds of tests. `zsh scripts/check.sh` runs all of them.
 
 Vitest reads only `app/tests`, and Playwright only `app/e2e`.
 
+CI, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), runs the Rust and interface tests on macOS and on Windows. It is started by hand, not on each push.
+
 ## End-to-end tests
 
 They open the interface in headless Chromium and click through it the way a person does, at the size the window opens at (960 x 640) and at its smallest (720 x 520). Every test runs at both sizes (the two projects in `app/playwright.config.ts`). The Rust side is faked: the cargo tests cover it.
