@@ -4,8 +4,8 @@
 //! `lib.rs` registers each command by its file's path.
 
 pub mod browsers;
-pub mod drops;
 pub mod history;
+pub mod in_app_login;
 pub mod job;
 pub mod licence;
 pub mod models;

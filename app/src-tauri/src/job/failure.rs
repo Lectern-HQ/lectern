@@ -50,6 +50,12 @@ pub enum JobFailure {
         /// The browser logged in to the site.
         browser: String,
     },
+    /// Lectern logs in inside instead of reading the browser, and the user has not logged
+    /// in to the site inside Lectern yet (`in_app_login`).
+    NotLoggedInInside {
+        /// The browser it replaces; none when no browser's login could be used.
+        browser: Option<String>,
+    },
     /// The user said no to the Keychain dialog.
     KeychainDenied {
         /// The browser whose key was asked for.
@@ -61,18 +67,8 @@ pub enum JobFailure {
         /// The browser whose login has expired.
         browser: String,
     },
-    /// The site refused the login from the dropped `cookies.txt`: it has expired.
-    CookiesFileExpired,
-    /// The dropped `cookies.txt` has no cookie for the lecture's site.
-    NotInCookiesFile {
-        /// The lecture's site.
-        host: String,
-    },
-    /// The dropped `cookies.txt` cannot be used (too big, unreadable, not Netscape).
-    CookiesFileUnusable {
-        /// Why, never its content.
-        detail: String,
-    },
+    /// The site refused the login made inside Lectern: it has expired.
+    InsideLoginExpired,
     /// yt-dlp cannot read the lecture's site.
     UnsupportedSite,
     /// The recording is protected against downloading.
@@ -141,9 +137,7 @@ impl JobFailure {
                     browser: browser.clone(),
                 }
             }
-            (DownloadError::SessionExpired, LoginSource::CookiesFile) => {
-                JobFailure::CookiesFileExpired
-            }
+            (DownloadError::SessionExpired, LoginSource::Inside) => JobFailure::InsideLoginExpired,
             (DownloadError::UnsupportedSite, _) => JobFailure::UnsupportedSite,
             (DownloadError::ProtectedStream, _) => JobFailure::ProtectedStream,
             (DownloadError::UnsupportedStream, _) => JobFailure::UnsupportedStream,
@@ -192,8 +186,9 @@ impl From<SessionError> for JobFailure {
                 Refusal::AppBound => JobFailure::AppBound { browser },
                 Refusal::KeychainDenied => JobFailure::KeychainDenied { browser },
             },
-            SessionError::CookiesFile(detail) => JobFailure::CookiesFileUnusable { detail },
-            SessionError::NotInCookiesFile { host } => JobFailure::NotInCookiesFile { host },
+            SessionError::NotLoggedInInside { browser } => {
+                JobFailure::NotLoggedInInside { browser }
+            }
             other => JobFailure::other(other),
         }
     }
@@ -299,21 +294,14 @@ mod tests {
         );
         assert_eq!(refused(Refusal::BrowserOpen)["kind"], "browserOpen");
         assert_eq!(refused(Refusal::AppBound)["kind"], "appBound");
-        assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
-            serde_json::to_value(JobFailure::from(SessionError::NotInCookiesFile {
-                host: "a.ch".into()
+            serde_json::to_value(JobFailure::from(SessionError::NotLoggedInInside {
+                browser: Some("Dia".into())
             }))
             .unwrap(),
-            json!({"kind": "notInCookiesFile", "host": "a.ch"})
+            json!({"kind": "notLoggedInInside", "browser": "Dia"})
         );
-        assert_eq!(
-            serde_json::to_value(JobFailure::from(SessionError::CookiesFile(
-                "too big".into()
-            )))
-            .unwrap(),
-            json!({"kind": "cookiesFileUnusable", "detail": "too big"})
-        );
+        assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
             serde_json::to_value(JobFailure::other("x")).unwrap(),
             json!({"kind": "other", "detail": "x"})
@@ -329,8 +317,8 @@ mod tests {
         let arc = LoginSource::Browser("Arc".into());
         let of = |e| JobFailure::of_download(e, &arc);
         assert_eq!(
-            JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::CookiesFile),
-            JobFailure::CookiesFileExpired
+            JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::Inside),
+            JobFailure::InsideLoginExpired
         );
         assert_eq!(
             of(DownloadError::SessionExpired),

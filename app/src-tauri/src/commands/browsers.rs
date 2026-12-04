@@ -4,20 +4,27 @@ use tauri::{AppHandle, Runtime};
 
 use super::in_background;
 use crate::browsers::{self, BrowserList};
+use crate::in_app_login;
 use crate::settings;
 use crate::steps::session;
 
-/// Whether `link` can be used and which browser's login the job would use. Reads no cookie
-/// values and shows no permission dialog, so the window can call it while the user types.
+/// Whether `link` can be used and which browser's login the job would use, or, where it
+/// replaces the browser's, how the login made inside Lectern stands. Reads no browser's
+/// cookie values and shows no permission dialog, so the window can call it while the user
+/// types.
 #[tauri::command]
 pub async fn check_link<R: Runtime>(
     app: AppHandle<R>,
     link: String,
 ) -> Result<session::LinkCheck, String> {
     let chosen = settings::chosen_browser(&app);
-    in_background(move || session::check_link(&link, chosen))
-        .await?
-        .map_err(|e| e.to_string())
+    let store = super::in_app_login::store(&app);
+    in_background(move || {
+        let check = session::check_link(&link, chosen)?;
+        Ok(in_app_login::with_inside(check, &link, store.as_deref()))
+    })
+    .await?
+    .map_err(|e: session::SessionError| e.to_string())
 }
 
 /// The browser the user chose, if any, and the installed browsers to choose from, with the

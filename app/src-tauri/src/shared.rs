@@ -286,19 +286,16 @@ mod tests {
             JobFailure::AppBound {
                 browser: String::new(),
             },
+            JobFailure::NotLoggedInInside {
+                browser: Some(String::new()),
+            },
             JobFailure::KeychainDenied {
                 browser: String::new(),
             },
             JobFailure::SessionExpired {
                 browser: String::new(),
             },
-            JobFailure::CookiesFileExpired,
-            JobFailure::NotInCookiesFile {
-                host: String::new(),
-            },
-            JobFailure::CookiesFileUnusable {
-                detail: String::new(),
-            },
+            JobFailure::InsideLoginExpired,
             JobFailure::UnsupportedSite,
             JobFailure::ProtectedStream,
             JobFailure::UnsupportedStream,
@@ -345,11 +342,10 @@ mod tests {
                 | JobFailure::NeedsAccess { .. }
                 | JobFailure::BrowserOpen { .. }
                 | JobFailure::AppBound { .. }
+                | JobFailure::NotLoggedInInside { .. }
                 | JobFailure::KeychainDenied { .. }
                 | JobFailure::SessionExpired { .. }
-                | JobFailure::CookiesFileExpired
-                | JobFailure::NotInCookiesFile { .. }
-                | JobFailure::CookiesFileUnusable { .. }
+                | JobFailure::InsideLoginExpired
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream
                 | JobFailure::UnsupportedStream

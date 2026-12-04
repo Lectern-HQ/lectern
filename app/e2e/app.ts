@@ -4,7 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import type { DropEvent, LinkKey, ModelProgress } from "../src/api/tauri";
+import type { LinkKey, ModelProgress } from "../src/api/tauri";
 import type { StepState } from "../src/job/model";
 import type { Measure } from "../src/job/view";
 import { GENERAL, HISTORY_ROWS, LINK, MODELS_INSTALLED, NO_PLAN, TRANSCRIPT, USABLE_LINK } from "../tests/answers";
@@ -19,8 +19,8 @@ export const SMALLEST = { width: 720, height: 520 };
 export const DIA_CHOSEN = {
   chosen: "dia",
   browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
+    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
+    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
   ],
   guess: "dia",
 };
@@ -37,9 +37,7 @@ const READY: Record<string, unknown> = {
   site_logins: { site: "mediaserver.unige.ch", loggedIn: ["dia"] },
   check_update: { kind: "upToDate" },
   check_link: USABLE_LINK,
-  dropped_cookies: null,
   watch_quit: null,
-  watch_drops: null,
   watch_licence_links: null,
   cancel_link: null,
   quit_app: null,
@@ -128,11 +126,6 @@ export function sendDone(page: Page) {
 /** Sends how far a download is (the speech model or an update), as Rust does while it runs. */
 export function sendProgress(page: Page, progress: ModelProgress) {
   return page.evaluate((given) => window.e2e.fake.sendProgress(given), progress);
-}
-
-/** Sends what Rust saw of a file dragged onto the window. */
-export function sendDrop(page: Page, event: DropEvent) {
-  return page.evaluate((given) => window.e2e.fake.sendDrop(given), event);
 }
 
 /** Sends the user's wish to quit (Cmd+Q), as Rust does. */

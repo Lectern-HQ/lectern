@@ -28,6 +28,11 @@ export type JobFailure =
       browser: string;
     }
   | {
+      kind: "notLoggedInInside";
+      /** The browser the login inside the app replaces, or null when no browser's could be used. */
+      browser: string | null;
+    }
+  | {
       kind: "sessionExpired";
       /** The browser whose login has expired. */
       browser: string;
@@ -42,7 +47,7 @@ export type JobFailure =
         | "modelMissing"
         | "noPlan"
         | "cancelled"
-        | "cookiesFileExpired";
+        | "insideLoginExpired";
     }
   | {
       kind: "tooBig";
@@ -53,16 +58,6 @@ export type JobFailure =
       kind: "tooLong";
       /** The longest recording the app transcribes, in hours. */
       maxHours: number;
-    }
-  | {
-      kind: "notInCookiesFile";
-      /** The lecture's site. */
-      host: string;
-    }
-  | {
-      kind: "cookiesFileUnusable";
-      /** Why, never the file's content. */
-      detail: string;
     }
   | {
       kind: "modelDownloadFailed";
@@ -100,8 +95,8 @@ interface FailureText {
   readonly body: string;
   /** The failed step's short reason, for example "Login expired". */
   readonly step?: string;
-  /** The way out the banner offers next to Retry, if any. */
-  readonly action?: string;
+  /** The ways out the banner offers next to Retry, in order, if any. */
+  readonly actions?: readonly string[];
   /** Words used for a field the failure leaves empty, for example "your browser". */
   readonly defaults?: Readonly<Record<string, string>>;
   /** Whether trying again may help, so the screen offers Retry. */
@@ -110,8 +105,8 @@ interface FailureText {
   readonly error?: boolean;
 }
 
-/** A way out of a failure besides Retry: another browser, or a cookies.txt. */
-export type FailureAction = "chooseBrowser" | "cookiesFile";
+/** A way out of a failure besides Retry: another browser, or logging in inside the app. */
+export type FailureAction = "chooseBrowser" | "logInInside";
 
 /** What the window shows for a failure. */
 export interface FailureMessage {
@@ -125,8 +120,8 @@ export interface FailureMessage {
   error: boolean;
   /** The failed step's short reason, if the list has one. */
   step?: string;
-  /** The way out offered next to Retry, if any. */
-  action?: FailureAction;
+  /** The ways out offered next to Retry, in order; none for most failures. */
+  actions: readonly FailureAction[];
 }
 
 /** Every failure's words, from the shared list. */
@@ -157,7 +152,7 @@ export function failureMessage(failure: JobFailure): FailureMessage {
     retry: text.retry,
     error: text.error ?? false,
     step: text.step,
-    action: text.action as FailureAction | undefined,
+    actions: (text.actions ?? []) as readonly FailureAction[],
   };
 }
 

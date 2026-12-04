@@ -20,8 +20,8 @@ beforeEach(() => {
   choice = {
     chosen: "safari",
     browsers: [
-      { id: "arc", name: "Arc", keychain: true, fullDiskAccess: false },
-      { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
+      { id: "arc", name: "Arc", keychain: true, fullDiskAccess: false, inside: false },
+      { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
     ],
     guess: "safari",
   };
@@ -35,10 +35,6 @@ beforeEach(() => {
   fake.handlers.set("general_settings", () => general);
   fake.handlers.set("choose_language", (args) => (general = { ...general, language: args.code as string }));
   fake.handlers.set("choose_keep_media", (args) => (general = { ...general, keepMedia: args.keep as boolean }));
-  fake.handlers.set(
-    "choose_delete_dropped",
-    (args) => (general = { ...general, deleteDropped: args.delete as boolean }),
-  );
 });
 
 afterEach(() => {
@@ -164,16 +160,42 @@ describe("Settings", () => {
     expect(screen.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeTruthy();
   });
 
-  it("says Lectern asks before deleting a dropped cookies.txt, until the user chooses", async () => {
+  it("signs out of the logins made inside Lectern", async () => {
+    let fails = false;
+    fake.handlers.set("sign_out_inside", () => {
+      if (fails) throw new Error("the app's window is closed");
+    });
     await openSettings();
-    const toggle = screen.getByRole("switch", { name: /Delete a dropped cookies\.txt/ }) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
-    expect(screen.getByText("Lectern asks the first time you drop one.")).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(invoke).toHaveBeenCalledWith("choose_delete_dropped", { delete: true });
-    expect(await screen.findByText(/^On\. Lectern deletes it permanently/)).toBeTruthy();
-    fireEvent.click(toggle);
-    expect(await screen.findByText(/^Off\. Lectern leaves the file where it is\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(invoke).toHaveBeenCalledWith("sign_out_inside");
+    expect(await screen.findByText(/^Signed out\./)).toBeTruthy();
+    fails = true;
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText(/^Could not sign out: .*window is closed/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    expect(screen.getByText(/the login you make inside Lectern, only for the lecture's site/)).toBeTruthy();
+  });
+
+  it("on Windows, says a Chromium browser's login is made inside Lectern, never read from it", async () => {
+    choice = {
+      chosen: "chrome",
+      browsers: [
+        { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false, inside: true },
+        { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
+      ],
+      guess: "chrome",
+    };
+    fake.handlers.set("site_logins", () => ({ site: "mediaserver.unige.ch", loggedIn: ["chrome"] }));
+    await openSettings("Browser");
+    await screen.findByText("Last site: mediaserver.unige.ch");
+    const chrome = radio("Google Chrome").closest("label")?.textContent;
+    expect(chrome).toContain("You log in to your lecture site inside Lectern");
+    expect(chrome).not.toContain("Login found");
+    expect(radio("Firefox").closest("label")?.textContent).toContain("No login for mediaserver.unige.ch");
+    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    const panel = screen.getByRole("tabpanel", { name: "Privacy" });
+    expect(within(panel).queryByText(/from Google Chrome/)).toBeNull();
+    expect(within(panel).getByText(/the login you make inside Lectern, only for the lecture's site/)).toBeTruthy();
   });
 
   it("has no output folder line when Rust could not give the settings", async () => {
@@ -188,6 +210,8 @@ describe("Settings", () => {
     const panel = screen.getByRole("tabpanel", { name: "Privacy" });
     expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
     expect(within(panel).getByText("The recording, the audio or the transcript.")).toBeTruthy();
+    expect(within(panel).getByText(/cannot read your browser.s login, the login you make inside Lectern/)).toBeTruthy();
+    expect(within(panel).queryByText(/cookies\.txt/)).toBeNull();
     expect(within(panel).getByText("Your licence key, checked on this computer.")).toBeTruthy();
     expect(within(panel).getByText(/apart from your key's licence id: sent with this Mac's random id once/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));

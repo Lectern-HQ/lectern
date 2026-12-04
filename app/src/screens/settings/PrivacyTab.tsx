@@ -4,9 +4,16 @@ import { APP_NAME } from "../../job/messages";
 import { computerName, onWindows } from "../../job/platform";
 import { SavedHere } from "./SavedHere";
 
+/** Props of {@link PrivacyTab}. */
+interface Props {
+  /** The chosen browser and the installed ones. */
+  choice: BrowserChoice | null;
+}
+
 /** What Lectern reads and what it never sends, as the app does today. */
-export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
+export function PrivacyTab({ choice }: Props) {
   const browser = chosenBrowser(choice) ?? "your browser";
+  const inside = choice?.browsers.find((b) => b.id === choice.chosen)?.inside === true;
   return (
     <div className="settings-privacy">
       <div className="privacy-row">
@@ -15,8 +22,8 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
           items={[
             "The link you paste.",
             "When you paste it, which browsers have a login for its site, not the login itself.",
-            `When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`,
-            "A dropped cookies.txt, only the lecture site's cookies.",
+            ...(inside ? [] : [`When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`]),
+            INSIDE,
             "The name of the last lecture site.",
             "The folders your transcripts were saved in, to list them in History.",
             "Your licence key, checked on this computer.",
@@ -37,6 +44,10 @@ export function PrivacyTab({ choice }: { choice: BrowserChoice | null }) {
     </div>
   );
 }
+
+/** The login made inside the app, used where the browser's login is not (always for a
+ *  Chromium browser on Windows, and when reading the browser fails). */
+const INSIDE = `When ${APP_NAME} does not or cannot read your browser's login, the login you make inside ${APP_NAME}, only for the lecture's site, kept in ${APP_NAME}'s own store until you sign out.`;
 
 /** Where the free lectures used and this computer's random id are kept: the Keychain on
  *  macOS, Windows Credential Manager on Windows (`licence/vault.rs`). */

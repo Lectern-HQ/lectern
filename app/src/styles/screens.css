@@ -145,9 +145,6 @@
 mark.hit { background: var(--warn-soft); color: inherit; border-bottom: 2px solid var(--warn); padding: 0 1px; border-radius: 2px; }
 mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 
-/* Dropping a cookies.txt on the main screen. */
-.transcribe { position: relative; }
-
 /* History: the canvas's columns (title, date, language, length, actions) */
 .history { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
 .history-head { align-items: center; }
@@ -170,7 +167,7 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .recent-empty, .link-how { margin: 0; }
 .recent-title { margin: 0; }
 
-/* The main screen (design canvas, Main screen and Dropping a cookies.txt boards). */
+/* The main screen (design canvas, Main screen board). */
 .link-status { margin: 0; align-items: flex-start; }
 .link-status.t-cap { margin-top: -6px; }
 .link-status-icon { display: inline-flex; margin-top: 2px; }
@@ -180,17 +177,11 @@ mark.hit.cur { outline: 2px solid var(--warn); outline-offset: 1px; }
 .spin-sm { width: 16px; height: 16px; border-width: 2.5px; }
 .login-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .login-row .login-line { flex: 1; }
-.login-row .switch-inline { margin-left: auto; }
 .switch-inline .sw { margin-top: 0; }
-.cookies-guide { border-top: 1px solid var(--line-strong); padding: 10px 0 0 16px; display: flex; flex-direction: column; gap: 12px; }
-.cookies-drop { padding: 12px; border: 2px dashed var(--line-strong); border-radius: 8px; display: flex; justify-content: center; align-items: center; gap: 10px; }
-.drop-overlay { position: absolute; inset: -16px; z-index: 3; display: grid; place-items: center; border: 2px dashed var(--text); border-radius: var(--r-lg); background: color-mix(in srgb, var(--bg) 85%, transparent); pointer-events: none; }
-.drop-overlay-text { font-size: 18px; font-weight: 600; }
 .recent { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
 .recent-row { width: 100%; display: flex; align-items: center; gap: 16px; }
 .recent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .recent .row { min-height: 48px; }
-.cookies-guide .numbered { gap: 8px; }
 
 /* Licence (design canvas, "Plans and licence"): Settings' Licence tab, the Plans screen. */
 .settings-licence { max-width: 520px; display: flex; flex-direction: column; gap: 16px; }

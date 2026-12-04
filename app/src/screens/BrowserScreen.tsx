@@ -3,8 +3,8 @@ import { useState } from "react";
 import type { BrowserChoice } from "../api/tauri";
 import { BrowserList } from "../components/BrowserList";
 import { StepCount } from "../components/StepCount";
-import { APP_NAME } from "../job/messages";
-import { onWindows, WINDOWS_LOGINS } from "../job/platform";
+import { APP_NAME, phrase } from "../job/messages";
+import { onWindows } from "../job/platform";
 
 /** Props of {@link BrowserScreen}. */
 interface Props {
@@ -36,7 +36,7 @@ export function BrowserScreen({ choice, onChoose, onBack }: Props) {
           <p className="t-small text2 screen-sub">
             {APP_NAME} uses the login you already have there. You never type a password in {APP_NAME}.
           </p>
-          {onWindows() && <p className="t-small text2 screen-sub">{WINDOWS_LOGINS}</p>}
+          {onWindows() && <p className="t-small text2 screen-sub">{phrase("windowsLogins")}</p>}
         </div>
         <BrowserList
           legend="Installed browsers"

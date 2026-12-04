@@ -11,16 +11,13 @@ interface Props {
   link: string;
   /** Rust's check of the link: `undefined` while checking, `null` when it failed. */
   check: LinkCheck | null | undefined;
-  /** Why Rust refused the last dropped file, a whole sentence, if it did. */
-  refused?: string;
   /** Whether to show an example link while the field is empty (nothing transcribed yet). */
   example?: boolean;
 }
 
-/** The line under the link: a refused drop, the link check (checking, fine or why not), or
- *  an example link before the first transcript. */
-export function LinkStatus({ link, check, refused, example }: Props) {
-  if (refused) return <Line icon="error" tone="err" text={refused} alert />;
+/** The line under the link: the link check (checking, fine or why not), or an example link
+ *  before the first transcript. */
+export function LinkStatus({ link, check, example }: Props) {
   if (!link) return example ? <p className="t-cap link-status">Example: {EXAMPLE_LINK}</p> : null;
   if (check === undefined) {
     return (
