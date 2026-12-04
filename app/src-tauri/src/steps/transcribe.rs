@@ -73,7 +73,7 @@ const WHISPER_DEFAULT_THREADS: usize = 4;
 /// processors: one thread per core, so a 6 or 8 core laptop uses all its cores, but never
 /// fewer than whisper.cpp's own default, so no computer gets slower than before. `None`
 /// (whisper.cpp's default) when the cores are unknown, as on macOS, where Metal does the
-/// work (docs/decisions/0011-windows-transcription-speed.md).
+/// work (docs/decisions/0013-windows-transcription-speed.md).
 pub fn threads(physical: Option<usize>, logical: usize) -> Option<usize> {
     physical.map(|cores| cores.max(logical.min(WHISPER_DEFAULT_THREADS)))
 }

@@ -1,5 +1,5 @@
 //! How many physical processor cores the computer has, for whisper.cpp's thread count
-//! (steps/transcribe.rs `threads`, docs/decisions/0011-windows-transcription-speed.md).
+//! (steps/transcribe.rs `threads`, docs/decisions/0013-windows-transcription-speed.md).
 //!
 //! `std::thread::available_parallelism` counts logical processors, two per core on most
 //! Intel and AMD laptops, and whisper.cpp gains nothing from the second thread of a core.

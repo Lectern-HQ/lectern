@@ -12,6 +12,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - On Windows, a Firefox-family browser that is open or has no login for the site now also offers to log in inside Lectern, and the job uses that login once it exists. Chrome, Edge and the other Chromium browsers are not read there, as before.
 - A recording is accepted only as a file type the bundled ffmpeg reads (such as mp4, mkv, mp3 or wav). Any other is refused as "This recording cannot be downloaded".
 - Long transcript names are shortened to 200 bytes, instead of 120 characters.
+- On Windows, transcription uses every processor core (one thread per core) instead of at most 4, so a 6 or 8 core laptop transcribes faster. Accuracy and the speech model are unchanged.
 - A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
 
 ### Removed

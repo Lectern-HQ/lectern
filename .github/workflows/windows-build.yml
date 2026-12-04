@@ -4,7 +4,7 @@ name: Windows build
 # installer, unsigned (#59), and keeps both as the run's artifacts. Runs only when started
 # by hand: the repository is private and Windows minutes count double.
 # With `bench` on, it makes no installer and measures whisper.cpp with the tools it built
-# instead (#349, see the bench job and docs/decisions/0011-windows-transcription-speed.md).
+# instead (#349, see the bench job and docs/decisions/0013-windows-transcription-speed.md).
 on:
   workflow_dispatch:
     inputs:
@@ -94,7 +94,7 @@ jobs:
   # whisper.cpp's speed and word error rate on public French speech (scripts/whisper-bench.mjs),
   # one job per model and thread count. On the private repository's runner (1 core, 2 logical
   # processors) a run takes about an hour per minute of speech: whisper.cpp's voice detection
-  # always uses 4 threads, and on 2 processors it crawls (decision 11).
+  # always uses 4 threads, and on 2 processors it crawls (decision 13).
   bench:
     name: whisper-bench (${{ matrix.run }})
     if: ${{ inputs.bench }}

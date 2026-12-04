@@ -1,5 +1,5 @@
 // Measures whisper.cpp's speed and accuracy on public French speech, for the model and thread
-// count each system uses (#349, docs/decisions/0011-windows-transcription-speed.md):
+// count each system uses (#349, docs/decisions/0013-windows-transcription-speed.md):
 //   node scripts/whisper-bench.mjs <whisper-cli> <work folder> <minutes> <model>@<threads>...
 // for example `whisper-cli.exe bench 10 f16@4 q8_0@4`. Run by the bench job of
 // .github/workflows/windows-build.yml; tested by scripts/whisper-bench.test.mjs.

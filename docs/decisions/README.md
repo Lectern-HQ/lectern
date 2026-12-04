@@ -16,3 +16,4 @@ One short file per decision, so the reasons are not lost. Copy [TEMPLATE.md](TEM
 | [10](0010-teacher-download-permission.md) | Ask whether the teacher allows downloads, until it can be checked |
 | [11](0011-log-in-inside-when-the-browser-keeps-its-login.md) | Log in inside Lectern instead of reading a Chromium browser on Windows |
 | [12](0012-sign-in-window-instead-of-cookies-txt.md) | The sign-in window replaces the `cookies.txt` route, on macOS too |
+| [13](0013-windows-transcription-speed.md) | Transcription on Windows: one whisper.cpp thread per core, the f16 model kept |
