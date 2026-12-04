@@ -671,8 +671,6 @@ mod tests {
         );
     }
 
-    // lectern-cookie-reader v0.5.1 fails the whole scan on Windows (see `find_login`).
-    #[cfg(not(windows))]
     #[test]
     fn a_usable_link_names_the_host_and_no_browser_for_an_unknown_site() {
         let LinkCheck::Usable(status) =
