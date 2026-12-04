@@ -55,67 +55,20 @@ impl Model {
 #[derive(Deserialize)]
 struct Catalog {
     /// Every model, in download order (smallest first, so a short download ends first).
-    models: Vec<Entry>,
+    models: Vec<Model>,
 }
 
-/// One model in `models.json`, with the file Windows uses for the same role instead, if
-/// any (docs/decisions/0011-windows-transcription-speed.md).
-#[derive(Deserialize)]
-struct Entry {
-    /// The model, as every system but Windows uses it.
-    #[serde(flatten)]
-    model: Model,
-    /// The file Windows uses instead.
-    windows: Option<WindowsFile>,
-}
+/// The models, parsed once from the file built into the app.
+static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
+    super::built_in::parse(
+        include_str!("../../models.json"),
+        "app/src-tauri/models.json",
+    )
+});
 
-/// The fields of a model that Windows replaces: the file and where it comes from.
-#[derive(Deserialize)]
-struct WindowsFile {
-    /// The file's name in the models folder.
-    file: String,
-    /// Where it is downloaded from, pinned like the others.
-    url: String,
-    /// Its exact size in bytes.
-    bytes: u64,
-    /// Its SHA-256, in lower case hex.
-    sha256: String,
-}
-
-impl Entry {
-    /// The model as Windows (`windows`) or any other system uses it.
-    fn on(self, windows: bool) -> Model {
-        match self.windows.filter(|_| windows) {
-            Some(own) => Model {
-                file: own.file,
-                url: own.url,
-                bytes: own.bytes,
-                sha256: own.sha256,
-                ..self.model
-            },
-            None => self.model,
-        }
-    }
-}
-
-/// The models `json` lists for Windows (`windows`) or any other system.
-fn catalog_on(json: &str, windows: bool) -> Vec<Model> {
-    super::built_in::parse::<Catalog>(json, "app/src-tauri/models.json")
-        .models
-        .into_iter()
-        .map(|entry| entry.on(windows))
-        .collect()
-}
-
-/// The file built into the app.
-const MODELS_JSON: &str = include_str!("../../models.json");
-
-/// This system's models, parsed once from the file built into the app.
-static CATALOG: LazyLock<Vec<Model>> = LazyLock::new(|| catalog_on(MODELS_JSON, cfg!(windows)));
-
-/// Every model the app needs on this system, in download order.
+/// Every model the app needs, in download order.
 pub fn catalog() -> &'static [Model] {
-    &CATALOG
+    &CATALOG.models
 }
 
 /// The model for `role` in `models`.
@@ -350,50 +303,17 @@ mod tests {
         assert_eq!(search_folders(Path::new("/data"), None).len(), 1);
     }
 
-    /// The models of every system.
-    fn every_systems_catalog() -> [Vec<Model>; 2] {
-        [false, true].map(|windows| catalog_on(MODELS_JSON, windows))
-    }
-
     #[test]
     fn the_list_has_one_model_per_role_smallest_first() {
-        for models in every_systems_catalog() {
-            for role in [Role::Speech, Role::VoiceDetection] {
-                assert_eq!(models.iter().filter(|m| m.role == role).count(), 1);
-            }
-            assert!(models.windows(2).all(|w| w[0].bytes <= w[1].bytes));
+        for role in [Role::Speech, Role::VoiceDetection] {
+            assert_eq!(catalog().iter().filter(|m| m.role == role).count(), 1);
         }
-    }
-
-    #[test]
-    fn windows_takes_its_own_file_for_a_role_and_the_rest_as_listed() {
-        let json = r#"{"models": [
-            {"role": "speech", "file": "a.bin", "url": "u", "bytes": 2, "sha256": "s",
-             "windows": {"file": "b.bin", "url": "v", "bytes": 1, "sha256": "t"}},
-            {"role": "voiceDetection", "file": "c.bin", "url": "w", "bytes": 3, "sha256": "r"}
-        ]}"#;
-        let mac = catalog_on(json, false);
-        let windows = catalog_on(json, true);
-        assert_eq!((mac[0].file.as_str(), mac[0].bytes), ("a.bin", 2));
-        assert_eq!(
-            (
-                windows[0].file.as_str(),
-                windows[0].url.as_str(),
-                windows[0].bytes
-            ),
-            ("b.bin", "v", 1)
-        );
-        assert_eq!(
-            (windows[0].role, windows[0].sha256.as_str()),
-            (Role::Speech, "t")
-        );
-        assert_eq!(windows[1], mac[1]);
-        assert_eq!(catalog(), catalog_on(MODELS_JSON, cfg!(windows)));
+        assert!(catalog().windows(2).all(|w| w[0].bytes <= w[1].bytes));
     }
 
     #[test]
     fn every_model_comes_over_https_from_a_pinned_revision() {
-        for model in every_systems_catalog().iter().flatten() {
+        for model in catalog() {
             let rest = model.url.strip_prefix("https://huggingface.co/").unwrap();
             let parts: Vec<&str> = rest.split('/').collect();
             assert_eq!(parts[2], "resolve", "{}", model.url);

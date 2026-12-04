@@ -152,7 +152,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | How many lectures are free, and when a plan covers a lecture | `FREE_LECTURES` and `may_transcribe` in `licence/mod.rs` | the job command, which refuses a job otherwise, and the window, which shows the way to a plan instead |
 | How many Macs a key works on | `MAX_MACS` in the licence service; `MACS_PER_KEY` in `licence/activation.rs` is tied to it by the contract test | the words for a fourth Mac |
 | How many threads whisper.cpp uses: one per physical core on Windows, never fewer than its own default; its own default on macOS (decision 11) | `threads` in `steps/transcribe.rs` (the cores from `system/cores.rs`) | `arguments` in `steps/transcribe.rs` |
-| Speech models: file, pinned link, size, SHA-256, role, and the file Windows uses instead (`windows`) | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`, with `ring` in `system/sha256.rs`; at start only by size, the SHA-256 then in the background), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
+| Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`, with `ring` in `system/sha256.rs`; at start only by size, the SHA-256 then in the background), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.
 

@@ -515,47 +515,6 @@ mod tests {
         assert_eq!(check_processor(), Ok(()));
     }
 
-    /// The real whisper.cpp reports progress while it runs, not only once it ends: on
-    /// Windows its error output waits in a buffer when it goes to a pipe. Needs
-    /// `LECTERN_WHISPER`, `LECTERN_MODELS_DIR` and `LECTERN_SPEECH_WAV` (a 16 kHz mono WAV of a
-    /// few minutes of speech, as scripts/whisper-bench.mjs makes); run by the bench job of
-    /// .github/workflows/windows-build.yml.
-    #[cfg(windows)]
-    #[test]
-    #[ignore = "needs whisper.cpp, its models and a speech recording"]
-    fn real_whisper_reports_progress_while_it_runs() {
-        use std::time::Instant;
-        let var = |name| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let models =
-            crate::system::models::locate_in(&[PathBuf::from(var("LECTERN_MODELS_DIR"))]).unwrap();
-        let wav = PathBuf::from(var("LECTERN_SPEECH_WAV"));
-        let work_dir = wav.parent().unwrap().to_owned();
-        let start = Instant::now();
-        let reports = Arc::new(Mutex::new(Vec::new()));
-        let seen = reports.clone();
-        let segments = Whisper {
-            program: var("LECTERN_WHISPER").into(),
-            models,
-        }
-        .transcribe(
-            Audio {
-                wav: &wav,
-                silences: &[],
-                work_dir: &work_dir,
-            },
-            "fr",
-            &Cancel::default(),
-            move |share| seen.lock().push((start.elapsed(), share)),
-        )
-        .unwrap();
-        let took = start.elapsed();
-        let reports = reports.lock();
-        assert!(!segments.is_empty());
-        let (first, _) = reports.first().expect("no progress at all");
-        assert!(*first < took / 2, "first progress at {first:?} of {took:?}");
-        assert!(reports.len() >= 3, "only {} reports", reports.len());
-    }
-
     #[cfg(unix)]
     mod with_a_fake_whisper {
         use super::super::*;

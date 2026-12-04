@@ -92,8 +92,9 @@ jobs:
           if-no-files-found: error
 
   # whisper.cpp's speed and word error rate on public French speech (scripts/whisper-bench.mjs),
-  # one job per model and thread count, as one run of f16 on the 2-thread runner takes over
-  # an hour.
+  # one job per model and thread count. On the private repository's runner (1 core, 2 logical
+  # processors) a run takes about an hour per minute of speech: whisper.cpp's voice detection
+  # always uses 4 threads, and on 2 processors it crawls (decision 11).
   bench:
     name: whisper-bench (${{ matrix.run }})
     if: ${{ inputs.bench }}
@@ -132,42 +133,3 @@ jobs:
         with:
           name: whisper-bench-${{ strategy.job-index }}
           path: ${{ runner.temp }}/bench/results.json
-
-  # The real-tool test that progress reaches the app while whisper.cpp runs on Windows
-  # (steps/transcribe.rs), on three minutes of the same speech.
-  progress:
-    name: whisper-progress
-    if: ${{ inputs.bench }}
-    needs: installer
-    runs-on: windows-latest
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Line endings as committed
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-tools
-          path: app/src-tauri/binaries
-      - name: Speech and models
-        run: node scripts/whisper-bench.mjs app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe "$RUNNER_TEMP/bench" 3 f16@2
-      - name: Rust
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: app/src-tauri
-      - name: Progress while whisper.cpp runs
-        working-directory: app/src-tauri
-        env:
-          LECTERN_WHISPER: ${{ github.workspace }}/app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe
-          LECTERN_MODELS_DIR: ${{ runner.temp }}/bench
-          LECTERN_SPEECH_WAV: ${{ runner.temp }}/bench/speech.wav
-        run: |
-          mkdir -p ../dist
-          cargo test --locked real_whisper_reports_progress_while_it_runs -- --ignored --nocapture
