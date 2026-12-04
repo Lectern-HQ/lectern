@@ -67,11 +67,12 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Whether the processor can run the speech model (AVX2 on Intel, checked before anything is downloaded) | `steps/transcribe.rs` (`check_processor`) |
 | Keeping the computer awake while a job runs (`caffeinate` on macOS, `SetThreadExecutionState` on Windows) | `system/work.rs` (`KeepAwake`) |
 | One module per step | `steps/session.rs`, `cookies_txt.rs` (a dropped `cookies.txt`, read for the lecture's site only), `download.rs`, `audio.rs`, `transcribe.rs`, `save/` (`formats.rs`, `reading.rs` for the reading view's paragraphs, `naming.rs`, `mod.rs` writes) |
-| What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `tool_env.rs` (every tool starts in the work folder with only a short list of settings), `priority.rs` (every tool starts at a lower priority), `tools.rs`, `models.rs`, `work.rs` (the private work folder), `work_lock.rs` (the work folder's lock while a job runs), `own_dir.rs` (deleting inside the work or models folder only after checking, on the open folder, that it is a real one of the user's own), `new_file.rs` (files in the output folder and the export are created new, never through a link); `system/mod.rs` (where to look for tools and models) |
+| What the steps need from the computer | `system/process.rs` (running a tool, Cancel, `ToolError`), `tool_env.rs` (every tool starts in the work folder with only a short list of settings), `priority.rs` (every tool starts at a lower priority), `cores.rs` (the physical cores on Windows, for whisper.cpp's thread count), `tools.rs`, `models.rs`, `work.rs` (the private work folder), `work_lock.rs` (the work folder's lock while a job runs), `own_dir.rs` (deleting inside the work or models folder only after checking, on the open folder, that it is a real one of the user's own), `new_file.rs` (files in the output folder and the export are created new, never through a link); `system/mod.rs` (where to look for tools and models) |
 | Downloading the speech models on first run | `system/install.rs` (free space, which models, moving them into place), `fetch.rs` (one resumable, checked download), `http.rs` (HTTPS on its own thread) |
 | Window permissions | `app/src-tauri/capabilities/default.json` |
 | Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
 | Engine comparison tools | `spikes/whisper-engine` |
+| Speed and accuracy of whisper.cpp per model and thread count on public French speech (decision 11) | `scripts/whisper-bench.mjs`, run on the Windows runner by `windows-build.yml` started with `bench` on |
 
 ## Interface layout (`app/src`)
 
@@ -150,7 +151,8 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | The plans: names, prices, notes, payment pages, the manage page, the support address and the VAT note | `app/shared/plans.json` | the Plans screen and Settings (`job/plans.ts`); the pages Buy and Manage open (`plan_page` in `shared.rs`), so the window never holds a link |
 | How many lectures are free, and when a plan covers a lecture | `FREE_LECTURES` and `may_transcribe` in `licence/mod.rs` | the job command, which refuses a job otherwise, and the window, which shows the way to a plan instead |
 | How many Macs a key works on | `MAX_MACS` in the licence service; `MACS_PER_KEY` in `licence/activation.rs` is tied to it by the contract test | the words for a fourth Mac |
-| Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`, with `ring` in `system/sha256.rs`; at start only by size, the SHA-256 then in the background), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
+| How many threads whisper.cpp uses: one per physical core on Windows, never fewer than its own default; its own default on macOS (decision 11) | `threads` in `steps/transcribe.rs` (the cores from `system/cores.rs`) | `arguments` in `steps/transcribe.rs` |
+| Speech models: file, pinned link, size, SHA-256, role, and the file Windows uses instead (`windows`) | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`, with `ring` in `system/sha256.rs`; at start only by size, the SHA-256 then in the background), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.
 
