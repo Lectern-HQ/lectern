@@ -1,8 +1,11 @@
 name: Windows build
 
 # Builds the bundled tools for Windows x64 (app/sidecars/build.mjs) and the app's NSIS
-# installer, unsigned (#59), and keeps both as the run's artifacts. Runs only when started
-# by hand: the repository is private and Windows minutes count double.
+# installer, unsigned (#59), signs the installer for the updater with Lectern's update key
+# (the repository's secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
+# without them it stops at once), and keeps both as the run's artifacts. scripts/release.sh
+# takes the installer and its .sig from the run of the commit it releases. Runs only when
+# started by hand: the repository is private and Windows minutes count double.
 # With `bench` on, it makes no installer and measures whisper.cpp with the tools it built
 # instead (#349, see the bench job and docs/decisions/0014-windows-transcription-speed.md).
 on:
@@ -28,6 +31,18 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
+      # First, so a run without the key fails in seconds, not after the build. The step sees
+      # only whether both secrets are set, never their values.
+      - name: Update key
+        if: ${{ !inputs.bench }}
+        shell: bash
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: |
+          if [[ $HAS_KEY != true ]]; then
+            echo "::error::The update key is not set. Run, on the Mac that has it: gh secret set TAURI_SIGNING_PRIVATE_KEY -R Lectern-HQ/lectern < ~/.tauri/lectern-updater.key, then gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R Lectern-HQ/lectern (it asks for the password)"
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -101,14 +116,27 @@ jobs:
         working-directory: app
         run: npx tauri build --config src-tauri/binaries/release.conf.json -- --locked
       # No version in the name, so the website's link stays the same; the version is in the
-      # release's tag. No update files are made here: the build has no update key.
+      # release's tag.
       - name: Pack the installer
         if: ${{ !inputs.bench }}
         shell: bash
         run: |
           mkdir out
           cp app/src-tauri/target/release/bundle/nsis/Lectern_*_x64-setup.exe out/Lectern_windows_setup.exe
-          ls -l out | tee -a $GITHUB_STEP_SUMMARY
+      # The installer is the Windows update itself. Signed for this commit's version, as the
+      # app requires (requireSignedVersion), into Lectern_windows_setup.exe.sig. Only this step
+      # is given the key and its password.
+      - name: Sign for updates
+        if: ${{ !inputs.bench }}
+        shell: bash
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          npx tauri signer sign --app-version "$version" ../out/Lectern_windows_setup.exe
+          ls -l ../out | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.bench }}
         with:

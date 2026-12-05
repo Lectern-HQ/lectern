@@ -28,7 +28,7 @@ Lectern works with any lecture platform whose player yt-dlp can read with your l
 
 A DMG built on your own Mac with `npm run dmg` is not notarized, so macOS refuses it the first time: open System Settings > Privacy & Security and choose Open Anyway, then open Lectern again.
 
-Windows has no release yet. A test installer is built by hand, see [docs/RELEASING.md](docs/RELEASING.md#windows-test-build).
+Windows has no release yet. From 0.4.2, each release has a Windows installer too; it can also be built by hand, see [docs/RELEASING.md](docs/RELEASING.md#windows-build).
 
 ## For developers
 

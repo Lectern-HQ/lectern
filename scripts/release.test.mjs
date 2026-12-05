@@ -2,7 +2,9 @@
 // copy of the script in a sandbox: a small checkout with a local bare repository as its
 // origin, and stand-ins on PATH for gh, curl, cargo, npm and npx that log each call and never
 // reach a network. The sandbox's release-macos.sh, publish-update.sh and check.sh are
-// stand-ins too. The fake gh "merges" a pull request by moving the bare repository's branch.
+// stand-ins too. The fake gh "merges" a pull request by moving the bare repository's branch,
+// and its Windows build run (id 5, or 7 once started) holds an installer signed for
+// FAKE_SIGNED (0.4.2 by default).
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +13,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 
 /** The scripts under test, copied into each sandbox. */
-const SCRIPTS = ["release.sh", "release-version.mjs"].map((name) => join(import.meta.dirname, name));
+const SCRIPTS = ["release.sh", "release-version.mjs", "github-run.sh"].map((name) => join(import.meta.dirname, name));
 /** The feed's address in the sandbox's tauri.conf.json; the fake curl answers for it. */
 const FEED_URL = "https://example.invalid/updates/latest.json";
 /** The commands the fake on PATH stands in for. */
@@ -44,6 +46,16 @@ case "$name $1 $2" in
       *--squash*) [ -n "$FAKE_NO_MERGE" ] || git -C "$FAKE_DIR/origin.git" update-ref refs/heads/dev "refs/heads/$(cat "$FAKE_DIR/head")" ;;
       *--merge*) git -C "$FAKE_DIR/origin.git" update-ref refs/heads/main refs/heads/dev ;;
     esac ;;
+  "gh run list")
+    case "$*" in
+      *"--status success"*) echo "\${FAKE_RUN-5}" ;;
+      *) if grep -q "^gh workflow run" "$FAKE_DIR/calls"; then echo 7; else echo 0; fi ;;
+    esac ;;
+  "gh run download")
+    while [ $# -gt 0 ]; do [ "$1" = -D ] && dir="$2"; shift; done
+    echo "installer" > "$dir/Lectern_windows_setup.exe"
+    [ -n "$FAKE_NO_SIG" ] || printf 'untrusted comment: x\\nRUQ=\\ntrusted comment: timestamp:1\\tfile:Lectern_windows_setup.exe\\tversion:%s\\nAA==\\n' "\${FAKE_SIGNED:-0.4.2}" | base64 > "$dir/Lectern_windows_setup.exe.sig" ;;
+  "gh workflow run"|"gh run watch") ;;
   curl*) case "$*" in *http_code*) printf '%s' "\${FAKE_HTTP:-200}" ;; *) cat "$FAKE_DIR/feed.json" ;; esac ;;
   "cargo check"*|"npm ci"*|"npm test"*|"npx wrangler"*) ;;
   *) exit 1 ;;
@@ -63,6 +75,10 @@ platform="{\\"url\\": \\"https://example.invalid/$version.app.tar.gz\\", \\"dmg_
 print "{\\"version\\": \\"$version\\", \\"platforms\\": {\\"darwin-aarch64\\": $platform, \\"darwin-x86_64\\": $platform}}" >$bundle/updates/latest.json
 print "release-macos.sh" >>$FAKE_DIR/calls
 `;
+
+/** The feed and the Windows installer prepare leaves in the sandbox's checkout. */
+const BUILT_FEED = "app/src-tauri/target/release/bundle/updates/latest.json";
+const BUILT_EXE = "app/src-tauri/target/release/bundle/updates/Lectern_windows_setup.exe";
 
 /** A changelog at 0.4.1 whose [Unreleased] section holds `unreleased`. */
 function changelogWith(unreleased) {
@@ -200,7 +216,13 @@ test("prepare merges the version and the release, tags main, builds and makes a 
   assert.match(result.calls, /gh pr merge \S+ -R Lectern-HQ\/lectern --merge\n/);
   assert.equal(readFileSync(join(box.dir, "body"), "utf8"), "Releases Lectern 0.4.2.\n\n- New.\n");
   assert.match(result.calls, /cargo check -q\nnpm ci\n/);
-  assert.match(result.calls, /release-macos\.sh\n$/);
+  const main = git(join(box.dir, "origin.git"), "rev-parse", "main");
+  assert.match(result.calls, new RegExp(`release-macos\\.sh\ngh run list -R Lectern-HQ/lectern --workflow windows-build\\.yml --commit ${main} --status success .*\ngh run download 5 -R Lectern-HQ/lectern -n lectern-windows-installer -D \\S+\n$`));
+  const feed = JSON.parse(readFileSync(join(box.checkout, BUILT_FEED), "utf8"));
+  assert.equal(feed.platforms["windows-x86_64"].url, "https://example.invalid/Lectern_windows_setup.exe");
+  assert.equal(feed.platforms["windows-x86_64"].signature, readFileSync(join(box.checkout, `${BUILT_EXE}.sig`), "utf8").trim());
+  assert.ok(feed.platforms["darwin-aarch64"].dmg_url, "the Mac entries are kept");
+  assert.match(result.stdout, /Windows installer: \S+\/Lectern_windows_setup\.exe\n/);
   assert.match(result.stdout, /Skipped: no licence service at/);
   assert.equal(git(box.checkout, "worktree", "list").split("\n").length, 1);
   const copy = /Copy, flagged as downloaded: (.+)\n/.exec(result.stdout)[1];
@@ -215,10 +237,27 @@ test("prepare run again skips each step already done", () => {
   rmSync(join(box.dir, "calls"));
   const again = release(box, ["prepare", "0.4.2"]);
   assert.equal(again.status, 0, again.stderr);
-  for (const done of ["dev is already at 0.4.2: skipped.", "main is already at 0.4.2: skipped.", "v0.4.2 is already on origin: skipped.", "Lectern_mac_universal.dmg and its feed are built: skipped."]) {
+  for (const done of ["dev is already at 0.4.2: skipped.", "main is already at 0.4.2: skipped.", "v0.4.2 is already on origin: skipped.", "Lectern_mac_universal.dmg and its feed are built: skipped.", "Lectern_windows_setup.exe and its feed entry are built: skipped."]) {
     assert.ok(again.stdout.includes(done), done);
   }
   assert.equal(again.calls, "gh auth status\n");
+});
+
+test("prepare starts the Windows build when main's commit has none, and waits for it", () => {
+  const box = sandbox();
+  const result = release(box, ["prepare", "0.4.2"], { FAKE_RUN: "" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.calls, /\ngh workflow run windows-build\.yml -R Lectern-HQ\/lectern --ref main\n/);
+  assert.match(result.calls, /\ngh run watch 7 -R Lectern-HQ\/lectern --exit-status\ngh run download 7 /);
+});
+
+test("prepare refuses a Windows run without the signed installer, or signed for another version", () => {
+  const box = sandbox();
+  assertRefused(release(box, ["prepare", "0.4.2"], { FAKE_NO_SIG: "1" }), /run 5 has no Lectern_windows_setup\.exe with its \.sig/);
+  assertRefused(release(box, ["prepare", "0.4.2"], { FAKE_SIGNED: "0.4.1" }), /the Windows installer is signed for 0\.4\.1, not 0\.4\.2/);
+  const feed = JSON.parse(readFileSync(join(box.checkout, BUILT_FEED), "utf8"));
+  assert.equal(feed.platforms["windows-x86_64"], undefined, "a refused installer is not added to the feed");
+  assert.equal(release(box, ["prepare", "0.4.2"]).status, 0);
 });
 
 test("prepare stops when the version pull request did not reach dev, and goes on from its branch", () => {
@@ -253,18 +292,24 @@ test("publish refuses a version not tagged or not built", () => {
   git(box.checkout, "tag", "v0.4.2");
   git(box.checkout, "push", "-q", "origin", "v0.4.2");
   assertRefused(release(box, ["publish", "0.4.2"]), /Lectern_mac_universal\.dmg is missing/);
+  writeFiles(box.checkout, { "app/src-tauri/target/release/bundle/dmg/Lectern_mac_universal.dmg": "disk image\n" });
+  assertRefused(release(box, ["publish", "0.4.2"]), /Lectern_windows_setup\.exe is missing/);
 });
 
-test("publish runs publish-update.sh, then checks the live feed names this DMG and the DMG answers", () => {
+test("publish runs publish-update.sh, then checks the live feed names this DMG and installer and both answer", () => {
   const box = sandbox();
   assert.equal(release(box, ["prepare", "0.4.2"]).status, 0);
-  const built = join(box.checkout, "app/src-tauri/target/release/bundle/updates/latest.json");
+  const built = join(box.checkout, BUILT_FEED);
   copyFileSync(built, join(box.dir, "feed.json"));
   const result = release(box, ["publish", "0.4.2"]);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.calls, /publish-update\.sh 0\.4\.2\ncurl -sf https:\/\/example\.invalid\/updates\/latest\.json\?check=\d+\ncurl -s -o \/dev\/null -IL -w %\{http_code\} https:\/\/example\.invalid\/0\.4\.2\.dmg\n$/);
-  assert.match(result.stdout, /Lectern 0\.4\.2 is published\.\nFeed: https:\/\/example\.invalid\/updates\/latest\.json\nDMG: https:\/\/example\.invalid\/0\.4\.2\.dmg\nSHA-256: [0-9a-f]{64}\n$/);
+  assert.match(result.calls, /publish-update\.sh 0\.4\.2\ncurl -sf https:\/\/example\.invalid\/updates\/latest\.json\?check=\d+\ncurl -s -o \/dev\/null -IL -w %\{http_code\} https:\/\/example\.invalid\/0\.4\.2\.dmg\ncurl -s -o \/dev\/null -IL -w %\{http_code\} https:\/\/example\.invalid\/Lectern_windows_setup\.exe\n$/);
+  assert.match(result.stdout, /Lectern 0\.4\.2 is published\.\nFeed: https:\/\/example\.invalid\/updates\/latest\.json\nDMG: https:\/\/example\.invalid\/0\.4\.2\.dmg\nSHA-256: [0-9a-f]{64}\nWindows: https:\/\/example\.invalid\/Lectern_windows_setup\.exe\n$/);
   assertRefused(release(box, ["publish", "0.4.2"], { FAKE_HTTP: "404" }), /answered 404, not 200/);
   writeFileSync(join(box.dir, "feed.json"), readFileSync(built, "utf8").replace(/"dmg_sha256": "\w+"/, `"dmg_sha256": "${"0".repeat(64)}"`));
   assertRefused(release(box, ["publish", "0.4.2"]), /does not announce this DMG/);
+  const macOnly = JSON.parse(readFileSync(built, "utf8"));
+  delete macOnly.platforms["windows-x86_64"];
+  writeFileSync(join(box.dir, "feed.json"), JSON.stringify(macOnly));
+  assertRefused(release(box, ["publish", "0.4.2"]), /does not announce this Windows installer/);
 });

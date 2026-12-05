@@ -3,19 +3,25 @@
 //   node scripts/release-version.mjs notes <name> <CHANGELOG.md>   prints a section's text
 //   node scripts/release-version.mjs bump <checkout> <version> <YYYY-MM-DD>
 //   node scripts/release-version.mjs feed <latest.json> <version> <DMG SHA-256>   prints dmg_url
+//   node scripts/release-version.mjs add-windows <latest.json> <version> <installer> <.sig>   prints the feed
+//   node scripts/release-version.mjs windows <latest.json> <version> <.sig>   prints the installer's url
 // `compare` refuses a version that is not X.Y.Z or is older than the current one. `bump`
 // sets the version in the app's four version files and releases the changelog's [Unreleased]
 // section as that version. `feed` refuses a feed that names another version or DMG, or does
-// not offer the update to both kinds of Mac.
+// not offer the update to both kinds of Mac. `add-windows` adds the Windows installer to the
+// feed, next to the Mac archive, refusing a signature not bound to the version; `windows`
+// refuses a feed that does not offer the installer with that signature.
 // Tested by scripts/release-version.test.mjs.
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 /** How to run this script. */
 const USAGE = `usage: release-version.mjs compare <version> <current>
        release-version.mjs notes <name> <CHANGELOG.md>
        release-version.mjs bump <checkout> <version> <YYYY-MM-DD>
-       release-version.mjs feed <latest.json> <version> <DMG SHA-256>`;
+       release-version.mjs feed <latest.json> <version> <DMG SHA-256>
+       release-version.mjs add-windows <latest.json> <version> <installer> <.sig>
+       release-version.mjs windows <latest.json> <version> <.sig>`;
 /** A version as the app is numbered: X.Y.Z, without leading zeros or a pre-release. */
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 /** A release day, as the changelog writes it. */
@@ -31,6 +37,8 @@ const UNRELEASED_LINK = /^\[Unreleased\]: (.*)\/compare\/v([^.\s]+\.[^.\s]+\.[^.
  * platform whose DMG fields the website reads, then Intel.
  */
 export const PLATFORMS = ["darwin-aarch64", "darwin-x86_64"];
+/** The updater's name for 64-bit Windows, whose update is the NSIS installer itself. */
+export const WINDOWS = "windows-x86_64";
 
 /** Throws `message` as the error the command line prints. */
 function fail(message) {
@@ -121,7 +129,7 @@ export function bump(root, version, day) {
  * DMG's `sha256`, and offers the same archive on every platform of PLATFORMS.
  */
 export function checkFeed(feed, version, sha256) {
-  if (feed?.version !== version) fail(`the feed names ${feed?.version ?? "no version"}, not ${version}`);
+  checkVersion(feed, version);
   const platform = feed.platforms?.[PLATFORMS[0]] ?? {};
   const missing = PLATFORMS.filter((name) => !feed.platforms?.[name]?.url || feed.platforms[name].url !== platform.url);
   if (missing.length) fail(`the feed does not offer the archive to ${missing.join(", ")}`);
@@ -132,15 +140,70 @@ export function checkFeed(feed, version, sha256) {
   return platform.dmg_url;
 }
 
+/**
+ * The version a `.sig` file (base64, as `tauri signer sign` writes it) is bound to: the
+ * `version:` field of its trusted comment, which the signature covers. Undefined if it has none.
+ */
+export function signedVersion(signature) {
+  const prefix = "trusted comment: ";
+  const comment = Buffer.from(signature, "base64")
+    .toString("utf8")
+    .split("\n")
+    .find((line) => line.startsWith(prefix));
+  const field = comment?.slice(prefix.length).split("\t").find((f) => f.startsWith("version:"));
+  return field?.slice("version:".length);
+}
+
+/** Throws unless `signature` is bound to `version`: the app (requireSignedVersion) refuses any other. */
+export function checkSigned(signature, version, what) {
+  const signed = signedVersion(signature);
+  if (signed !== version) fail(`${what} is signed for ${signed ?? "no version"}, not ${version}: sign it with --app-version ${version}`);
+}
+
+/** The link of the file at `path` once uploaded next to `url`, in the same release. */
+export function nextTo(url, path) {
+  return new URL(encodeURIComponent(basename(path)), url).href;
+}
+
+/** Throws unless `feed` (latest.json, parsed) names `version`. */
+function checkVersion(feed, version) {
+  if (feed?.version !== version) fail(`the feed names ${feed?.version ?? "no version"}, not ${version}`);
+}
+
+/**
+ * `feed` for `version` with the Windows installer at `installer` (its path; it is uploaded
+ * next to the Mac archive) and its update `signature`; throws if the signature is not bound
+ * to `version` or the feed has no Mac archive to put it next to.
+ */
+export function withWindows(feed, version, installer, signature) {
+  checkVersion(feed, version);
+  checkSigned(signature, version, "the Windows installer");
+  const archive = feed.platforms?.[PLATFORMS[0]]?.url;
+  if (!archive) fail("the feed has no Mac archive to put the Windows installer next to");
+  return { ...feed, platforms: { ...feed.platforms, [WINDOWS]: { url: nextTo(archive, installer), signature } } };
+}
+
+/** The Windows installer's link in `feed`; throws unless it names `version` and offers it with `signature`. */
+export function checkWindows(feed, version, signature) {
+  checkVersion(feed, version);
+  const entry = feed.platforms?.[WINDOWS];
+  if (!entry?.url || entry.signature !== signature) fail(`the feed does not offer this Windows installer as ${WINDOWS}`);
+  return entry.url;
+}
+
 /** Runs the command in `args` (as given on the command line); returns what it prints. */
 export function main(args) {
   const [command, ...rest] = args;
-  const known = { compare: 2, notes: 2, bump: 3, feed: 3 };
+  const known = { compare: 2, notes: 2, bump: 3, feed: 3, "add-windows": 4, windows: 3 };
   if (known[command] !== rest.length || rest.some((arg) => !arg)) fail(USAGE);
   if (command === "compare") return compareVersions(rest[0], rest[1]);
   if (command === "notes") return notesFor(rest[0], readFileSync(rest[1], "utf8"));
   if (command === "bump") return bump(rest[0], rest[1], rest[2]) ?? "";
-  return checkFeed(JSON.parse(readFileSync(rest[0], "utf8")), rest[1], rest[2]);
+  const feed = JSON.parse(readFileSync(rest[0], "utf8"));
+  const read = (path) => readFileSync(path, "utf8").trim();
+  if (command === "add-windows") return JSON.stringify(withWindows(feed, rest[1], rest[2], read(rest[3])), null, 2);
+  if (command === "windows") return checkWindows(feed, rest[1], read(rest[2]));
+  return checkFeed(feed, rest[1], rest[2]);
 }
 
 if (import.meta.main) {
