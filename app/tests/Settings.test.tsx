@@ -213,7 +213,7 @@ describe("Settings", () => {
     expect(within(panel).getByText(/cannot read your browser.s login, the login you make inside Lectern/)).toBeTruthy();
     expect(within(panel).queryByText(/cookies\.txt/)).toBeNull();
     expect(within(panel).getByText("Your licence key, checked on this computer.")).toBeTruthy();
-    expect(within(panel).getByText(/apart from your key's licence id: sent with this Mac's random id once/)).toBeTruthy();
+    expect(within(panel).getByText(/apart from your key's licence id: sent with this computer's random id once/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
   });

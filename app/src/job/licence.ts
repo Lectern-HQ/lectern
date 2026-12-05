@@ -7,6 +7,7 @@ import type { LicenceNotice, LicenceView, LinkKey, MacRow, MacsView, PlanView } 
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
 import { planName, SUPPORT_EMAIL } from "./plans";
+import { onWindows } from "./platform";
 import { formatDay } from "./units";
 
 /** A title and the sentences under it. */
@@ -17,14 +18,23 @@ export interface Words {
   body: string;
 }
 
-/** How to give access to the Keychain, beside a Try again button. */
-export const KEYCHAIN_HINT = "Press Try again, then choose Always Allow when your Mac asks.";
+/** Where the licence's record is kept: the Keychain, or Windows Credential Manager (`licence/vault.rs`). */
+function vaultName(): string {
+  return onWindows() ? "Windows Credential Manager" : "the Keychain";
+}
 
-/** What the window says when Rust could not read the Keychain, where the free lectures are counted. */
-const NO_KEYCHAIN: Words = {
-  title: `${APP_NAME} needs access to the Keychain`,
-  body: `${APP_NAME} keeps your licence and your free lectures in your Mac's Keychain. ${KEYCHAIN_HINT}`,
-};
+/** How to give access to the licence's record, beside a Try again button. Windows asks nothing. */
+export function keychainHint(): string {
+  return onWindows() ? "Press Try again." : "Press Try again, then choose Always Allow when your Mac asks.";
+}
+
+/** What the window says when Rust could not read the licence's record, where the free lectures are counted. */
+function noKeychain(): Words {
+  return {
+    title: `${APP_NAME} needs access to ${vaultName()}`,
+    body: `${APP_NAME} keeps your licence and your free lectures in ${vaultName()}. ${keychainHint()}`,
+  };
+}
 
 /** Whether a plan covers lectures now: a saved key that has not ended. */
 export function hasActivePlan(licence: LicenceView): boolean {
@@ -39,21 +49,21 @@ export function freeLine(licence: LicenceView): string | null {
 
 /** Where the free lectures stand, as Settings and the Plans screen say it. */
 export function freeSummary(licence: LicenceView): string {
-  if (licence.keychainUnreadable) return `${APP_NAME} needs access to the Keychain to count your free lectures.`;
+  if (licence.keychainUnreadable) return `${APP_NAME} needs access to ${vaultName()} to count your free lectures.`;
   if (licence.freeLeft === 0) return `Your ${licence.freeTotal} free lectures are used.`;
   return `${licence.freeLeft} of ${licence.freeTotal} free lectures left.`;
 }
 
 /** The sentences under the free lectures in Settings: what comes after them, or how to give
- *  access to the Keychain that counts them. */
+ *  access to the licence's record that counts them. */
 export function freeNote(licence: LicenceView): string {
-  if (licence.keychainUnreadable) return NO_KEYCHAIN.body;
+  if (licence.keychainUnreadable) return noKeychain().body;
   return `After the free lectures, ${APP_NAME} needs a plan. Your transcripts stay yours.`;
 }
 
 /** How many free lectures are left, as Settings shows it beside "Free lectures". */
 export function freeCount(licence: LicenceView): string {
-  if (licence.keychainUnreadable) return "Needs Keychain access";
+  if (licence.keychainUnreadable) return onWindows() ? "Needs Credential Manager access" : "Needs Keychain access";
   return `${licence.freeLeft} of ${licence.freeTotal} left`;
 }
 
@@ -88,10 +98,10 @@ export function activePlanWords(plan: PlanView, notice: LicenceNotice | null): W
 }
 
 /** What the main screen says when Transcribe is pressed and no plan covers the lecture, or
- *  when Rust refused the job: the Keychain could not be read, the plan ended, or the free
+ *  when Rust refused the job: the licence's record could not be read, the plan ended, or the free
  *  lectures are used. */
 export function needsPlanWords(licence: LicenceView): Words {
-  if (licence.keychainUnreadable) return NO_KEYCHAIN;
+  if (licence.keychainUnreadable) return noKeychain();
   const plan = licence.plan;
   if (!plan?.ended) {
     // The same words as the banner for Rust's noPlan, from the shared list.
@@ -148,8 +158,8 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
     case "tooManyMacs":
       return {
         banner: {
-          title: "This Mac is not counted for your key",
-          body: `Your key is already active on all the Macs it covers. ${APP_NAME} keeps working here. To count this Mac, free one on Your Macs in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this Mac.`,
+          title: "This computer is not counted for your key",
+          body: `Your key is already active on all the computers it covers. ${APP_NAME} keeps working here. To count this computer, free one on Your computers in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this computer.`,
         },
         line: null,
         plan: null,
@@ -158,7 +168,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         banner: {
           title: "Your key has been revoked",
-          body: `${APP_NAME} could not activate it on this Mac because the licence was revoked. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
+          body: `${APP_NAME} could not activate it on this computer because the licence was revoked. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
         },
         line: null,
         plan: null,
@@ -166,7 +176,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
   }
 }
 
-/** The main screen's notice near the end of a plan, or when this Mac could not
+/** The main screen's notice near the end of a plan, or when this computer could not
  *  be activated at start, if Rust sent one. */
 export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
@@ -174,31 +184,31 @@ export function noticeWords(licence: LicenceView): Words | null {
   return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).banner;
 }
 
-/** `Your Macs (2 of 3)`, the heading of the key's Macs in Settings, once Rust sent them. */
+/** `Your computers (2 of 3)`, the heading of the key's computers in Settings, once Rust sent them. */
 export function macsTitle(macs: MacsView | undefined): string {
-  return macs ? `Your Macs (${macs.macs.length} of ${macs.macsPerKey})` : "Your Macs";
+  return macs ? `Your computers (${macs.macs.length} of ${macs.macsPerKey})` : "Your computers";
 }
 
-/** One Mac's line: `This Mac, activated 6 November 2026` or `Activated 27 September 2026`. */
+/** One computer's line: `This computer, activated 6 November 2026` or `Activated 27 September 2026`. */
 export function macLine(mac: MacRow): string {
   const day = formatDay(mac.activatedOn, true);
-  return mac.thisMac ? `This Mac, activated ${day}` : `Activated ${day}`;
+  return mac.thisMac ? `This computer, activated ${day}` : `Activated ${day}`;
 }
 
-/** How freeing a Mac counts, under the key's Macs. */
-const REMOVING_FREES = "Removing the key on a Mac frees it without counting.";
+/** How freeing a computer counts, under the key's computers. */
+const REMOVING_FREES = "Removing the key on a computer frees it without counting.";
 
-/** How many more Macs may be freed from the list this year, and how to free one without counting. */
+/** How many more computers may be freed from the list this year, and how to free one without counting. */
 export function freesLine(macs: MacsView): string {
   const left = macs.freesLeft;
-  if (left > 0) return `You can free ${left} more ${left === 1 ? "Mac" : "Macs"} this year. ${REMOVING_FREES}`;
+  if (left > 0) return `You can free ${left} more ${left === 1 ? "computer" : "computers"} this year. ${REMOVING_FREES}`;
   const next = macs.nextFreeOn ? ` You can free another on ${formatDay(macs.nextFreeOn, true)}.` : "";
-  return `You cannot free more Macs from here this year.${next} ${REMOVING_FREES}`;
+  return `You cannot free more computers from here this year.${next} ${REMOVING_FREES}`;
 }
 
 /** What freeing `mac` does, asked before Rust frees it. */
 export function freeMacBody(mac: MacRow): string {
-  return `The Mac activated on ${formatDay(mac.activatedOn, true)} stops counting, so the key can be activated on another. This uses one of this year's frees. ${APP_NAME} keeps working on that Mac until the key is removed there.`;
+  return `The computer activated on ${formatDay(mac.activatedOn, true)} stops counting, so the key can be activated on another. This uses one of this year's frees. ${APP_NAME} keeps working on that computer until the key is removed there.`;
 }
 
 /** Rust's words for a key it did not activate, and where to turn, as the key field and the main screen say it. */
@@ -208,13 +218,13 @@ export function refusalLine(refused: string): string {
 
 /** What the question before activating a key from a `lectern://` link says under "Activate this licence?". */
 export function linkQuestion(key: LinkKey): string {
-  const replaces = key.replaces ? " It replaces the key saved on this Mac." : "";
+  const replaces = key.replaces ? " It replaces the key saved on this computer." : "";
   return `A link opened ${APP_NAME} with a ${planName(key.plan)} licence for ${key.email}.${replaces} Activate it only if you bought it.`;
 }
 
 /** What the main screen says once the key from a link is active. */
 export function linkActivatedWords(key: LinkKey): Words {
-  return { title: "Licence activated", body: `Your ${planName(key.plan)} plan for ${key.email} is active on this Mac.` };
+  return { title: "Licence activated", body: `Your ${planName(key.plan)} plan for ${key.email} is active on this computer.` };
 }
 
 /** What the main screen says when Rust did not activate the key from a link, with Rust's words. */
