@@ -100,6 +100,8 @@ pub fn break_skipped(minutes: u32) -> String {
 struct Plans {
     /// The page where a buyer manages or cancels a plan.
     manage: String,
+    /// The website's download section, for a copy that cannot update itself.
+    download: String,
     /// The limits the licence service and the website share.
     licence: Limits,
     /// The plans, each with its payment page.
@@ -135,10 +137,13 @@ static PLANS: LazyLock<Plans> = LazyLock::new(|| {
     )
 });
 
-/// The page `page` names: a plan's id (its payment page) or `manage`, if it is one.
+/// The page `page` names: a plan's id (its payment page), `manage`, or `download` (the
+/// website's download section), if it is one.
 pub fn plan_page(page: &str) -> Option<&'static str> {
-    if page == "manage" {
-        return Some(&PLANS.manage);
+    match page {
+        "manage" => return Some(&PLANS.manage),
+        "download" => return Some(&PLANS.download),
+        _ => {}
     }
     PLANS
         .plans
@@ -184,6 +189,8 @@ mod tests {
             assert!(ok, "{page}: {link}");
         }
         assert_eq!(super::plan_page("weekly"), None);
+        let download = super::plan_page("download").unwrap();
+        assert_eq!(download, "https://lecternstudy.com/#download");
     }
 
     #[test]
@@ -315,6 +322,9 @@ mod tests {
                 detail: String::new(),
             },
             JobFailure::NoPlan,
+            JobFailure::UpdateFailed {
+                problem: crate::updates::UpdateProblem::Other,
+            },
             JobFailure::Cancelled,
             JobFailure::other(""),
         ]
@@ -358,6 +368,7 @@ mod tests {
                 | JobFailure::ModelMissing
                 | JobFailure::ModelDownloadFailed { .. }
                 | JobFailure::NoPlan
+                | JobFailure::UpdateFailed { .. }
                 | JobFailure::Cancelled
                 | JobFailure::Other { .. } => {}
             }

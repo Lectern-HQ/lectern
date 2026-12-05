@@ -21,6 +21,7 @@ use std::path::{Component, Path, PathBuf};
 use rustix::fs::{Access, CWD, RenameFlags, access, renameat_with};
 
 use crate::system::signature;
+use crate::updates::{UpdateFailure, UpdateProblem};
 
 /// What to do when the app cannot update itself.
 const REINSTALL: &str = "download Lectern from lecternstudy.com and drag it to Applications";
@@ -45,33 +46,40 @@ pub struct Installed {
 impl Installed {
     /// The running app, if this account can replace it by itself and this build knows its
     /// Developer ID team. `identifier` is the app's bundle id (`identifier` in the config).
-    pub fn running(identifier: &str) -> Result<Self, String> {
+    pub fn running(identifier: &str) -> Result<Self, UpdateFailure> {
         let requirement = requirement(identifier, signature::own_team())?;
-        let program = tauri::utils::platform::current_exe()
-            .map_err(|e| format!("Lectern could not find itself: {e}"))?;
-        let path = bundle_of(&program)
-            .ok_or_else(|| format!("Lectern is not running from an app, so {REINSTALL}"))?;
+        let program = tauri::utils::platform::current_exe().map_err(|e| {
+            UpdateFailure::new(
+                UpdateProblem::Other,
+                format!("Lectern could not find itself: {e}"),
+            )
+        })?;
+        let path = bundle_of(&program).ok_or_else(|| {
+            cannot_replace(format!(
+                "Lectern is not running from an app, so {REINSTALL}"
+            ))
+        })?;
         Self::at(path, requirement)
     }
 
     /// The app at `path`, if this account can replace it by itself.
-    fn at(path: PathBuf, requirement: String) -> Result<Self, String> {
+    fn at(path: PathBuf, requirement: String) -> Result<Self, UpdateFailure> {
         let installed = Self { path, requirement };
         installed.check_replaceable()?;
         Ok(installed)
     }
 
     /// Fails unless this account may move the app and change the folder it is in.
-    fn check_replaceable(&self) -> Result<(), String> {
+    fn check_replaceable(&self) -> Result<(), UpdateFailure> {
         let folder = self.folder();
         let writable = |path: &Path| access(path, Access::WRITE_OK).is_ok();
         if writable(folder) && writable(&self.path) {
             return Ok(());
         }
-        Err(format!(
+        Err(cannot_replace(format!(
             "this account cannot replace Lectern in {}, so {REINSTALL}",
             folder.display()
-        ))
+        )))
     }
 
     /// The folder the app is in.
@@ -81,7 +89,7 @@ impl Installed {
 
     /// Unpacks `archive` (a `.app.tar.gz` whose signature was checked) next to the app, checks
     /// the unpacked app and swaps it in. The installed app is unchanged unless this succeeds.
-    pub fn install(&self, archive: &[u8]) -> Result<(), String> {
+    pub fn install(&self, archive: &[u8]) -> Result<(), UpdateFailure> {
         self.check_replaceable()?;
         let staging = self.staging_folder()?;
         let result = self.install_from(&staging, archive);
@@ -97,37 +105,53 @@ impl Installed {
     }
 
     /// Unpacks, checks and swaps in the update, using `staging`.
-    fn install_from(&self, staging: &Path, archive: &[u8]) -> Result<(), String> {
-        let unpacked = |e: std::io::Error| format!("the update could not be unpacked: {e}");
+    fn install_from(&self, staging: &Path, archive: &[u8]) -> Result<(), UpdateFailure> {
+        let unpacked = |e: std::io::Error| {
+            UpdateFailure::new(
+                UpdateProblem::Other,
+                format!("the update could not be unpacked: {e}"),
+            )
+        };
         unpack(archive, staging).map_err(unpacked)?;
         let staged = only_app_in(staging).map_err(unpacked)?;
         signature::check(&staged, &self.requirement).map_err(|e| {
-            format!("the update is not signed by Lectern's developer ({e}), so {REINSTALL}")
+            UpdateFailure::new(
+                UpdateProblem::CannotVerify,
+                format!("the update is not signed by Lectern's developer ({e}), so {REINSTALL}"),
+            )
         })?;
-        renameat_with(CWD, &staged, CWD, &self.path, RenameFlags::EXCHANGE)
-            .map_err(|e| format!("the update could not be put in place ({e}), so {REINSTALL}"))
+        renameat_with(CWD, &staged, CWD, &self.path, RenameFlags::EXCHANGE).map_err(|e| {
+            cannot_replace(format!(
+                "the update could not be put in place ({e}), so {REINSTALL}"
+            ))
+        })
     }
 
     /// A new, empty folder only this account can open, next to the app (so the swap stays on
     /// one volume). A folder a stopped earlier update left there is removed first.
-    fn staging_folder(&self) -> Result<PathBuf, String> {
+    fn staging_folder(&self) -> Result<PathBuf, UpdateFailure> {
         let name = self.path.file_name().unwrap_or_default().to_string_lossy();
         let staging = self.folder().join(format!(".{name}.update"));
         match std::fs::remove_dir_all(&staging) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!(
+                return Err(cannot_replace(format!(
                     "an earlier update left {} and it cannot be removed ({e}), so {REINSTALL}",
                     staging.display()
-                ));
+                )));
             }
             _ => {}
         }
         std::fs::DirBuilder::new()
             .mode(STAGING_MODE)
             .create(&staging)
-            .map_err(|e| format!("{}: {e}", staging.display()))?;
+            .map_err(|e| cannot_replace(format!("{}: {e}", staging.display())))?;
         Ok(staging)
     }
+}
+
+/// The failure for an app this account cannot replace where it is, saying why.
+fn cannot_replace(detail: String) -> UpdateFailure {
+    UpdateFailure::new(UpdateProblem::CannotReplace, detail)
 }
 
 /// The error for an archive whose contents cannot be used, saying why.
@@ -213,11 +237,14 @@ fn only_app_in(folder: &Path) -> std::io::Result<PathBuf> {
 
 /// The code requirement for the update: the app `identifier` signed with a Developer ID of
 /// `team`. A build signed without one (ad hoc) cannot tell a genuine update, so it refuses.
-fn requirement(identifier: &str, team: Option<&str>) -> Result<String, String> {
+fn requirement(identifier: &str, team: Option<&str>) -> Result<String, UpdateFailure> {
     let team = team.ok_or_else(|| {
-        format!(
-            "this build of Lectern is not signed with a Developer ID, so it cannot check an \
-             update: {REINSTALL}"
+        UpdateFailure::new(
+            UpdateProblem::CannotVerify,
+            format!(
+                "this build of Lectern is not signed with a Developer ID, so it cannot check \
+                 an update: {REINSTALL}"
+            ),
         )
     })?;
     Ok(signature::developer_id(identifier, team))
@@ -303,7 +330,8 @@ mod tests {
     #[test]
     fn a_build_without_a_developer_id_refuses_to_check_an_update() {
         let refused = requirement("com.lecternstudy.lectern", None).unwrap_err();
-        assert!(refused.contains("lecternstudy.com"), "{refused}");
+        assert_eq!(refused.problem, UpdateProblem::CannotVerify);
+        assert!(refused.detail.contains("lecternstudy.com"), "{refused:?}");
         let required = requirement("com.lecternstudy.lectern", Some("ABCDE12345")).unwrap();
         assert_eq!(
             required,
@@ -320,7 +348,11 @@ mod tests {
         let refused_later = installed.install(b"");
         std::fs::set_permissions(&*folder, std::fs::Permissions::from_mode(0o755)).unwrap();
         let refused = refused.err().expect("the folder is read-only");
-        assert!(refused.contains("drag it to Applications"), "{refused}");
+        assert_eq!(refused.problem, UpdateProblem::CannotReplace);
+        assert!(
+            refused.detail.contains("drag it to Applications"),
+            "{refused:?}"
+        );
         assert!(refused_later.is_err(), "checked again at install");
         assert_eq!(version_of(&installed).as_deref(), Some("old"));
     }
@@ -354,9 +386,10 @@ mod tests {
         assert!(other_team.install(&archive_of(&app)).is_err());
         std::fs::write(app.join("Contents/Resources/notes.txt"), "changed").unwrap();
         let refused = installed.install(&archive_of(&app)).unwrap_err();
+        assert_eq!(refused.problem, UpdateProblem::CannotVerify);
         assert!(
-            refused.contains("not signed by Lectern's developer"),
-            "{refused}"
+            refused.detail.contains("not signed by Lectern's developer"),
+            "{refused:?}"
         );
         assert_eq!(version_of(&installed).as_deref(), Some("old"));
         assert_eq!(names_in(&folder), ["Lectern.app"]);
@@ -422,7 +455,11 @@ mod tests {
         let source = TempFolder::new("bundle-link-source");
         let app = signed_app(&source);
         let refused = installed.install(&archive_with_link_to(&app)).unwrap_err();
-        assert!(refused.contains("does not hold one app"), "{refused}");
+        assert_eq!(refused.problem, UpdateProblem::Other);
+        assert!(
+            refused.detail.contains("does not hold one app"),
+            "{refused:?}"
+        );
         assert_eq!(version_of(&installed).as_deref(), Some("old"));
         assert!(
             !std::fs::symlink_metadata(&installed.path)
@@ -442,7 +479,7 @@ mod tests {
             archive_of_files(&["Lectern/a"], 1),
             archive_of_files(&[], 0),
         ] {
-            let refused = installed.install(&archive).unwrap_err();
+            let refused = installed.install(&archive).unwrap_err().detail;
             assert!(refused.contains("does not hold one app"), "{refused}");
         }
         assert_eq!(version_of(&installed).as_deref(), Some("old"));
@@ -455,7 +492,7 @@ mod tests {
         let installed = installed_in(&folder);
         let size = usize::try_from(MAX_UNPACKED_BYTES).unwrap() + 1;
         let refused = installed.install(&archive_of_files(&["Lectern.app/big"], size));
-        let refused = refused.unwrap_err();
+        let refused = refused.unwrap_err().detail;
         assert!(refused.contains("unpacks to more than"), "{refused}");
         assert_eq!(names_in(&folder), ["Lectern.app"]);
     }
@@ -471,8 +508,12 @@ mod tests {
         let refused = installed.install(b"");
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         let refused = refused.unwrap_err();
-        assert!(refused.contains("an earlier update left"), "{refused}");
-        assert!(refused.contains(REINSTALL), "{refused}");
+        assert_eq!(refused.problem, UpdateProblem::CannotReplace);
+        assert!(
+            refused.detail.contains("an earlier update left"),
+            "{refused:?}"
+        );
+        assert!(refused.detail.contains(REINSTALL), "{refused:?}");
         assert_eq!(version_of(&installed).as_deref(), Some("old"));
     }
 
@@ -485,7 +526,10 @@ mod tests {
             "/tmp/lectern-escaped",
             "Lectern.app/../../escaped",
         ] {
-            let refused = installed.install(&archive_with_name(name)).unwrap_err();
+            let refused = installed
+                .install(&archive_with_name(name))
+                .unwrap_err()
+                .detail;
             assert!(refused.contains("outside its folder"), "{name}: {refused}");
         }
         assert!(!folder.join("escaped").exists());

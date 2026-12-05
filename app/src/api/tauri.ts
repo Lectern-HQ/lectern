@@ -327,6 +327,9 @@ function invokeStreaming<T, M>(
   return invoke<T>(command, { ...args, [name]: channel });
 }
 
+/** Why checking for or installing an update failed (`UpdateProblem` in `updates.rs`). */
+export type UpdateProblem = "offline" | "cannotVerify" | "cannotReplace" | "other";
+
 /** What Rust says about updates of the app (`UpdateStatus` in `updates.rs`). */
 export type UpdateStatus =
   | { kind: "notSetUp" | "upToDate" }
@@ -334,6 +337,11 @@ export type UpdateStatus =
       kind: "available";
       /** The newer version, for example `0.2.0`. */
       version: string;
+    }
+  | {
+      kind: "failed";
+      /** Why the check failed. */
+      problem: UpdateProblem;
     };
 
 /** Whether a newer version is published. Asks nothing online while updates are not set up. */
@@ -382,8 +390,9 @@ export interface LicenceView {
   notice: LicenceNotice | null;
 }
 
-/** A page Rust opens in the browser: a plan's payment page, or where a plan is managed. */
-export type PlanPage = PlanId | "manage";
+/** A page Rust opens in the browser: a plan's payment page, where a plan is managed, or the
+ *  website's download section. */
+export type PlanPage = PlanId | "manage" | "download";
 
 /** The licence as Rust has it. Asks nothing online. */
 export function licenceStatus(): Promise<LicenceView> {

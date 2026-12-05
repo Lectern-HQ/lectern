@@ -5,6 +5,7 @@
  */
 
 import shared from "../../shared/failures.json";
+import type { UpdateProblem } from "../api/tauri";
 import { fieldsOf, fill, PHRASES, sentence } from "./messages";
 import type { Step } from "./model";
 import { formatBytes } from "./units";
@@ -58,6 +59,11 @@ export type JobFailure =
       kind: "tooLong";
       /** The longest recording the app transcribes, in hours. */
       maxHours: number;
+    }
+  | {
+      kind: "updateFailed";
+      /** Why the update could not be checked or installed. */
+      problem: UpdateProblem;
     }
   | {
       kind: "modelDownloadFailed";

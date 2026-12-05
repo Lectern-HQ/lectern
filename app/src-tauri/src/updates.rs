@@ -26,6 +26,80 @@ pub enum UpdateStatus {
         /// Its version, for example `0.2.0`.
         version: String,
     },
+    /// The check failed.
+    Failed {
+        /// Why, as the window words it.
+        problem: UpdateProblem,
+    },
+}
+
+/// Why checking for or installing an update failed, as the window words it (#340).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateProblem {
+    /// The feed's or the archive's server could not be reached: no network, or no answer.
+    Offline,
+    /// This copy cannot tell a genuine update: a signature that does not match, an app signed
+    /// by another team, or a build without a Developer ID (ad hoc or test).
+    CannotVerify,
+    /// This account cannot replace the app where it is: no permission, a read-only volume, or
+    /// the app not running from an app bundle.
+    CannotReplace,
+    /// Anything else; the detail goes to the log.
+    Other,
+}
+
+/// Why an update failed: its problem for the window, and the detail for the log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateFailure {
+    /// What the window says.
+    pub problem: UpdateProblem,
+    /// What happened, in words for the log.
+    pub detail: String,
+}
+
+impl UpdateFailure {
+    /// A failure with `problem`, described by `detail`.
+    pub fn new(problem: UpdateProblem, detail: impl std::fmt::Display) -> Self {
+        Self {
+            problem,
+            detail: detail.to_string(),
+        }
+    }
+
+    /// Logs the detail and returns the problem the window shows.
+    pub fn logged(self) -> UpdateProblem {
+        eprintln!("The update failed: {}", self.detail);
+        self.problem
+    }
+}
+
+impl From<tauri_plugin_updater::Error> for UpdateFailure {
+    fn from(error: tauri_plugin_updater::Error) -> Self {
+        use tauri_plugin_updater::Error;
+        let problem = match &error {
+            Error::Reqwest(e) if e.is_connect() || e.is_timeout() || e.is_body() => {
+                UpdateProblem::Offline
+            }
+            Error::Minisign(_)
+            | Error::Base64(_)
+            | Error::SignatureUtf8(_)
+            | Error::SignedVersionMismatch { .. }
+            | Error::MissingSignedVersion => UpdateProblem::CannotVerify,
+            Error::Io(e) if is_refused(e) => UpdateProblem::CannotReplace,
+            _ => UpdateProblem::Other,
+        };
+        Self::new(problem, error)
+    }
+}
+
+/// Whether a file error means this account may not change the place: no permission, or a
+/// read-only volume.
+fn is_refused(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem
+    )
 }
 
 /// Whether the updater's config (`plugins.updater`) names a feed and the key to check its
@@ -91,5 +165,49 @@ mod tests {
             serde_json::to_value(UpdateStatus::NotSetUp).unwrap(),
             json!({"kind": "notSetUp"})
         );
+        let failed = UpdateStatus::Failed {
+            problem: UpdateProblem::CannotVerify,
+        };
+        assert_eq!(
+            serde_json::to_value(failed).unwrap(),
+            json!({"kind": "failed", "problem": "cannotVerify"})
+        );
+    }
+
+    #[test]
+    fn plugin_errors_map_to_what_the_window_says() {
+        use std::io::{Error as IoError, ErrorKind};
+        use tauri_plugin_updater::Error;
+        let problem = |error: Error| UpdateFailure::from(error).problem;
+        let mismatch = Error::SignedVersionMismatch {
+            signed: "1.0.0".into(),
+            announced: "2.0.0".into(),
+        };
+        assert_eq!(problem(mismatch), UpdateProblem::CannotVerify);
+        assert_eq!(
+            problem(Error::MissingSignedVersion),
+            UpdateProblem::CannotVerify
+        );
+        assert_eq!(
+            problem(Error::SignatureUtf8("x".into())),
+            UpdateProblem::CannotVerify
+        );
+        let denied = IoError::from(ErrorKind::PermissionDenied);
+        assert_eq!(problem(Error::Io(denied)), UpdateProblem::CannotReplace);
+        let read_only = IoError::from(ErrorKind::ReadOnlyFilesystem);
+        assert_eq!(problem(Error::Io(read_only)), UpdateProblem::CannotReplace);
+        let missing = IoError::from(ErrorKind::NotFound);
+        assert_eq!(problem(Error::Io(missing)), UpdateProblem::Other);
+        // The server answered with an error status: not a connection problem.
+        assert_eq!(problem(Error::ReleaseNotFound), UpdateProblem::Other);
+        let status = Error::Network("Download request failed with status: 404".into());
+        assert_eq!(problem(status), UpdateProblem::Other);
+        let failure = UpdateFailure::from(Error::ReleaseNotFound);
+        assert!(
+            failure.detail.contains("release JSON"),
+            "{}",
+            failure.detail
+        );
+        assert_eq!(failure.logged(), UpdateProblem::Other);
     }
 }
