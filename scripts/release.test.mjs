@@ -4,7 +4,8 @@
 // reach a network. The sandbox's release-macos.sh, publish-update.sh and check.sh are
 // stand-ins too. The fake gh "merges" a pull request by moving the bare repository's branch,
 // and its Windows build run (id 5, or 7 once started) holds an installer signed for
-// FAKE_SIGNED (0.4.2 by default).
+// FAKE_SIGNED (0.4.2 by default). The successful runs it lists are FAKE_RUNS (JSON), filtered
+// with the script's own --jq query by jq.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,7 +49,10 @@ case "$name $1 $2" in
     esac ;;
   "gh run list")
     case "$*" in
-      *"--status success"*) echo "\${FAKE_RUN-5}" ;;
+      *"--status success"*)
+        while [ $# -gt 0 ]; do [ "$1" = --jq ] && query="$2"; shift; done
+        runs=\${FAKE_RUNS:-'[{"databaseId": 5, "displayTitle": "Windows build"}]'}
+        echo "$runs" | jq -r "$query" ;;
       *) if grep -q "^gh workflow run" "$FAKE_DIR/calls"; then echo 7; else echo 0; fi ;;
     esac ;;
   "gh run download")
@@ -245,15 +249,31 @@ test("prepare run again skips each step already done", () => {
 
 test("prepare starts the Windows build when main's commit has none, and waits for it", () => {
   const box = sandbox();
-  const result = release(box, ["prepare", "0.4.2"], { FAKE_RUN: "" });
+  const result = release(box, ["prepare", "0.4.2"], { FAKE_RUNS: "[]" });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.calls, /\ngh workflow run windows-build\.yml -R Lectern-HQ\/lectern --ref main\n/);
   assert.match(result.calls, /\ngh run watch 7 -R Lectern-HQ\/lectern --exit-status\ngh run download 7 /);
 });
 
+test("prepare takes the newest release build of the commit, passing over bench and update test runs", () => {
+  const runs = [
+    { databaseId: 9, displayTitle: "Windows update test build 0.4.3-test.1" },
+    { databaseId: 8, displayTitle: "Windows bench" },
+    { databaseId: 6, displayTitle: "Windows build" },
+    { databaseId: 5, displayTitle: "Windows build" },
+  ];
+  const result = release(sandbox(), ["prepare", "0.4.2"], { FAKE_RUNS: JSON.stringify(runs) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.calls, /\ngh run download 6 -R Lectern-HQ\/lectern -n lectern-windows-installer /);
+  assert.doesNotMatch(result.calls, /gh workflow run/);
+  const testsOnly = release(sandbox(), ["prepare", "0.4.2"], { FAKE_RUNS: JSON.stringify(runs.slice(0, 2)) });
+  assert.equal(testsOnly.status, 0, testsOnly.stderr);
+  assert.match(testsOnly.calls, /\ngh workflow run windows-build\.yml -R Lectern-HQ\/lectern --ref main\n/);
+});
+
 test("prepare refuses a Windows run without the signed installer, or signed for another version", () => {
   const box = sandbox();
-  assertRefused(release(box, ["prepare", "0.4.2"], { FAKE_NO_SIG: "1" }), /run 5 has no Lectern_windows_setup\.exe with its \.sig/);
+  assertRefused(release(box, ["prepare", "0.4.2"], { FAKE_NO_SIG: "1" }), /run 5 has no Lectern_windows_setup\.exe with its \.sig, though it is the newest successful run named "Windows build" for \w+; start a release build:\n  gh workflow run windows-build\.yml/);
   assertRefused(release(box, ["prepare", "0.4.2"], { FAKE_SIGNED: "0.4.1" }), /the Windows installer is signed for 0\.4\.1, not 0\.4\.2/);
   const feed = JSON.parse(readFileSync(join(box.checkout, BUILT_FEED), "utf8"));
   assert.equal(feed.platforms["windows-x86_64"], undefined, "a refused installer is not added to the feed");
