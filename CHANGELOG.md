@@ -18,6 +18,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - The question "Does your teacher allow downloads?" can be closed with Escape or its close button: nothing starts, no answer is kept, and pressing Transcribe asks again.
 - On Windows, transcription on the processor uses every core (one thread per core) instead of at most 4, so a 6 or 8 core laptop without a usable graphics chip transcribes faster. Accuracy and the speech model are unchanged.
 - A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
+- When an update cannot be checked or installed, Lectern says why and what to do next (check the connection, move Lectern to Applications, or download the latest version from lecternstudy.com), instead of always asking to check the internet connection. A system with no update published yet, such as Windows before its first release, is simply up to date.
 - A licence key works on up to 3 computers, Mac or Windows in any mix, as before. The licence texts now say computer instead of Mac (Your computers in Settings, Licence), and on Windows they name Windows Credential Manager instead of the Keychain.
 - While transcribing, the step says "Finding speech" until the first percent arrives, instead of showing nothing for the first minutes of a long lecture.
 

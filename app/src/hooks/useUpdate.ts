@@ -1,7 +1,14 @@
 import { useState } from "react";
 
-import { cancelJob, checkUpdate, installUpdate, type ModelProgress, type UpdateStatus } from "../api/tauri";
-import { toFailure, failureMessage } from "../job/failures";
+import {
+  cancelJob,
+  checkUpdate,
+  installUpdate,
+  type ModelProgress,
+  type UpdateProblem,
+  type UpdateStatus,
+} from "../api/tauri";
+import { toFailure } from "../job/failures";
 import { useLoaded } from "./useLoaded";
 
 /** The app's updates, as Rust says, and installing one. */
@@ -12,8 +19,8 @@ export interface Updates {
   checkedAt?: Date;
   /** The download's progress once installing. */
   progress?: ModelProgress;
-  /** Why the install failed, as a sentence, if it did. */
-  problem?: string;
+  /** Why the install failed, if it did. */
+  problem?: UpdateProblem;
   /** Has Rust install the newer version; the app restarts when it is done. */
   install: () => void;
   /** Stops the download; the version is offered again, with no failure. */
@@ -51,14 +58,16 @@ export function useUpdate(): Updates {
   const checked = useLoaded(round, checkRound);
   const status = checked && checked.status;
   const [progress, setProgress] = useState<ModelProgress>();
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<UpdateProblem>();
   const install = () => {
     setProblem(undefined);
     setProgress({ done: 0, total: 0, minutesLeft: null });
     installUpdate(setProgress).catch((reason: unknown) => {
       setProgress(undefined);
       const failure = toFailure(reason);
-      if (failure.kind !== "cancelled") setProblem(failureMessage(failure).body);
+      if (failure.kind === "cancelled") return;
+      // Rust logs the detail; anything that is not an update's own failure is `other`.
+      setProblem(failure.kind === "updateFailed" ? failure.problem : "other");
     });
   };
   const cancel = () => void cancelJob();

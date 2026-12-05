@@ -15,6 +15,7 @@ use crate::system::install::InstallError;
 use crate::system::models::ModelsMissing;
 use crate::system::process::{self, ToolError};
 use crate::system::tools::ToolNotFound;
+use crate::updates::UpdateProblem;
 
 /// Why a job stopped, tagged by `kind` in JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -111,6 +112,11 @@ pub enum JobFailure {
     },
     /// No plan covers the lecture and the free lectures are used.
     NoPlan,
+    /// The app's update could not be checked or installed (`updates::UpdateProblem`).
+    UpdateFailed {
+        /// Why, as the window words it.
+        problem: UpdateProblem,
+    },
     /// The user pressed Cancel.
     Cancelled,
     /// Anything else, in words from the step that failed. Never holds cookie values or

@@ -155,6 +155,12 @@
     "retry": false
   },
   {
+    "kind": "updateFailed",
+    "title": "{app} could not update itself",
+    "body": "Download the latest version from lecternstudy.com.",
+    "retry": true
+  },
+  {
     "kind": "cancelled",
     "title": "Transcription cancelled",
     "body": "You stopped the transcription.",
