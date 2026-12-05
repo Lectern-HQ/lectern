@@ -17,6 +17,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Long transcript names are shortened to 200 bytes, instead of 120 characters.
 - On Windows, transcription on the processor uses every core (one thread per core) instead of at most 4, so a 6 or 8 core laptop without a usable graphics chip transcribes faster. Accuracy and the speech model are unchanged.
 - A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
+- While transcribing, the step says "Finding speech" until the first percent arrives, instead of showing nothing for the first minutes of a long lecture. The minutes left are counted from that first percent, so the first guess is no longer far too long.
 
 ### Removed
 - Dropping a `cookies.txt` on the window, its guide and the "Delete a dropped cookies.txt after use" setting. Logging in inside Lectern replaces it; most students could not export a `cookies.txt` anyway.

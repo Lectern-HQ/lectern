@@ -34,6 +34,7 @@ export type Measure =
   | { kind: "progress"; done: number; total: number | null; minutesLeft?: number }
   | { kind: "break"; minutes: number | null }
   | LoginMeasure
+  | { kind: "findingSpeech" }
   | { kind: "waitingForLogin"; browser: string; seconds: number };
 
 /** One step as Rust sends it. */
@@ -77,6 +78,10 @@ function stepOf({ id, state, measure, tookSeconds }: StepView): Step {
       return { id, state, detail: loginDetail(measure) };
     case "break":
       return { id, state, progress: 1, detail: breakDetail(measure.minutes) };
+    case "findingSpeech":
+      // No bar: whisper.cpp tells nothing while it looks for the speech. A recording with no
+      // speech finishes without a percent, and then "Finding speech" would be wrong.
+      return state === "done" ? { id, state } : { id, state, detail: "Finding speech" };
     case "waitingForLogin":
       return {
         id,

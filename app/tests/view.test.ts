@@ -67,6 +67,15 @@ describe("the job state from Rust", () => {
     });
   });
 
+  it("says the transcription is finding speech until its first percent, with no bar", () => {
+    const finding = viewAt("transcribe", "running", { kind: "findingSpeech" });
+    expect(stepOf(finding, "transcribe")).toEqual({ id: "transcribe", state: "running", detail: "Finding speech" });
+    const stopped = viewAt("transcribe", "cancelled", { kind: "findingSpeech" });
+    expect(stepOf(stopped, "transcribe")?.detail).toBe("Finding speech");
+    const noSpeech = viewAt("transcribe", "done", { kind: "findingSpeech" });
+    expect(stepOf(noSpeech, "transcribe")).toEqual({ id: "transcribe", state: "done" });
+  });
+
   it("shows the downloaded size when the total is unknown, and clamps the bar", () => {
     const unknown = viewAt("download", "running", { kind: "progress", done: 5e5, total: null });
     expect(stepOf(unknown, "download")).toMatchObject({ progress: 0, detail: "500 kB" });

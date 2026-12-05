@@ -103,6 +103,9 @@ pub enum Measure {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         inside: bool,
     },
+    /// The transcription has started but reports no share yet: whisper.cpp loads the model
+    /// and finds the speech in the whole recording first, which can take minutes.
+    FindingSpeech,
     /// The download waits for `browser` to save a new login, for up to `seconds`.
     WaitingForLogin {
         /// The browser's name, for example `Arc`.
