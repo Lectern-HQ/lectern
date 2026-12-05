@@ -23,6 +23,8 @@ versions=$root/scripts/release-version.mjs
 # The workflow that builds the Windows installer and signs it for updates, and its artifact.
 windows_workflow=windows-build.yml
 windows_artifact=lectern-windows-installer
+# The name windows-build.yml gives a release build's run (its run-name), not a bench or update test run.
+windows_run_name="Windows build"
 # The main checkout's build folder, shared by the checks in the temporary worktree.
 target=$root/app/src-tauri/target
 # The files the version pull request changes, relative to the checkout.
@@ -197,21 +199,23 @@ windows_built() {
   [[ -f $exe && -f $exe.sig && -f $feed ]] && node $versions windows $feed $1 $exe.sig >/dev/null 2>&1
 }
 
-# Step 7, Windows: takes the installer and its update signature from the successful Windows
-# build of main's commit, the one the DMG is built from, starting one on main if there is none,
+# Step 7, Windows: takes the installer and its update signature from the newest successful
+# release build of main's commit (a run named "Windows build": bench and update test runs are
+# passed over), the one the DMG is built from, starting one on main if there is none,
 # and adds them to latest.json as windows-x86_64, next to the Mac archive. Skipped once the
 # feed offers them.
 take_windows() {
   step "Taking the Windows installer from $windows_workflow"
   if windows_built $1; then print "${exe:t} and its feed entry are built: skipped."; return; fi
   local commit=$(git -C $root rev-parse HEAD) download=$(mktemp -d)
-  run_id=$(successful_run $windows_workflow $commit)
+  run_id=$(successful_run $windows_workflow $commit $windows_run_name)
   [[ -n $run_id ]] || start_run $windows_workflow $commit main
-  gh run download $run_id -R $app_repo -n $windows_artifact -D $download ||
-    fail "could not download $windows_artifact from run $run_id"
-  [[ -f $download/${exe:t} && -f $download/${exe:t}.sig ]] ||
-    fail "run $run_id has no ${exe:t} with its .sig (a bench run, or no update key?): start a build:
+  local again="the newest successful run named \"$windows_run_name\" for $commit; start a release build:
   gh workflow run $windows_workflow -R $app_repo --ref main"
+  gh run download $run_id -R $app_repo -n $windows_artifact -D $download ||
+    fail "could not download $windows_artifact from run $run_id, $again"
+  [[ -f $download/${exe:t} && -f $download/${exe:t}.sig ]] ||
+    fail "run $run_id has no ${exe:t} with its .sig, though it is $again"
   mkdir -p ${exe:h}
   mv $download/${exe:t} $download/${exe:t}.sig ${exe:h}/
   rmdir $download

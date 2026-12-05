@@ -6,10 +6,14 @@
 run_tries=60
 run_seconds=5
 
-# The id of the newest successful run of workflow $1 for commit $2, or nothing.
+# How many of a commit's newest successful runs successful_run looks through for its name.
+run_list_limit=50
+
+# The id of the newest successful run of workflow $1 for commit $2, or nothing. With $3, only
+# a run of that name counts (a workflow's run-name tells a release build from a test run).
 successful_run() {
-  gh run list -R $app_repo --workflow $1 --commit $2 --status success --limit 1 \
-    --json databaseId --jq '.[0].databaseId // ""'
+  gh run list -R $app_repo --workflow $1 --commit $2 --status success --limit $run_list_limit \
+    --json databaseId,displayTitle --jq "map(select(\"$3\" == \"\" or .displayTitle == \"$3\")) | .[0].databaseId // \"\""
 }
 
 # The id of the newest run of workflow $1 started by hand for commit $2, or 0.
