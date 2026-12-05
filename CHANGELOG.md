@@ -24,6 +24,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Dropping a `cookies.txt` on the window, its guide and the "Delete a dropped cookies.txt after use" setting. Logging in inside Lectern replaces it; most students could not export a `cookies.txt` anyway.
 
 ### Fixed
+- The time left while transcribing is measured from the first percent on. Before, it also counted the quiet start (loading the model and finding the speech), so a fast graphics chip could say "About 32 min left" and finish in 3. Until there is enough to go on, the line says "Working out the time left".
 - On Windows, looking for a login no longer stops at a browser Lectern cannot read there (such as Arc before this release), which made every lecture fail: that browser is skipped.
 
 ### Security

@@ -346,7 +346,7 @@ fn transcribe<F: Sink>(
 ) -> Result<Vec<Segment>, JobFailure> {
     events.started(StepId::Transcribe);
     let mut progress = events.clone();
-    let time_left = TimeLeft::start();
+    let mut time_left = TimeLeft::default();
     let heard = Audio {
         wav: &audio.wav,
         silences: &audio.silences,
