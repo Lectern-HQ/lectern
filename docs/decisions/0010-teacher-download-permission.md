@@ -12,7 +12,7 @@ Until the setting can be read, Lectern asks before every download: "Does your te
 
 - It is allowed: the job starts.
 - It is not allowed: nothing is downloaded, and Lectern says downloads are turned off for this lecture and that the user can ask the teacher for the file. Lectern does not write or open an email for the user (Luca, 2026-10-16: not wanted).
-- Cancel: nothing happens.
+- Cancel (Escape or the close button): nothing happens, no answer is kept, and the next Transcribe asks again.
 
 ## Consequences
 
