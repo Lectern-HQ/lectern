@@ -74,9 +74,12 @@ export function withFailure(job: Job, failure: JobFailure): Job {
   return { ...job, failure };
 }
 
-/** About how many minutes the running step has left, when Rust can tell. */
-export function minutesLeft(job: Job): number | undefined {
-  return job.steps.find((step) => step.state === "running")?.minutesLeft;
+/** The running step: its minutes left once Rust can tell, and whether Rust times it at all
+ *  (the transcription, the one step whose progress is a share). */
+export function timeLeftOf(job: Job): { minutes?: number; timed: boolean } {
+  const step = job.steps.find((s) => s.state === "running");
+  const timed = STEPS.find((s) => s.id === step?.id)?.unit === "share";
+  return { minutes: step?.minutesLeft, timed };
 }
 
 /** Share of the whole job that is done, 0 to 1, weighted by how long each step takes. */

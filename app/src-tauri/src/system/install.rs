@@ -255,7 +255,7 @@ pub struct Reporter<F: FnMut(Progress)> {
     last: Option<u64>,
     /// The bytes present at the first report: an earlier download's, which took no time now.
     first: Option<u64>,
-    /// When this download started, for the time left.
+    /// Where this download was at its first report, for the time left.
     clock: TimeLeft,
     /// Where progress goes.
     send: F,
@@ -268,7 +268,7 @@ impl<F: FnMut(Progress)> Reporter<F> {
             total,
             last: None,
             first: None,
-            clock: TimeLeft::start(),
+            clock: TimeLeft::default(),
             send,
         }
     }

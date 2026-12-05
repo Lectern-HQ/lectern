@@ -83,6 +83,9 @@ export function formatDay(day: string, fullMonth = false): string {
   return `${date} ${fullMonth ? name : name.slice(0, 3)} ${year}`;
 }
 
+/** What the line says while the transcription is still measuring its speed. */
+export const MEASURING_TIME_LEFT = "Working out the time left";
+
 /** The minutes a job has left, as the design writes them: `About 2 min left`. */
 export function timeLeft(minutes: number): string {
   return `About ${minutes} min left`;
