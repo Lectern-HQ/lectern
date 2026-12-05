@@ -6,11 +6,24 @@ name: Windows build
 # without them it stops at once), and keeps both as the run's artifacts. scripts/release.sh
 # takes the installer and its .sig from the run of the commit it releases. Runs only when
 # started by hand: the repository is private and Windows minutes count double.
+# With `update_test_feed` set, it makes an update test build instead: the installer checks that
+# feed, not the live one, optionally built as `update_test_version`, and is kept as
+# lectern-windows-update-test, never taken by scripts/release.sh (docs/RELEASING.md, Testing a
+# Windows update). The live feed and release builds are unchanged.
 # With `bench` on, it makes no installer and measures whisper.cpp with the tools it built
 # instead (#349, see the bench job and docs/decisions/0014-windows-transcription-speed.md).
+run-name: >-
+  ${{ inputs.bench && 'Windows bench' || inputs.update_test_feed != '' && format('Windows update test build {0}', inputs.update_test_version) || 'Windows build' }}
+
 on:
   workflow_dispatch:
     inputs:
+      update_test_feed:
+        description: "Update test only: the test feed this installer checks instead of the live one (empty for a release build)"
+        default: ""
+      update_test_version:
+        description: "Update test only: build as this pre-release version, such as 0.4.3-test.1 (empty keeps the commit's version)"
+        default: ""
       bench:
         description: "Measure transcription speed and accuracy instead of making the installer"
         type: boolean
@@ -43,12 +56,29 @@ jobs:
             echo "::error::The update key is not set. Run, on the Mac that has it: gh secret set TAURI_SIGNING_PRIVATE_KEY -R Lectern-HQ/lectern < ~/.tauri/lectern-updater.key, then gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R Lectern-HQ/lectern (it asks for the password)"
             exit 1
           fi
+      - name: Version only for an update test
+        if: ${{ !inputs.bench && inputs.update_test_feed == '' && inputs.update_test_version != '' }}
+        run: |
+          echo "::error::update_test_version needs update_test_feed"
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
           cache: npm
           cache-dependency-path: app/package-lock.json
+      # The inputs go through the environment, never into the script's text. release-version.mjs
+      # refuses the live feed and a version that is not a newer pre-release. Early, so a wrong input
+      # fails before the build; the edited tauri.conf.json is what the build and signing read.
+      - name: Update test build
+        if: ${{ !inputs.bench && inputs.update_test_feed != '' }}
+        shell: bash
+        env:
+          TEST_FEED: ${{ inputs.update_test_feed }}
+          TEST_VERSION: ${{ inputs.update_test_version }}
+        run: |
+          node scripts/release-version.mjs test-build app/src-tauri/tauri.conf.json "$TEST_FEED" ${TEST_VERSION:+"$TEST_VERSION"}
+          node -p "const c = require('./app/src-tauri/tauri.conf.json'); c.version + ' checks ' + c.plugins.updater.endpoints" | tee -a $GITHUB_STEP_SUMMARY
       # The runner's MSYS2: ffmpeg's configure needs its shell, and MinGW links both tools
       # statically, so they need no runtime installed. Node comes from the runner's PATH.
       # whisper.cpp's Vulkan backend is built with the Vulkan headers, glslc (shaderc) and
@@ -140,7 +170,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.bench }}
         with:
-          name: lectern-windows-installer
+          name: ${{ inputs.update_test_feed != '' && 'lectern-windows-update-test' || 'lectern-windows-installer' }}
           path: out/
           if-no-files-found: error
 

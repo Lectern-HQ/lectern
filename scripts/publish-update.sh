@@ -13,17 +13,14 @@
 set -e
 root=${0:A:h:h}
 bundle=$root/app/src-tauri/target/release/bundle
-site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
-site_dir=${LECTERN_SITE_DIR:-$root/../Lectern_web}
 # The website's files this script writes, relative to site_dir.
 site_files=(public/updates/latest.json src/content/CHANGELOG.md src/content/app-plans.json
   src/content/app-languages.json)
 feed_url=$(node -p "require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]")
-# GitHub Pages deploys in a minute or two and caches for ten.
-wait_tries=60
-wait_seconds=15
 
 fail() { print -u2 "publish: $1"; exit 1; }
+
+source $root/scripts/website.sh
 
 # Prints the SHA-256 of the file $1, in lower-case hex.
 sha256_of() { print -r -- ${${(z)"$(shasum -a 256 $1)"}[1]}; }
@@ -58,14 +55,6 @@ check_links() {
   local windows_url=$(node $root/scripts/release-version.mjs windows $feed $version $exe.sig)
   curl -sfIL -o /dev/null "$windows_url" || fail "${exe:t} is not at the link latest.json gives:
   gh release upload v$version -R $site_repo $exe"
-}
-
-# Checks that the website's folder is clean and on main, then brings it up to date.
-check_site() {
-  [[ -d $site_dir/.git ]] || fail "no website at $site_dir; set LECTERN_SITE_DIR"
-  [[ -z $(git -C $site_dir status --porcelain) ]] || fail "$site_dir has changes not committed"
-  [[ $(git -C $site_dir branch --show-current) == main ]] || fail "$site_dir is not on main"
-  git -C $site_dir pull --ff-only -q
 }
 
 # Prints the SHA-256 of the DMG in release v$1: GitHub's digest of the asset, or, when it
@@ -138,18 +127,6 @@ publish_feed() {
   git -C $site_dir push -q
 }
 
-# Waits until the feed names version $1. The query only skips GitHub's cache for this check.
-wait_live() {
-  for try in {1..$wait_tries}; do
-    if curl -sf "$feed_url?check=$try$RANDOM" | grep -q "\"version\": \"$1\""; then
-      print "The feed names $1: $feed_url"
-      return
-    fi
-    sleep $wait_seconds
-  done
-  fail "the feed does not name $1 yet; look at the website's deploy on GitHub"
-}
-
 version=$1
 [[ -n $version ]] || fail "usage: publish-update.sh <version>"
 archive=$bundle/updates/Lectern_mac_universal.app.tar.gz
@@ -161,4 +138,4 @@ check_site
 release $version
 check_links
 publish_feed $version
-wait_live $version
+wait_live $feed_url $version

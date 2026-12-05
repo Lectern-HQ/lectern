@@ -5,12 +5,17 @@
 //   node scripts/release-version.mjs feed <latest.json> <version> <DMG SHA-256>   prints dmg_url
 //   node scripts/release-version.mjs add-windows <latest.json> <version> <installer> <.sig>   prints the feed
 //   node scripts/release-version.mjs windows <latest.json> <version> <.sig>   prints the installer's url
+//   node scripts/release-version.mjs test-build <tauri.conf.json> <test feed url> [<test version>]
+//   node scripts/release-version.mjs test-feed <installer url> <.sig>   prints the test feed
 // `compare` refuses a version that is not X.Y.Z or is older than the current one. `bump`
 // sets the version in the app's four version files and releases the changelog's [Unreleased]
 // section as that version. `feed` refuses a feed that names another version or DMG, or does
 // not offer the update to both kinds of Mac. `add-windows` adds the Windows installer to the
 // feed, next to the Mac archive, refusing a signature not bound to the version; `windows`
-// refuses a feed that does not offer the installer with that signature.
+// refuses a feed that does not offer the installer with that signature. `test-build` points
+// an update test build at a test feed, and with a version builds it as that pre-release
+// (windows-build.yml); `test-feed` makes that feed for one signed test installer
+// (scripts/update-test.sh). See "Testing a Windows update" in docs/RELEASING.md.
 // Tested by scripts/release-version.test.mjs.
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -21,9 +26,13 @@ const USAGE = `usage: release-version.mjs compare <version> <current>
        release-version.mjs bump <checkout> <version> <YYYY-MM-DD>
        release-version.mjs feed <latest.json> <version> <DMG SHA-256>
        release-version.mjs add-windows <latest.json> <version> <installer> <.sig>
-       release-version.mjs windows <latest.json> <version> <.sig>`;
+       release-version.mjs windows <latest.json> <version> <.sig>
+       release-version.mjs test-build <tauri.conf.json> <test feed url> [<test version>]
+       release-version.mjs test-feed <installer url> <.sig>`;
 /** A version as the app is numbered: X.Y.Z, without leading zeros or a pre-release. */
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+/** An update test build's version: X.Y.Z and a pre-release label, as `0.4.3-test.1`; group 1 is X.Y.Z. */
+const TEST_VERSION = /^((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))-[0-9A-Za-z.-]+$/;
 /** A release day, as the changelog writes it. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A `"version": "..."` line of a JSON file. */
@@ -191,16 +200,56 @@ export function checkWindows(feed, version, signature) {
   return entry.url;
 }
 
+/**
+ * `config` (tauri.conf.json, parsed) for an update test build: its updater checks `feed`
+ * instead of the live feed and, with `version`, it is built as that version. Throws unless
+ * `feed` is an https link other than the live feed, and `version` a pre-release (so it is
+ * never taken for a release) whose X.Y.Z is newer than the config's.
+ */
+export function testBuild(config, feed, version) {
+  if (!URL.canParse(feed) || new URL(feed).protocol !== "https:") fail(`${feed} is not an https link`);
+  if ((config.plugins?.updater?.endpoints ?? []).includes(feed)) fail(`${feed} is the live feed: a test build needs a feed of its own`);
+  const updater = { ...config.plugins?.updater, endpoints: [feed] };
+  const build = { ...config, plugins: { ...config.plugins, updater } };
+  if (!version) return build;
+  const match = TEST_VERSION.exec(version);
+  if (!match) fail(`${version} is not a test version X.Y.Z-<label>, such as 0.4.3-test.1`);
+  if (compareVersions(match[1], config.version) !== "newer") fail(`${version} is not newer than ${config.version}`);
+  return { ...build, version };
+}
+
+/**
+ * The test feed for the Windows installer at `url` with its update `signature`, published
+ * at `date` (ISO): it announces the test version the signature is bound to. Throws if that
+ * is not a test version, so a release's installer never goes on the test feed by mistake.
+ */
+export function testFeed(url, signature, date) {
+  const version = signedVersion(signature);
+  if (!TEST_VERSION.test(version ?? "")) fail(`the installer is signed for ${version ?? "no version"}, not a test version such as 0.4.3-test.1`);
+  const notes = "A test build, to check that Lectern updates itself on Windows.";
+  return { version, notes, pub_date: date, platforms: { [WINDOWS]: { url, signature } } };
+}
+
+/** Writes `config` (tauri.conf.json at `path`) as an update test build: see [`testBuild`]. */
+function writeTestBuild(path, feed, version) {
+  const config = testBuild(JSON.parse(readFileSync(path, "utf8")), feed, version);
+  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+  return "";
+}
+
 /** Runs the command in `args` (as given on the command line); returns what it prints. */
 export function main(args) {
   const [command, ...rest] = args;
-  const known = { compare: 2, notes: 2, bump: 3, feed: 3, "add-windows": 4, windows: 3 };
-  if (known[command] !== rest.length || rest.some((arg) => !arg)) fail(USAGE);
+  const known = { compare: 2, notes: 2, bump: 3, feed: 3, "add-windows": 4, windows: 3, "test-build": [2, 3], "test-feed": 2 };
+  if (![known[command]].flat().includes(rest.length) || rest.some((arg) => !arg)) fail(USAGE);
   if (command === "compare") return compareVersions(rest[0], rest[1]);
   if (command === "notes") return notesFor(rest[0], readFileSync(rest[1], "utf8"));
   if (command === "bump") return bump(rest[0], rest[1], rest[2]) ?? "";
-  const feed = JSON.parse(readFileSync(rest[0], "utf8"));
+  if (command === "test-build") return writeTestBuild(rest[0], rest[1], rest[2]);
   const read = (path) => readFileSync(path, "utf8").trim();
+  const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  if (command === "test-feed") return JSON.stringify(testFeed(rest[0], read(rest[1]), now), null, 2);
+  const feed = JSON.parse(readFileSync(rest[0], "utf8"));
   if (command === "add-windows") return JSON.stringify(withWindows(feed, rest[1], rest[2], read(rest[3])), null, 2);
   if (command === "windows") return checkWindows(feed, rest[1], read(rest[2]));
   return checkFeed(feed, rest[1], rest[2]);

@@ -18,6 +18,8 @@ import {
   setCargoVersion,
   setJsonVersion,
   signedVersion,
+  testBuild,
+  testFeed,
   withWindows,
 } from "./release-version.mjs";
 
@@ -230,6 +232,39 @@ test("checkWindows gives the installer's link, and refuses a feed without it or 
   assert.throws(() => checkWindows(feed, "0.4.3", WINDOWS_SIG), /names 0\.4\.2, not 0\.4\.3/);
 });
 
+/** tauri.conf.json as the app's, reduced to what an update test build changes. */
+const CONFIG = { version: "0.4.2", plugins: { updater: { pubkey: "k", endpoints: ["https://example.com/updates/latest.json"] } } };
+/** The test feed an update test build checks. */
+const TEST_FEED = "https://example.com/updates/test/latest.json";
+
+test("testBuild points the updater at the test feed and, with a version, builds as it", () => {
+  const a = testBuild(CONFIG, TEST_FEED);
+  assert.deepEqual(a, { version: "0.4.2", plugins: { updater: { pubkey: "k", endpoints: [TEST_FEED] } } });
+  assert.equal(testBuild(CONFIG, TEST_FEED, "0.4.3-test.1").version, "0.4.3-test.1");
+  assert.deepEqual(CONFIG.plugins.updater.endpoints, ["https://example.com/updates/latest.json"], "the config given is not changed");
+});
+
+test("testBuild refuses the live feed, a link that is not https, a release version and one not newer", () => {
+  assert.throws(() => testBuild(CONFIG, CONFIG.plugins.updater.endpoints[0]), /is the live feed/);
+  assert.throws(() => testBuild(CONFIG, "http://example.com/t.json"), /not an https link/);
+  assert.throws(() => testBuild(CONFIG, "feed"), /not an https link/);
+  assert.throws(() => testBuild(CONFIG, TEST_FEED, "0.4.3"), /not a test version X\.Y\.Z-<label>/);
+  assert.throws(() => testBuild(CONFIG, TEST_FEED, "0.4.2-test.1"), /is not newer than 0\.4\.2/);
+  assert.throws(() => testBuild(CONFIG, TEST_FEED, "0.4.1-test.1"), /older than the current version/);
+});
+
+test("testFeed offers the installer under windows-x86_64 as the test version it is signed for", () => {
+  const signature = signatureWith("\tversion:0.4.3-test.1");
+  assert.deepEqual(testFeed(INSTALLER_URL, signature, "2026-12-05T00:00:00Z"), {
+    version: "0.4.3-test.1",
+    notes: "A test build, to check that Lectern updates itself on Windows.",
+    pub_date: "2026-12-05T00:00:00Z",
+    platforms: { "windows-x86_64": { url: INSTALLER_URL, signature } },
+  });
+  assert.throws(() => testFeed(INSTALLER_URL, WINDOWS_SIG, "d"), /signed for 0\.4\.2, not a test version/);
+  assert.throws(() => testFeed(INSTALLER_URL, signatureWith(""), "d"), /signed for no version/);
+});
+
 test("main runs each command and refuses a wrong command or count of arguments", () => {
   const dir = checkout();
   assert.equal(main(["compare", "0.4.2", "0.4.1"]), "newer");
@@ -245,7 +280,13 @@ test("main runs each command and refuses a wrong command or count of arguments",
   assert.equal(JSON.parse(added).platforms["windows-x86_64"].signature, WINDOWS_SIG);
   writeFileSync(feed, added);
   assert.equal(main(["windows", feed, "0.4.2", sig]), INSTALLER_URL);
-  for (const args of [[], ["compare", "0.4.2"], ["release", "a", "b"], ["notes", "", "x"], ["bump", dir, "0.4.3"], ["windows", feed, "0.4.2"], ["add-windows", feed, "0.4.2", sig]]) {
+  const conf = join(dir, "app/src-tauri/tauri.conf.json");
+  writeFileSync(conf, JSON.stringify(CONFIG));
+  assert.equal(main(["test-build", conf, TEST_FEED, "0.4.3-test.1"]), "");
+  assert.deepEqual(JSON.parse(read(dir, "app/src-tauri/tauri.conf.json")), { ...CONFIG, version: "0.4.3-test.1", plugins: { updater: { pubkey: "k", endpoints: [TEST_FEED] } } });
+  writeFileSync(sig, signatureWith("\tversion:0.4.3-test.1"));
+  assert.equal(JSON.parse(main(["test-feed", INSTALLER_URL, sig])).version, "0.4.3-test.1");
+  for (const args of [[], ["compare", "0.4.2"], ["release", "a", "b"], ["notes", "", "x"], ["bump", dir, "0.4.3"], ["windows", feed, "0.4.2"], ["add-windows", feed, "0.4.2", sig], ["test-build", conf], ["test-feed", sig]]) {
     assert.throws(() => main(args), /usage: release-version\.mjs compare/, args.join(" "));
   }
 });
