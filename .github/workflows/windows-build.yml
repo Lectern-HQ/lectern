@@ -3,8 +3,21 @@ name: Windows build
 # Builds the bundled tools for Windows x64 (app/sidecars/build.mjs) and the app's NSIS
 # installer, unsigned (#59), and keeps both as the run's artifacts. Runs only when started
 # by hand: the repository is private and Windows minutes count double.
+# With `bench` on, it makes no installer and measures whisper.cpp with the tools it built
+# instead (#349, see the bench job and docs/decisions/0014-windows-transcription-speed.md).
 on:
   workflow_dispatch:
+    inputs:
+      bench:
+        description: "Measure transcription speed and accuracy instead of making the installer"
+        type: boolean
+        default: false
+      bench_minutes:
+        description: "Bench: minutes of French speech"
+        default: "5"
+      bench_runs:
+        description: "Bench: JSON list of <model>@<threads> runs, one job each; model f16, q8_0 or q5_0"
+        default: '["f16@2", "q8_0@2", "q5_0@2", "f16@1"]'
 
 permissions:
   contents: read
@@ -70,28 +83,78 @@ jobs:
           name: windows-tools
           path: app/src-tauri/binaries/
           if-no-files-found: error
-      # The release rust-toolchain.toml pins.
+      # The release rust-toolchain.toml pins. A bench run makes no installer: it needs only
+      # the tools above.
       - name: Rust
+        if: ${{ !inputs.bench }}
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !inputs.bench }}
         with:
           workspaces: app/src-tauri
       - name: Install
+        if: ${{ !inputs.bench }}
         working-directory: app
         run: npm ci
       - name: Installer
+        if: ${{ !inputs.bench }}
         working-directory: app
         run: npx tauri build --config src-tauri/binaries/release.conf.json -- --locked
       # No version in the name, so the website's link stays the same; the version is in the
       # release's tag. No update files are made here: the build has no update key.
       - name: Pack the installer
+        if: ${{ !inputs.bench }}
         shell: bash
         run: |
           mkdir out
           cp app/src-tauri/target/release/bundle/nsis/Lectern_*_x64-setup.exe out/Lectern_windows_setup.exe
           ls -l out | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.bench }}
         with:
           name: lectern-windows-installer
           path: out/
           if-no-files-found: error
+
+  # whisper.cpp's speed and word error rate on public French speech (scripts/whisper-bench.mjs),
+  # one job per model and thread count. On the private repository's runner (1 core, 2 logical
+  # processors) a run takes about an hour per minute of speech: whisper.cpp's voice detection
+  # always uses 4 threads, and on 2 processors it crawls (decision 14).
+  bench:
+    name: whisper-bench (${{ matrix.run }})
+    if: ${{ inputs.bench }}
+    needs: installer
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(inputs.bench_runs) }}
+    runs-on: windows-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-tools
+          path: app/src-tauri/binaries
+      - name: Processor
+        shell: pwsh
+        run: Get-CimInstance Win32_Processor | Format-List Name,NumberOfCores,NumberOfLogicalProcessors
+      # The inputs go through the environment, never into the script's text.
+      - name: Bench
+        env:
+          BENCH_MINUTES: ${{ inputs.bench_minutes }}
+          BENCH_RUN: ${{ matrix.run }}
+        run: node scripts/whisper-bench.mjs app/src-tauri/binaries/whisper-cli-x86_64-pc-windows-msvc.exe "$RUNNER_TEMP/bench" "$BENCH_MINUTES" "$BENCH_RUN"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: whisper-bench-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/bench/results.json

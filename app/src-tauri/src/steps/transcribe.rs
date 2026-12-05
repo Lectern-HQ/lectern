@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::shared::is_offered_language;
 use crate::steps::audio::{Silence, wav_seconds};
+use crate::system::cores;
 use crate::system::models::Models;
 use crate::system::process::{self, Cancel, Program, ToolError};
 
@@ -71,9 +72,29 @@ impl From<ToolError> for TranscribeError {
     }
 }
 
-/// Arguments for one transcription. The output is `<out_base>.json`.
-pub fn arguments(models: &Models, wav: &Path, language: &str, out_base: &Path) -> Vec<String> {
-    vec![
+/// The thread count whisper.cpp picks when it is given none: this many, or fewer if the
+/// computer has fewer logical processors.
+const WHISPER_DEFAULT_THREADS: usize = 4;
+
+/// The thread count for whisper.cpp on a computer with `physical` cores and `logical`
+/// processors: one thread per core, so a 6 or 8 core laptop uses all its cores, but never
+/// fewer than whisper.cpp's own default, so no computer gets slower than before. `None`
+/// (whisper.cpp's default) when the cores are unknown, as on macOS, where Metal does the
+/// work (docs/decisions/0014-windows-transcription-speed.md).
+pub fn threads(physical: Option<usize>, logical: usize) -> Option<usize> {
+    physical.map(|cores| cores.max(logical.min(WHISPER_DEFAULT_THREADS)))
+}
+
+/// Arguments for one transcription with `threads` (see [`threads`]). The output is
+/// `<out_base>.json`.
+pub fn arguments(
+    models: &Models,
+    wav: &Path,
+    language: &str,
+    out_base: &Path,
+    threads: Option<usize>,
+) -> Vec<String> {
+    let mut args: Vec<String> = vec![
         "--model".into(),
         models.speech.display().to_string(),
         "--file".into(),
@@ -91,7 +112,11 @@ pub fn arguments(models: &Models, wav: &Path, language: &str, out_base: &Path) -
         "--output-json".into(),
         "--output-file".into(),
         out_base.display().to_string(),
-    ]
+    ];
+    if let Some(threads) = threads {
+        args.extend(["--threads".into(), threads.to_string()]);
+    }
+    args
 }
 
 /// `whisper_print_progress_callback: progress =  45%` gives 0.45.
@@ -205,6 +230,12 @@ pub fn fix_starts_in_silence(segments: Vec<Segment>, silences: &[Silence]) -> Ve
         .collect()
 }
 
+/// [`threads`] for this computer.
+fn computer_threads() -> Option<usize> {
+    let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
+    threads(cores::physical(), logical)
+}
+
 /// whisper.cpp and the models it reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Whisper {
@@ -274,7 +305,7 @@ impl Whisper {
             seen: 0.0,
             report: move |share| on_progress(share),
         }));
-        let args = arguments(&self.models, wav, language, &out_base);
+        let args = arguments(&self.models, wav, language, &out_base, computer_threads());
         match run_once(whisper, &args, cancel, length, &furthest) {
             (Err(ToolError::Stopped { .. }), true) => {
                 let cpu_only = [args, vec![CPU_ONLY.into()]].concat();
@@ -477,13 +508,31 @@ mod tests {
             Path::new("/w/audio.wav"),
             "fr",
             Path::new("/w/transcript"),
+            Some(6),
         );
         let at = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
+        assert_eq!(at("--threads"), "6");
         assert_eq!(at("--model"), "/m/ggml-large-v3-turbo.bin");
         assert_eq!(at("--vad-model"), "/m/ggml-silero-v5.1.2.bin");
         assert_eq!(at("--language"), "fr");
         assert_eq!(at("--max-context"), "0");
         assert_eq!(at("--output-file"), "/w/transcript");
+    }
+
+    #[test]
+    fn without_a_thread_count_whisper_keeps_its_own() {
+        let args = arguments(&models(), Path::new("/a.wav"), "fr", Path::new("/t"), None);
+        assert!(!args.iter().any(|a| a == "--threads"));
+    }
+
+    #[test]
+    fn one_thread_per_core_but_never_fewer_than_whisper_picks_itself() {
+        assert_eq!(threads(Some(8), 16), Some(8), "8 cores, 16 threads");
+        assert_eq!(threads(Some(6), 6), Some(6), "no hyper-threading");
+        assert_eq!(threads(Some(4), 8), Some(4), "as before");
+        assert_eq!(threads(Some(2), 4), Some(4), "2 cores keep whisper's 4");
+        assert_eq!(threads(Some(1), 2), Some(2), "a small virtual machine");
+        assert_eq!(threads(None, 10), None, "macOS");
     }
 
     #[test]

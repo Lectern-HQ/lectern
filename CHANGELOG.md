@@ -15,6 +15,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - If transcribing on the graphics chip fails, Lectern transcribes once more on the processor alone instead of stopping.
 - A recording is accepted only as a file type the bundled ffmpeg reads (such as mp4, mkv, mp3 or wav). Any other is refused as "This recording cannot be downloaded".
 - Long transcript names are shortened to 200 bytes, instead of 120 characters.
+- On Windows, transcription on the processor uses every core (one thread per core) instead of at most 4, so a 6 or 8 core laptop without a usable graphics chip transcribes faster. Accuracy and the speech model are unchanged.
 - A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
 
 ### Removed
