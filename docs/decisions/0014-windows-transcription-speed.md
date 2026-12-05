@@ -84,6 +84,6 @@ left out.
   is a follow-up.
 - On Luca's i9 with Vulkan (#360) the percent showed after about 2 of the 5 minutes, the
   processor at about 30% and the graphics chip idle: the voice detection again. The Transcribing
-  step now says "Finding speech" until the first percent, and the minutes left are counted from
-  that first percent (`system/time_left.rs`), so the silent minutes do not inflate the first
-  guess.
+  step now says "Finding speech" until the first percent, and since #361 the minutes left are
+  counted from that first percent (`system/time_left.rs`), so the silent minutes do not inflate
+  the first guess.

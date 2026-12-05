@@ -36,8 +36,14 @@ const REPLACED: &str =
     "A newer key was used on this computer, so this one no longer works. Paste your newest key.";
 /// What the window says when a key cannot be checked against the newest one taken, because
 /// the Keychain could not be read.
+#[cfg(not(windows))]
 pub(crate) const KEYCHAIN_LOCKED: &str = "Lectern could not read its record in your Keychain, so the key \
      cannot be checked. Allow Lectern to use it when macOS asks, then try again.";
+/// What the window says when a key cannot be checked, because Windows Credential Manager,
+/// where Windows keeps the licence's record, could not be read.
+#[cfg(windows)]
+pub(crate) const KEYCHAIN_LOCKED: &str = "Lectern could not read its record in Windows Credential \
+     Manager, so the key cannot be checked. Try again.";
 
 /// Held while the saved key is changed, so a renewal that was still asking never writes
 /// over a key removed or replaced in the meantime.

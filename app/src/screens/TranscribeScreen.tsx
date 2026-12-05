@@ -83,7 +83,13 @@ export function TranscribeScreen(props: Props) {
         <LoginRow link={unusable ? "" : link} linkCheck={linkCheck} {...props} />
       )}
       {!needsPlan && <TranscribeRow language={language} onLanguage={setLanguage} blocked={blocked} {...props} />}
-      {asking && <TeacherQuestion onAllowed={() => answer(true)} onRefused={() => answer(false)} />}
+      {asking && (
+        <TeacherQuestion
+          onAllowed={() => answer(true)}
+          onRefused={() => answer(false)}
+          onClose={() => setAsking(false)}
+        />
+      )}
       {props.children}
     </form>
   );

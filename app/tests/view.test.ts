@@ -74,6 +74,8 @@ describe("the job state from Rust", () => {
     expect(stepOf(stopped, "transcribe")?.detail).toBe("Finding speech");
     const noSpeech = viewAt("transcribe", "done", { kind: "findingSpeech" });
     expect(stepOf(noSpeech, "transcribe")).toEqual({ id: "transcribe", state: "done" });
+    const failed = viewAt("transcribe", "failed", { kind: "findingSpeech" });
+    expect(stepOf(failed, "transcribe")).toEqual({ id: "transcribe", state: "failed" });
   });
 
   it("shows the downloaded size when the total is unknown, and clamps the bar", () => {

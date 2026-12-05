@@ -15,14 +15,17 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - If transcribing on the graphics chip fails, Lectern transcribes once more on the processor alone instead of stopping.
 - A recording is accepted only as a file type the bundled ffmpeg reads (such as mp4, mkv, mp3 or wav). Any other is refused as "This recording cannot be downloaded".
 - Long transcript names are shortened to 200 bytes, instead of 120 characters.
+- The question "Does your teacher allow downloads?" can be closed with Escape or its close button: nothing starts, no answer is kept, and pressing Transcribe asks again.
 - On Windows, transcription on the processor uses every core (one thread per core) instead of at most 4, so a 6 or 8 core laptop without a usable graphics chip transcribes faster. Accuracy and the speech model are unchanged.
 - A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
-- While transcribing, the step says "Finding speech" until the first percent arrives, instead of showing nothing for the first minutes of a long lecture. The minutes left are counted from that first percent, so the first guess is no longer far too long.
+- A licence key works on up to 3 computers, Mac or Windows in any mix, as before. The licence texts now say computer instead of Mac (Your computers in Settings, Licence), and on Windows they name Windows Credential Manager instead of the Keychain.
+- While transcribing, the step says "Finding speech" until the first percent arrives, instead of showing nothing for the first minutes of a long lecture.
 
 ### Removed
 - Dropping a `cookies.txt` on the window, its guide and the "Delete a dropped cookies.txt after use" setting. Logging in inside Lectern replaces it; most students could not export a `cookies.txt` anyway.
 
 ### Fixed
+- The time left while transcribing is measured from the first percent on. Before, it also counted the quiet start (loading the model and finding the speech), so a fast graphics chip could say "About 32 min left" and finish in 3. Until there is enough to go on, the line says "Working out the time left".
 - On Windows, looking for a login no longer stops at a browser Lectern cannot read there (such as Arc before this release), which made every lecture fail: that browser is skipped.
 
 ### Security

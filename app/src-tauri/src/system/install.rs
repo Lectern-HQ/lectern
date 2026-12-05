@@ -253,8 +253,9 @@ pub struct Reporter<F: FnMut(Progress)> {
     total: u64,
     /// The last step sent, if any.
     last: Option<u64>,
-    /// The time left, counted from the first report: an earlier download's bytes took no
-    /// time now.
+    /// The bytes present at the first report: an earlier download's, which took no time now.
+    first: Option<u64>,
+    /// Where this download was at its first report, for the time left.
     clock: TimeLeft,
     /// Where progress goes.
     send: F,
@@ -266,6 +267,7 @@ impl<F: FnMut(Progress)> Reporter<F> {
         Self {
             total,
             last: None,
+            first: None,
             clock: TimeLeft::default(),
             send,
         }
@@ -276,7 +278,8 @@ impl<F: FnMut(Progress)> Reporter<F> {
         let step = done * STEPS / self.total.max(1);
         if self.last != Some(step) {
             self.last = Some(step);
-            let share = done as f64 / self.total.max(1) as f64;
+            let first = *self.first.get_or_insert(done);
+            let share = share_since(first, done, self.total);
             (self.send)(Progress {
                 done,
                 total: self.total,
@@ -284,6 +287,15 @@ impl<F: FnMut(Progress)> Reporter<F> {
             });
         }
     }
+}
+
+/// The share of what was left at the start (`first` of `total` bytes) that is done now.
+fn share_since(first: u64, done: u64, total: u64) -> f64 {
+    let left = total.saturating_sub(first);
+    if left == 0 {
+        return 1.0;
+    }
+    done.saturating_sub(first) as f64 / left as f64
 }
 
 #[cfg(test)]
@@ -599,6 +611,13 @@ mod tests {
             serde_json::to_value(sent[0]).unwrap(),
             serde_json::json!({"done": 4, "total": 10, "minutesLeft": null})
         );
+    }
+
+    #[test]
+    fn the_time_left_counts_only_what_this_download_fetched() {
+        assert_eq!(share_since(400, 700, 1_000), 0.5);
+        assert_eq!(share_since(0, 250, 1_000), 0.25);
+        assert_eq!(share_since(1_000, 1_000, 1_000), 1.0);
     }
 
     #[test]

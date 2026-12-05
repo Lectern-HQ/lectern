@@ -65,12 +65,19 @@ describe("transcribing a lecture", () => {
 
   it("shows the whole job's progress, and how long is left once Rust can tell", async () => {
     await startTranscribing();
+    send(viewAt("download", "running", { kind: "progress", done: 233e6, total: 466e6 }));
+    expect(screen.queryByText(/time left|min left/)).toBeNull();
+
+    send(viewAt("transcribe", "running"));
+    expect(screen.getByText("Working out the time left")).toBeTruthy();
     send(viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1 }));
     expect(screen.getByRole("progressbar", { name: "Overall progress" })).toBeTruthy();
     expect(screen.queryByText(/min left/)).toBeNull();
+    expect(screen.getByText("Working out the time left")).toBeTruthy();
 
     send(viewAt("transcribe", "running", { kind: "progress", done: 0.62, total: 1, minutesLeft: 2 }));
     expect(screen.getByText("About 2 min left")).toBeTruthy();
+    expect(screen.queryByText("Working out the time left")).toBeNull();
   });
 
   it("shows where the transcript was saved when the job is done", async () => {

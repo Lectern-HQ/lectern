@@ -51,7 +51,7 @@ function NoKey({ view, licence, onSeePlans }: Props & { view: LicenceView }) {
   );
 }
 
-/** With a key: its plan and the Macs it is active on; after it ended, See plans and a field
+/** With a key: its plan and the computers it is active on; after it ended, See plans and a field
  *  for a new key. */
 function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceView; plan: PlanView }) {
   const [entering, setEntering] = useState(false);

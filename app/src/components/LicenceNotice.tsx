@@ -4,7 +4,7 @@ import { Banner } from "./Banner";
 
 /** On the main screen when Rust sends a notice: near the end of a plan, the
  *  plan was not renewed, it needs support to renew, or the app needs to go online once; at
- *  start, this Mac could not be activated because the key is on all its Macs or was revoked.
+ *  start, this computer could not be activated because the key is on all its computers or was revoked.
  *  It blocks nothing and can be dismissed. */
 export function LicenceNotice({ licence }: { licence: Licence }) {
   const words = licence.licence && noticeWords(licence.licence);

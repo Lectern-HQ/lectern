@@ -79,9 +79,9 @@ function stepOf({ id, state, measure, tookSeconds }: StepView): Step {
     case "break":
       return { id, state, progress: 1, detail: breakDetail(measure.minutes) };
     case "findingSpeech":
-      // No bar: whisper.cpp tells nothing while it looks for the speech. A recording with no
-      // speech finishes without a percent, and then "Finding speech" would be wrong.
-      return state === "done" ? { id, state } : { id, state, detail: "Finding speech" };
+      // No bar: whisper.cpp tells nothing while it looks for the speech. Only while it runs or
+      // was stopped there: a step that finished (no speech) or failed says nothing more.
+      return state === "running" || state === "cancelled" ? { id, state, detail: "Finding speech" } : { id, state };
     case "waitingForLogin":
       return {
         id,

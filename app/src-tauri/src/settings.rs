@@ -38,11 +38,11 @@ const LICENCE_RECORD: &str = "licenceRecord";
 const WRITE_CHECK: &str = ".lectern-write-check";
 /// Why a folder of another account is refused as the output folder.
 const ANOTHER_ACCOUNTS: &str =
-    "this folder belongs to another account on this Mac: choose a folder of your own";
+    "this folder belongs to another account on this computer: choose a folder of your own";
 /// Why a folder every account may write in is refused as the output folder.
 #[cfg(unix)]
 const SHARED: &str =
-    "every account on this Mac can change this folder: choose a folder of your own";
+    "every account on this computer can change this folder: choose a folder of your own";
 /// The mode bit that lets every account write in a folder.
 #[cfg(unix)]
 const EVERYONE_WRITES: u32 = 0o002;
