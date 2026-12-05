@@ -49,6 +49,11 @@ impl<F: Sink> Events<F> {
         self.change(|view| view.measure(step, measure));
     }
 
+    /// Reports that the transcription is finding the speech, before its first share.
+    pub fn finding_speech(&mut self) {
+        self.change(|view| view.measure(StepId::Transcribe, Measure::FindingSpeech));
+    }
+
     /// Reports the transcription's `share` (0 to 1) and, once it can be told, the minutes
     /// left.
     pub fn transcribing(&mut self, share: f64, minutes_left: Option<u32>) {
@@ -230,6 +235,12 @@ mod tests {
             events.done(step);
         }
         events.started(StepId::Transcribe);
+        events.finding_speech();
+        let finding = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
+        assert_eq!(
+            finding["steps"][4]["measure"],
+            serde_json::json!({"kind": "findingSpeech"})
+        );
         events.transcribing(0.62, Some(2));
         let last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         assert_eq!(

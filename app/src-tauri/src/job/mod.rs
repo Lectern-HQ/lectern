@@ -345,6 +345,7 @@ fn transcribe<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Vec<Segment>, JobFailure> {
     events.started(StepId::Transcribe);
+    events.finding_speech();
     let mut progress = events.clone();
     let mut time_left = TimeLeft::default();
     let heard = Audio {
@@ -831,6 +832,7 @@ mod tests {
                     "silence:break",
                     "silence:done",
                     "transcribe:running",
+                    "transcribe:findingSpeech",
                     "transcribe:progress",
                     "transcribe:done",
                     "save:running",

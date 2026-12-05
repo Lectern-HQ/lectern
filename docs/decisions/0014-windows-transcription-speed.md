@@ -77,7 +77,13 @@ left out.
   on, one job per model and thread count. On the private repository's runner it takes about an
   hour per minute of speech, because of the voice detection above.
 - whisper.cpp's voice detection always uses 4 threads. On fewer than 4 logical processors it
-  stalls before any progress shows. Fixing that needs a newer whisper.cpp or a patch, so it is a
-  follow-up.
-- Whether the percent now shows on Luca's i9 is still to be checked on the next Windows build:
-  note when the first percent appears.
+  stalls before any progress shows. A newer whisper.cpp does not help: the latest commit checked
+  (1978877, 1 December 2026) still starts the voice detection with
+  `whisper_vad_default_context_params()`, 4 threads, and `whisper-cli` has no option for it.
+  Only a patch would (in `whisper_vad()`, `vad_ctx_params.n_threads = params.n_threads;`), so it
+  is a follow-up.
+- On Luca's i9 with Vulkan (#360) the percent showed after about 2 of the 5 minutes, the
+  processor at about 30% and the graphics chip idle: the voice detection again. The Transcribing
+  step now says "Finding speech" until the first percent, and since #361 the minutes left are
+  counted from that first percent (`system/time_left.rs`), so the silent minutes do not inflate
+  the first guess.

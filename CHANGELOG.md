@@ -19,6 +19,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - On Windows, transcription on the processor uses every core (one thread per core) instead of at most 4, so a 6 or 8 core laptop without a usable graphics chip transcribes faster. Accuracy and the speech model are unchanged.
 - A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
 - A licence key works on up to 3 computers, Mac or Windows in any mix, as before. The licence texts now say computer instead of Mac (Your computers in Settings, Licence), and on Windows they name Windows Credential Manager instead of the Keychain.
+- While transcribing, the step says "Finding speech" until the first percent arrives, instead of showing nothing for the first minutes of a long lecture.
 
 ### Removed
 - Dropping a `cookies.txt` on the window, its guide and the "Delete a dropped cookies.txt after use" setting. Logging in inside Lectern replaces it; most students could not export a `cookies.txt` anyway.

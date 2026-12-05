@@ -34,6 +34,7 @@ export type Measure =
   | { kind: "progress"; done: number; total: number | null; minutesLeft?: number }
   | { kind: "break"; minutes: number | null }
   | LoginMeasure
+  | { kind: "findingSpeech" }
   | { kind: "waitingForLogin"; browser: string; seconds: number };
 
 /** One step as Rust sends it. */
@@ -77,6 +78,10 @@ function stepOf({ id, state, measure, tookSeconds }: StepView): Step {
       return { id, state, detail: loginDetail(measure) };
     case "break":
       return { id, state, progress: 1, detail: breakDetail(measure.minutes) };
+    case "findingSpeech":
+      // No bar: whisper.cpp tells nothing while it looks for the speech. Only while it runs or
+      // was stopped there: a step that finished (no speech) or failed says nothing more.
+      return state === "running" || state === "cancelled" ? { id, state, detail: "Finding speech" } : { id, state };
     case "waitingForLogin":
       return {
         id,
