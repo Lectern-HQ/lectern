@@ -59,11 +59,12 @@ pub struct UpdateFailure {
 }
 
 impl UpdateFailure {
-    /// A failure with `problem`, described by `detail`.
+    /// A failure with `problem`, described by `detail` with its links shortened: an archive's
+    /// download can be redirected to a signed link.
     pub fn new(problem: UpdateProblem, detail: impl std::fmt::Display) -> Self {
         Self {
             problem,
-            detail: detail.to_string(),
+            detail: crate::system::process::shorten_links(&detail.to_string()),
         }
     }
 
@@ -202,6 +203,9 @@ mod tests {
         assert_eq!(problem(Error::ReleaseNotFound), UpdateProblem::Other);
         let status = Error::Network("Download request failed with status: 404".into());
         assert_eq!(problem(status), UpdateProblem::Other);
+        let signed = Error::Network("failed: https://cdn.example/a.tar.gz?sig=secret".into());
+        let detail = UpdateFailure::from(signed).detail;
+        assert!(!detail.contains("secret"), "{detail}");
         let failure = UpdateFailure::from(Error::ReleaseNotFound);
         assert!(
             failure.detail.contains("release JSON"),

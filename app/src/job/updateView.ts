@@ -21,7 +21,7 @@ export interface UpdateView {
 }
 
 /** The website's download section, as the words name it. */
-const SITE = "lecternstudy.com";
+export const SITE = "lecternstudy.com";
 
 /** What to do about `problem`, in a sentence or two (#340). */
 export function problemAdvice(problem: UpdateProblem): string {
