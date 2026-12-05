@@ -32,8 +32,8 @@ test("asks to go online once when renewing could not reach the licence service",
 test("says how to free a Mac when the saved key could not be activated at start", async ({ page }) => {
   await openApp(page, { licence_status: { ...NO_PLAN, plan: plan({ plan: "semester" }), notice: "tooManyMacs" } });
   const main = page.getByRole("main");
-  await expect(main.getByText("This Mac is not counted for your key")).toBeVisible();
-  await expect(main.getByText(/free one on Your Macs in Settings, Licence/)).toBeVisible();
+  await expect(main.getByText("This computer is not counted for your key")).toBeVisible();
+  await expect(main.getByText(/free one on Your computers in Settings, Licence/)).toBeVisible();
   await expectNothingCutOff(page);
 });
 

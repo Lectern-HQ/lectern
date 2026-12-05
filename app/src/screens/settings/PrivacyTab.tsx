@@ -1,7 +1,7 @@
 import type { BrowserChoice } from "../../api/tauri";
 import { chosenBrowser } from "../../job/browsers";
 import { APP_NAME } from "../../job/messages";
-import { computerName, onWindows } from "../../job/platform";
+import { onWindows } from "../../job/platform";
 import { SavedHere } from "./SavedHere";
 
 /** Props of {@link PrivacyTab}. */
@@ -36,7 +36,7 @@ export function PrivacyTab({ choice }: Props) {
             "Your passwords.",
             "Your logins, to anyone but the lecture's own site.",
             "The recording, the audio or the transcript.",
-            "Anything about you, apart from your key's licence id: sent with this Mac's random id once when you enter the key or say Activate for a key the website opened in Lectern (or, for a key saved before Lectern activated keys, once when it next opens) and when you remove it, and alone to renew your plan. Only Your Macs, on the Licence tab, sends the key itself, which holds your email, to list and free your Macs; the licence service keeps nothing of it.",
+            "Anything about you, apart from your key's licence id: sent with this computer's random id once when you enter the key or say Activate for a key the website opened in Lectern (or, for a key saved before Lectern activated keys, once when it next opens) and when you remove it, and alone to renew your plan. Only Your computers, on the Licence tab, sends the key itself, which holds your email, to list and free your computers; the licence service keeps nothing of it.",
           ]}
         />
       </div>
@@ -53,7 +53,7 @@ const INSIDE = `When ${APP_NAME} does not or cannot read your browser's login, t
  *  macOS, Windows Credential Manager on Windows (`licence/vault.rs`). */
 function licenceRecordLine(): string {
   const kept = onWindows() ? "in Windows Credential Manager for your account" : "in your Keychain";
-  return `How many free lectures you used, the latest date it saw and a random id for this ${computerName()}, kept ${kept}.`;
+  return `How many free lectures you used, the latest date it saw and a random id for this computer, kept ${kept}.`;
 }
 
 /** One titled list on the Privacy tab. */
