@@ -28,9 +28,6 @@ artifact=lectern-macos-universal
 # the release's tag and link).
 app=$bundle/macos/Lectern.app
 dmg=$bundle/dmg/Lectern_mac_universal.dmg
-# How long to wait for a run started here to show up: tries, seconds apart.
-run_tries=60
-run_seconds=5
 # Removed from the environment of npm and of the signing of the app: no step but the update's
 # signing may see the update key, nor Apple's credentials.
 build_hidden=(APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
@@ -40,6 +37,8 @@ hide=()
 for name in $build_hidden; do hide+=(-u $name); done
 
 fail() { print -u2 "release: $1"; exit 1; }
+
+source $root/scripts/github-run.sh
 
 # The Developer ID Application identity: LECTERN_SIGN_IDENTITY, or the only one installed.
 identity() {
@@ -64,34 +63,6 @@ requirement() {
   print -r -- "identifier \"$id\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$1\""
 }
 
-# The id of the newest successful run of the workflow for commit $1, or nothing.
-successful_run() {
-  gh run list -R $app_repo --workflow $workflow --commit $1 --status success --limit 1 \
-    --json databaseId --jq '.[0].databaseId // ""'
-}
-
-# The id of the newest run of the workflow started by hand for commit $1, or 0.
-newest_run() {
-  gh run list -R $app_repo --workflow $workflow --commit $1 --event workflow_dispatch --limit 1 \
-    --json databaseId --jq '.[0].databaseId // 0'
-}
-
-# Starts the workflow on branch $2 for identity $3 and waits until its run for commit $1 ends,
-# which sets run_id. Fails if the run does not start or fails.
-start_run() {
-  local before=$(newest_run $1)
-  gh workflow run $workflow -R $app_repo --ref $2 -f identity=$3
-  repeat $run_tries; do
-    run_id=$(newest_run $1)
-    (( run_id != before )) && break
-    sleep $run_seconds
-  done
-  (( run_id != before )) || fail "no run of $workflow started for $1"
-  print "Building on GitHub: https://github.com/$app_repo/actions/runs/$run_id"
-  gh run watch $run_id -R $app_repo --exit-status >/dev/null ||
-    fail "run $run_id failed: gh run view $run_id -R $app_repo --log-failed"
-}
-
 # Takes the app and its DMG from the workflow's successful run for the commit checked out,
 # starting one for identity $1 if there is none, into bundle/macos and bundle/dmg/unsigned.dmg.
 # Refuses a run of another commit, and an app not built with identity $1 (it would refuse
@@ -100,8 +71,8 @@ fetch_app() {
   [[ -z $(git -C $root status --porcelain) ]] || fail "$root has changes not committed"
   local commit=$(git -C $root rev-parse HEAD) branch=$(git -C $root branch --show-current)
   [[ -n $branch ]] || fail "$root is on no branch: switch to the branch to release"
-  run_id=$(successful_run $commit)
-  [[ -n $run_id ]] || start_run $commit $branch $1
+  run_id=$(successful_run $workflow $commit)
+  [[ -n $run_id ]] || start_run $workflow $commit $branch -f identity=$1
   local built=$(gh run view $run_id -R $app_repo --json headSha --jq .headSha)
   [[ $built == $commit ]] || fail "run $run_id built $built, not $commit"
   local download=$(mktemp -d)

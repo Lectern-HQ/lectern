@@ -10,9 +10,8 @@
 // scripts/latest-json.test.mjs.
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
-import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { notesFor, PLATFORMS } from "./release-version.mjs";
+import { checkSigned, nextTo, notesFor, PLATFORMS } from "./release-version.mjs";
 
 /** How to run this script. */
 const USAGE = "usage: latest-json.mjs <version> <archive url> <archive .sig file> <CHANGELOG.md> <DMG>";
@@ -23,30 +22,11 @@ function fail(message) {
   process.exit(1);
 }
 
-/**
- * The version a `.sig` file (base64, as `tauri signer sign` writes it) is bound to: the
- * `version:` field of its trusted comment, which the signature covers. Undefined if it has none.
- */
-function signedVersion(signature) {
-  const prefix = "trusted comment: ";
-  const comment = Buffer.from(signature, "base64")
-    .toString("utf8")
-    .split("\n")
-    .find((line) => line.startsWith(prefix));
-  const field = comment?.slice(prefix.length).split("\t").find((f) => f.startsWith("version:"));
-  return field?.slice("version:".length);
-}
-
 /** The SHA-256 of the file at `path`, in lower-case hex, read as a stream. */
 async function sha256Of(path) {
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);
   return hash.digest("hex");
-}
-
-/** The DMG's link: its file name next to the archive at `archiveUrl`, in the same release. */
-function dmgUrlNextTo(archiveUrl, dmgPath) {
-  return new URL(encodeURIComponent(basename(dmgPath)), archiveUrl).href;
 }
 
 /** The SHA-256 of the DMG at `path`; stops with its path if it is missing, not a file, or cannot be read. */
@@ -67,14 +47,16 @@ if (!version || !url || !signatureFile || !changelogFile || !dmgFile) {
   process.exit(1);
 }
 const signature = readFileSync(signatureFile, "utf8").trim();
-const signed = signedVersion(signature);
-// The app (requireSignedVersion) refuses an update whose signature names another version or none.
-if (signed !== version) fail(`the archive is signed for ${signed ?? "no version"}, not ${version}: sign it with --app-version ${version}`);
+try {
+  checkSigned(signature, version, "the archive");
+} catch (error) {
+  fail(error.message);
+}
 const notes = notesFor(version, readFileSync(changelogFile, "utf8"));
 if (!notes) console.error(`latest-json: CHANGELOG.md has no section for ${version}; the notes are empty`);
 // The one universal archive and DMG, offered to every platform: installed apps up to 0.4.1
 // look up darwin-aarch64 only, and the website reads its dmg_url and dmg_sha256.
-const platform = { url, signature, dmg_sha256: await dmgSha256(dmgFile), dmg_url: dmgUrlNextTo(url, dmgFile) };
+const platform = { url, signature, dmg_sha256: await dmgSha256(dmgFile), dmg_url: nextTo(url, dmgFile) };
 const feed = {
   version,
   notes,

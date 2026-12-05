@@ -6,7 +6,9 @@
 # temporary worktree and checked with scripts/check.sh), merges dev into main, tags it,
 # deploys the licence service (../licence-worker, or LECTERN_SERVICE_DIR), makes the DMG with
 # scripts/release-macos.sh (the universal app built on GitHub for main's commit, signed and
-# notarized here) and puts a copy of it, flagged as downloaded, in a temporary folder.
+# notarized here), takes the Windows installer and its update signature from the Windows build
+# of the same commit, adds it to latest.json, and puts a copy of the DMG, flagged as downloaded,
+# in a temporary folder.
 # publish runs scripts/publish-update.sh, which checks that the website (../Lectern_web, or
 # LECTERN_SITE_DIR) is clean and on main and pulls it before it changes anything, then checks
 # the live feed. Run again after a failure, each step already done is skipped. The steps are
@@ -18,6 +20,9 @@ app_repo=${LECTERN_APP_REPO:-Lectern-HQ/lectern}
 service_dir=${LECTERN_SERVICE_DIR:-$root/../licence-worker}
 service_url=https://licence.lecternstudy.com
 versions=$root/scripts/release-version.mjs
+# The workflow that builds the Windows installer and signs it for updates, and its artifact.
+windows_workflow=windows-build.yml
+windows_artifact=lectern-windows-installer
 # The main checkout's build folder, shared by the checks in the temporary worktree.
 target=$root/app/src-tauri/target
 # The files the version pull request changes, relative to the checkout.
@@ -27,14 +32,16 @@ usage="usage: zsh scripts/release.sh prepare X.Y.Z [--no-service]
        zsh scripts/release.sh publish X.Y.Z
 
 prepare  sets the version in a pull request into dev, merges dev into main, tags vX.Y.Z,
-         deploys the licence service (not with --no-service), builds the DMG and makes a
-         copy of it to open as a tester would.
-publish  publishes the DMG and the update with scripts/publish-update.sh (which checks and
-         pulls the website first), then checks the live feed.
+         deploys the licence service (not with --no-service), builds the DMG, takes the
+         Windows installer from GitHub and makes a copy of the DMG to open as a tester would.
+publish  publishes the DMG, the Windows installer and the update with scripts/publish-update.sh
+         (which checks and pulls the website first), then checks the live feed.
 Run again after a failure, each command skips the steps already done."
 
 # Prints $1 as the reason the script stops, and stops it.
 fail() { print -u2 "release: $1"; exit 1; }
+
+source $root/scripts/github-run.sh
 
 # Prints the step about to run.
 step() { print "\n==> $1"; }
@@ -184,6 +191,35 @@ build_dmg() {
   built $1 || fail "scripts/release-macos.sh wrote no feed for this DMG: is the update key there?"
 }
 
+# Whether the Windows installer of version $1 is taken and in latest.json: the feed offers it
+# with the signature taken with it.
+windows_built() {
+  [[ -f $exe && -f $exe.sig && -f $feed ]] && node $versions windows $feed $1 $exe.sig >/dev/null 2>&1
+}
+
+# Step 7, Windows: takes the installer and its update signature from the successful Windows
+# build of main's commit, the one the DMG is built from, starting one on main if there is none,
+# and adds them to latest.json as windows-x86_64, next to the Mac archive. Skipped once the
+# feed offers them.
+take_windows() {
+  step "Taking the Windows installer from $windows_workflow"
+  if windows_built $1; then print "${exe:t} and its feed entry are built: skipped."; return; fi
+  local commit=$(git -C $root rev-parse HEAD) download=$(mktemp -d)
+  run_id=$(successful_run $windows_workflow $commit)
+  [[ -n $run_id ]] || start_run $windows_workflow $commit main
+  gh run download $run_id -R $app_repo -n $windows_artifact -D $download ||
+    fail "could not download $windows_artifact from run $run_id"
+  [[ -f $download/${exe:t} && -f $download/${exe:t}.sig ]] ||
+    fail "run $run_id has no ${exe:t} with its .sig (a bench run, or no update key?): start a build:
+  gh workflow run $windows_workflow -R $app_repo --ref main"
+  mkdir -p ${exe:h}
+  mv $download/${exe:t} $download/${exe:t}.sig ${exe:h}/
+  rmdir $download
+  # Written beside latest.json and moved over it once complete, as release-macos.sh does.
+  node $versions add-windows $feed $1 $exe $exe.sig >$feed.new || { rm -f $feed.new; exit 1; }
+  mv $feed.new $feed
+}
+
 # Step 8, for the tester: copies the DMG to a temporary folder with the quarantine flag a
 # download from the browser gets, then prints what to check with it and the publish command.
 tester_copy() {
@@ -193,29 +229,42 @@ tester_copy() {
   xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" $copy
   print "Copy, flagged as downloaded: $copy
 SHA-256: $(sha256_of $dmg)
+Windows installer: $exe
 
 With this copy:
   1. Open it, drag Lectern to Applications and open it: no warning.
   2. Check what changed in $1 (CHANGELOG.md).
   3. Transcribe one lecture with the installed app.
+On a PC, with the Windows installer (unsigned: More info, then Run anyway):
+  4. Install it and open Lectern.
+  5. Transcribe one lecture with it.
 Then publish:
   zsh scripts/release.sh publish $1"
 }
 
-# Checks the feed the app reads: it names version $1 and the DMG built here, and the DMG
-# answers at its link. The query only skips GitHub's cache for this check.
+# Fails unless the file $1 (a DMG or an installer) answers 200 at the link $2.
+check_answers() {
+  local code=$(curl -s -o /dev/null -IL -w '%{http_code}' $2)
+  [[ $code == 200 ]] || fail "the $1 at $2 answered $code, not 200"
+}
+
+# Checks the feed the app reads: it names version $1, the DMG built here and the Windows
+# installer taken, and both answer at their links. The query only skips GitHub's cache for
+# this check.
 check_live() {
   local feed_url=$(node -p "require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]")
-  local live=$(mktemp) url code
+  local live=$(mktemp) url windows_url
   curl -sf "$feed_url?check=$RANDOM$RANDOM" >$live || fail "could not read $feed_url"
   url=$(node $versions feed $live $1 $(sha256_of $dmg)) || fail "$feed_url does not announce this DMG"
+  windows_url=$(node $versions windows $live $1 $exe.sig) || fail "$feed_url does not announce this Windows installer"
   rm $live
-  code=$(curl -s -o /dev/null -IL -w '%{http_code}' $url)
-  [[ $code == 200 ]] || fail "the DMG at $url answered $code, not 200"
+  check_answers DMG $url
+  check_answers "Windows installer" $windows_url
   print "\nLectern $1 is published.
 Feed: $feed_url
 DMG: $url
-SHA-256: $(sha256_of $dmg)"
+SHA-256: $(sha256_of $dmg)
+Windows: $windows_url"
 }
 
 # Every step of prepare for version $1, in order.
@@ -227,15 +276,18 @@ prepare() {
   tag_main $1
   deploy_service
   build_dmg $1
+  take_windows $1
   tester_copy $1
 }
 
 # Every step of publish for version $1, in order. The website is checked (clean, on main)
 # and pulled by scripts/publish-update.sh, before it changes anything.
 publish() {
-  step "Checking that v$1 is tagged and its DMG built"
+  step "Checking that v$1 is tagged, its DMG built and its Windows installer taken"
   has_tag $1 || fail "v$1 is not on origin: run zsh scripts/release.sh prepare $1 first"
-  [[ -f $dmg ]] || fail "$dmg is missing: run zsh scripts/release.sh prepare $1 first"
+  for file in $dmg $exe $exe.sig; do
+    [[ -f $file ]] || fail "$file is missing: run zsh scripts/release.sh prepare $1 first"
+  done
   step "Publishing with scripts/publish-update.sh"
   zsh $root/scripts/publish-update.sh $1
   step "Checking the live feed"
@@ -255,6 +307,7 @@ version=$args[2]
 node $versions compare $version 0.0.0 >/dev/null || exit 1
 dmg=$bundle/dmg/Lectern_mac_universal.dmg
 feed=$bundle/updates/latest.json
+exe=$bundle/updates/Lectern_windows_setup.exe
 case $args[1] in
   prepare) prepare $version ;;
   publish) [[ -z $no_service ]] || fail "--no-service is only for prepare"; publish $version ;;

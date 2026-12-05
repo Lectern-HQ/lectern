@@ -8,6 +8,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Lectern now runs on Intel Macs too, more slowly: transcribing a lecture takes much longer there than on Apple Silicon. One app, for both kinds of Mac, with macOS 13 or later.
 - On Windows, Chrome, Edge and the other Chromium browsers keep their cookies locked to themselves, so Lectern does not read them: you log in to the lecture site once in a window inside Lectern, and the job uses that login. On a Mac the same window is the fallback when the browser cannot be read.
 - Opera GX can be chosen as your browser, on a Mac and on Windows, and so can Arc and Dia on Windows.
+- Lectern for Windows (64-bit), as `Lectern_windows_setup.exe` next to the Mac download. It updates itself like the Mac app: Settings finds a newer version and installs it. The installer is not signed for Windows yet, so Windows asks before opening it (More info, then Run anyway).
 
 ### Changed
 - When Lectern cannot read your browser's login on a Mac (the Keychain was refused, Safari needs Full Disk Access, the browser is open or not supported, or no login was found), it offers to log in to the lecture site once in a window inside Lectern, instead of a `cookies.txt`. Lectern still reads the browser first, as before.

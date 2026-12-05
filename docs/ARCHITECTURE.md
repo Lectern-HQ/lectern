@@ -176,4 +176,4 @@ Homebrew's Rust has no x86_64 standard library, so the universal app is built on
 
 ## Building on Windows
 
-There is no Windows release yet (no signing, no update feed). `app/sidecars/build.mjs` builds the Windows x64 tools (`windows` blocks in `tools.json`), and `.github/workflows/windows-build.yml` (started by hand) builds the unsigned NSIS installer, kept as `Lectern_windows_setup.exe`. [docs/RELEASING.md](RELEASING.md#windows-test-build) has the steps.
+From 0.4.2 each release has a Windows installer too, not signed with Authenticode yet (#59). `app/sidecars/build.mjs` builds the Windows x64 tools (`windows` blocks in `tools.json`), and `.github/workflows/windows-build.yml` (started by hand, or by `scripts/release.sh`) builds the NSIS installer, kept as `Lectern_windows_setup.exe`, and signs it for the updater with the update key from the repository's secrets; `scripts/release.sh` adds it to the feed as `windows-x86_64`. [docs/RELEASING.md](RELEASING.md#windows-build) has the steps.

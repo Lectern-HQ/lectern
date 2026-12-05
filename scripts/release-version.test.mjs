@@ -10,12 +10,17 @@ import assert from "node:assert/strict";
 import {
   bump,
   checkFeed,
+  checkWindows,
   compareVersions,
   main,
   notesFor,
   releaseChangelog,
   setCargoVersion,
   setJsonVersion,
+  signedVersion,
+  testBuild,
+  testFeed,
+  withWindows,
 } from "./release-version.mjs";
 
 /** The script under test. */
@@ -32,6 +37,17 @@ function feedOf(fields) {
   const platform = { url: ARCHIVE, ...fields };
   return { version: "0.4.2", platforms: { "darwin-aarch64": platform, "darwin-x86_64": platform } };
 }
+/** A `.sig` file's content as `tauri signer sign` writes it (base64 of the minisign text),
+ *  with `fields` after the file name in its trusted comment. */
+function signatureWith(fields) {
+  const text = `untrusted comment: signature from tauri secret key\nRUQ=\ntrusted comment: timestamp:1\tfile:Lectern_windows_setup.exe${fields}\nAA==\n`;
+  return Buffer.from(text).toString("base64");
+}
+/** The Windows installer's signature, bound to 0.4.2 as `--app-version 0.4.2` makes it. */
+const WINDOWS_SIG = signatureWith("\tversion:0.4.2");
+/** The installer's path where release.sh keeps it, and its link next to ARCHIVE. */
+const INSTALLER = "/bundle/updates/Lectern_windows_setup.exe";
+const INSTALLER_URL = "https://example.com/v0.4.2/Lectern_windows_setup.exe";
 /** Where the compare links point. */
 const BASE = "https://github.com/Lectern-HQ/lectern";
 
@@ -185,6 +201,70 @@ test("checkFeed refuses another version, another DMG or no link", () => {
   assert.throws(() => checkFeed(feedOf({ dmg_sha256: SHA }), "0.4.2", SHA), /no dmg_url/);
 });
 
+test("signedVersion reads the version a signature is bound to, or none", () => {
+  assert.equal(signedVersion(WINDOWS_SIG), "0.4.2");
+  assert.equal(signedVersion(signatureWith("")), undefined);
+  assert.equal(signedVersion(""), undefined);
+});
+
+test("withWindows adds the installer next to the Mac archive, keeping the Mac entries", () => {
+  const mac = feedOf({ dmg_sha256: SHA, dmg_url: "u" });
+  const feed = withWindows(mac, "0.4.2", INSTALLER, WINDOWS_SIG);
+  assert.deepEqual(feed.platforms["windows-x86_64"], { url: INSTALLER_URL, signature: WINDOWS_SIG });
+  assert.deepEqual({ ...feed.platforms, "windows-x86_64": undefined }, { ...mac.platforms, "windows-x86_64": undefined });
+  assert.equal(mac.platforms["windows-x86_64"], undefined, "the feed given is not changed");
+  assert.equal(checkFeed(feed, "0.4.2", SHA), "u", "the Mac checks still pass");
+});
+
+test("withWindows refuses a signature for another version or none, another feed version and no Mac archive", () => {
+  const mac = feedOf({ dmg_sha256: SHA, dmg_url: "u" });
+  assert.throws(() => withWindows(mac, "0.4.2", INSTALLER, signatureWith("\tversion:0.4.1")), /Windows installer is signed for 0\.4\.1, not 0\.4\.2: sign it with --app-version 0\.4\.2/);
+  assert.throws(() => withWindows(mac, "0.4.2", INSTALLER, signatureWith("")), /signed for no version/);
+  assert.throws(() => withWindows({ ...mac, version: "0.4.1" }, "0.4.2", INSTALLER, WINDOWS_SIG), /names 0\.4\.1, not 0\.4\.2/);
+  assert.throws(() => withWindows({ version: "0.4.2" }, "0.4.2", INSTALLER, WINDOWS_SIG), /no Mac archive/);
+});
+
+test("checkWindows gives the installer's link, and refuses a feed without it or with another signature", () => {
+  const feed = withWindows(feedOf({}), "0.4.2", INSTALLER, WINDOWS_SIG);
+  assert.equal(checkWindows(feed, "0.4.2", WINDOWS_SIG), INSTALLER_URL);
+  assert.throws(() => checkWindows(feedOf({}), "0.4.2", WINDOWS_SIG), /does not offer this Windows installer as windows-x86_64/);
+  assert.throws(() => checkWindows(feed, "0.4.2", signatureWith("\tversion:0.4.2\tx")), /does not offer this Windows installer/);
+  assert.throws(() => checkWindows(feed, "0.4.3", WINDOWS_SIG), /names 0\.4\.2, not 0\.4\.3/);
+});
+
+/** tauri.conf.json as the app's, reduced to what an update test build changes. */
+const CONFIG = { version: "0.4.2", plugins: { updater: { pubkey: "k", endpoints: ["https://example.com/updates/latest.json"] } } };
+/** The test feed an update test build checks. */
+const TEST_FEED = "https://example.com/updates/test/latest.json";
+
+test("testBuild points the updater at the test feed and, with a version, builds as it", () => {
+  const a = testBuild(CONFIG, TEST_FEED);
+  assert.deepEqual(a, { version: "0.4.2", plugins: { updater: { pubkey: "k", endpoints: [TEST_FEED] } } });
+  assert.equal(testBuild(CONFIG, TEST_FEED, "0.4.3-test.1").version, "0.4.3-test.1");
+  assert.deepEqual(CONFIG.plugins.updater.endpoints, ["https://example.com/updates/latest.json"], "the config given is not changed");
+});
+
+test("testBuild refuses the live feed, a link that is not https, a release version and one not newer", () => {
+  assert.throws(() => testBuild(CONFIG, CONFIG.plugins.updater.endpoints[0]), /is the live feed/);
+  assert.throws(() => testBuild(CONFIG, "http://example.com/t.json"), /not an https link/);
+  assert.throws(() => testBuild(CONFIG, "feed"), /not an https link/);
+  assert.throws(() => testBuild(CONFIG, TEST_FEED, "0.4.3"), /not a test version X\.Y\.Z-<label>/);
+  assert.throws(() => testBuild(CONFIG, TEST_FEED, "0.4.2-test.1"), /is not newer than 0\.4\.2/);
+  assert.throws(() => testBuild(CONFIG, TEST_FEED, "0.4.1-test.1"), /older than the current version/);
+});
+
+test("testFeed offers the installer under windows-x86_64 as the test version it is signed for", () => {
+  const signature = signatureWith("\tversion:0.4.3-test.1");
+  assert.deepEqual(testFeed(INSTALLER_URL, signature, "2026-12-05T00:00:00Z"), {
+    version: "0.4.3-test.1",
+    notes: "A test build, to check that Lectern updates itself on Windows.",
+    pub_date: "2026-12-05T00:00:00Z",
+    platforms: { "windows-x86_64": { url: INSTALLER_URL, signature } },
+  });
+  assert.throws(() => testFeed(INSTALLER_URL, WINDOWS_SIG, "d"), /signed for 0\.4\.2, not a test version/);
+  assert.throws(() => testFeed(INSTALLER_URL, signatureWith(""), "d"), /signed for no version/);
+});
+
 test("main runs each command and refuses a wrong command or count of arguments", () => {
   const dir = checkout();
   assert.equal(main(["compare", "0.4.2", "0.4.1"]), "newer");
@@ -194,7 +274,19 @@ test("main runs each command and refuses a wrong command or count of arguments",
   const feed = join(dir, "latest.json");
   writeFileSync(feed, JSON.stringify(feedOf({ dmg_sha256: SHA, dmg_url: "u" })));
   assert.equal(main(["feed", feed, "0.4.2", SHA]), "u");
-  for (const args of [[], ["compare", "0.4.2"], ["release", "a", "b"], ["notes", "", "x"], ["bump", dir, "0.4.3"]]) {
+  const sig = join(dir, "setup.exe.sig");
+  writeFileSync(sig, `${WINDOWS_SIG}\n`);
+  const added = main(["add-windows", feed, "0.4.2", INSTALLER, sig]);
+  assert.equal(JSON.parse(added).platforms["windows-x86_64"].signature, WINDOWS_SIG);
+  writeFileSync(feed, added);
+  assert.equal(main(["windows", feed, "0.4.2", sig]), INSTALLER_URL);
+  const conf = join(dir, "app/src-tauri/tauri.conf.json");
+  writeFileSync(conf, JSON.stringify(CONFIG));
+  assert.equal(main(["test-build", conf, TEST_FEED, "0.4.3-test.1"]), "");
+  assert.deepEqual(JSON.parse(read(dir, "app/src-tauri/tauri.conf.json")), { ...CONFIG, version: "0.4.3-test.1", plugins: { updater: { pubkey: "k", endpoints: [TEST_FEED] } } });
+  writeFileSync(sig, signatureWith("\tversion:0.4.3-test.1"));
+  assert.equal(JSON.parse(main(["test-feed", INSTALLER_URL, sig])).version, "0.4.3-test.1");
+  for (const args of [[], ["compare", "0.4.2"], ["release", "a", "b"], ["notes", "", "x"], ["bump", dir, "0.4.3"], ["windows", feed, "0.4.2"], ["add-windows", feed, "0.4.2", sig], ["test-build", conf], ["test-feed", sig]]) {
     assert.throws(() => main(args), /usage: release-version\.mjs compare/, args.join(" "));
   }
 });

@@ -1,37 +1,39 @@
 #!/bin/zsh
-# Publishes the update scripts/release-macos.sh made for one version:
+# Publishes the update scripts/release.sh prepare made for one version (the Mac files from
+# scripts/release-macos.sh, the Windows installer from the Windows build):
 #   zsh scripts/publish-update.sh <version>
 # First a release v<version> of the website's repository (LECTERN_SITE_REPO) with the update
-# archive and the DMG, the changelog's section as notes. Then latest.json goes into the
-# website's folder (LECTERN_SITE_DIR) as public/updates/latest.json, committed with copies of
-# CHANGELOG.md, app/shared/plans.json (without its payment links) and app/shared/languages.json
-# once the site builds with them, and pushed to main, which deploys the site.
+# archive, the DMG and the Windows installer, the changelog's section as notes. Then
+# latest.json goes into the website's folder (LECTERN_SITE_DIR) as public/updates/latest.json,
+# committed with copies of CHANGELOG.md, app/shared/plans.json (without its payment links) and
+# app/shared/languages.json once the site builds with them, and pushed to main, which deploys
+# the site.
 # Last, it waits until the feed the app reads names the version. The release comes first
 # because latest.json links to the archive in it.
 set -e
 root=${0:A:h:h}
 bundle=$root/app/src-tauri/target/release/bundle
-site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
-site_dir=${LECTERN_SITE_DIR:-$root/../Lectern_web}
 # The website's files this script writes, relative to site_dir.
 site_files=(public/updates/latest.json src/content/CHANGELOG.md src/content/app-plans.json
   src/content/app-languages.json)
 feed_url=$(node -p "require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]")
-# GitHub Pages deploys in a minute or two and caches for ten.
-wait_tries=60
-wait_seconds=15
 
 fail() { print -u2 "publish: $1"; exit 1; }
+
+source $root/scripts/website.sh
 
 # Prints the SHA-256 of the file $1, in lower-case hex.
 sha256_of() { print -r -- ${${(z)"$(shasum -a 256 $1)"}[1]}; }
 
-# Checks that the files of version $1 are built, that latest.json names it and the DMG's
-# link, and that the DMG's SHA-256 in latest.json is that of the DMG to upload.
+# Checks that the files of version $1 are built, that latest.json names it, the DMG's link
+# and the Windows installer with its signature, and that the DMG's SHA-256 in latest.json is
+# that of the DMG to upload.
 check_built() {
-  for file in $archive $feed $dmg; do
-    [[ -f $file ]] || fail "$file is missing: run scripts/release-macos.sh first"
+  for file in $archive $feed $dmg $exe $exe.sig; do
+    [[ -f $file ]] || fail "$file is missing: run scripts/release.sh prepare $1 first"
   done
+  node $root/scripts/release-version.mjs windows $feed $1 $exe.sig >/dev/null ||
+    fail "$feed does not offer ${exe:t}: run scripts/release.sh prepare $1 again"
   [[ $(node -p "require('$feed').version") == $1 ]] || fail "$feed is for another version"
   [[ -n $(feed_field dmg_url) ]] || fail "$feed has no dmg_url: run scripts/release-macos.sh again"
   local want=$(feed_field dmg_sha256)
@@ -45,18 +47,14 @@ feed_field() {
   node -p "require('$feed').platforms?.['darwin-aarch64']?.$1 ?? ''" 2>/dev/null
 }
 
-# Checks that the archive and the DMG answer at the links latest.json gives.
+# Checks that the archive, the DMG and the Windows installer answer at the links latest.json
+# gives. A release kept from an earlier run without the installer stops here.
 check_links() {
   curl -sfIL -o /dev/null "$(feed_field url)" || fail "the archive is not at the link latest.json gives"
   curl -sfIL -o /dev/null "$(feed_field dmg_url)" || fail "the DMG is not at the link latest.json gives"
-}
-
-# Checks that the website's folder is clean and on main, then brings it up to date.
-check_site() {
-  [[ -d $site_dir/.git ]] || fail "no website at $site_dir; set LECTERN_SITE_DIR"
-  [[ -z $(git -C $site_dir status --porcelain) ]] || fail "$site_dir has changes not committed"
-  [[ $(git -C $site_dir branch --show-current) == main ]] || fail "$site_dir is not on main"
-  git -C $site_dir pull --ff-only -q
+  local windows_url=$(node $root/scripts/release-version.mjs windows $feed $version $exe.sig)
+  curl -sfIL -o /dev/null "$windows_url" || fail "${exe:t} is not at the link latest.json gives:
+  gh release upload v$version -R $site_repo $exe"
 }
 
 # Prints the SHA-256 of the DMG in release v$1: GitHub's digest of the asset, or, when it
@@ -73,8 +71,8 @@ release_dmg_sha256() {
   rm -f $folder/$name && rmdir $folder
 }
 
-# Makes the release v$1 with the archive and the DMG, unless an earlier run made it. A
-# release already made is kept only if its DMG is the one built here.
+# Makes the release v$1 with the archive, the DMG and the Windows installer, unless an
+# earlier run made it. A release already made is kept only if its DMG is the one built here.
 release() {
   if gh release view v$1 -R $site_repo >/dev/null 2>&1; then
     local published=$(release_dmg_sha256 $1)
@@ -85,7 +83,7 @@ release() {
   fi
   local notes=$(mktemp)
   node -p "require('$feed').notes" >$notes
-  gh release create v$1 -R $site_repo --title "Lectern $1" --notes-file $notes $archive $dmg
+  gh release create v$1 -R $site_repo --title "Lectern $1" --notes-file $notes $archive $dmg $exe
   rm $notes
 }
 
@@ -129,26 +127,15 @@ publish_feed() {
   git -C $site_dir push -q
 }
 
-# Waits until the feed names version $1. The query only skips GitHub's cache for this check.
-wait_live() {
-  for try in {1..$wait_tries}; do
-    if curl -sf "$feed_url?check=$try$RANDOM" | grep -q "\"version\": \"$1\""; then
-      print "The feed names $1: $feed_url"
-      return
-    fi
-    sleep $wait_seconds
-  done
-  fail "the feed does not name $1 yet; look at the website's deploy on GitHub"
-}
-
 version=$1
 [[ -n $version ]] || fail "usage: publish-update.sh <version>"
 archive=$bundle/updates/Lectern_mac_universal.app.tar.gz
 feed=$bundle/updates/latest.json
 dmg=$bundle/dmg/Lectern_mac_universal.dmg
+exe=$bundle/updates/Lectern_windows_setup.exe
 check_built $version
 check_site
 release $version
 check_links
 publish_feed $version
-wait_live $version
+wait_live $feed_url $version
