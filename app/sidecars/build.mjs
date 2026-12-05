@@ -145,7 +145,10 @@ function download(url, file) {
   run("curl", ["-sSfL", "--proto", "=https", "--retry", "3", "-o", file, url]);
 }
 
-/** A checkout of `repository` at exactly `commit`, in the cache. */
+/**
+ * A checkout of `repository` at exactly `commit`, in the cache, with the tool's `patches`
+ * (files in this folder) applied.
+ */
 function checkout(tool) {
   const dir = join(CACHE, tool.program);
   if (!existsSync(dir)) {
@@ -157,6 +160,7 @@ function checkout(tool) {
   run("git", ["-C", dir, "checkout", "--quiet", "--force", tool.commit]);
   const head = output("git", ["-C", dir, "rev-parse", "HEAD"]).trim();
   if (head !== tool.commit) throw new Error(`${tool.program}: checked out ${head}, not ${tool.commit}`);
+  for (const patch of tool.patches ?? []) run("git", ["-C", dir, "apply", join(HERE, patch)]);
   return dir;
 }
 
@@ -455,13 +459,25 @@ function compareVersions(a, b) {
 }
 
 /**
- * Fails unless `binary` links only to system libraries (or those `isOwn` accepts), runs on
- * the pinned macOS or Windows and, on macOS, holds every pinned architecture.
+ * The libraries of `runTimeOnly` (names such as `vulkan-1.dll`) that a program's `libraries`
+ * still name, ignoring case: each would stop the program from starting where it is missing.
  */
-function check(program, binary, isOwn = () => false) {
+export function loadedAtStart(libraries, runTimeOnly) {
+  const names = runTimeOnly.map((name) => name.toLowerCase());
+  return libraries.filter((library) => names.includes(library.trim().toLowerCase()));
+}
+
+/**
+ * Fails unless `binary` links only to system libraries (or those `isOwn` accepts), none of
+ * `runTimeOnly` (which it loads itself, if they are there), runs on the pinned macOS or
+ * Windows and, on macOS, holds every pinned architecture.
+ */
+function check(program, binary, isOwn = () => false, runTimeOnly = []) {
   const missing = WINDOWS ? [] : missingArchitectures(output("lipo", ["-archs", binary]), ARCHITECTURES);
   if (missing.length) throw new Error(`${program} lacks the architectures ${missing.join(", ")}`);
   const { libraries, minimums } = linking(binary);
+  const atStart = loadedAtStart(libraries, runTimeOnly);
+  if (atStart.length) throw new Error(`${program} cannot start without ${atStart.join(", ")}; it must load them itself`);
   const foreign = libraries.filter((l) => !isSystemLibrary(l) && !isOwn(l));
   if (foreign.length) throw new Error(`${program} links to libraries outside the system:\n${foreign.join("\n")}`);
   const [system, supported] = WINDOWS ? ["Windows", PLATFORM.windowsMin] : ["macOS", PINS.macosMin];
@@ -472,18 +488,18 @@ function check(program, binary, isOwn = () => false) {
 }
 
 /**
- * The licence a tool's release file comes under as a whole, when it differs from the
- * project's own (yt-dlp's folder builds bundle GPLv3+ code): downloaded, then checked against
- * its pin. The GPL's text is GNU coreutils' copy, pinned to a commit on GitHub: the same file
- * as gnu.org's, which a GitHub Windows runner could not reach.
+ * A licence pinned in tools.json (`pin`: its url, name and SHA-256), downloaded, then checked
+ * against its pin: the licence a tool's release file comes under as a whole, when it differs
+ * from the project's own (`combinedLicense`: yt-dlp's folder builds bundle GPLv3+ code), or
+ * one of the `notices` of other code built into the tool. The GPL's text is GNU coreutils'
+ * copy, pinned to a commit on GitHub: the same file as gnu.org's, which a GitHub Windows
+ * runner could not reach.
  */
-function combinedLicense(tool) {
-  const file = join(CACHE, `${tool.program}-${tool.combinedLicense.name}`);
-  download(tool.combinedLicense.url, file);
+function pinnedLicense(tool, pin) {
+  const file = join(CACHE, `${tool.program}-${pin.name}`);
+  download(pin.url, file);
   const actual = sha256(file);
-  if (actual !== tool.combinedLicense.sha256) {
-    throw new Error(`${tool.program}: ${tool.combinedLicense.name} has SHA-256 ${actual}, pinned ${tool.combinedLicense.sha256}`);
-  }
+  if (actual !== pin.sha256) throw new Error(`${tool.program}: ${pin.name} has SHA-256 ${actual}, pinned ${pin.sha256}`);
   return file;
 }
 
@@ -495,7 +511,7 @@ function installFile(tool, file) {
   const target = join(OUT, `${tool.program}-${PLATFORM.target}${EXE}`);
   copyFileSync(file, target);
   chmodSync(target, 0o755);
-  check(tool.program, target);
+  check(tool.program, target, undefined, tool.loadedAtRunTime);
   for (const triple of WINDOWS ? [] : Object.values(PINS.architectures)) {
     const link = join(OUT, `${tool.program}-${triple}`);
     rmSync(link, { force: true });
@@ -531,7 +547,7 @@ const SOURCES = TOOLS
   .map((t) =>
     t.source
       ? `${t.program} source: ${t.source}\n`
-      : `${t.program} source: ${t.repository} at ${t.commit}${t.options ? `, built with ${t.options.join(" ")}` : ""}\n`,
+      : `${t.program} source: ${t.repository} at ${t.commit}${t.options ? `, built with ${t.options.join(" ")}` : ""}${t.patches ? `, patched with ${t.patches.join(" ")}` : ""}\n`,
   )
   .join("");
 
@@ -575,8 +591,8 @@ function make(tool) {
   // The hash of the tool as made, before any signature: for yt-dlp, the pinned one.
   const hash = tool.executable ? installFolder(tool, file) : installFile(tool, file);
   copyFileSync(license, join(OUT, "licenses", `${tool.program}-${tool.license.name}`));
-  if (tool.combinedLicense) {
-    copyFileSync(combinedLicense(tool), join(OUT, "licenses", `${tool.program}-${tool.combinedLicense.name}`));
+  for (const pin of [tool.combinedLicense, ...(tool.notices ?? [])].filter(Boolean)) {
+    copyFileSync(pinnedLicense(tool, pin), join(OUT, "licenses", `${tool.program}-${pin.name}`));
   }
   return `${tool.program} ${tool.version}: ${hash}`;
 }

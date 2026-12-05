@@ -6,17 +6,23 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ### Added
 - Lectern now runs on Intel Macs too, more slowly: transcribing a lecture takes much longer there than on Apple Silicon. One app, for both kinds of Mac, with macOS 13 or later.
+- On Windows, Chrome, Edge and the other Chromium browsers keep their cookies locked to themselves, so Lectern does not read them: you log in to the lecture site once in a window inside Lectern, and the job uses that login. On a Mac the same window is the fallback when the browser cannot be read.
+- Opera GX can be chosen as your browser, on a Mac and on Windows, and so can Arc and Dia on Windows.
 
 ### Changed
 - When Lectern cannot read your browser's login on a Mac (the Keychain was refused, Safari needs Full Disk Access, the browser is open or not supported, or no login was found), it offers to log in to the lecture site once in a window inside Lectern, instead of a `cookies.txt`. Lectern still reads the browser first, as before.
 - On Windows, a Firefox-family browser that is open or has no login for the site now also offers to log in inside Lectern, and the job uses that login once it exists. Chrome, Edge and the other Chromium browsers are not read there, as before.
+- If transcribing on the graphics chip fails, Lectern transcribes once more on the processor alone instead of stopping.
 - A recording is accepted only as a file type the bundled ffmpeg reads (such as mp4, mkv, mp3 or wav). Any other is refused as "This recording cannot be downloaded".
 - Long transcript names are shortened to 200 bytes, instead of 120 characters.
-- On Windows, transcription uses every processor core (one thread per core) instead of at most 4, so a 6 or 8 core laptop transcribes faster. Accuracy and the speech model are unchanged.
+- On Windows, transcription on the processor uses every core (one thread per core) instead of at most 4, so a 6 or 8 core laptop without a usable graphics chip transcribes faster. Accuracy and the speech model are unchanged.
 - A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
 
 ### Removed
 - Dropping a `cookies.txt` on the window, its guide and the "Delete a dropped cookies.txt after use" setting. Logging in inside Lectern replaces it; most students could not export a `cookies.txt` anyway.
+
+### Fixed
+- On Windows, looking for a login no longer stops at a browser Lectern cannot read there (such as Arc before this release), which made every lecture fail: that browser is skipped.
 
 ### Security
 - Settings refuses an output folder that belongs to another account on this Mac, or that every account can change, and says so: another account could otherwise plant links where transcripts are saved.

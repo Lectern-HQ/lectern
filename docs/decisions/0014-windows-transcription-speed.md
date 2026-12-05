@@ -1,10 +1,12 @@
-# 13. Transcription speed on Windows: one thread per core, same model
+# 14. Transcription speed on Windows: one thread per core, same model
 
 Status: accepted, 2026-12-04.
 
 ## Context
 
-On Windows whisper.cpp runs on the processor only. Luca's first Windows test (i9-9900K, 8 cores,
+When this was measured, whisper.cpp ran on the processor only on Windows. Since then [decision 13](0013-gpu-on-windows.md)
+adds the graphics chip through Vulkan; the processor still does the work on computers without a
+usable chip, after the CPU fallback, and for the voice detection. Luca's first Windows test (i9-9900K, 8 cores,
 16 threads) was very slow and showed "Running" with no percent (#349). The target is the average
 student laptop, 4 to 8 cores. Accuracy must not get worse.
 

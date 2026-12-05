@@ -10,6 +10,7 @@ import {
   forPlatform,
   importedLibraries,
   isWindowsLibrary,
+  loadedAtStart,
   missingArchitectures,
   releaseConfig,
   subsystemVersion,
@@ -112,6 +113,30 @@ test("only Windows' own libraries count as the system's", () => {
   assert.equal(isWindowsLibrary("api-ms-win-crt-heap-l1-1-0.dll", inSystem32), true);
   assert.equal(isWindowsLibrary("VCRUNTIME140.dll", inSystem32), false);
   assert.equal(isWindowsLibrary("libwinpthread-1.dll", inSystem32), false);
+});
+
+test("a library the program must load itself is refused in its import table, in any case", () => {
+  assert.deepEqual(loadedAtStart(["KERNEL32.dll", "VULKAN-1.dll"], ["vulkan-1.dll"]), ["VULKAN-1.dll"]);
+  assert.deepEqual(loadedAtStart(["KERNEL32.dll"], ["vulkan-1.dll"]), []);
+  assert.deepEqual(loadedAtStart(["vulkan-1.dll"], []), []);
+});
+
+test("the Windows whisper.cpp uses Vulkan, loads vulkan-1.dll itself and ships the notices of the headers built in", () => {
+  const whisper = WINDOWS_TOOLS.find((tool) => tool.program === "whisper-cli");
+  assert.ok(whisper.options.includes("-DGGML_VULKAN=ON"));
+  assert.ok(whisper.options.includes("-DCMAKE_EXE_LINKER_FLAGS=-static"));
+  assert.deepEqual(whisper.loadedAtRunTime, ["vulkan-1.dll"]);
+  for (const patch of whisper.patches) {
+    assert.match(readFileSync(join(import.meta.dirname, patch), "utf8"), /DynamicLoader/);
+  }
+  for (const notice of whisper.notices) {
+    assert.match(notice.url, /^https:\/\/raw\.githubusercontent\.com\/KhronosGroup\/[^/]+\/[0-9a-f]{40}\//);
+    assert.match(notice.sha256, /^[0-9a-f]{64}$/);
+  }
+  // macOS builds no Vulkan and patches nothing.
+  const mac = PINS.tools.find((tool) => tool.program === "whisper-cli");
+  assert.equal(mac.patches, undefined);
+  assert.equal(mac.options.includes("-DGGML_VULKAN=ON"), false);
 });
 
 test("a macOS program must hold every pinned architecture", () => {

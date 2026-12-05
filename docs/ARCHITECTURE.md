@@ -44,7 +44,7 @@ flowchart LR
 2. **Download:** yt-dlp downloads the recording with a temporary private cookie file (Netscape format, the only way to hand yt-dlp a login), which is deleted as soon as yt-dlp ends.
 3. **Audio:** ffmpeg makes a 16 kHz mono WAV.
 4. **Silence:** ffmpeg finds silences of 30 seconds or more (the break).
-5. **Transcribe:** whisper.cpp with large-v3-turbo and its voice detection. Segments that start inside a silence are moved to its end.
+5. **Transcribe:** whisper.cpp with large-v3-turbo and its voice detection, on the graphics chip when there is one (Metal on a Mac, Vulkan on Windows, decision 13). If a run that used the chip fails, it runs once more on the CPU (`--no-gpu`). Segments that start inside a silence are moved to its end.
 6. **Save:** the transcript is written to the output folder; the work folder is emptied.
 
 The interface never runs programs or reads files ([decision 2](decisions/0002-tools-run-from-rust.md)). It sends `start_job(link, language)` and `cancel_job()`, and draws the job state Rust sends each time it changes: where each step is, what it measured, and how the job ended. The rules for that state (step order, one step at a time, what a cancel or a failure marks) are in Rust only.
@@ -72,7 +72,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 | Window permissions | `app/src-tauri/capabilities/default.json` |
 | Cookie reader | [Lectern-HQ/lectern-cookie-reader](https://github.com/Lectern-HQ/lectern-cookie-reader), pinned in `app/src-tauri/Cargo.toml` |
 | Engine comparison tools | `spikes/whisper-engine` |
-| Speed and accuracy of whisper.cpp per model and thread count on public French speech (decision 13) | `scripts/whisper-bench.mjs`, run on the Windows runner by `windows-build.yml` started with `bench` on |
+| Speed and accuracy of whisper.cpp per model and thread count on public French speech (decision 14) | `scripts/whisper-bench.mjs`, run on the Windows runner by `windows-build.yml` started with `bench` on |
 
 ## Interface layout (`app/src`)
 
@@ -152,7 +152,7 @@ A list or a rule is written once, and everything else reads it. Adding an entry 
 | The plans: names, prices, notes, payment pages, the manage page, the support address and the VAT note | `app/shared/plans.json` | the Plans screen and Settings (`job/plans.ts`); the pages Buy and Manage open (`plan_page` in `shared.rs`), so the window never holds a link |
 | How many lectures are free, and when a plan covers a lecture | `FREE_LECTURES` and `may_transcribe` in `licence/mod.rs` | the job command, which refuses a job otherwise, and the window, which shows the way to a plan instead |
 | How many Macs a key works on | `MAX_MACS` in the licence service; `MACS_PER_KEY` in `licence/activation.rs` is tied to it by the contract test | the words for a fourth Mac |
-| How many threads whisper.cpp uses: one per physical core on Windows, never fewer than its own default; its own default on macOS (decision 13) | `threads` in `steps/transcribe.rs` (the cores from `system/cores.rs`) | `arguments` in `steps/transcribe.rs` |
+| How many threads whisper.cpp uses: one per physical core on Windows, never fewer than its own default; its own default on macOS (decision 14) | `threads` in `steps/transcribe.rs` (the cores from `system/cores.rs`) | `arguments` in `steps/transcribe.rs` |
 | Speech models: file, pinned link, size, SHA-256, role | `app/src-tauri/models.json` | `system/models.rs` (finding them, each checked by its SHA-256 once per run in `system/hashed.rs`, with `ring` in `system/sha256.rs`; at start only by size, the SHA-256 then in the background), `system/install.rs` (downloading them); a test checks every link is HTTPS and pinned to a commit |
 
 Repeated behaviour counts as duplication too, not just copied text: two functions that each parse a link, pick a profile or make a scratch folder are merged into one.

@@ -104,7 +104,22 @@
           "-DWHISPER_BUILD_TESTS=OFF",
           "-DWHISPER_SDL2=OFF",
           "-DCMAKE_BUILD_TYPE=Release",
-          "-DCMAKE_EXE_LINKER_FLAGS=-static"
+          "-DCMAKE_EXE_LINKER_FLAGS=-static",
+          "-DGGML_VULKAN=ON"
+        ],
+        "patches": ["patches/whisper-vulkan-loader.patch"],
+        "loadedAtRunTime": ["vulkan-1.dll"],
+        "notices": [
+          {
+            "url": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/6802bb4733b63ed5efd3adb308a6c885ef180ea1/LICENSES/MIT.txt",
+            "name": "Vulkan-Headers-MIT.txt",
+            "sha256": "1ca3502222d967f3be5751c55f6b7ee735b5383909c3b501495f54b216dbf227"
+          },
+          {
+            "url": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/496543121ce6419f23d6fa5d7194ba66c36212d2/LICENSE",
+            "name": "SPIRV-Headers-LICENSE.txt",
+            "sha256": "ea43b1de38a6f90c488800d66dec1ed671e68cda530266bc96951fb5b6307613"
+          }
         ]
       },
       "license": { "file": "LICENSE", "name": "LICENSE" }
