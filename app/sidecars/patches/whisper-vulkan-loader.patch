@@ -1,0 +1,47 @@
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan-types.h b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+index 4158ff7..3a4332b 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -2,6 +2,9 @@
+ 
+ #include "ggml-vulkan.h"
+ 
++// Lectern: no call goes straight to vulkan-1.dll, so the program starts on a computer
++// without it. ggml_vk_instance_init loads it; a missing one means no Vulkan device.
++#define VK_NO_PROTOTYPES
+ #include <vulkan/vulkan_core.h>
+ 
+ #if defined(GGML_VULKAN_RUN_TESTS) || defined(GGML_VULKAN_CHECK_RESULTS)
+@@ -25,6 +28,12 @@ DispatchLoaderDynamic & ggml_vk_default_dispatcher();
+ 
+ #include <vulkan/vulkan.hpp>
+ 
++// Lectern: the calls written as C functions go through the dispatcher, loaded at run time.
++#define vkGetInstanceProcAddr VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr
++#define vkGetDeviceProcAddr VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr
++#define vkGetPhysicalDeviceFeatures2 VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceFeatures2
++#define vkCmdCopyBuffer VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdCopyBuffer
++
+ #ifndef VK_NV_cooperative_matrix_decode_vector
+ #define VK_NV_cooperative_matrix_decode_vector 1
+ #define VK_NV_COOPERATIVE_MATRIX_DECODE_VECTOR_EXTENSION_NAME "VK_NV_cooperative_matrix_decode_vector"
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 5587dfc..6e5be7f 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -5187,7 +5187,14 @@ void ggml_vk_instance_init() {
+     VK_LOG_DEBUG("ggml_vk_instance_init()");
+ 
+     // See https://github.com/KhronosGroup/Vulkan-Hpp?tab=readme-ov-file#extensions--per-device-function-pointers-
+-    ggml_vk_default_dispatcher_instance.init(vkGetInstanceProcAddr);
++    // Lectern: load vulkan-1.dll now, not when the program starts. Without it this throws,
++    // and ggml_backend_vk_reg reports no Vulkan, so whisper runs on the CPU.
++    static vk::detail::DynamicLoader vulkan_library;
++    ggml_vk_default_dispatcher_instance.init(vulkan_library.getProcAddress<PFN_vkGetInstanceProcAddr>("vkGetInstanceProcAddr"));
++    // A Vulkan 1.0 loader lacks vkEnumerateInstanceVersion: calling it would crash.
++    if (!ggml_vk_default_dispatcher_instance.vkEnumerateInstanceVersion) {
++        throw vk::SystemError(vk::Result::eErrorIncompatibleDriver, "Vulkan 1.2 required");
++    }
+ 
+     uint32_t api_version = vk::enumerateInstanceVersion();
+ 

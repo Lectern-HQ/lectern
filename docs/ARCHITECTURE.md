@@ -44,7 +44,7 @@ flowchart LR
 2. **Download:** yt-dlp downloads the recording with a temporary private cookie file (Netscape format, the only way to hand yt-dlp a login), which is deleted as soon as yt-dlp ends.
 3. **Audio:** ffmpeg makes a 16 kHz mono WAV.
 4. **Silence:** ffmpeg finds silences of 30 seconds or more (the break).
-5. **Transcribe:** whisper.cpp with large-v3-turbo and its voice detection. Segments that start inside a silence are moved to its end.
+5. **Transcribe:** whisper.cpp with large-v3-turbo and its voice detection, on the graphics chip when there is one (Metal on a Mac, Vulkan on Windows, decision 13). If a run that used the chip fails, it runs once more on the CPU (`--no-gpu`). Segments that start inside a silence are moved to its end.
 6. **Save:** the transcript is written to the output folder; the work folder is emptied.
 
 The interface never runs programs or reads files ([decision 2](decisions/0002-tools-run-from-rust.md)). It sends `start_job(link, language)` and `cancel_job()`, and draws the job state Rust sends each time it changes: where each step is, what it measured, and how the job ended. The rules for that state (step order, one step at a time, what a cancel or a failure marks) are in Rust only.

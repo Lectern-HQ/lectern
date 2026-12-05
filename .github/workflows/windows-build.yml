@@ -23,6 +23,9 @@ jobs:
           cache-dependency-path: app/package-lock.json
       # The runner's MSYS2: ffmpeg's configure needs its shell, and MinGW links both tools
       # statically, so they need no runtime installed. Node comes from the runner's PATH.
+      # whisper.cpp's Vulkan backend is built with the Vulkan headers, glslc (shaderc) and
+      # SPIR-V headers; the loader package only gives the linker its import library, as
+      # whisper-cli loads the system's vulkan-1.dll itself (docs/decisions/0011).
       - name: MinGW and build tools
         shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
         env:
@@ -33,6 +36,8 @@ jobs:
           pacman -Sy --needed --noconfirm make diffutils unzip
           mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nasm
           mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+          mingw-w64-ucrt-x86_64-vulkan-headers mingw-w64-ucrt-x86_64-vulkan-loader
+          mingw-w64-ucrt-x86_64-shaderc mingw-w64-ucrt-x86_64-spirv-headers
       - name: Bundled tools
         shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
         env:
@@ -40,6 +45,26 @@ jobs:
           CHERE_INVOKING: "1"
           MSYS2_PATH_TYPE: inherit
         run: node app/sidecars/build.mjs
+      # The runner has no graphics chip: whisper-cli must start and transcribe on the CPU, as
+      # on a PC with no usable GPU. Run from PowerShell, not MSYS2, whose PATH has a
+      # vulkan-1.dll of its own. Lectern's arguments, whisper.cpp's public domain sample, the
+      # models pinned in models.json.
+      - name: Transcribe on the CPU
+        shell: pwsh
+        timeout-minutes: 45
+        run: |
+          foreach ($m in (Get-Content app/src-tauri/models.json | ConvertFrom-Json).models) {
+            curl.exe -sSfL --retry 3 -o $m.file $m.url
+            if ((Get-FileHash $m.file -Algorithm SHA256).Hash -ne $m.sha256) { throw "$($m.file): wrong SHA-256" }
+          }
+          "vulkan-1.dll in System32: $(Test-Path "$env:SystemRoot\System32\vulkan-1.dll")" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          $sample = "$env:LOCALAPPDATA\lectern-sidecars\whisper-cli\samples\jfk.wav"
+          cmd /c "app\src-tauri\binaries\whisper-cli-x86_64-pc-windows-msvc.exe --model ggml-large-v3-turbo.bin --file $sample --language en --vad --vad-model ggml-silero-v5.1.2.bin --max-context 0 --suppress-nst --print-progress --output-json --output-file jfk > whisper.log 2>&1"
+          $exit = $LASTEXITCODE
+          Get-Content whisper.log
+          if ($exit -ne 0) { throw "whisper-cli ended with $exit" }
+          Select-String -Path whisper.log -Pattern "ggml_vulkan|whisper_backend_init" | ForEach-Object { $_.Line } | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if (-not (Select-String -Path jfk.json -Pattern "ask not what your country" -Quiet)) { throw "no transcript" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-tools
