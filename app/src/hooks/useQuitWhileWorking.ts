@@ -1,16 +1,16 @@
 import { useEffect } from "react";
 
-import type { RunningJob } from "./useJob";
 import type { ModelSetup } from "./useModels";
+import type { Lectures } from "./useQueue";
 import { useQuitRequest } from "./useQuitRequest";
 
 /** The work a quit would stop, if any. */
 export type Work = "transcription" | "download" | undefined;
 
-/** The work running now: the model download, or a transcription not finished yet. */
-function workOf(job: RunningJob | undefined, setup: ModelSetup): Work {
+/** The work running now: the model download, or the list of lectures. */
+function workOf({ queue, starting }: Lectures, setup: ModelSetup): Work {
   if (setup.phase === "downloading") return "download";
-  return job?.job.state === "running" && !job.transcript ? "transcription" : undefined;
+  return queue.running || starting ? "transcription" : undefined;
 }
 
 /**
@@ -18,8 +18,8 @@ function workOf(job: RunningJob | undefined, setup: ModelSetup): Work {
  * since Rust asked, nothing is lost: the app quits at once. Returns the work and the
  * question's state.
  */
-export function useQuitWhileWorking(job: RunningJob | undefined, setup: ModelSetup) {
-  const work = workOf(job, setup);
+export function useQuitWhileWorking(lectures: Lectures, setup: ModelSetup) {
+  const work = workOf(lectures, setup);
   const request = useQuitRequest();
   const { asking, quit } = request;
   useEffect(() => {

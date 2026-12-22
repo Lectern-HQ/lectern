@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { logInInside, type LicenceView } from "../api/tauri";
-import { sentence } from "../job/messages";
 import { nextStep, type Step } from "../job/nextStep";
 import type { LinkCheckState } from "./useLinkCheck";
 import type { LoginBrowser } from "./useLoginBrowser";
+import { useOnce, useTries } from "./useTries";
 
 /** What {@link useTranscribe} works with. */
 interface Needs {
@@ -18,8 +18,8 @@ interface Needs {
   linkCheck: LinkCheckState;
   /** Whether a browser's login is read. */
   browser: LoginBrowser;
-  /** Starts the job. */
-  start: () => void;
+  /** Adds the lecture to the list, which starts or goes on to it. Rejects with why not. */
+  start: () => Promise<void>;
 }
 
 /** The way from Transcribe to the job. */
@@ -30,7 +30,7 @@ export interface Transcribe {
   missed: boolean;
   /** Why the last way on did not work, as a sentence. */
   problem?: string;
-  /** Transcribe: says what is missing, shows the step that comes first, or starts the job. */
+  /** Transcribe or Add: says what is missing, shows the step that comes first, or starts the job. */
   press: () => void;
   /** Opens the login window on the link's site, and starts the job once the user logged in. */
   logIn: () => void;
@@ -42,47 +42,34 @@ export interface Transcribe {
   leave: () => void;
 }
 
-/** What a step says went wrong, and which try is the current one, so that an answer to an
- *  earlier one, or after the page is gone, does nothing. */
-function useTries() {
-  const [problem, setProblem] = useState<string>();
-  const current = useRef(0);
-  const end = () => {
-    current.current += 1;
-    setProblem(undefined);
-  };
-  useEffect(
-    () => () => {
-      current.current += 1;
-    },
-    [],
-  );
-  /** Runs `work`; gives it a way to ask whether it still counts, and shows why it failed. */
-  const attempt = (work: (counts: () => boolean) => Promise<void>) => {
-    const mine = current.current;
-    const counts = () => current.current === mine;
-    setProblem(undefined);
-    work(counts).catch((reason: unknown) => counts() && setProblem(sentence(reason)));
-  };
-  return { problem, end, attempt };
-}
-
 /** Takes the user from Transcribe to the job, one step at a time. The job starts only after
  *  the tick for this very link. */
 export function useTranscribe({ link, allowed, licence, linkCheck, browser, start }: Needs): Transcribe {
   const [step, setStep] = useState<Step>();
   const [missed, setMissed] = useState(false);
   const { problem, end, attempt } = useTries();
+  const once = useOnce();
+  const leave = () => {
+    end();
+    setMissed(false);
+    setStep(undefined);
+  };
+  /** Adds the lecture once, however often the button is pressed, and leaves the step. */
+  const begin = () =>
+    once(async () => {
+      await start();
+      leave();
+    });
   const press = () => {
     const next = nextStep(allowed, licence, linkCheck.check);
     if (next === "wait") return;
     setMissed(next === "tick");
-    if (next === "start") start();
+    if (next === "start") attempt(begin);
     else if (next !== "tick") setStep(next);
   };
   /** Starts the job if the login window closed with a login. */
   const openLogin = async (counts: () => boolean) => {
-    if ((await logInInside(link)) && counts()) start();
+    if ((await logInInside(link)) && counts()) await begin();
   };
   const instead = async (counts: () => boolean) => {
     const refused = await browser.turn(false);
@@ -91,11 +78,6 @@ export function useTranscribe({ link, allowed, licence, linkCheck, browser, star
     linkCheck.checkAgain();
     setStep("logIn");
     await openLogin(counts);
-  };
-  const leave = () => {
-    end();
-    setMissed(false);
-    setStep(undefined);
   };
   // A plan bought, or a key entered, since: the form is back, ready to go on.
   const covered = step === "needsPlan" && licence?.mayTranscribe !== false;
@@ -106,7 +88,7 @@ export function useTranscribe({ link, allowed, licence, linkCheck, browser, star
     press,
     logIn: () => attempt(openLogin),
     logInInstead: () => attempt(instead),
-    goOn: start,
+    goOn: () => attempt(begin),
     leave,
   };
 }

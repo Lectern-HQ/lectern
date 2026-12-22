@@ -1,6 +1,6 @@
 //! Why a job stopped, sent to the window tagged by `kind`. Every step's error is mapped to
 //! one kind here, in one place. The kinds, what the window says for each and whether it
-//! offers Retry are listed in `app/shared/failures.json`.
+//! offers to try again are listed in `app/shared/failures.json`.
 
 use std::path::Path;
 

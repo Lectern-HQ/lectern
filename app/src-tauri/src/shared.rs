@@ -217,14 +217,14 @@ mod tests {
         title: String,
         /// The explanation.
         body: String,
-        /// The failed step's short reason, if the entry has one.
-        step: Option<String>,
+        /// The reason in one line, if the entry has one.
+        short: Option<String>,
     }
 
     impl Failure {
-        /// The `{field}` names in the title, the body and the step, in that order.
+        /// The `{field}` names in the title, the body and the short reason, in that order.
         fn fields(&self) -> Vec<&str> {
-            [Some(&self.title), Some(&self.body), self.step.as_ref()]
+            [Some(&self.title), Some(&self.body), self.short.as_ref()]
                 .into_iter()
                 .flatten()
                 .flat_map(|text| placeholders(text))

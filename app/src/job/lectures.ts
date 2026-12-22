@@ -24,8 +24,15 @@ export function byMonth(rows: readonly HistoryRow[]): MonthOfLectures[] {
   }, []);
 }
 
-/** How the days of a list without months are written: `15 Dec`, or `15 Dec 2025` on every row
- *  once one is not from `thisYear`, so no day is mistaken. */
-export function dayFormat(rows: readonly HistoryRow[], thisYear: number): (day: string) => string {
-  return rows.every((row) => row.date.startsWith(`${thisYear}-`)) ? formatDayOfYear : (day) => formatDay(day);
+/** How a day is written where the year is plain: `15 Dec`, and `Today` for `today`. */
+export function sameYear(today: string): (day: string) => string {
+  return (day) => (day === today ? "Today" : formatDayOfYear(day));
+}
+
+/** How the days of a list without months are written: as {@link sameYear} does, but `15 Dec 2025`
+ *  on every other row once one is not from the year of `today`, so no day is mistaken. */
+export function dayFormat(rows: readonly HistoryRow[], today: string): (day: string) => string {
+  const year = today.slice(0, 5);
+  if (rows.every((row) => row.date.startsWith(year))) return sameYear(today);
+  return (day) => (day === today ? "Today" : formatDay(day));
 }

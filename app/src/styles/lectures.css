@@ -24,6 +24,8 @@
 .lecture:hover, .lecture:has([aria-expanded="true"]) { background: var(--sunken); }
 .lecture .menu-anchor { position: static; }
 .lecture-title { flex: 1; min-width: 0; padding: 14px 0; border: 0; background: none; color: inherit; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.lecture-title mark { margin-left: -6px; padding: 2px 6px; border-radius: 4px; background: var(--hl); color: inherit; }
+.lecture-title:has(mark) { margin-left: -6px; padding-left: 6px; }
 .lecture-length, .lecture-day { color: var(--text2); font-size: var(--fs-note); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lecture-day { min-width: 48px; text-align: right; }
 

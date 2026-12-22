@@ -4,7 +4,7 @@ import { StatusTop } from "../components/StatusTop";
 import type { ModelDownload } from "../hooks/useModels";
 import { failureMessage, type JobFailure } from "../job/failures";
 import { APP_NAME, phrase } from "../job/messages";
-import { formatBytes, progressDetail, timeLeft } from "../job/units";
+import { downloaded, formatBytes, timeLeft } from "../job/units";
 
 /** The title while the model downloads or waits to go on. */
 const TITLE = `Getting ${APP_NAME} ready`;
@@ -55,7 +55,7 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
       </StatusTop>
     );
   }
-  const left = progress.minutesLeft ? `, ${timeLeft(progress.minutesLeft).toLowerCase()}` : "";
+  const left = progress.minutesLeft ? `, ${timeLeft(progress.minutesLeft)}` : "";
   return (
     <StatusTop title={TITLE} share={share} strong={amount(progress) + left} actions={<Button onClick={onPause}>Pause</Button>}>
       This is the speech model. It downloads once and stays on your computer, which stays awake until it is done.
@@ -64,8 +64,8 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
 }
 
 /** How far the download is: "640 MB of 1.6 GB". */
-function amount({ done, total }: ModelProgress): string | undefined {
-  return progressDetail("bytes", done, total);
+function amount({ done, total }: ModelProgress): string {
+  return downloaded(done, total);
 }
 
 /** The title and the explanation for a download that stopped by itself. That it goes on where

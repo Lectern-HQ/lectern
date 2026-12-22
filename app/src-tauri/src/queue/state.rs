@@ -181,13 +181,15 @@ impl State {
 
 /// The lecture of `entry` as done, with its `transcript`'s warnings.
 fn done(entry: &Entry, transcript: Transcript) -> Done {
-    let warnings = transcript.warnings.into_iter();
+    let unlisted = transcript
+        .history_error
+        .map(|e| format!("Your lectures may not list it once the output folder changes: {e}"));
     Done {
         id: entry.id,
         page: entry.lecture.link.page().into(),
         title: transcript.title,
         folder: transcript.folder,
         history_id: transcript.history_id,
-        warnings: warnings.chain(transcript.history_error).collect(),
+        warnings: transcript.warnings.into_iter().chain(unlisted).collect(),
     }
 }

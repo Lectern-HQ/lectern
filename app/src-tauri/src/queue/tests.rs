@@ -402,7 +402,8 @@ fn the_window_is_sent_the_whole_list_in_the_shape_it_reads() {
     let mut skipped = two;
     skipped["failure"] = json!({"kind": "unsupportedSite"});
     let done = json!({"id": 1, "page": "https://no-such-site.invalid/one", "title": "one",
-        "folder": "~/Out", "historyId": 1, "warnings": ["not kept", "no folder"]});
+        "folder": "~/Out", "historyId": 1, "warnings": ["not kept",
+            "Your lectures may not list it once the output folder changes: no folder"]});
     assert_eq!(
         *sent.lock().last().unwrap(),
         json!({"running": false, "reopened": false, "waiting": [three], "current": null,

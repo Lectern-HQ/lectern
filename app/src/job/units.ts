@@ -1,9 +1,4 @@
-/**
- * Progress in the user's words, one way per unit a step can count in (`unit` in
- * `app/shared/steps.json`). Adding a unit is one more entry here.
- */
-
-import type { ProgressUnit } from "./model";
+/** Sizes, lengths, days and shares in the user's words. */
 
 /** A size in kB, MB or GB. */
 export function formatBytes(bytes: number): string {
@@ -13,44 +8,13 @@ export function formatBytes(bytes: number): string {
   return `${Math.round(bytes / 1e3)} kB`;
 }
 
-/** The line under a running step for `done` out of `total`, in the step's unit. */
-type RunningLine = (done: number, total: number | null) => string | undefined;
-/** The line under a finished step: what it counted, `done` out of `total`, and the `took` seconds. */
-type FinishedLine = (done: number, total: number | null, took: number) => string;
-
-/** "Done in 6 s": a finished step that says only how long it took. */
-const doneIn: FinishedLine = (_done, _total, took) => `Done in ${formatDuration(took)}`;
-
-/** The detail lines under a step, while it runs and once done, for each unit. */
-const DETAIL: Record<ProgressUnit, { running: RunningLine; finished: FinishedLine }> = {
-  bytes: {
-    running: (done, total) => (total ? `${formatBytes(done)} of ${formatBytes(total)}` : formatBytes(done)),
-    finished: (done, total, took) => `${formatBytes(total ?? done)}, ${formatDuration(took)}`,
-  },
-  seconds: {
-    running: (done, total) => (total ? `${Math.round(done / 60)} of ${Math.round(total / 60)} min` : undefined),
-    finished: doneIn,
-  },
-  share: {
-    running: (done, total) => `${Math.round((done / (total || 1)) * 100)}%`,
-    finished: doneIn,
-  },
-};
-
-/** The detail line for progress counted in `unit`, or nothing for a step without one: the
- *  running line, or the finished one once the step took `took` seconds. */
-export function progressDetail(
-  unit: ProgressUnit | undefined,
-  done: number,
-  total: number | null,
-  took?: number,
-): string | undefined {
-  if (!unit) return undefined;
-  return took === undefined ? DETAIL[unit].running(done, total) : DETAIL[unit].finished(done, total, took);
+/** How far a download is: `212 MB of 466 MB`, or `212 MB` while its size is unknown. */
+export function downloaded(done: number, total: number | null): string {
+  return total ? `${formatBytes(done)} of ${formatBytes(total)}` : formatBytes(done);
 }
 
 /** A length of time as the design writes it: `38 s` under a minute, then `52 min`, `1h 45min`
- *  or `2h 02min`. For a recording, and for how long a step took. */
+ *  or `2h 02min`. */
 export function formatDuration(seconds: number): string {
   const whole = Math.round(seconds);
   if (whole < 60) return `${whole} s`;
@@ -94,18 +58,21 @@ export function formatDayOfYear(day: string): string {
   return `${date} ${month.slice(0, 3)}`;
 }
 
+/** This computer's day, as Rust writes a transcript's: `2026-10-13`. */
+export function today(now = new Date()): string {
+  const [month, date] = [now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0"));
+  return `${now.getFullYear()}-${month}-${date}`;
+}
+
 /** `2026-10-13` as `October 2026`. */
 export function formatMonth(day: string): string {
   const { year, month } = partsOf(day);
   return `${month} ${year}`;
 }
 
-/** What the line says while the transcription is still measuring its speed. */
-export const MEASURING_TIME_LEFT = "Working out the time left";
-
-/** The minutes a job has left, as the design writes them: `About 2 min left`. */
+/** The minutes left, as the design writes them after a share or a size: `about 2 min left`. */
 export function timeLeft(minutes: number): string {
-  return `About ${minutes} min left`;
+  return `about ${minutes} min left`;
 }
 
 /** `share` (0 to 1) as a whole percentage, never under 0 or over 100. */

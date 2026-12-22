@@ -72,7 +72,7 @@ describe("the lectures on the home page", () => {
       "October 2026",
       "September 2026",
     ]);
-    expect(within(within(list).getByRole("list", { name: "December 2026" })).getByText("22 Dec")).toBeTruthy();
+    expect(within(within(list).getByRole("list", { name: "December 2026" })).getByText("Today")).toBeTruthy();
   });
 
   it("opens a transcript through Rust and goes back", async () => {

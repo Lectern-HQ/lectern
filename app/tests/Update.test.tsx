@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { HISTORY_ROWS, MODELS_INSTALLED, USABLE_LINK } from "./answers";
+import { answerQueue } from "./fakeQueue";
 import { fake, invoke } from "./fakeTauri";
 import { allow, pasteLink, pressTranscribe } from "./navigate";
 
@@ -83,13 +84,13 @@ describe("a newer version on the home page", () => {
 
   it("is not offered during a job, which the restart would stop", async () => {
     fake.handlers.set("check_link", () => USABLE_LINK);
-    fake.handlers.set("start_job", () => new Promise(() => undefined));
+    answerQueue();
     render(<App />);
     await screen.findByRole("button", { name: "Update to 0.2.0" });
     await pasteLink();
     allow();
     pressTranscribe();
-    await screen.findByRole("heading", { name: "Transcribing your lecture" });
+    await screen.findByRole("heading", { name: "Your lecture" });
     expect(screen.queryByRole("button", { name: "Update to 0.2.0" })).toBeNull();
   });
 

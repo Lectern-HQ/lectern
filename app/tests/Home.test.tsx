@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { LinkCheck, LoginCase } from "../src/api/tauri";
 import { ASKS_FOR_KEY, LINK, linkWith, BROWSER_LOGIN_OFF, NOT_A_LINK, WILL_LOG_IN } from "./answers";
+import { list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { answerLicence, rust } from "./licenceFake";
 import { allow, goHome, openSettings, pasteLink, pressTranscribe, TEACHER } from "./navigate";
@@ -18,7 +19,6 @@ const TICK_FIRST = "Lectern can only start if your teacher allows it. Tick the b
 
 beforeEach(() => {
   answerLicence();
-  fake.handlers.set("start_job", () => new Promise(() => undefined));
   fake.handlers.set("browser_login", () => BROWSER_LOGIN_OFF);
   fake.handlers.set("use_browser_login", (args) => ({ ...BROWSER_LOGIN_OFF, on: args.on }));
 });
@@ -65,7 +65,7 @@ describe("the link", () => {
       "This is not a link. Paste the address from the top bar of your browser.",
     );
     fireEvent.submit(field);
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
   });
 
   it("gives Rust's reason for a link it refuses", async () => {
@@ -84,7 +84,7 @@ describe("the link", () => {
     expect(screen.getByText("Lectern could not check this link. You can still try it.")).toBeTruthy();
     allow();
     pressTranscribe();
-    expect(calls("start_job")).toHaveLength(1);
+    expect(calls("add_to_queue")).toHaveLength(1);
   });
 
   const CASES: [LoginCase, string][] = [
@@ -121,9 +121,10 @@ describe("the link", () => {
     await pasteLink();
     expect((screen.getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
     expect((screen.getByRole("checkbox", { name: TEACHER }) as HTMLInputElement).checked).toBe(true);
-    fake.handlers.set("start_job", () => Promise.reject({ kind: "protectedStream" }));
     pressTranscribe();
-    fireEvent.click(await screen.findByRole("button", { name: "Back to start" }));
+    await screen.findByRole("button", { name: "Stop" });
+    act(() => list.skip({ kind: "protectedStream" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Paste another link" }));
     expect(((await screen.findByLabelText("Lecture link")) as HTMLInputElement).value).toBe("");
   });
 });
@@ -135,11 +136,11 @@ describe("the teacher's permission", () => {
     expect(screen.queryByText(TICK_FIRST)).toBeNull();
     pressTranscribe();
     expect(screen.getByText(TICK_FIRST)).toBeTruthy();
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
     allow();
     expect(screen.queryByText(TICK_FIRST)).toBeNull();
     pressTranscribe();
-    expect(calls("start_job")).toEqual([expect.objectContaining({ link: LINK })]);
+    expect(calls("add_to_queue")).toEqual([expect.objectContaining({ link: LINK })]);
   });
 
   it("is given for one link only", async () => {
@@ -149,7 +150,7 @@ describe("the teacher's permission", () => {
     await pasteLink(`${LINK}/2`);
     expect((screen.getByRole("checkbox", { name: TEACHER }) as HTMLInputElement).checked).toBe(false);
     pressTranscribe();
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
   });
 });
 
@@ -164,10 +165,10 @@ describe("the first login inside the app", () => {
     expect(document.activeElement).toBe(logIn);
     await act(async () => fireEvent.click(logIn));
     expect(calls("log_in_inside")).toEqual([{ link: LINK }]);
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
     loggedIn = true;
     await act(async () => fireEvent.click(logIn));
-    expect(calls("start_job")).toHaveLength(1);
+    expect(calls("add_to_queue")).toHaveLength(1);
   });
 
   it("says why the window could not open, and stays", async () => {
@@ -187,7 +188,7 @@ describe("the first login inside the app", () => {
       fireEvent.click(screen.getByRole("button", { name: "Log in" }));
       fireEvent.click(screen.getByRole("button", { name: way }));
       await act(async () => answer(true));
-      expect(calls("start_job")).toEqual([]);
+      expect(calls("add_to_queue")).toEqual([]);
     },
   );
 
@@ -203,9 +204,9 @@ describe("before macOS asks for a browser's key", () => {
     await transcribe(ASKS_FOR_KEY);
     expect(screen.getByRole("heading", { name: "Your Mac will ask for permission" })).toBeTruthy();
     expect(screen.getByText(/may use the key Google Chrome keeps for your logins/)).toBeTruthy();
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(calls("start_job")).toHaveLength(1);
+    expect(calls("add_to_queue")).toHaveLength(1);
     expect(calls("use_browser_login")).toEqual([]);
   });
 
@@ -214,9 +215,9 @@ describe("before macOS asks for a browser's key", () => {
     await transcribe(ASKS_FOR_KEY);
     fake.handlers.set("check_link", () => WILL_LOG_IN);
     fireEvent.click(screen.getByRole("button", { name: "Log in here" }));
-    await waitFor(() => expect(calls("start_job")).toHaveLength(1));
+    await waitFor(() => expect(calls("add_to_queue")).toHaveLength(1));
     expect(calls("use_browser_login")).toEqual([{ on: false }]);
-    expect(order("use_browser_login", "log_in_inside", "start_job")).toEqual(["use_browser_login", "log_in_inside", "start_job"]);
+    expect(order("use_browser_login", "log_in_inside", "add_to_queue")).toEqual(["use_browser_login", "log_in_inside", "add_to_queue"]);
   });
 
   it("stays on the login when the window was closed without one", async () => {
@@ -224,7 +225,7 @@ describe("before macOS asks for a browser's key", () => {
     await transcribe(ASKS_FOR_KEY);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in here" })));
     expect(await screen.findByRole("heading", { name: "Log in to your lecture site" })).toBeTruthy();
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
   });
 
   it("opens no window when the choice could not be saved, and says why", async () => {

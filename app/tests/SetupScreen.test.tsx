@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { MODELS_BEGUN, MODELS_INSTALLED, MODELS_MISSING, NOT_A_LINK, USABLE_LINK } from "./answers";
+import { answerQueue, list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { allow, pasteLink, pressTranscribe } from "./navigate";
 
@@ -176,7 +177,7 @@ describe("the speech model download", () => {
 
   it("shows the download again when a job finds the model gone, also after a download in this session", async () => {
     fake.handlers.set("check_link", () => USABLE_LINK);
-    fake.handlers.set("start_job", () => Promise.reject({ kind: "modelMissing" }));
+    answerQueue();
     await startDownload();
     act(() => fake.sendProgress({ done: 1_625_000_000, total: 1_625_000_000, minutesLeft: null }));
     status = MODELS_INSTALLED;
@@ -184,11 +185,16 @@ describe("the speech model download", () => {
     await pasteLink();
     allow();
     pressTranscribe();
-    const missing = await screen.findByRole("alert");
-    expect(missing.textContent).toContain("Download it again to keep transcribing.");
+    await screen.findByRole("button", { name: "Stop" });
     status = MODELS_MISSING;
-    fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
+    act(() => list.pause({ kind: "modelMissing" }));
     await screen.findByRole("heading", { name: "The speech model is missing" });
+    fireEvent.click(screen.getByRole("button", { name: "Download, 1.6 GB" }));
+    status = MODELS_INSTALLED;
+    await act(async () => finish(status));
+    // The lecture still waits, and starts only once the user says so.
+    fireEvent.click(await screen.findByRole("button", { name: "Go on" }));
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
   });
 
   it("shows the main screen when the check cannot run (outside the app)", async () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { deleteHistory, historyRows, openHistory, type ExportFormat, type HistoryRow, type Transcript } from "../api/tauri";
 import type { ToastNote } from "../components/Toast";
@@ -26,16 +26,22 @@ export interface History {
   remove: (id: number) => void;
   /** Reads the list from Rust again, after it could not be read. */
   reload: () => void;
+  /** Reads it again while it shows, once a lecture was added. */
+  refresh: () => void;
 }
 
 /** The lectures from Rust, each named by its id, never by a path. Open calls `onRead` with
- *  the transcript Rust read back. */
-export function useHistory(onRead: (transcript: Transcript) => void): History {
+ *  the transcript Rust read back, and a deleted one is told to `onRemoved`. */
+export function useHistory(onRead: (transcript: Transcript) => void, onRemoved: (id: number) => void): History {
   const [reads, setReads] = useState(0);
   const { value, save } = useSaved(`history ${reads}`, historyRows);
   const [problem, setProblem] = useState<string>();
   const { notice, copy, exportAs, show } = useTranscriptActions();
   const report = (reason: unknown) => setProblem(sentence(reason));
+  const refresh = useCallback(
+    () => void save(historyRows()).then((reason) => reason !== undefined && setProblem(sentence(reason))),
+    [save],
+  );
   /** Has Rust read transcript `id` back, then calls `then` with it. */
   const read = (id: number, then: (transcript: Transcript) => void) => {
     setProblem(undefined);
@@ -43,7 +49,7 @@ export function useHistory(onRead: (transcript: Transcript) => void): History {
   };
   const remove = (id: number) => {
     setProblem(undefined);
-    void save(deleteHistory(id)).then((reason) => reason && report(reason));
+    void save(deleteHistory(id)).then((reason) => (reason === undefined ? onRemoved(id) : report(reason)));
   };
   return {
     rows: value,
@@ -55,5 +61,6 @@ export function useHistory(onRead: (transcript: Transcript) => void): History {
     show,
     remove,
     reload: () => setReads((n) => n + 1),
+    refresh,
   };
 }

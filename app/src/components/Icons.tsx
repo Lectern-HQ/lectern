@@ -22,20 +22,8 @@ const paths = {
   ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
-  warning: (
-    <>
-      <path d="M12 3.5l9.5 16.5h-19z" />
-      <path d="M12 10v4.5M12 17.5h.01" />
-    </>
-  ),
   open: <path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" />,
   download: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />,
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
 };
 
 /** The name of one of the design's icons. */

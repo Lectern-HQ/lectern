@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { GENERAL, MODELS_BEGUN, MODELS_INSTALLED, MODELS_NEW, NOT_A_LINK, USABLE_LINK } from "./answers";
+import { answerQueue, list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { allow, pasteLink, pressTranscribe } from "./navigate";
 
@@ -56,13 +57,15 @@ describe("the first run", () => {
   it("does not come back after the first lecture while Rust checks the models again", async () => {
     fake.handlers.set("install_models", () => Promise.resolve(MODELS_INSTALLED));
     fake.handlers.set("check_link", () => USABLE_LINK);
-    fake.handlers.set("start_job", () => Promise.reject({ kind: "protectedStream" }));
+    answerQueue();
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
     await pasteLink();
     allow();
     pressTranscribe();
-    const back = await screen.findByRole("button", { name: "Back to start" });
+    await screen.findByRole("button", { name: "Stop" });
+    act(() => list.skip({ kind: "protectedStream" }));
+    const back = await screen.findByRole("button", { name: "Paste another link" });
     fake.handlers.set("model_status", () => new Promise(() => undefined));
     fireEvent.click(back);
     expect(screen.queryByRole("heading", { name: WELCOME })).toBeNull();
