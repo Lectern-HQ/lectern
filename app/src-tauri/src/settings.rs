@@ -3,10 +3,11 @@
 //! has no permission for the store.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use lectern_cookie_reader::Browser;
 use tauri::{AppHandle, Runtime};
-use tauri_plugin_store::StoreExt;
+use tauri_plugin_store::{Store, StoreExt};
 
 use crate::in_app_login;
 use crate::shared::is_offered_language;
@@ -56,6 +57,10 @@ const SHARED: &str =
 /// The mode bit that lets every account write in a folder.
 #[cfg(unix)]
 const EVERYONE_WRITES: u32 = 0o002;
+
+/// Held while the settings are changed, so taking back a change that could not be saved never
+/// takes back another one made in the meantime.
+static CHANGING: Mutex<()> = Mutex::new(());
 
 /// Whether Lectern was used before, so the welcome does not show again. Earlier versions did not
 /// save [`WELCOMED`], but each saved the browser chosen on its first run, and a job its site.
@@ -326,17 +331,34 @@ fn save<R: Runtime>(
 }
 
 /// Changes the settings with `edit` and saves the file: the one way settings are changed.
-fn change<R: Runtime>(
-    app: &AppHandle<R>,
-    edit: impl FnOnce(&tauri_plugin_store::Store<R>),
-) -> Result<(), String> {
+/// When the file cannot be saved, the settings in memory go back to what they were.
+fn change<R: Runtime>(app: &AppHandle<R>, edit: impl FnOnce(&Store<R>)) -> Result<(), String> {
+    let _held = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
     let store = app
         .store(file())
         .map_err(|e| format!("the settings could not be opened: {e}"))?;
+    let before = store.entries();
     edit(&store);
-    store
-        .save()
-        .map_err(|e| format!("the settings could not be saved: {e}"))
+    store.save().map_err(|e| {
+        put_back(&store, before);
+        format!("the settings could not be saved: {e}")
+    })
+}
+
+/// Puts the settings in `store` back to `before`. From memory, not from the file, which a
+/// failed save may have left empty. Only what differs is written, so no setting is ever
+/// missing for someone reading meanwhile.
+fn put_back<R: Runtime>(store: &Store<R>, before: Vec<(String, serde_json::Value)>) {
+    for key in store.keys() {
+        if !before.iter().any(|(kept, _)| *kept == key) {
+            store.delete(key);
+        }
+    }
+    for (key, value) in before {
+        if store.get(&key).as_ref() != Some(&value) {
+            store.set(key, value);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -360,6 +382,39 @@ pub mod tests {
             .plugin(tauri_plugin_store::Builder::new().build())
             .build(context)
             .unwrap()
+    }
+
+    /// Runs `run` while the settings cannot be saved, as on a full disk: a folder is where
+    /// this test thread's file goes.
+    pub fn while_saves_fail<T>(run: impl FnOnce() -> T) -> T {
+        let _ = std::fs::remove_file(own_file());
+        std::fs::create_dir(own_file()).unwrap();
+        let result = run();
+        std::fs::remove_dir(own_file()).unwrap();
+        result
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_saved_leaves_every_setting_as_it_was() {
+        let app = app();
+        let handle = app.handle();
+        choose_language(handle, "fr").unwrap();
+        save_licence_key(handle, "a.b").unwrap();
+        let (replaced, added, removed) = while_saves_fail(|| {
+            (
+                choose_language(handle, "en"),
+                choose_browser(handle, "firefox"),
+                forget_licence_key(handle),
+            )
+        });
+        for failed in [replaced, added.map(drop), removed] {
+            let reason = failed.unwrap_err();
+            assert!(reason.starts_with("the settings could not be saved: "));
+        }
+        assert_eq!(default_language(handle).as_deref(), Some("fr"));
+        assert_eq!(get(handle, BROWSER), None);
+        assert_eq!(get(handle, BROWSER_LOGIN), None);
+        assert_eq!(licence_key(handle).as_deref(), Some("a.b"));
     }
 
     #[test]
