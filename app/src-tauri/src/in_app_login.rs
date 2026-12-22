@@ -13,7 +13,7 @@ use tauri::webview::Cookie as WebCookie;
 use tauri::{Runtime, Url, WebviewWindow};
 
 use crate::steps::session::{
-    self, LinkCheck, LoginCase, LoginSource, Reading, SessionError, SiteLogin, site_of,
+    self, LinkCheck, LoginSource, Reading, SessionError, SiteLogin, site_of,
 };
 
 /// Whether the app runs on Windows, where Chromium browsers keep their login to themselves;
@@ -279,7 +279,7 @@ impl ReturnWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::session::{Inside, LoginStatus, Refusal};
+    use crate::steps::session::{Inside, LoginCase, LoginStatus, Refusal};
     use crate::testing::browsers_touched;
 
     /// A store with a host-only cookie and one for `.no-such-site.invalid`, or none, or one
