@@ -49,6 +49,7 @@ test("deletes only after asking, and shows the lectures Rust says are left", asy
   await pick(page, MACRO, "Delete");
   const dialog = page.getByRole("alertdialog", { name: "Delete this transcript?" });
   await expect(dialog).toContainText(MACRO);
+  await expect(dialog.getByRole("heading")).toHaveCSS("font-size", "19px");
   await expectNothingCutOff(page);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

@@ -31,6 +31,7 @@ test("stops this lecture alone and goes on, or all of them", async ({ page }) =>
   await stop(page).click();
   const dialog = page.getByRole("alertdialog", { name: "Stop this transcription?" });
   await expect(dialog).toContainText("The 3 lectures waiting can still go on.");
+  await expect(dialog.getByRole("heading")).toHaveCSS("font-size", "19px");
   await expect(dialog.getByRole("button")).toHaveText(["Keep going", "Stop all 4", "Stop this one"]);
   await expectNothingCutOff(page);
   await dialog.getByRole("button", { name: "Stop this one" }).click();

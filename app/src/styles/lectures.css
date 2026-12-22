@@ -2,7 +2,7 @@
 
 .lectures { margin-top: 36px; }
 .lectures-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-right: -8px; }
-.lectures h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
+.lectures > h2, .lectures-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
 .lectures-count { font-weight: 500; color: var(--text2); }
 .lectures-search { width: 250px; }
 .lectures-problem { margin: 10px 0 14px; }

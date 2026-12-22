@@ -3,7 +3,7 @@
 .home-status { outline: none; }
 .status-top:has(.hl) p { max-width: none; }
 .queue { margin-top: 32px; }
-.queue h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
+.queue > h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
 .queue-rows { margin: 4px -8px 0 0; padding: 0; list-style: none; }
 .queue-row { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .queue-rows:has(.queue-skipped) { margin-top: 0; }

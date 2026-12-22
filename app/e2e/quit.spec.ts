@@ -12,6 +12,7 @@ test("asks before quitting while a transcription runs, and keeps going by defaul
   const dialog = page.getByRole("alertdialog", { name: "Stop the transcription and quit?" });
   await expect(dialog.getByText(/delete the files it made so far\. It keeps the link/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Keep going" })).toBeFocused();
+  await expect(dialog.getByRole("heading")).toHaveCSS("font-size", "19px");
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Keep going" }).click();
   await expect(dialog).toHaveCount(0);
