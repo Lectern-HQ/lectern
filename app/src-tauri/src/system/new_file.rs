@@ -8,6 +8,8 @@ use std::path::Path;
 
 /// How many hex digits [`unguessable`] gives: 64 bits.
 const UNGUESSABLE_DIGITS: usize = 16;
+/// The end of the new file [`replace`] fills beside the one it replaces.
+const FRESH_SUFFIX: &str = "new";
 
 /// Creates the file `path` for writing. Fails if anything is there already, a link too, so
 /// it never writes into a file someone else put in its place.
@@ -33,6 +35,23 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
 pub fn copy(source: &Path, target: &Path) -> std::io::Result<()> {
     let mut from = File::open(source)?;
     fill(target, |file| std::io::copy(&mut from, file).map(drop))
+}
+
+/// Puts a new `target` in place: `write` fills a new file beside it, `.<random>.new`, never
+/// through a link (see [`create`]), which is then renamed over `target`, so a
+/// crash or a failed write never leaves it half written. The new file's name does not grow
+/// with `target`'s, so a name near the length limit works too. The new file is removed if
+/// anything fails.
+pub fn replace(
+    target: &Path,
+    write: impl FnOnce(File) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    let fresh = target.with_file_name(format!(".{}.{FRESH_SUFFIX}", unguessable()));
+    let done = write(create(&fresh)?).and_then(|()| std::fs::rename(&fresh, target));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&fresh);
+    }
+    done
 }
 
 /// Creates the file `path` (see [`create`]) and has `with` fill it. If `with` fails, the

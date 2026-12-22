@@ -1,13 +1,12 @@
 //! Running a transcription job and stopping it.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
-use super::{exclusive, in_background};
+use super::exclusive;
 use crate::in_app_login::{self, CookieStore};
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
@@ -40,77 +39,95 @@ pub async fn start_job<R: Runtime>(
     language: String,
     on_event: Channel<JobView>,
 ) -> Result<Transcript, JobFailure> {
-    let asked = Asked {
-        link,
-        language,
-        inside: super::in_app_login::store(&app),
-    };
     // The window may have closed; the job goes on until it ends or is cancelled.
     let mut events = Events::new(move |view| drop(on_event.send(view)));
     // Decided once here: a plan that ends while the job runs still covers this lecture.
     let result = match licence::cover(&app, licence::now(&app)) {
-        Some(cover) => run_in_slot(&app, &jobs, asked, cover, events.clone()).await,
+        Some(cover) => {
+            let (running, mut events) = (app.clone(), events.clone());
+            exclusive(&app, &jobs, move |places, cancel| {
+                let asked = Asked {
+                    link: &link,
+                    language: &language,
+                    cover,
+                    on_saved: &|| {},
+                };
+                run_lecture(&running, &places, &cancel, &asked, &mut events)
+            })
+            .await
+        }
         None => Err(JobFailure::NoPlan),
     };
     // A job that could not start (no plan, another one runs, a folder is missing) ends its
     // state here; one that ran has ended it already, and this changes nothing.
     events.end(&result);
-    Ok(remember(&app, result?))
+    result
 }
 
-/// What the window asked a job to do, kept until the job's thread takes it.
-struct Asked {
+/// One lecture to transcribe, for [`run_lecture`].
+pub(super) struct Asked<'a> {
     /// The lecture's link.
-    link: String,
+    pub link: &'a str,
     /// The transcript's language code.
-    language: String,
-    /// Lectern's own cookie store, where the login made inside is.
-    inside: Option<Box<dyn CookieStore>>,
+    pub language: &'a str,
+    /// What covers the lecture, decided when it started.
+    pub cover: Cover,
+    /// Called once the transcript files are saved, before the lecture is counted.
+    pub on_saved: &'a dyn Fn(),
 }
 
-/// Runs the job in the one job slot with the user's settings, sending its state to `events`,
-/// counts the lecture as `cover` says once its transcript is saved, and empties the work
-/// folder after it.
-async fn run_in_slot<R: Runtime, F: Sink>(
+/// Transcribes one lecture with the user's settings, sending its state to `events`, and
+/// counts it as its cover says once its transcript is saved. The one way a lecture is
+/// transcribed, alone or from the list (`commands/queue.rs`); the caller holds the job slot.
+pub(super) fn run_lecture<R: Runtime, F: Sink>(
     app: &AppHandle<R>,
-    jobs: &Jobs,
-    asked: Asked,
-    cover: Cover,
-    mut events: Events<F>,
+    places: &Places,
+    cancel: &Cancel,
+    asked: &Asked,
+    events: &mut Events<F>,
 ) -> Result<Transcript, JobFailure> {
-    let chosen = settings::chosen_browser(app);
-    let keep_media = settings::keep_media(app);
     // Only for the login line in Settings: a site that cannot be remembered changes nothing
     // for the job, which checks the link itself.
-    drop(settings::remember_site(app, &asked.link));
-    let (counted, count) = (app.clone(), Arc::new(Count::default()));
-    let tried = count.clone();
-    let result = exclusive(app, jobs, move |places, cancel| {
-        // Held until the work folder is emptied below, so no other copy empties it first.
-        let _held = hold_work_folder(&places.work)?;
-        let count = || tried.now(|| licence::count_lecture(&counted, cover));
-        let request = JobRequest {
-            link: &asked.link,
-            language: &asked.language,
-            chosen,
-            keep_media,
-            inside: asked.inside.as_deref(),
-            on_saved: &count,
-        };
-        let result = run_job(&places, &request, &cancel, &mut events);
-        // The transcript is saved elsewhere; nothing in the work folder is kept. After a
-        // failure, the failure is what the user needs to know.
-        let cleaned = work::empty(&places.work)
-            .map_err(|e| format!("The work folder could not be emptied: {e}"));
-        let result = result.map(|transcript| transcript.warned(cleaned.err()));
-        job::settle(result, &cancel, &mut events)
-    })
-    .await;
-    // Off the async runtime: counting reads and writes the Keychain.
-    let recounted = app.clone();
-    let retry = move || count.again_if_failed(|| licence::count_lecture(&recounted, cover));
-    let uncounted = in_background(retry).await.unwrap_or_else(Some);
-    result.map(|transcript| transcript.warned(uncounted))
+    drop(settings::remember_site(app, asked.link));
+    let count = Count::default();
+    let counting = || licence::count_lecture(app, asked.cover);
+    let on_saved = || {
+        // First: counting can wait for the user to answer the Keychain.
+        (asked.on_saved)();
+        count.now(counting);
+    };
+    // Lectern's own cookie store, where the login made inside is.
+    let inside = super::in_app_login::store(app);
+    let request = JobRequest {
+        link: asked.link,
+        language: asked.language,
+        chosen: settings::chosen_browser(app),
+        keep_media: settings::keep_media(app),
+        inside: inside.as_deref(),
+        on_saved: &on_saved,
+    };
+    let result = run_in_work_folder(places, &request, cancel, events);
+    let uncounted = count.again_if_failed(counting);
+    result.map(|transcript| remember(app, transcript.warned(uncounted)))
+}
+
+/// Runs the job in the work folder, which no other copy of the app may use meanwhile, and
+/// empties the folder after it.
+fn run_in_work_folder<F: Sink>(
+    places: &Places,
+    request: &JobRequest,
+    cancel: &Cancel,
+    events: &mut Events<F>,
+) -> Result<Transcript, JobFailure> {
+    // Held until the work folder is emptied below, so no other copy empties it first.
+    let _held = hold_work_folder(&places.work)?;
+    let result = run_job(places, request, cancel, events);
+    // The transcript is saved elsewhere; nothing in the work folder is kept. After a
+    // failure, the failure is what the user needs to know.
+    let cleaned =
+        work::empty(&places.work).map_err(|e| format!("The work folder could not be emptied: {e}"));
+    let result = result.map(|transcript| transcript.warned(cleaned.err()));
+    job::settle(result, cancel, events)
 }
 
 /// Takes the work folder's lock for a job, or says that another copy of the app is using
@@ -164,7 +181,8 @@ fn remember<R: Runtime>(app: &AppHandle<R>, transcript: Transcript) -> Transcrip
     }
 }
 
-/// Stops the running job or model download, if any.
+/// Stops the running job or model download, if any. While the list of lectures runs, stops
+/// all of it; every lecture not done yet stays in the list.
 #[tauri::command]
 pub fn cancel_job(jobs: State<'_, Jobs>) {
     jobs.cancel();

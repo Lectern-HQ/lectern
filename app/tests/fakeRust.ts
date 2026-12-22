@@ -4,7 +4,7 @@
  * test send what Rust sends on the command's channels. Holds no test library.
  */
 
-import type { LinkKey, ModelProgress } from "../src/api/tauri";
+import type { LinkKey, ModelProgress, QueueView } from "../src/api/tauri";
 import type { JobView } from "../src/job/view";
 
 /** Answers one command, given its arguments. */
@@ -24,6 +24,7 @@ export const fake = {
   sendQuitRequest: () => {},
   sendAsking: () => {},
   sendLink: (_key: LinkKey) => {},
+  sendQueue: (_queue: QueueView) => {},
 };
 
 /** Keeps the channels in `args`, then answers `command` with its handler; throws without one. */
@@ -38,6 +39,8 @@ export async function answer(command: string, args: Record<string, unknown> = {}
   if (asking) fake.sendAsking = () => asking.onmessage(null);
   const link = args.onLink as Listener<LinkKey> | undefined;
   if (link) fake.sendLink = (key) => link.onmessage(key);
+  const queue = args.onQueue as Listener<QueueView> | undefined;
+  if (queue) fake.sendQueue = (view) => queue.onmessage(view);
   const handler = fake.handlers.get(command);
   if (!handler) throw new Error(`no fake for ${command}`);
   return handler(args);

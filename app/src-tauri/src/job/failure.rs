@@ -86,6 +86,11 @@ pub enum JobFailure {
         /// The longest recording the app transcribes, in hours.
         max_hours: u32,
     },
+    /// The site has no such page or recording (any more).
+    NotFound {
+        /// What yt-dlp said, links shortened.
+        detail: String,
+    },
     /// The disk is full.
     DiskFull,
     /// The disk does not have room for the speech model or the recording's audio, checked
@@ -149,6 +154,9 @@ impl JobFailure {
             (DownloadError::UnsupportedStream, _) => JobFailure::UnsupportedStream,
             (DownloadError::TooBig, _) => JobFailure::TooBig {
                 max_bytes: MAX_DOWNLOAD_BYTES,
+            },
+            (DownloadError::NotFound(e), _) => JobFailure::NotFound {
+                detail: e.to_string(),
             },
             (DownloadError::Tool(e), _) => e.into(),
             (other, _) => JobFailure::other(format!("the download failed: {other}")),
@@ -354,6 +362,14 @@ mod tests {
                 reason: "ERROR: 404".into()
             })),
             JobFailure::other("yt-dlp stopped: ERROR: 404")
+        );
+        assert_eq!(
+            serde_json::to_value(of(DownloadError::NotFound(ToolError::Stopped {
+                tool: "yt-dlp".into(),
+                reason: "ERROR: HTTP Error 404".into()
+            })))
+            .unwrap(),
+            json!({"kind": "notFound", "detail": "yt-dlp stopped: ERROR: HTTP Error 404"})
         );
         assert_eq!(
             of(DownloadError::UnsupportedStream),

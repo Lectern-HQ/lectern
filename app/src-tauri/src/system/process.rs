@@ -45,14 +45,31 @@ struct CancelState {
     cancelled: bool,
     /// The tool that is running, so Cancel can stop it.
     child: Option<Child>,
+    /// The Cancel of the part of the job that runs now, if it has one of its own
+    /// ([`Cancel::part`]).
+    part: Option<Cancel>,
 }
 
 impl Cancel {
+    /// A Cancel for one part of the job, in place of any earlier part's: pressing it stops
+    /// that part only, and pressing this one stops the part too. Already pressed if this one
+    /// is, so no part starts after it.
+    pub fn part(&self) -> Self {
+        let part = Self::default();
+        let mut state = self.0.lock();
+        part.0.lock().cancelled = state.cancelled;
+        state.part = Some(part.clone());
+        part
+    }
+
     /// Stops the running tool, if any, and every later step. The tool's group is asked to
     /// stop first, and killed if anything of it is left after [`STOP_GRACE`].
     pub fn cancel(&self) {
         let mut state = self.0.lock();
         state.cancelled = true;
+        if let Some(part) = &state.part {
+            part.cancel();
+        }
         if let Some(child) = state.child.as_mut() {
             signal_group(child, Stop::Ask);
             let cancel = self.clone();
@@ -425,6 +442,20 @@ pub fn mentions_any(text: &str, phrases: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_parts_cancel_stops_only_that_part_and_the_whole_stops_every_part() {
+        let whole = Cancel::default();
+        let first = whole.part();
+        first.cancel();
+        assert!(first.is_cancelled());
+        assert!(!whole.is_cancelled(), "the rest goes on");
+        let second = whole.part();
+        assert!(!second.is_cancelled());
+        whole.cancel();
+        assert!(second.is_cancelled());
+        assert!(whole.part().is_cancelled(), "no part starts after it");
+    }
 
     #[cfg(windows)]
     #[test]
