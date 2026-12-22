@@ -11,15 +11,16 @@ interface Props {
   onChange: (value: string) => void;
   /** Rust's check of the link, which the field's edge shows. */
   check: LinkCheck | null | undefined;
-  /** Whether it is for one more lecture, under the ones that run or wait: smaller, and it does not
-   *  take the focus. */
+  /** Whether it is for one more lecture, under the ones that run or wait: a smaller field. */
   another: boolean;
+  /** Whether it takes the focus as it shows. */
+  autoFocus: boolean;
   /** The field itself, for the screen to move focus back to it. */
   inputRef?: Ref<HTMLInputElement>;
 }
 
 /** The field where the lecture link is pasted. */
-export function LinkField({ value, onChange, check, another, inputRef }: Props) {
+export function LinkField({ value, onChange, check, another, autoFocus, inputRef }: Props) {
   const typed = value.trim() ? "good" : undefined;
   return (
     <TextField
@@ -32,7 +33,7 @@ export function LinkField({ value, onChange, check, another, inputRef }: Props) 
       clearLabel="Clear the link"
       value={value}
       onChange={onChange}
-      autoFocus={!another}
+      autoFocus={autoFocus}
     />
   );
 }

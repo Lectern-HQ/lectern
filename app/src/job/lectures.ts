@@ -6,6 +6,9 @@ import { formatDay, formatDayOfYear, formatMonth } from "./units";
 /** From this many lectures on, the list is cut into months and says how many there are. */
 export const LONG_LIST = 13;
 
+/** The id of the element with the title of lecture `id` in the list. */
+export const lineId = (id: number) => `lecture-${id}`;
+
 /** The lectures of one month, newest first. */
 export interface MonthOfLectures {
   /** The month, for example `December 2026`. */

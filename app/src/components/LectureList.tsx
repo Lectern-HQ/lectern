@@ -1,7 +1,7 @@
 import { useId } from "react";
 
 import type { HistoryRow } from "../api/tauri";
-import { byMonth, dayFormat, sameYear } from "../job/lectures";
+import { byMonth, dayFormat, lineId, sameYear } from "../job/lectures";
 import { formatDuration, today } from "../job/units";
 import { IconButton } from "./IconButton";
 import { Menu, type MenuItem } from "./Menu";
@@ -63,7 +63,7 @@ function Rows({ rows, fresh, label, labelledBy, day, onOpen, menuOf }: RowsProps
     <ul className="lectures-rows" aria-label={label} aria-labelledby={labelledBy}>
       {rows.map((row) => (
         <li className="lecture" key={row.id}>
-          <button className="lecture-title" type="button" title={row.title} onClick={() => onOpen(row.id)}>
+          <button className="lecture-title" id={lineId(row.id)} type="button" title={row.title} onClick={() => onOpen(row.id)}>
             {fresh?.has(row.id) ? <mark>{row.title}</mark> : row.title}
           </button>
           <span className="lecture-length">{formatDuration(row.duration)}</span>

@@ -13,6 +13,7 @@ import type { AppState } from "../hooks/useApp";
 import type { Draft } from "../hooks/useDraft";
 import { useFocusWhenRowGoes } from "../hooks/useFocusWhenRowGoes";
 import { useHistory, type History } from "../hooks/useHistory";
+import { placeOf, useReturnTo, type ListPlace } from "../hooks/useListPlace";
 import { EXPORTS } from "../job/exports";
 import { LONG_LIST } from "../job/lectures";
 import { showInFolderLabel } from "../job/platform";
@@ -32,7 +33,10 @@ interface Props {
 export function LecturesArea({ app, empty }: Props) {
   const { views, lectures, draft, settings } = app;
   const { queue } = lectures;
-  const history = useHistory(views.openTranscript, (id) => isAll(queue, id) && lectures.clear());
+  const history = useHistory(
+    (transcript) => views.openTranscript(transcript, placeOf(transcript.historyId)),
+    (id) => isAll(queue, id) && lectures.clear(),
+  );
   const { rows, refresh } = history;
   const focus = useFocusWhenRowGoes<HTMLDivElement & HTMLHeadingElement>(rows?.length ?? 0);
   // Read when the page opened; a lecture done since is not in it yet.
@@ -50,7 +54,7 @@ export function LecturesArea({ app, empty }: Props) {
           {empty}
         </div>
       ) : (
-        <Lectures rows={rows} fresh={newTranscripts(queue)} history={history} draft={draft} heading={focus} />
+        <Lectures rows={rows} fresh={newTranscripts(queue)} history={history} draft={draft} place={views.place} heading={focus} />
       )}
       <Toast note={history.notice} />
     </>
@@ -67,13 +71,16 @@ interface LecturesProps {
   history: History;
   /** Holds the search. */
   draft: Draft;
+  /** Where the user left the list to read a lecture. */
+  place?: ListPlace;
   /** Takes the focus when a line goes. */
   heading: Ref<HTMLHeadingElement>;
 }
 
 /** The lectures with their search. Deleting one asks first, then the focus goes to the
  *  heading, as the line it was on is gone. */
-function Lectures({ rows, fresh, history, draft, heading }: LecturesProps) {
+function Lectures({ rows, fresh, history, draft, place, heading }: LecturesProps) {
+  useReturnTo(place);
   const [deleting, setDeleting] = useState<HistoryRow>();
   const { query = "" } = draft;
   const shown = rows.filter((row) => matches(row.title, query));

@@ -98,6 +98,28 @@ test("cuts a long list into months, with the search in reach while it scrolls", 
   await expect(page.getByRole("menuitem", { name: "Delete" })).toBeInViewport({ ratio: 1 });
 });
 
+test("goes back from a transcript to the same place in the list, with the focus on its lecture", async ({ page }) => {
+  const rows = manyLectures(52);
+  await openApp(page, { history_rows: rows, open_history: transcriptOf(rows[30]) });
+  const opened = lecture(page, rows[30].title);
+  const top = () => opened.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  await opened.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const before = await top();
+  await opened.click();
+  await expect(page.getByRole("heading", { name: rows[30].title })).toBeVisible();
+  await goBack(page);
+  await expect(opened).toBeFocused();
+  expect(await top()).toBe(before);
+
+  await page.getByRole("button", { name: "Search your lectures" }).click();
+  await page.keyboard.type("lecture 2");
+  await opened.click();
+  await expect(page.getByRole("heading", { name: rows[30].title })).toBeVisible();
+  await goBack(page);
+  await expect(opened).toBeFocused();
+  await expect(page.getByRole("searchbox")).toHaveValue("lecture 2");
+});
+
 test("cuts a very long title at one line, with the whole of it on hover", async ({ page }) => {
   const title = "A lecture with a title much longer than the window is wide, ".repeat(4).trim();
   await openApp(page, { history_rows: [{ ...HISTORY_ROWS[0], title }] });

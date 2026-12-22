@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Transcript } from "../api/tauri";
+import type { ListPlace } from "./useListPlace";
 
 /** The pages of the window once it is set up. */
 export type View = "home" | "transcript" | "settings" | "privacy" | "plans";
@@ -25,14 +26,16 @@ export interface ViewState {
   settingsGroup?: SettingsGroupId;
   /** The transcript the transcript page shows. */
   transcript?: Transcript;
+  /** Where the list of lectures was left, if the user comes back from a transcript opened in it. */
+  place?: ListPlace;
   /** The page `back` leads to, as the header names it. */
   backLabel: string;
   /** Goes back to the page the user came from. */
   back: () => void;
   /** Shows the home page. */
   home: () => void;
-  /** Shows `transcript`. */
-  openTranscript: (transcript: Transcript) => void;
+  /** Shows `transcript`, opened in the list of lectures at `place`, or elsewhere without one. */
+  openTranscript: (transcript: Transcript, place?: ListPlace) => void;
   /** Shows Settings from its top. */
   openSettings: () => void;
   /** Shows Settings at its logins, to choose another browser. */
@@ -57,7 +60,11 @@ export function useView(): ViewState {
   const [trail, setTrail] = useState<readonly View[]>(["home"]);
   const [settingsGroup, setSettingsGroup] = useState<SettingsGroupId>();
   const [transcript, setTranscript] = useState<Transcript>();
-  const open = (view: View) => setTrail((now) => goTo(now, view));
+  const [place, setPlace] = useState<ListPlace>();
+  const open = (view: View, from?: ListPlace) => {
+    if (view !== "home") setPlace(from);
+    setTrail((now) => goTo(now, view));
+  };
   const settings = (group?: SettingsGroupId) => {
     setSettingsGroup(group);
     open("settings");
@@ -66,12 +73,13 @@ export function useView(): ViewState {
     view: trail[trail.length - 1],
     settingsGroup,
     transcript,
+    place,
     backLabel: LABELS[trail[trail.length - 2] ?? "home"],
     back: () => setTrail((now) => (now.length > 1 ? now.slice(0, -1) : now)),
     home: () => open("home"),
-    openTranscript: (next) => {
+    openTranscript: (next, from) => {
       setTranscript(next);
-      open("transcript");
+      open("transcript", from);
     },
     openSettings: () => settings(),
     openBrowserSettings: () => settings("logins"),

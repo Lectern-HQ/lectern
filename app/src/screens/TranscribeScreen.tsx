@@ -98,7 +98,7 @@ interface FormProps extends PartProps {
 
 /** The link, and once it is fine what the job needs: the teacher's word, the language, Transcribe. */
 function LinkForm({ app, language, linkCheck, linkRef, transcribe, another }: FormProps) {
-  const { draft, licence } = app;
+  const { draft, licence, views } = app;
   const { check, signOut } = linkCheck;
   const link = draft.link.trim();
   const submit = (event: FormEvent) => {
@@ -112,7 +112,15 @@ function LinkForm({ app, language, linkCheck, linkRef, transcribe, another }: Fo
   return (
     <form className={another ? "home-top home-another" : "home-top"} onSubmit={submit}>
       {!another && <h1 className="page-title">Paste a lecture link</h1>}
-      <LinkField value={draft.link} onChange={type} check={check} another={another} inputRef={linkRef} />
+      <LinkField
+        value={draft.link}
+        onChange={type}
+        check={check}
+        another={another}
+        // Back from a transcript, the focus is for its line in the list.
+        autoFocus={!another && !views.place}
+        inputRef={linkRef}
+      />
       <LinkStatus link={link} check={check} onSignOut={signOut} />
       {link && mayGoOn(check) && (
         <>
