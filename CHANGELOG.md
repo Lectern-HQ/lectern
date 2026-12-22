@@ -4,6 +4,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Changed
+- The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, where your licence key is saved, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
+
 ## [0.4.2] - 2026-12-22
 
 ### Added

@@ -10,44 +10,55 @@ interface Props {
   choice: BrowserChoice | null;
 }
 
-/** What Lectern reads and what it never sends, as the app does today. */
+/** What Lectern reads, keeps and sends, as the app does today. */
 export function PrivacyTab({ choice }: Props) {
-  const browser = chosenBrowser(choice) ?? "your browser";
-  const inside = choice?.browsers.find((b) => b.id === choice.chosen)?.inside === true;
   return (
     <div className="settings-privacy">
       <div className="privacy-row">
-        <PrivacyList
-          title={`What ${APP_NAME} reads`}
-          items={[
-            "The link you paste.",
-            "When you paste it, which browsers have a login for its site, not the login itself.",
-            ...(inside ? [] : [`When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`]),
-            INSIDE,
-            "The name of the last lecture site.",
-            "The folders your transcripts were saved in, to list them in History.",
-            "Your licence key, checked on this computer.",
-            licenceRecordLine(),
-          ]}
-        />
-        <PrivacyList
-          title={`What ${APP_NAME} never sends`}
-          items={[
-            "Your passwords.",
-            "Your logins, to anyone but the lecture's own site.",
-            "The recording, the audio or the transcript.",
-            "Anything about you, apart from your key's licence id: sent with this computer's random id once when you enter the key or say Activate for a key the website opened in Lectern (or, for a key saved before Lectern activated keys, once when it next opens) and when you remove it, and alone to renew your plan. Only Your computers, on the Licence tab, sends the key itself, which holds your email, to list and free your computers; the licence service keeps nothing of it.",
-          ]}
-        />
+        <PrivacyList title={`What ${APP_NAME} reads and keeps`} items={readsAndKeeps(choice)} />
+        <PrivacyList title={`What ${APP_NAME} sends`} items={SENDS} />
       </div>
       <SavedHere />
     </div>
   );
 }
 
-/** The login made inside the app, used where the browser's login is not (always for a
- *  Chromium browser on Windows, and when reading the browser fails). */
-const INSIDE = `When ${APP_NAME} does not or cannot read your browser's login, the login you make inside ${APP_NAME}, only for the lecture's site, kept in ${APP_NAME}'s own store until you sign out.`;
+/** What Lectern reads and keeps on this computer. The browser's login has no line where the
+ *  login made inside the app always replaces it (a Chromium browser on Windows). */
+function readsAndKeeps(choice: BrowserChoice | null): string[] {
+  const browser = chosenBrowser(choice) ?? "your browser";
+  const inside = choice?.browsers.find((b) => b.id === choice.chosen)?.inside === true;
+  return [
+    "The link you paste.",
+    "Which browsers have a login for the lecture's site, not the login itself.",
+    ...(inside ? [] : [`When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`]),
+    `When ${APP_NAME} does not or cannot read your browser's login, the login you make inside ${APP_NAME}, for the lecture's site only.`,
+    `A login you make inside ${APP_NAME} is kept on this computer until you sign out. So is the login page's own login.`,
+    `Sign out clears every login made inside ${APP_NAME}.`,
+    "The name of the last lecture site.",
+    "The folders your transcripts were saved in, to list them in History.",
+    "Your licence key, which holds your email, saved on this computer.",
+    licenceRecordLine(),
+    "The licence id and dates of your newest key, kept there too, even after you remove the key.",
+  ];
+}
+
+/** What Lectern sends, and what the licence service keeps of it. */
+const SENDS: readonly string[] = [
+  "Never your passwords.",
+  "Never the recording, the audio or the transcript.",
+  "Your logins go only to the sites they belong to.",
+  "The speech model is downloaded once from huggingface.co. Nothing about your lectures is sent.",
+  `When it opens, ${APP_NAME} looks for an update at lecternstudy.com. Nothing about you is sent.`,
+  "Activating a key sends its licence id and this computer's random id.",
+  `If this computer is not counted yet, ${APP_NAME} sends the same two ids when it opens.`,
+  "Removing or replacing a key sends its licence id and this computer's random id.",
+  "Renewing your plan sends the licence id alone.",
+  "Opening the Licence tab with a key saved sends the key, which holds your email, to list your computers.",
+  "Removing another computer there sends the key and that computer's random id.",
+  "The licence service keeps the licence id, the random ids and the dates, to count your computers.",
+  "The licence service does not keep the key or your email.",
+];
 
 /** Where the free lectures used and this computer's random id are kept: the Keychain on
  *  macOS, Windows Credential Manager on Windows (`licence/vault.rs`). */
@@ -57,7 +68,7 @@ function licenceRecordLine(): string {
 }
 
 /** One titled list on the Privacy tab. */
-function PrivacyList({ title, items }: { title: string; items: string[] }) {
+function PrivacyList({ title, items }: { title: string; items: readonly string[] }) {
   return (
     <section className="card privacy-list">
       <h2 className="settings-h">{title}</h2>
