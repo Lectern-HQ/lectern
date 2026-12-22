@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { calls, openApp, sendQuitRequest, sendState, startTranscribing } from "./app";
+import { calls, openApp, sendJob, sendQuitRequest, startTranscribing } from "./app";
 
 test("goes from the header to a page and back the way it came", async ({ page }) => {
   await openApp(page);
@@ -63,7 +63,7 @@ test("closes only the question on top with Escape", async ({ page }) => {
   const quit = page.getByRole("alertdialog", { name: "Stop the transcription and quit?" });
   await expect(quit).toBeVisible();
   // Draws the question under it again, so its keys are listened for after the other's.
-  await sendState(page, "transcribe", "running", { kind: "progress", done: 0.5, total: 1 });
+  await sendJob(page, "transcribe", { kind: "progress", done: 0.5, total: 1 });
   await page.keyboard.press("Escape");
   await expect(quit).toHaveCount(0);
   await expect(page.getByRole("alertdialog", { name: "Stop this transcription?" })).toBeVisible();

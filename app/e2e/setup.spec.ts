@@ -4,19 +4,21 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { MODELS_BEGUN, MODELS_MISSING } from "../tests/answers";
+import { MODELS_BEGUN, MODELS_INSTALLED, MODELS_MISSING } from "../tests/answers";
 import {
   answer,
-  askToTranscribe,
   calls,
   CHANNEL,
   expectCall,
   expectNothingCutOff,
   fail,
+  finish,
   openApp,
-  refuse,
+  pauseList,
   sendProgress,
   sendQuitRequest,
+  startTranscribing,
+  stop,
 } from "./app";
 
 /** Opens the app with the model missing, starts the download and brings it to 640 MB, which
@@ -82,12 +84,17 @@ test("asks before quitting during the download, saying what is kept", async ({ p
   await expectCall(page, "quit_app");
 });
 
-test("shows the download again when a job finds the model missing", async ({ page }) => {
+test("downloads the model again when a job finds it missing, then goes on with its lecture", async ({ page }) => {
   await openApp(page);
-  await refuse(page, "start_job", { kind: "modelMissing" });
-  await askToTranscribe(page);
-  await expect(page.getByRole("alert")).toContainText("Download it again to keep transcribing.");
+  await startTranscribing(page);
   await answer(page, "model_status", MODELS_MISSING);
-  await page.getByRole("button", { name: "Back to start" }).click();
+  await pauseList(page, { kind: "modelMissing" });
   await expect(page.getByRole("heading", { name: "The speech model is missing" })).toBeVisible();
+  await page.getByRole("button", { name: "Download, 1.6 GB" }).click();
+  await answer(page, "model_status", MODELS_INSTALLED);
+  await finish(page, "install_models", MODELS_INSTALLED);
+  await expect(page.getByRole("heading", { name: "1 lecture is waiting" })).toBeVisible();
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Go on" }).click();
+  await expect(stop(page)).toBeVisible();
 });

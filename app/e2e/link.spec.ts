@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 
 import { LINK, linkWith, NOT_A_LINK } from "../tests/answers";
-import { CHANNEL, answer, calls, expectCall, expectNothingCutOff, goBack, hold, openApp, openPage, refuse, startTranscribing, teacher, transcribe } from "./app";
+import { answer, calls, expectCall, expectNothingCutOff, goBack, hold, openApp, openPage, refuse, startTranscribing, teacher, transcribe } from "./app";
 
 test("says text that is not a link is not one, and offers no Transcribe", async ({ page }) => {
   await openApp(page, { check_link: NOT_A_LINK });
@@ -15,7 +15,7 @@ test("says text that is not a link is not one, and offers no Transcribe", async 
   await expectCall(page, "check_link", { link: "lecture seven" });
   await field.press("Enter");
   await expect(transcribe(page)).toHaveCount(0);
-  expect(await calls(page, "start_job")).toEqual([]);
+  expect(await calls(page, "add_to_queue")).toEqual([]);
   await expectNothingCutOff(page);
 });
 
@@ -53,14 +53,14 @@ test("starts nothing without the tick, by click or with Enter", async ({ page })
   await expect(missing).toBeVisible();
   await expectNothingCutOff(page);
   await field.press("Enter");
-  expect(await calls(page, "start_job")).toEqual([]);
+  expect(await calls(page, "add_to_queue")).toEqual([]);
   await teacher(page).press("Space");
   await expect(missing).toHaveCount(0);
   await field.fill(`${LINK}/2`);
   await expect(teacher(page)).not.toBeChecked();
   await teacher(page).check();
   await field.press("Enter");
-  await expectCall(page, "start_job", { link: `${LINK}/2`, language: "en", onEvent: CHANNEL });
+  await expectCall(page, "add_to_queue", { link: `${LINK}/2`, language: "en", teacherAllows: true });
 });
 
 test("keeps the link and the tick while Settings shows", async ({ page }) => {
@@ -87,6 +87,7 @@ test("starts the job with the link and the language chosen", async ({ page }) =>
   await page.getByLabel("Lecture link").fill(LINK);
   await page.getByLabel("Spoken language").selectOption("fr");
   await startTranscribing(page);
-  await expectCall(page, "start_job", { link: LINK, language: "fr", onEvent: CHANNEL });
+  await expectCall(page, "add_to_queue", { link: LINK, language: "fr", teacherAllows: true });
+  await expectCall(page, "start_queue");
   await expectNothingCutOff(page);
 });

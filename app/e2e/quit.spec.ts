@@ -2,7 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { CHANNEL, calls, expectCall, expectNothingCutOff, openApp, sendQuitRequest, startTranscribing } from "./app";
+import { CHANNEL, calls, expectCall, expectNothingCutOff, openApp, openList, sendQuitRequest, startTranscribing } from "./app";
 
 test("asks before quitting while a transcription runs, and keeps going by default", async ({ page }) => {
   await openApp(page);
@@ -10,7 +10,7 @@ test("asks before quitting while a transcription runs, and keeps going by defaul
   await expectCall(page, "watch_quit", { onRequest: CHANNEL });
   await sendQuitRequest(page);
   const dialog = page.getByRole("alertdialog", { name: "Stop the transcription and quit?" });
-  await expect(dialog.getByText(/will stop now and delete the files it made so far/)).toBeVisible();
+  await expect(dialog.getByText(/delete the files it made so far\. It keeps the link/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Keep going" })).toBeFocused();
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Keep going" }).click();
@@ -19,6 +19,13 @@ test("asks before quitting while a transcription runs, and keeps going by defaul
   await sendQuitRequest(page);
   await page.getByRole("button", { name: "Quit" }).click();
   await expectCall(page, "quit_app");
+});
+
+test("says that a quit keeps every link of the list", async ({ page }) => {
+  await openList(page, 4);
+  await sendQuitRequest(page);
+  await expect(page.getByRole("alertdialog")).toContainText("It keeps all 4 links, so you can go on next time you open it.");
+  await expectNothingCutOff(page);
 });
 
 test("quits without asking when nothing runs", async ({ page }) => {

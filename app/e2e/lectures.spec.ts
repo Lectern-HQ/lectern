@@ -79,7 +79,7 @@ test("searches titles with the keyboard, and Escape closes the search", async ({
   await field.fill("biology");
   await expect(page.getByText("No lecture is called “biology”. This searches titles, not the text inside.")).toBeVisible();
   await field.press("Enter");
-  expect(await calls(page, "start_job")).toEqual([]);
+  expect(await calls(page, "add_to_queue")).toEqual([]);
   await expectNothingCutOff(page);
   await page.keyboard.press("Escape");
   await expect(magnifier).toBeFocused();

@@ -4,9 +4,7 @@
 import { expect, test } from "@playwright/test";
 
 import { ASKS_FOR_KEY, LINK, BROWSER_LOGIN_OFF, WILL_LOG_IN } from "../tests/answers";
-import { answer, askToTranscribe, calls, expectCall, expectNothingCutOff, finish, hold, openApp } from "./app";
-
-const PROGRESS = "Transcribing your lecture";
+import { answer, askToTranscribe, calls, expectCall, expectNothingCutOff, finish, hold, openApp, stop } from "./app";
 
 test("logs in inside the app with the keyboard, then starts the job by itself", async ({ page }) => {
   await openApp(page, { check_link: WILL_LOG_IN });
@@ -18,9 +16,9 @@ test("logs in inside the app with the keyboard, then starts the job by itself", 
   await expectNothingCutOff(page);
   await page.keyboard.press("Enter");
   await expectCall(page, "log_in_inside", { link: LINK });
-  expect(await calls(page, "start_job")).toEqual([]);
+  expect(await calls(page, "add_to_queue")).toEqual([]);
   await finish(page, "log_in_inside", true);
-  await expect(page.getByRole("heading", { name: PROGRESS })).toBeVisible();
+  await expect(stop(page)).toBeVisible();
 });
 
 test("starts nothing when the login window was closed, or the user left for another link", async ({ page }) => {
@@ -31,7 +29,7 @@ test("starts nothing when the login window was closed, or the user left for anot
   await page.getByRole("button", { name: "Paste another link" }).click();
   await expect(page.getByLabel("Lecture link")).toHaveValue("");
   await expect(page.getByLabel("Lecture link")).toBeFocused();
-  expect(await calls(page, "start_job")).toEqual([]);
+  expect(await calls(page, "add_to_queue")).toEqual([]);
 });
 
 test("leads to the browser's login when the window does not work", async ({ page }) => {
@@ -47,9 +45,9 @@ test("says what macOS will ask before a browser's login is read, and Continue go
   await expect(page.getByRole("heading", { name: "Your Mac will ask for permission" })).toBeVisible();
   await expect(page.getByText("Choose Always Allow, and it will not ask again.")).toBeVisible();
   await expectNothingCutOff(page);
-  expect(await calls(page, "start_job")).toEqual([]);
+  expect(await calls(page, "add_to_queue")).toEqual([]);
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: PROGRESS })).toBeVisible();
+  await expect(stop(page)).toBeVisible();
 });
 
 test("logs in here instead, once no browser is read any more", async ({ page }) => {
@@ -59,5 +57,5 @@ test("logs in here instead, once no browser is read any more", async ({ page }) 
   await page.getByRole("button", { name: "Log in here" }).click();
   await expectCall(page, "use_browser_login", { on: false });
   await expectCall(page, "log_in_inside", { link: LINK });
-  await expect(page.getByRole("heading", { name: PROGRESS })).toBeVisible();
+  await expect(stop(page)).toBeVisible();
 });
