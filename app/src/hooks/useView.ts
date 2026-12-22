@@ -1,10 +1,12 @@
 import { useState } from "react";
 
 import type { Transcript } from "../api/tauri";
-import type { SettingsTab } from "../screens/settings/props";
 
 /** The pages of the window once it is set up. */
 export type View = "home" | "history" | "transcript" | "settings" | "privacy" | "plans";
+
+/** A group of Settings that other pages lead to. */
+export type SettingsGroupId = "logins" | "plan";
 
 /** How the way back to each page is named in the header. */
 const LABELS: Readonly<Record<View, string>> = {
@@ -20,10 +22,8 @@ const LABELS: Readonly<Record<View, string>> = {
 export interface ViewState {
   /** The page shown. */
   view: View;
-  /** The tab Settings shows, kept while the user is on a page opened from it. */
-  settingsTab: SettingsTab;
-  /** Shows another tab of Settings. */
-  showSettingsTab: (tab: SettingsTab) => void;
+  /** The group Settings opens at; none for its top. */
+  settingsGroup?: SettingsGroupId;
   /** The transcript the transcript page shows. */
   transcript?: Transcript;
   /** The page `back` leads to, as the header names it. */
@@ -36,11 +36,11 @@ export interface ViewState {
   openHistory: () => void;
   /** Shows `transcript`. */
   openTranscript: (transcript: Transcript) => void;
-  /** Shows Settings on its first tab. */
+  /** Shows Settings from its top. */
   openSettings: () => void;
-  /** Shows Settings on its Browser tab, to choose another browser. */
+  /** Shows Settings at its logins, to choose another browser. */
   openBrowserSettings: () => void;
-  /** Shows Settings on its Licence tab, to enter a key. */
+  /** Shows Settings at the plan and its key. */
   openLicenceSettings: () => void;
   /** Shows what Lectern reads and sends. */
   openPrivacy: () => void;
@@ -58,17 +58,16 @@ function goTo(trail: readonly View[], view: View): readonly View[] {
 /** The page shown and the pages the user came through, from the home page on. */
 export function useView(): ViewState {
   const [trail, setTrail] = useState<readonly View[]>(["home"]);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [settingsGroup, setSettingsGroup] = useState<SettingsGroupId>();
   const [transcript, setTranscript] = useState<Transcript>();
   const open = (view: View) => setTrail((now) => goTo(now, view));
-  const settings = (tab: SettingsTab) => {
-    setSettingsTab(tab);
+  const settings = (group?: SettingsGroupId) => {
+    setSettingsGroup(group);
     open("settings");
   };
   return {
     view: trail[trail.length - 1],
-    settingsTab,
-    showSettingsTab: setSettingsTab,
+    settingsGroup,
     transcript,
     backLabel: LABELS[trail[trail.length - 2] ?? "home"],
     back: () => setTrail((now) => (now.length > 1 ? now.slice(0, -1) : now)),
@@ -78,9 +77,9 @@ export function useView(): ViewState {
       setTranscript(next);
       open("transcript");
     },
-    openSettings: () => settings("general"),
-    openBrowserSettings: () => settings("browser"),
-    openLicenceSettings: () => settings("licence"),
+    openSettings: () => settings(),
+    openBrowserSettings: () => settings("logins"),
+    openLicenceSettings: () => settings("plan"),
     openPrivacy: () => open("privacy"),
     openPlans: () => open("plans"),
   };

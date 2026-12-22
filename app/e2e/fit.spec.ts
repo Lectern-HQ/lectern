@@ -1,4 +1,4 @@
-/** Text that must be read whole: History's titles and Settings' output folder, at both
+/** Text that must be read whole: History's titles and Settings' transcripts folder, at both
  *  window sizes. `expectNothingCutOff` leaves these to this file. */
 
 import { expect, test, type Locator } from "@playwright/test";
@@ -21,8 +21,8 @@ test("shows each title in History whole", async ({ page }) => {
   expect(await cutShort(titles)).toEqual([]);
 });
 
-test("shows the default output folder in Settings whole", async ({ page }) => {
-  const panel = await openSettings(page, "General");
+test("shows the default transcripts folder in Settings whole", async ({ page }) => {
+  const panel = await openSettings(page, "Lectures");
   const folder = panel.getByText("~/Documents/Lectern Transcripts");
   await expect(folder).toBeVisible();
   expect(await cutShort(folder)).toEqual([]);

@@ -63,14 +63,13 @@ test("says to close an open browser and try again, or log in inside Lectern", as
 
 test("names no Keychain on the Privacy page", async ({ page }) => {
   const panel = await openPrivacy(page, WINDOWS);
-  await expect(panel.getByText(/a random id for this computer, kept in Windows Credential Manager for your account\./)).toBeVisible();
+  await expect(panel.getByText(/The random id is kept in Windows Credential Manager\.$/)).toBeVisible();
   await expect(panel.getByText(/Keychain/)).toHaveCount(0);
   await expectNothingCutOff(page);
 });
 
 test("shows the whole output folder in Settings", async ({ page }) => {
-  const panel = await openSettings(page, "General", { ...WINDOWS, general_settings: { ...GENERAL, outputFolder: WINDOWS_FOLDER } });
+  const panel = await openSettings(page, "Lectures", { ...WINDOWS, general_settings: { ...GENERAL, outputFolder: WINDOWS_FOLDER } });
   await expect(panel.getByText(WINDOWS_FOLDER)).toBeVisible();
-  await expect(panel.getByText(/saved on this PC only\./)).toBeVisible();
   await expectNothingCutOff(page);
 });

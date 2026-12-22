@@ -1,10 +1,9 @@
 import type { UpdateProblem } from "../api/tauri";
 import type { Updates } from "../hooks/useUpdate";
-import { APP_NAME, APP_VERSION } from "./messages";
+import { APP_NAME } from "./messages";
 import { onWindows } from "./platform";
-import { formatDay } from "./units";
 
-/** What the update notice and the Settings card say about a published version. */
+/** What the update notice and Settings say about a published version. */
 export interface UpdateView {
   /** `warn` once an install failed, `info` otherwise. */
   tone: "info" | "warn";
@@ -92,31 +91,18 @@ export function checkProblem(status: Updates["status"]): UpdateProblem | undefin
   return status?.kind === "failed" ? status.problem : undefined;
 }
 
-/** What the Settings card says about the last check, as `status` in `updates` stands: checking,
- *  failed and why, or the version this is, up to date or with a newer one published. */
-export function checkMessage(status: Updates["status"]): string {
-  if (status === undefined) return "Checking for updates...";
+/** What Settings says under this version about the last check, as `status` stands: checking,
+ *  failed and why, or up to date. Nothing beside a newer version, which has its own notice. */
+export function checkNote(status: Updates["status"]): string | undefined {
+  if (status === undefined) return "Checking for updates…";
   const problem = checkProblem(status);
   if (problem) return `${APP_NAME} could not check for updates. ${problemAdvice(problem)}`;
-  const current = versionName(APP_VERSION);
-  return status?.kind === "available" ? current : `${current} is up to date.`;
+  return status?.kind === "upToDate" ? "Up to date" : undefined;
 }
 
-/** The Settings card's button as `status` stands: Retry after a failure, Check again beside a
- *  newer version, Check for updates otherwise. */
+/** The button beside it: Try again after a failure, Check again beside a newer version, Check
+ *  for updates otherwise. */
 export function checkLabel(status: Updates["status"]): string {
-  if (checkProblem(status)) return "Retry";
+  if (checkProblem(status)) return "Try again";
   return status?.kind === "available" ? "Check again" : "Check for updates";
-}
-
-/** The length of `14:02` at the start of `Date.toTimeString()`. */
-const CLOCK_LENGTH = 5;
-
-/** When the last check answered, as the Settings card says it: `Last checked today at 14:02.`,
- *  or with its day once that is not `now`'s. */
-export function checkedLine(at: Date, now: Date): string {
-  const clock = at.toTimeString().slice(0, CLOCK_LENGTH);
-  if (at.toDateString() === now.toDateString()) return `Last checked today at ${clock}.`;
-  const day = formatDay(`${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`);
-  return `Last checked on ${day} at ${clock}.`;
 }

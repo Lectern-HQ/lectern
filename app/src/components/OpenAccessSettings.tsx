@@ -18,7 +18,7 @@ export function OpenAccessSettings() {
     <>
       <Button onClick={open}>Open System Settings</Button>
       {failed && (
-        <p className="t-small text2 open-settings-failed" role="status">
+        <p className="access-failed" role="status">
           {NOT_OPENED}
         </p>
       )}

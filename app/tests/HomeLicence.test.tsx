@@ -68,7 +68,7 @@ describe("the home page and the licence", () => {
     expect(screen.queryByRole("button", { name: "It is allowed" })).toBeNull();
     expect((within(main).getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
     fireEvent.click(within(main).getByRole("button", { name: "I have a key" }));
-    expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Plan" }));
   });
 
   it("says when the plan ended, and the panel goes when the link changes", async () => {

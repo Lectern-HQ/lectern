@@ -12,7 +12,7 @@ interface Props {
   onChange: () => Promise<string | undefined>;
 }
 
-/** The output folder, with Change, and a warning when Rust refused the folder picked. */
+/** The folder transcripts are saved in, with Change, and a warning when Rust refused the folder picked. */
 export function FolderField({ folder, onChange }: Props) {
   const [refused, setRefused] = useState(false);
   const change = () => {
@@ -21,11 +21,11 @@ export function FolderField({ folder, onChange }: Props) {
   };
   return (
     <>
-      <SettingRow label="Output folder" note={folder}>
+      <SettingRow label="Save transcripts in" note={folder}>
         <Button onClick={change}>Change</Button>
       </SettingRow>
       {refused && (
-        <p className="problem" role="alert">
+        <p className="problem setting-problem" role="alert">
           {APP_NAME} cannot use that folder. Choose a folder you can write to.
         </p>
       )}

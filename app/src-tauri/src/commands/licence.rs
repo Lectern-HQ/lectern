@@ -1,4 +1,4 @@
-//! The licence on the Settings screen's Licence tab, the Plans screen and the main screen, and
+//! The licence in Settings, on the Plans page and on the main screen, and
 //! the key a `lectern://` link opened (`links.rs`). Each change returns the licence as it now
 //! stands.
 

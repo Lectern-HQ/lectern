@@ -68,7 +68,7 @@ impl Activation {
 fn too_many_macs() -> String {
     format!(
         "This key is already active on {} computers. To use it here, open Lectern on one \
-         of them and remove the key in Settings > Licence, then try again.",
+         of them and remove the key in Settings, then try again.",
         macs_per_key()
     )
 }
@@ -232,7 +232,7 @@ pub(crate) mod tests {
         assert!(
             says(Activation::TooManyMacs).starts_with("This key is already active on 3 computers.")
         );
-        assert!(says(Activation::TooManyMacs).contains("remove the key in Settings > Licence"));
+        assert!(says(Activation::TooManyMacs).contains("remove the key in Settings"));
         assert!(says(Activation::Revoked).contains("revoked"));
         assert_eq!(says(Activation::Invalid), NOT_VALID);
         assert!(says(Activation::Offline).starts_with("Activating a key needs the internet once."));
