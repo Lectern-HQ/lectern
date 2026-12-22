@@ -23,7 +23,6 @@ export function KeyEntry({ label, onActivate }: Props) {
   const id = useId();
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (checking) return;
     if (!text.trim()) {
       setProblem("Paste your key first.");
       form.current?.querySelector("input")?.focus();

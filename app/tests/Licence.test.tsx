@@ -68,7 +68,10 @@ describe("Settings, Plan", () => {
     expect(dialog.textContent).toContain(
       "Lectern goes back to the free lectures, and your key can be used on another computer. Your transcripts stay. You can add the key again later.",
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Keep key" }));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    fireEvent.click(within(group).getByRole("button", { name: "Remove key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep key" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(calls("remove_licence")).toEqual([]);
     fireEvent.click(within(group).getByRole("button", { name: "Remove key" }));
@@ -189,6 +192,14 @@ describe("Plans", () => {
     expect(calls("activate_licence")).toEqual([{ key: "bad.key" }, { key: "good.key" }]);
     goHome();
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
+  });
+
+  it("shows in Settings that the plan of an accepted key has ended", async () => {
+    const page = await openPlans();
+    fake.handlers.set("activate_licence", () => (rust.licence = PLAN_ENDED));
+    enterKey(page, "old.key");
+    const group = await screen.findByRole("region", { name: "Plan" });
+    expect(within(group).getByText("Yearly plan ended")).toBeTruthy();
   });
 
   it("asks for a key when the field is empty, and sends nothing", async () => {

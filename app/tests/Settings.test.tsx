@@ -267,4 +267,13 @@ describe("Settings", () => {
     expect(calls("install_update")).toHaveLength(1);
     expect(within(group).getByRole("progressbar", { name: "Downloading Lectern 9.0.0" })).toBeTruthy();
   });
+
+  it("opens the Privacy page, which leads back to Settings", async () => {
+    render(<App />);
+    await navigate.openSettings();
+    const page = navigate.openPrivacy();
+    expect(within(page).getByRole("heading", { name: "Privacy" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+  });
 });

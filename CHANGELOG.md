@@ -15,7 +15,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - You log in to your lecture site once in a window inside Lectern, on Mac and Windows. Lectern no longer looks at your browser, unless you turn on "Use a browser's login instead" in Settings.
 - After your browser's login expired, logging in inside Lectern now works at once.
 - Failures say in fewer words what happened and what to do.
-- The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, where your licence key is saved, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
+- The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
 
 ## [0.4.2] - 2026-12-22
 
