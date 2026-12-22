@@ -2,14 +2,17 @@
 //! export goes, the folders of the old History): a file is always created new, never opened
 //! through a link, and a name held by anything, a dangling link too, counts as taken.
 
+use std::ffi::OsStr;
 use std::fs::File;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 /// How many hex digits [`unguessable`] gives: 64 bits.
 const UNGUESSABLE_DIGITS: usize = 16;
-/// The end of the new file [`replace`] fills beside the one it replaces.
-const FRESH_SUFFIX: &str = "new";
+/// The start of the name of the new file [`replace`] fills beside the one it replaces.
+const FRESH_PREFIX: &str = ".";
+/// The end of that name; between the two is an [`unguessable`] part.
+const FRESH_SUFFIX: &str = ".new";
 
 /// Creates the file `path` for writing. Fails if anything is there already, a link too, so
 /// it never writes into a file someone else put in its place.
@@ -46,12 +49,47 @@ pub fn replace(
     target: &Path,
     write: impl FnOnce(File) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
-    let fresh = target.with_file_name(format!(".{}.{FRESH_SUFFIX}", unguessable()));
+    let fresh = target.with_file_name(fresh_name());
     let done = write(create(&fresh)?).and_then(|()| std::fs::rename(&fresh, target));
     if done.is_err() {
         let _ = std::fs::remove_file(&fresh);
     }
     done
+}
+
+/// A name for the new file [`replace`] fills: `.<random>.new`.
+fn fresh_name() -> String {
+    format!("{FRESH_PREFIX}{}{FRESH_SUFFIX}", unguessable())
+}
+
+/// Whether `name` is exactly one [`fresh_name`] gives.
+fn is_fresh_name(name: &OsStr) -> bool {
+    name.to_str()
+        .and_then(|name| name.strip_prefix(FRESH_PREFIX)?.strip_suffix(FRESH_SUFFIX))
+        .is_some_and(|random| {
+            random.len() == UNGUESSABLE_DIGITS
+                && random
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
+
+/// Removes the new files [`replace`] left directly in `folder` when the app ended before it
+/// renamed them. Nothing else is touched: a link or a folder with such a name stays. Only for
+/// a folder of the app's own, while nothing is being replaced in it. A missing folder is fine.
+pub fn remove_leftovers(folder: &Path) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(folder) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        // The type of the entry itself: a link is not a file here, whatever it points to.
+        if is_fresh_name(&entry.file_name()) && entry.file_type()?.is_file() {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Creates the file `path` (see [`create`]) and has `with` fill it. If `with` fails, the
@@ -134,6 +172,60 @@ mod tests {
         std::fs::write(&path, "the user's").unwrap();
         assert!(fill(&path, |_| Err(std::io::Error::other("never"))).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "the user's");
+    }
+
+    #[test]
+    fn what_an_ended_replace_left_is_removed_and_nothing_else() {
+        let dir = TempFolder::new("new-file-leftovers");
+        let left = [dir.join(fresh_name()), dir.join(".0123456789abcdef.new")];
+        let kept = [
+            "settings.json",
+            "0123456789abcdef.new",
+            ".0123456789abcde.new",
+            ".0123456789abcdef0.new",
+            ".ABCDEF0123456789.new",
+            ".0123456789abcdeg.new",
+            ".0123456789abcdef.new.txt",
+            ".0123456789abcdef.old",
+        ]
+        .map(|name| dir.join(name));
+        for file in left.iter().chain(&kept) {
+            std::fs::write(file, "x").unwrap();
+        }
+        let folder = dir.join(".00000000000000ff.new");
+        let inside = folder.join(".0123456789abcdef.new");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(&inside, "x").unwrap();
+        remove_leftovers(&dir).unwrap();
+        for file in &left {
+            assert!(!is_taken(file), "{} is removed", file.display());
+        }
+        for file in kept.iter().chain([&inside]) {
+            assert!(file.is_file(), "{} is kept", file.display());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_named_like_a_leftover_is_kept_with_what_it_points_to() {
+        let dir = TempFolder::new("new-file-leftover-link");
+        let [target, link] = [dir.join("target"), dir.join(fresh_name())];
+        std::fs::write(&target, "keep me").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        remove_leftovers(&dir).unwrap();
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "keep me");
+    }
+
+    #[test]
+    fn a_missing_folder_has_no_leftovers_and_one_that_cannot_be_read_is_an_error() {
+        let dir = TempFolder::new("new-file-leftover-missing");
+        remove_leftovers(&dir.join("absent")).unwrap();
+        #[cfg(unix)]
+        {
+            let file = dir.join("a file");
+            std::fs::write(&file, "x").unwrap();
+            assert!(remove_leftovers(&file).is_err());
+        }
     }
 
     #[test]
