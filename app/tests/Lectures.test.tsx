@@ -99,7 +99,7 @@ describe("the lectures on the home page", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Copy text" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`[0:00:00] ${MACRO}\n`));
     pick(MACRO, "Save a copy as subtitles");
-    expect(await screen.findByText(/a\.srt/)).toBeTruthy();
+    expect(await screen.findByText("Copy saved to Downloads/a.srt")).toBeTruthy();
     expect(calls("export_transcript")).toEqual([{ format: "srt", id: 2 }]);
     pick(DROIT, "Show in Finder");
     expect(calls("show_transcript")).toEqual([{ id: 1 }]);

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { LinkCheck, LoginCase } from "../src/api/tauri";
-import { ASKS_FOR_KEY, LINK, linkWith, NO_BROWSER_LOGIN, NOT_A_LINK, WILL_LOG_IN } from "./answers";
+import { ASKS_FOR_KEY, LINK, linkWith, BROWSER_LOGIN_OFF, NOT_A_LINK, WILL_LOG_IN } from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
 import { answerLicence, rust } from "./licenceFake";
 import { allow, goHome, openSettings, pasteLink, pressTranscribe, TEACHER } from "./navigate";
@@ -19,8 +19,8 @@ const TICK_FIRST = "Lectern can only start if your teacher allows it. Tick the b
 beforeEach(() => {
   answerLicence();
   fake.handlers.set("start_job", () => new Promise(() => undefined));
-  fake.handlers.set("browser_login", () => NO_BROWSER_LOGIN);
-  fake.handlers.set("use_browser_login", (args) => ({ ...NO_BROWSER_LOGIN, on: args.on }));
+  fake.handlers.set("browser_login", () => BROWSER_LOGIN_OFF);
+  fake.handlers.set("use_browser_login", (args) => ({ ...BROWSER_LOGIN_OFF, on: args.on }));
 });
 
 afterEach(() => {
@@ -194,7 +194,7 @@ describe("the first login inside the app", () => {
   it("leads to the browser's login in Settings when the window does not work", async () => {
     await transcribe(WILL_LOG_IN);
     fireEvent.click(screen.getByRole("button", { name: "The window does not work? Use a browser's login" }));
-    expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Logins" }));
   });
 });
 
@@ -238,7 +238,7 @@ describe("before macOS asks for a browser's key", () => {
 
 describe("the notice that logging in is simpler", () => {
   const TITLE = "Logging in is simpler now";
-  beforeEach(() => void fake.handlers.set("browser_login", () => ({ ...NO_BROWSER_LOGIN, noticeDue: true })));
+  beforeEach(() => void fake.handlers.set("browser_login", () => ({ ...BROWSER_LOGIN_OFF, noticeDue: true })));
 
   it("goes with OK, which reads no browser, and the link is checked again", async () => {
     render(<App />);
@@ -253,7 +253,8 @@ describe("the notice that logging in is simpler", () => {
   it("keeps the browser's login if the user wants, and shows where it is chosen", async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Keep using my browser" }));
-    expect(await screen.findByRole("tab", { name: "Browser" })).toBeTruthy();
+    const logins = await screen.findByRole("heading", { name: "Logins" });
+    expect(document.activeElement).toBe(logins);
     expect(calls("use_browser_login")).toEqual([{ on: true }]);
   });
 
@@ -266,7 +267,7 @@ describe("the notice that logging in is simpler", () => {
   });
 
   it("does not show while it is not due or not known", async () => {
-    for (const answer of [() => NO_BROWSER_LOGIN, () => Promise.reject("bad")]) {
+    for (const answer of [() => BROWSER_LOGIN_OFF, () => Promise.reject("bad")]) {
       fake.handlers.set("browser_login", answer);
       const { unmount } = render(<App />);
       await screen.findByLabelText("Lecture link");

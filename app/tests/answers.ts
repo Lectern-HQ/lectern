@@ -34,51 +34,58 @@ export const WILL_LOG_IN = linkWith({ kind: "willLogIn" });
 /** `check_link` while Chrome's login is read and macOS may ask for its key. */
 export const ASKS_FOR_KEY = linkWith({ kind: "browserFound", browser: "Google Chrome", asksForKey: true });
 
-/** `browser_login` by default: no browser is read, and nothing to say about it. */
-export const NO_BROWSER_LOGIN: BrowserLogin = { on: false, choice: null, noticeDue: false };
-
 /** `check_link` for text that is no web address. */
 export const NOT_A_LINK: LinkCheck = { kind: "unusable", problem: { kind: "notALink" } };
 
 /** `model_status` once the speech models are installed. */
-export const MODELS_INSTALLED: ModelStatus = { installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null };
+export const MODELS_INSTALLED: ModelStatus = {
+  welcome: false,
+  installed: true,
+  downloadBytes: 0,
+  partBytes: 0,
+  totalBytes: 1_624_000_000,
+  freeBytes: null,
+};
 
-/** `model_status` before the speech models are downloaded, with 50 GB free. */
+/** `model_status` when the speech models are gone from a computer Lectern was used on, with
+ *  50 GB free. */
 export const MODELS_MISSING: ModelStatus = {
+  welcome: false,
   installed: false,
   downloadBytes: 1_625_000_000,
+  partBytes: 0,
   totalBytes: 1_625_000_000,
   freeBytes: 50_000_000_000,
 };
 
-/** `browsers` on the first run: nothing chosen yet, Safari the best guess. */
-export const FIRST_RUN: BrowserChoice = {
-  chosen: null,
-  browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
-    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true, inside: false },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
-  ],
-  guess: "safari",
-};
+/** `model_status` for someone who never used Lectern: the first run. */
+export const MODELS_NEW: ModelStatus = { ...MODELS_MISSING, welcome: true };
 
-/** `browsers` on a first run on Windows: no browser asks for anything, Edge the best guess. */
-export const WINDOWS_FIRST_RUN: BrowserChoice = {
-  chosen: null,
-  browsers: [
-    { id: "edge", name: "Microsoft Edge", keychain: false, fullDiskAccess: false, inside: true },
-    { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false, inside: true },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
-  ],
-  guess: "edge",
-};
+/** `model_status` after a download that stopped at 640 MB. */
+export const MODELS_BEGUN: ModelStatus = { ...MODELS_MISSING, downloadBytes: 985_000_000, partBytes: 640_000_000 };
 
 /** Where Windows saves transcripts, shown whole as Rust sends it there. */
 export const WINDOWS_FOLDER = "C:\\Users\\Camille Dupont-Rousseau\\Documents\\Lectern Transcripts";
 
-/** `browsers` when Lectern finds no browser it can read. */
-export const NO_BROWSERS: BrowserChoice = { chosen: null, browsers: [], guess: null };
+/** The browsers when Lectern finds no browser it can read. */
+export const NO_BROWSERS: BrowserChoice = { chosen: null, browsers: [] };
+
+/** `browser_login` as it is unless the user turned it on: no browser is looked at. */
+export const BROWSER_LOGIN_OFF: BrowserLogin = { on: false, choice: null, noticeDue: false };
+
+/** `browser_login` once turned on, with Arc chosen among the browsers Lectern can read. */
+export const BROWSER_LOGIN_ON: BrowserLogin = {
+  on: true,
+  choice: {
+    chosen: "arc",
+    browsers: [
+      { id: "arc", name: "Arc", fullDiskAccess: false },
+      { id: "safari", name: "Safari", fullDiskAccess: true },
+      { id: "firefox", name: "Firefox", fullDiskAccess: false },
+    ],
+  },
+  noticeDue: false,
+};
 
 /** `general_settings` before the user changed any. */
 export const GENERAL: GeneralSettings = {
@@ -99,7 +106,7 @@ export const NO_PLAN: LicenceView = {
 
 /** What Rust says when the key entered is already active on 3 other Macs. */
 export const TOO_MANY_MACS =
-  "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings > Licence, then try again.";
+  "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings, then try again.";
 
 /** What Rust says when the key entered was revoked. */
 export const KEY_REVOKED = "This key has been revoked, so it cannot be activated.";
@@ -138,10 +145,10 @@ export const ONE_MAC: MacsView = { ...TWO_MACS, macs: TWO_MACS.macs.slice(0, 1),
 
 /** What Rust says when the key freed as many Macs as it may this year. */
 export const FREE_LIMIT =
-  "This key has freed as many computers as it may this year. You can free another on 6 November 2027. Removing the key on that computer frees it without counting.";
+  "No removals left this year. You can remove another on 6 November 2027. Until then, remove the key on the computer itself: that does not count.";
 
 /** What Rust says when the licence service could not be reached for the key's Macs. */
-export const MACS_OFFLINE = "Your computers could not be loaded without the internet. Check your connection, then try again.";
+export const MACS_OFFLINE = "They could not be loaded without the internet. Check your connection, then try again.";
 
 /** `licence_status` after a Yearly plan ended on 19 March 2027, with the free lectures used. */
 export const PLAN_ENDED: LicenceView = { ...FREE_USED, plan: plan({ ended: true }) };

@@ -1,41 +1,34 @@
-/** Settings, General's cards: the speech model, and Updates with its check and install. */
+/** Settings, App: the speech model, and this version with its check and install. */
 
 import { expect, test } from "@playwright/test";
 
 import { CHANNEL, answer, expectCall, expectNothingCutOff, finish, hold } from "./app";
 import { openSettings } from "./settings";
 
-test("shows the installed speech model with its size", async ({ page }) => {
-  await openSettings(page, "General");
-  const card = page.getByRole("region", { name: "Speech model" });
-  await expect(card).toContainText("Installed");
-  await expect(card).toContainText("English, French, German, Italian. 1.6 GB, saved on this Mac only.");
-});
-
-test("names the version, shows the check while it runs, and says what it found", async ({ page }) => {
-  await openSettings(page, "General");
-  const card = page.getByRole("region", { name: "Updates" });
-  await expect(card.getByText(/^Lectern \d+\.\d+\.\d+ is up to date\.$/)).toBeVisible();
-  await expect(card.getByText(/^Last checked today at \d\d:\d\d\.$/)).toBeVisible();
-  await card.scrollIntoViewIfNeeded();
-  await expectNothingCutOff(page);
+test("names the version and the speech model, shows the check while it runs, and says what it found", async ({ page }) => {
+  const group = await openSettings(page, "App");
+  await expect(group.getByText("Installed, 1.6 GB")).toBeVisible();
+  await expect(group.getByText(/^Lectern \d+\.\d+\.\d+$/)).toBeVisible();
+  await expect(group.getByRole("status")).toHaveText("Up to date");
   await hold(page, "check_update");
-  await card.getByRole("button", { name: "Check for updates" }).click();
-  await expect(card.getByRole("status")).toHaveText("Checking for updates...");
-  await expect(card.getByRole("button", { name: "Check for updates" })).toBeDisabled();
-  await finish(page, "check_update", { kind: "failed", problem: "offline" });
-  await expect(card.getByText("Lectern could not check for updates. Check your internet connection, then try again.")).toBeVisible();
-  await expect(card.getByRole("button", { name: "Download from lecternstudy.com" })).toHaveCount(0);
+  await group.getByRole("button", { name: "Check for updates" }).click();
+  await expect(group.getByRole("status")).toHaveText("Checking for updates…");
+  await expect(group.getByRole("button", { name: "Check for updates" })).toBeDisabled();
+  await finish(page, "check_update", { kind: "failed", problem: "other" });
+  await expect(group.getByText(/^Lectern could not check for updates\. Something went wrong\./)).toBeVisible();
+  await expect(group.getByRole("button", { name: "Download from lecternstudy.com" })).toBeVisible();
+  await expectNothingCutOff(page);
   await answer(page, "check_update", { kind: "available", version: "9.0.0" });
-  await card.getByRole("button", { name: "Retry" }).click();
-  await expect(card.getByText("Lectern 9.0.0 is available")).toBeVisible();
-  await card.getByRole("button", { name: "Install and restart" }).click();
+  await group.getByRole("button", { name: "Try again" }).click();
+  await expect(group.getByText("Lectern 9.0.0 is available")).toBeVisible();
+  await expectNothingCutOff(page);
+  await group.getByRole("button", { name: "Install and restart" }).click();
   await expectCall(page, "install_update", { onProgress: CHANNEL });
-  await expect(card.getByRole("progressbar", { name: /^Downloading Lectern/ })).toBeVisible();
+  await expect(group.getByRole("progressbar", { name: /^Downloading Lectern/ })).toBeVisible();
 });
 
-test("has no Updates card while updates are not set up", async ({ page }) => {
-  await openSettings(page, "General", { check_update: { kind: "notSetUp" } });
-  await expectCall(page, "check_update");
-  await expect(page.getByRole("region", { name: "Updates" })).toHaveCount(0);
+test("offers no check while updates are not set up", async ({ page }) => {
+  const group = await openSettings(page, "App", { check_update: { kind: "notSetUp" } });
+  await expect(group.getByText(/^Lectern \d/)).toBeVisible();
+  await expect(group.getByRole("button", { name: "Check for updates" })).toHaveCount(0);
 });

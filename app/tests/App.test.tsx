@@ -105,13 +105,13 @@ describe("transcribing a lecture", () => {
       }),
     );
     expect(screen.getByRole("heading", { name: "Your transcript is ready" })).toBeTruthy();
-    expect(screen.getByText(/History may not find it after you change the output folder: the settings could not be saved\./)).toBeTruthy();
+    expect(screen.getByText(/Your lectures may not list it after you change the output folder: the settings could not be saved\./)).toBeTruthy();
     expect(screen.getByText(/The recording is kept as 2026-10-14 Politics\.mp4\./)).toBeTruthy();
     expect(screen.getByText(/The recording could not be kept: the disk is full\. The work folder could not be emptied: busy\.$/)).toBeTruthy();
     expect(screen.getByText(/Saved as 2026-10-14 Politics\.txt and as subtitles \(\.srt, \.vtt\)/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
-    expect(screen.getByLabelText("Search in transcript")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save a copy" })).toBeTruthy();
     goHome();
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });
@@ -132,12 +132,12 @@ describe("transcribing a lecture", () => {
     await screen.findByRole("heading", { name: "Transcribing your lecture" });
   });
 
-  it("goes to the Browser tab from a failed login", async () => {
+  it("goes to the logins in Settings from a failed login", async () => {
     await startTranscribing();
     send(viewAt("login", "failed"));
     await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
-    expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Logins" }));
   });
 
   it("logs in inside the app when the browser cannot be read, then runs the job again", async () => {

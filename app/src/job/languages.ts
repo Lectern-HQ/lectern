@@ -19,14 +19,14 @@ export interface Language {
 /** The offered languages, in the order of the picker. */
 export const LANGUAGES: readonly Language[] = shared.languages;
 
-/** The name shown for a language code, or the code itself if it is not offered. */
-export function languageName(code: LanguageCode): string {
-  return LANGUAGES.find((l) => l.code === code)?.label ?? code;
-}
+/** The code that lets the transcriber detect the language. */
+const DETECTED: LanguageCode = "auto";
 
-/** The names of the languages the speech model is offered for, without automatic detection. */
-export function modelLanguages(): string[] {
-  return LANGUAGES.filter((l) => l.code !== "auto").map((l) => l.label);
+/** A transcript's language in words, or its code if it is not offered. One made with automatic
+ *  detection says only that, since the language found is not kept. */
+export function languageName(code: LanguageCode): string {
+  if (code === DETECTED) return "Language detected";
+  return LANGUAGES.find((l) => l.code === code)?.label ?? code;
 }
 
 /** The language selected when the app opens. */

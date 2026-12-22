@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { ASKS_FOR_KEY, LINK, NO_BROWSER_LOGIN, WILL_LOG_IN } from "../tests/answers";
+import { ASKS_FOR_KEY, LINK, BROWSER_LOGIN_OFF, WILL_LOG_IN } from "../tests/answers";
 import { answer, askToTranscribe, calls, expectCall, expectNothingCutOff, finish, hold, openApp } from "./app";
 
 const PROGRESS = "Transcribing your lecture";
@@ -38,7 +38,7 @@ test("leads to the browser's login when the window does not work", async ({ page
   await openApp(page, { check_link: WILL_LOG_IN });
   await askToTranscribe(page);
   await page.getByRole("button", { name: "The window does not work? Use a browser's login" }).click();
-  await expect(page.getByRole("tab", { name: "Browser" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Logins" })).toBeFocused();
 });
 
 test("says what macOS will ask before a browser's login is read, and Continue goes on", async ({ page }) => {
@@ -53,7 +53,7 @@ test("says what macOS will ask before a browser's login is read, and Continue go
 });
 
 test("logs in here instead, once no browser is read any more", async ({ page }) => {
-  await openApp(page, { check_link: ASKS_FOR_KEY, use_browser_login: NO_BROWSER_LOGIN, log_in_inside: true });
+  await openApp(page, { check_link: ASKS_FOR_KEY, use_browser_login: BROWSER_LOGIN_OFF, log_in_inside: true });
   await askToTranscribe(page);
   await answer(page, "check_link", WILL_LOG_IN);
   await page.getByRole("button", { name: "Log in here" }).click();

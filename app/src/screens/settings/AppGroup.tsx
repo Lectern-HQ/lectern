@@ -1,0 +1,79 @@
+import { Button } from "../../components/Button";
+import { DownloadLatest } from "../../components/DownloadLatest";
+import { Notice } from "../../components/Notice";
+import { SettingGroup, SettingRow } from "../../components/SettingRow";
+import { UpdateActions, UpdateTitle } from "../../components/UpdateParts";
+import type { Updates } from "../../hooks/useUpdate";
+import { APP_NAME, APP_VERSION } from "../../job/messages";
+import { formatBytes } from "../../job/units";
+import { checkLabel, checkNote, checkProblem, offersDownload, updateView, versionName } from "../../job/updateView";
+
+/** Props of {@link AppGroup}. */
+interface Props {
+  /** The app's updates, checked again from here. */
+  updates: Updates;
+  /** The speech model's size in bytes, once Rust has said. */
+  modelBytes?: number;
+  /** Shows what Lectern reads and sends. */
+  onReadPrivacy: () => void;
+}
+
+/** The app itself: its version and updates, the speech model and Privacy. */
+export function AppGroup({ updates, modelBytes, onReadPrivacy }: Props) {
+  const { status } = updates;
+  return (
+    <SettingGroup title="App">
+      <VersionRow updates={updates} />
+      {status?.kind === "available" && <AvailableVersion updates={updates} version={status.version} />}
+      <SettingRow label="Speech model" note={modelBytes ? `Installed, ${formatBytes(modelBytes)}` : "Installed"} />
+      <SettingRow label="Privacy" note={`What ${APP_NAME} reads and what it sends`}>
+        <Button onClick={onReadPrivacy}>Read</Button>
+      </SettingRow>
+    </SettingGroup>
+  );
+}
+
+/** This version, what the last check found and checking again. Only the version while updates
+ *  are not set up, since then nothing is ever checked. */
+function VersionRow({ updates: { status, check } }: { updates: Updates }) {
+  const label = versionName(APP_VERSION);
+  if (status?.kind === "notSetUp") return <SettingRow label={label} />;
+  const problem = checkProblem(status);
+  const note = checkNote(status);
+  return (
+    <SettingRow
+      label={label}
+      note={
+        note && (
+          // A status even when it failed: the check at launch may have, long before Settings opens.
+          <span className={problem && "setting-bad"} role="status">
+            {note}
+          </span>
+        )
+      }
+    >
+      <div className="actions setting-actions">
+        <Button onClick={check} disabled={status === undefined}>
+          {checkLabel(status)}
+        </Button>
+        {offersDownload(problem) && <DownloadLatest />}
+      </div>
+    </SettingRow>
+  );
+}
+
+/** The published version, as the update notice words it: available, downloading, or failed. */
+function AvailableVersion({ updates, version }: { updates: Updates; version: string }) {
+  const view = updateView(updates, version);
+  return (
+    <div className="setting-notice">
+      <Notice
+        title={<UpdateTitle view={view} />}
+        actions={<UpdateActions view={view} onInstall={updates.install} onCancel={updates.cancel} />}
+        alert={view.tone === "warn"}
+      >
+        {view.body}
+      </Notice>
+    </div>
+  );
+}

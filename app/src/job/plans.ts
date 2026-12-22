@@ -14,16 +14,14 @@ export interface PlanInfo {
   readonly id: PlanId;
   /** Its name, for example `Yearly`. */
   readonly name: string;
-  /** A word beside the name, such as `Best value`. */
-  readonly badge?: string;
+  /** Whether it is the best value, whose Buy is the main one. */
+  readonly best: boolean;
   /** Its price, for example `€90`. */
   readonly price: string;
   /** How often it is paid, for example `a year`. */
   readonly per: string;
-  /** One line about it, for its card. */
+  /** A few words about it. */
   readonly note: string;
-  /** A few words about it, for its row at the smallest window sizes. */
-  readonly shortNote: string;
 }
 
 /** `amount` in the plans' currency, as the website writes it: `€10`, `€8.33`. */
@@ -54,16 +52,21 @@ function monthlyAmount(): number {
   return monthly.amount;
 }
 
-/** The plans, in the Plans screen's order, without their payment pages. */
-export const PLANS: readonly PlanInfo[] = shared.plans.map((plan) => ({
-  id: plan.id as PlanId,
-  name: plan.name,
-  ...("badge" in plan ? { badge: plan.badge } : {}),
-  price: formatPrice(plan.amount),
-  per: plan.per,
-  note: noteFor(plan.note, plan.amount, plan.months, monthlyAmount()),
-  shortNote: noteFor(plan.shortNote, plan.amount, plan.months, monthlyAmount()),
-}));
+/** The plans without their payment pages, the longest first as the Plans page lists them. */
+export const PLANS: readonly PlanInfo[] = [...shared.plans].reverse().map((plan) => {
+  const note = noteFor(plan.shortNote, plan.amount, plan.months, monthlyAmount());
+  return {
+    id: plan.id as PlanId,
+    name: plan.name,
+    best: "badge" in plan,
+    price: formatPrice(plan.amount),
+    per: plan.per,
+    note: "badge" in plan ? `${note}. ${plan.badge}.` : note,
+  };
+});
+
+/** How many other computers a key may remove from Settings in a year, as the licence service counts. */
+export const REMOVALS_PER_YEAR: number = shared.licence.freesPerYear;
 
 /** Where buyers write about a payment or a key. */
 export const SUPPORT_EMAIL: string = shared.support;

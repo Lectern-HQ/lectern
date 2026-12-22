@@ -2,9 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { failureMessage } from "../src/job/failures";
-import { MODELS_INSTALLED, MODELS_MISSING, NOT_A_LINK, USABLE_LINK } from "./answers";
-import { fake, invoke } from "./fakeTauri";
+import { MODELS_BEGUN, MODELS_INSTALLED, MODELS_MISSING, NOT_A_LINK, USABLE_LINK } from "./answers";
+import { calls, fake, invoke } from "./fakeTauri";
 import { allow, pasteLink, pressTranscribe } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -38,67 +37,82 @@ afterEach(() => {
   invoke.mockClear();
 });
 
+/** Opens the app with the model missing and starts the download. */
 async function startDownload() {
   render(<App />);
-  await screen.findByRole("heading", { name: "The speech model is missing" });
-  fireEvent.click(screen.getByRole("button", { name: "Download" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Download, 1.6 GB" }));
   await screen.findByRole("button", { name: "Pause" });
 }
 
+/** Ends the download as Rust does: `left` is what is on the disk then. */
+async function stop(reason: unknown, left = MODELS_BEGUN) {
+  status = left;
+  await act(async () => fail(reason));
+}
+
+/** What the bar says is done, in percent. */
+const percent = () => screen.getByRole("progressbar", { name: "Getting Lectern ready" }).getAttribute("aria-valuenow");
+
 describe("the speech model download", () => {
-  it("says the model is missing outside the first run, with its size and the free space", async () => {
+  it("says the model is missing to someone who is not new, and starts nothing by itself", async () => {
     render(<App />);
-    await screen.findByRole("heading", { name: "The speech model is missing" });
-    const notice = screen.getByRole("alert");
-    expect(notice.textContent).toBe(
-      `${failureMessage({ kind: "modelMissing" }).title}The speech model is not installed yet. Download it to keep transcribing.`,
-    );
-    const sizes = screen.getByRole("region", { name: "Speech model" });
-    expect(sizes.textContent).toContain("Not downloaded");
-    expect(sizes.textContent).toContain("Download size1.6 GB");
-    expect(sizes.textContent).toContain("Free disk space50 GB");
-    expect(sizes.textContent).toContain("English, French, German, Italian");
-    // Not part of the first run here, so no step count and no Back.
-    expect(screen.queryByText(/Step \d of/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "The speech model is missing" })).toBeTruthy();
+    expect(screen.getByText("Lectern needs it to transcribe. It stays on your computer.")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(calls("install_models")).toEqual([]);
   });
 
-  it("leaves out the free space when the system does not say", async () => {
-    status = { ...status, freeBytes: null as unknown as number };
-    render(<App />);
-    await screen.findByText("Download size");
-    expect(screen.queryByText("Free disk space")).toBeNull();
-  });
-
-  it("shows progress and the time left, then Installed and Continue to the main screen", async () => {
+  it("shows how far it is and the time left, then the home page", async () => {
     await startDownload();
-    expect(screen.getByText(/stays awake/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
-    act(() => fake.sendProgress({ done: 812_500_000, total: 1_625_000_000, minutesLeft: 3 }));
-    expect(screen.getByRole("progressbar", { name: "Speech model" }).getAttribute("aria-valuenow")).toBe("50");
-    expect(screen.getByText("813 MB of 1.6 GB")).toBeTruthy();
-    expect(screen.getByText("About 3 min left")).toBeTruthy();
+    act(() => fake.sendProgress({ done: 640_000_000, total: 1_625_000_000, minutesLeft: 4 }));
+    expect(percent()).toBe("39");
+    expect(screen.getByText("640 MB of 1.6 GB, about 4 min left")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "This is the speech model. It downloads once and stays on your computer, which stays awake until it is done.",
+      ),
+    ).toBeTruthy();
     act(() => fake.sendProgress({ done: 1_625_000_000, total: 1_625_000_000, minutesLeft: null }));
-    // The download resolves to Rust's new status, which the window shows as it is.
+    expect(screen.queryByLabelText("Lecture link")).toBeNull();
     await act(async () => finish(MODELS_INSTALLED));
-    expect(screen.getByText("Installed")).toBeTruthy();
-    expect(screen.getByText("1.6 GB of 1.6 GB")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByLabelText("Lecture link");
   });
 
-  it("pauses, then resumes where it stopped", async () => {
+  it("stays when Rust says the models are still not installed", async () => {
     await startDownload();
-    act(() => fake.sendProgress({ done: 100_000_000, total: 1_625_000_000, minutesLeft: null }));
-    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await act(async () => finish(MODELS_MISSING));
+    expect(screen.getByRole("heading", { name: "The speech model is missing" })).toBeTruthy();
+  });
+
+  it("pauses, then resumes where it stopped, the keyboard staying on the button", async () => {
+    await startDownload();
+    act(() => fake.sendProgress({ done: 700_000_000, total: 1_625_000_000, minutesLeft: 3 }));
+    const button = screen.getByRole("button", { name: "Pause" });
+    button.focus();
+    fireEvent.click(button);
     expect(invoke).toHaveBeenCalledWith("cancel_job");
-    await act(async () => fail({ kind: "cancelled" }));
-    expect(screen.getByText("Paused. Lectern continues where it stopped.")).toBeTruthy();
-    expect(screen.getByText("6%")).toBeTruthy();
+    await stop({ kind: "cancelled" });
+    expect(screen.getByText("Paused at 640 MB of 1.6 GB")).toBeTruthy();
+    expect(screen.getByText("Lectern goes on where it stopped.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Resume download" }));
-    await screen.findByRole("button", { name: "Pause" });
-    expect(invoke.mock.calls.filter(([c]) => c === "install_models")).toHaveLength(2);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Resume" }));
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(screen.getByText("640 MB of 1.6 GB")).toBeTruthy();
+    expect(calls("install_models")).toHaveLength(2);
+  });
+
+  it("is paused at nothing when it stops before the first byte", async () => {
+    await startDownload();
+    await stop({ kind: "cancelled" }, MODELS_MISSING);
+    expect(screen.getByText("Paused at 0 kB of 1.6 GB")).toBeTruthy();
+  });
+
+  it("is paused, not begun again, when Lectern opens on a download that was interrupted", async () => {
+    status = MODELS_BEGUN;
+    render(<App />);
+    expect(await screen.findByText("Paused at 640 MB of 1.6 GB")).toBeTruthy();
+    expect(percent()).toBe("39");
+    expect(calls("install_models")).toEqual([]);
   });
 
   it("asks before quitting during the download, saying what is kept", async () => {
@@ -112,44 +126,69 @@ describe("the speech model download", () => {
     expect(invoke).toHaveBeenCalledWith("quit_app");
   });
 
-  it("says why a download failed, where it stopped, and offers Retry", async () => {
+  it("says why it failed and where it stopped, and tries again", async () => {
     await startDownload();
-    act(() => fake.sendProgress({ done: 630_000_000, total: 1_625_000_000, minutesLeft: null }));
-    await act(async () => fail({ kind: "modelDownloadFailed", detail: "the connection timed out" }));
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain("The speech model could not be downloaded");
-    expect(alert.textContent).toContain(
-      "Check your internet connection. Lectern goes on where it stopped. What happened: the connection timed out.",
+    act(() => fake.sendProgress({ done: 640_000_000, total: 1_625_000_000, minutesLeft: null }));
+    await stop({ kind: "modelDownloadFailed", detail: "the connection timed out" });
+    expect(screen.getByRole("heading", { name: "The speech model could not be downloaded" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Stopped at 640 MB of 1.6 GB. Check your internet connection. What happened: the connection timed out. Lectern goes on where it stopped.",
     );
-    expect(screen.getByText("Stopped at 630 MB of 1.6 GB")).toBeTruthy();
-    expect(screen.getByText("39%")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("button", { name: "Pause" });
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("shows the download again when a job finds the model missing", async () => {
-    status = { installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null as unknown as number };
+  it("does not claim to go on when a damaged download was deleted", async () => {
+    await startDownload();
+    act(() => fake.sendProgress({ done: 1_625_000_000, total: 1_625_000_000, minutesLeft: null }));
+    await stop({ kind: "modelDownloadFailed", detail: "the downloaded file was damaged" }, MODELS_MISSING);
+    expect(screen.getByRole("alert").textContent).toContain("What happened: the downloaded file was damaged.");
+    expect(screen.queryByText(/Stopped at|goes on where/)).toBeNull();
+  });
+
+  it("keeps the last progress when Rust cannot say what is left", async () => {
+    await startDownload();
+    act(() => fake.sendProgress({ done: 500_000_000, total: 1_625_000_000, minutesLeft: null }));
+    fake.handlers.set("model_status", () => Promise.reject(new Error("disk")));
+    await stop({ kind: "diskFull" });
+    expect(screen.getByRole("heading", { name: "Your disk is full" })).toBeTruthy();
+    expect(screen.getByText(/^Stopped at 500 MB of 1\.6 GB\. Free some space/)).toBeTruthy();
+  });
+
+  it("speaks of the download, not of a transcription, for any other failure", async () => {
+    await startDownload();
+    await stop("a job is already running", MODELS_MISSING);
+    expect(screen.getByRole("heading", { name: "The speech model could not be downloaded" })).toBeTruthy();
+    expect(screen.getByText(/What happened: a job is already running\./)).toBeTruthy();
+  });
+
+  it("says how much space the model needs and how much there is", async () => {
+    await startDownload();
+    await stop({ kind: "notEnoughSpace", neededBytes: 1_881_000_000, freeBytes: 1_100_000_000 }, MODELS_MISSING);
+    expect(screen.getByRole("heading", { name: "Not enough free disk space" })).toBeTruthy();
+    expect(
+      screen.getByText("The speech model needs 1.9 GB free, and Lectern found 1.1 GB. Free some space, then try again."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("shows the download again when a job finds the model gone, also after a download in this session", async () => {
     fake.handlers.set("check_link", () => USABLE_LINK);
     fake.handlers.set("start_job", () => Promise.reject({ kind: "modelMissing" }));
-    render(<App />);
+    await startDownload();
+    act(() => fake.sendProgress({ done: 1_625_000_000, total: 1_625_000_000, minutesLeft: null }));
+    status = MODELS_INSTALLED;
+    await act(async () => finish(status));
     await pasteLink();
     allow();
     pressTranscribe();
     const missing = await screen.findByRole("alert");
     expect(missing.textContent).toContain("Download it again to keep transcribing.");
-    status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: null as unknown as number };
+    status = MODELS_MISSING;
     fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
     await screen.findByRole("heading", { name: "The speech model is missing" });
-  });
-
-  it("says how much space the download needs and how much there is", async () => {
-    await startDownload();
-    await act(async () => fail({ kind: "notEnoughSpace", neededBytes: 1_881_000_000, freeBytes: 900_000_000 }));
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toContain("Not enough free disk space");
-    expect(alert.textContent).toContain("Lectern needs 1.9 GB free and found 900 MB. Free some space, then try again.");
-    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
   it("shows the main screen when the check cannot run (outside the app)", async () => {

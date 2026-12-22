@@ -1,4 +1,4 @@
-//! The Macs the saved key is active on, for Settings > Licence, and freeing one the user no
+//! The Macs the saved key is active on, for Settings, and freeing one the user no
 //! longer has. Like the website's Your Macs page, this sends the saved key itself, which
 //! proves the purchase; the licence service reads only its licence id and keeps nothing of it.
 //! Frees from here are capped by the service at a few a year; this Mac is never freed here,
@@ -31,7 +31,11 @@ const TOO_MANY_REQUESTS: &str = "too_many_requests";
 /// What the window says when no key is saved.
 const NO_KEY: &str = "No key is saved on this computer.";
 /// What the window says when the licence service could not be reached.
-const OFFLINE: &str = "Your computers could not be loaded without the internet. Check your connection, then try again.";
+const OFFLINE: &str =
+    "They could not be loaded without the internet. Check your connection, then try again.";
+/// What the window says when it could not be reached to remove one.
+const REMOVE_OFFLINE: &str =
+    "It could not be removed without the internet. Check your connection, then try again.";
 /// What the window says for a revoked key.
 const REVOKED_SAYS: &str = "This key has been revoked, so it has no computers to show.";
 /// What the window says when the service did not take the key as one of its own.
@@ -43,11 +47,11 @@ const RATE_LIMITED: &str = "Too many tries just now. Try again in a minute.";
 const BUSY: &str = "The licence service could not answer just now. Try again in a few minutes.";
 /// What the window says when it was asked to free this computer.
 const THIS_MAC: &str =
-    "To free this computer, remove the key above. That does not count as a free.";
+    "To remove this computer, remove the key above. That does not count as a removal.";
 /// What the window says once the key freed as many Macs as it may this year.
-const FREE_LIMIT_SAYS: &str = "This key has freed as many computers as it may this year.";
-/// The way out past the cap, after the day a free is possible again.
-const REMOVE_INSTEAD: &str = "Removing the key on that computer frees it without counting.";
+const FREE_LIMIT_SAYS: &str = "No removals left this year.";
+/// The way out past the cap, when the day a free is possible again is not known.
+const REMOVE_INSTEAD: &str = "Remove the key on the computer itself instead: that does not count.";
 
 /// The saved key and this Mac's machine id: what listing and freeing need from this Mac.
 pub struct Holder {
@@ -163,7 +167,10 @@ impl Refused {
 fn free_limit(next: Option<DateTime<Utc>>) -> String {
     let day = next.map(|at| at.with_timezone(&Local).format("%-d %B %Y").to_string());
     match day {
-        Some(day) => format!("{FREE_LIMIT_SAYS} You can free another on {day}. {REMOVE_INSTEAD}"),
+        Some(day) => format!(
+            "{FREE_LIMIT_SAYS} You can remove another on {day}. Until then, remove the key on the \
+             computer itself: that does not count."
+        ),
         None => format!("{FREE_LIMIT_SAYS} {REMOVE_INSTEAD}"),
     }
 }
@@ -267,7 +274,10 @@ pub async fn free(
     let reply = post(client, service, FREE_PATH, &body).await;
     reply
         .and_then(|reply| view_of(reply, machine))
-        .map_err(Refused::says)
+        .map_err(|refused| match refused {
+            Refused::Offline => REMOVE_OFFLINE.to_owned(),
+            refused => refused.says(),
+        })
 }
 
 #[cfg(test)]
@@ -344,6 +354,17 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_without_internet_says_nothing_was_removed() {
+        let said = block_on(free(
+            &Client::plain(),
+            &Server::closed_url(),
+            &here("k.s"),
+            THERE,
+        ));
+        assert_eq!(said, Err(REMOVE_OFFLINE.to_owned()));
+    }
+
+    #[test]
     fn without_a_machine_id_no_mac_is_this_one() {
         let server = service(200, &two_macs(2));
         let holder = Holder::new("k.s", None);
@@ -403,13 +424,13 @@ mod tests {
         let says = Refused::FreeLimit(time_of(NOV_6)).says();
         assert_eq!(
             says,
-            "This key has freed as many computers as it may this year. You can free another on \
-             6 November 2026. Removing the key on that computer frees it without counting."
+            "No removals left this year. You can remove another on 6 November 2026. Until then, \
+             remove the key on the computer itself: that does not count."
         );
         assert!(
             !Refused::FreeLimit(None)
                 .says()
-                .contains("You can free another")
+                .contains("You can remove another")
         );
     }
 

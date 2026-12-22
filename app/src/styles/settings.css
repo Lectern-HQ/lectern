@@ -1,61 +1,29 @@
-/* Settings, Privacy and Plans. */
+/* Settings, Privacy and Plans. The rows of Settings are in components.css. */
 
-.settings { display: flex; flex-direction: column; gap: 16px; }
-.tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
-.tab { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--text2); font-weight: 500; cursor: pointer; }
-.tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--on); font-weight: 600; }
-.tab:not([aria-selected="true"]):hover { color: var(--text); }
-.settings-h { margin: 0; font-size: var(--fs-body); font-weight: 700; }
-.settings-side { display: flex; flex-direction: column; gap: 18px; }
-.settings-card { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.settings-card p { margin: 0; }
-.settings-card .between { width: 100%; }
-.settings-browsers { max-width: 440px; display: flex; flex-direction: column; gap: 12px; }
-.settings-browsers p { margin: 0; }
-.settings-browsers .bl { grid-template-columns: 1fr; }
-.privacy-list ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.settings-end { margin: 24px 0 0; color: var(--text2); font-size: var(--fs-note); }
+.computers { outline-offset: 4px; }
+.computer-list { list-style: none; margin: 0; padding: 0; }
 
-/* The licence */
-.settings-licence { max-width: 520px; display: flex; flex-direction: column; gap: 16px; }
-.settings-licence .card p { margin: 6px 0 0; }
-.key-entry { display: flex; flex-direction: column; }
-.key-row { display: flex; gap: 10px; }
+/* Privacy */
+.privacy { padding-bottom: 12px; }
+.privacy section { margin-top: 28px; }
+.privacy h2 { margin: 0; font-size: var(--fs-field); font-weight: 700; }
+.privacy ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.privacy section > p { margin: 12px 0 0; color: var(--text2); text-wrap: pretty; }
+
+/* Plans, and the field for a key under them */
+.plans-sub { margin: 6px 0 0; color: var(--text2); }
+.plan-list { list-style: none; margin: 16px 0 0; padding: 0; }
+.plan-row { display: flex; align-items: center; gap: 20px; min-height: 84px; border-bottom: 1px solid var(--line); }
+.plan-row p { margin: 0; }
+.plan-text { flex: 1; min-width: 0; color: var(--text2); }
+.plan-text h2 { margin: 0; font-size: var(--fs-field); font-weight: 700; color: var(--text); }
+.plan-cost { text-align: right; white-space: nowrap; }
+.plan-price { font-size: var(--fs-case); font-weight: 700; }
+.plan-per { color: var(--text2); font-size: var(--fs-note); }
+.plan-buy { width: 76px; padding: 0; }
+.plans-terms { margin: 14px 0 0; color: var(--text2); font-size: var(--fs-note); text-wrap: pretty; }
+.key-entry { margin-top: 26px; }
+.key-entry label { font-weight: 700; }
+.key-row { display: flex; gap: 10px; margin: 8px 0 10px; }
 .key-field { flex: 1; min-width: 0; }
-.key-line { margin: 8px 0 0; }
-.plan-summary, .your-macs { display: flex; flex-direction: column; gap: 8px; }
-.plan-head { display: flex; align-items: center; gap: 10px; }
-.plan-manage { align-self: flex-start; }
-.your-macs .between { align-items: center; }
-.settings-licence .your-macs p { margin: 0; }
-.mac-list { list-style: none; margin: 0; padding: 0; }
-.mac-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); }
-
-/* Plans, as cards, or as rows under 860px: the name over the short note, the price and Buy */
-.plans { display: flex; flex-direction: column; gap: 16px; }
-.plans-sub { margin: 6px 0 0; }
-.plans-foot { align-items: center; }
-.plans-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.plan-card { padding: 16px 0 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.plan-card-best { border-top-color: var(--on); }
-.plan-price, .plan-per, .plan-note, .plan-short { margin: 0; }
-.plan-short { display: none; }
-.plan-price { font-size: var(--fs-page); line-height: 1.1; font-weight: 700; }
-.plan-note { flex: 1; }
-.your-plan-key { flex: none; }
-.your-plan { padding: 20px 0 0; display: flex; flex-direction: column; gap: 12px; }
-.your-plan-head { align-items: center; }
-.your-plan-name { margin: 0; font-size: var(--fs-case); }
-.your-plan-body { margin: 0; }
-.your-plan-manage { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
-@media (max-width: 860px) {
-  .plans { gap: 10px; }
-  .plans-grid { display: block; border-bottom: 1px solid var(--line); }
-  .plan-card { display: grid; grid-template: "head cost buy" auto "short cost buy" auto / minmax(0, 1fr) auto auto; gap: 0 12px; align-items: center; min-height: 60px; padding: 8px 0; }
-  .plan-head { grid-area: head; justify-content: flex-start; gap: 6px; }
-  .plan-short { grid-area: short; display: block; }
-  .plan-cost { grid-area: cost; text-align: right; }
-  .plan-price { font-size: var(--fs-field); line-height: 1.4; }
-  .plan-note { display: none; }
-  .plan-buy { grid-area: buy; }
-  .plan-buy-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}

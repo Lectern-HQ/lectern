@@ -43,7 +43,7 @@ test("leads to System Settings or another browser when Full Disk Access is neede
   await expectCall(page, "open_full_disk_access_settings");
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Choose another browser" }).click();
-  await expect(page.getByRole("tab", { name: "Browser" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Logins" })).toBeFocused();
 });
 
 test("offers no Retry when trying again cannot help, only Back to start", async ({ page }) => {

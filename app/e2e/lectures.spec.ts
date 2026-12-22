@@ -41,7 +41,7 @@ test("copies and saves a lecture from its menu, by its id", async ({ page }) => 
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`[0:00:00] ${MACRO}\n`);
   await pick(page, MACRO, "Save a copy as subtitles");
   await expectCall(page, "export_transcript", { format: "srt", id: 2 });
-  await expect(page.getByText(/~\/Downloads\/a\.srt/)).toBeVisible();
+  await expect(page.getByText("Copy saved to Downloads/a.srt")).toBeVisible();
 });
 
 test("deletes only after asking, and shows the lectures Rust says are left", async ({ page }) => {

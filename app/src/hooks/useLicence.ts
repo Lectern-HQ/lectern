@@ -30,8 +30,8 @@ export interface Licence {
   activate: (key: string) => Promise<string | undefined>;
   /** Has Rust activate the key link `id` opened, as `activate` does. Resolves to Rust's words if it refused it. */
   activateLink: (id: number) => Promise<string | undefined>;
-  /** Has Rust remove the saved key. */
-  remove: () => Promise<void>;
+  /** Has Rust remove the saved key. Resolves to Rust's reason if it could not. */
+  remove: () => Promise<string | undefined>;
   /** Has Rust open a plan's payment page, or the page to manage a plan, in the browser. */
   open: (page: PlanPage) => void;
   /** Closes the main screen's notice until the app opens again. */
@@ -106,7 +106,7 @@ export function useLicence(): Licence {
   );
   const activate = useCallback((key: string) => take(activateLicence(key)), [take]);
   const fromLink = useCallback((id: number) => take(activateLink(id)), [take]);
-  const remove = useCallback(() => save(removeLicence()).then(() => undefined), [save]);
+  const remove = useCallback(() => save(removeLicence()), [save]);
   // The browser coming up is the answer; if it does not, pressing again is all there is to do.
   const open = useCallback((page: PlanPage) => void openPlanPage(page).catch(() => undefined), []);
   const dismiss = () => setDismissed(true);

@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { NO_BROWSER_LOGIN, NO_PLAN, plan } from "../tests/answers";
+import { BROWSER_LOGIN_OFF, NO_PLAN, plan } from "../tests/answers";
 import { CHANNEL, calls, expectCall, expectNothingCutOff, fail, openApp, sendProgress } from "./app";
 
 test("shows a plan that was not renewed, with Manage your plan, until OK", async ({ page }) => {
@@ -82,7 +82,7 @@ test("shows no notice when the app is up to date or the check failed", async ({ 
 });
 
 test("says once that logging in is simpler: OK reads no browser from then on", async ({ page }) => {
-  await openApp(page, { browser_login: { ...NO_BROWSER_LOGIN, noticeDue: true }, use_browser_login: NO_BROWSER_LOGIN });
+  await openApp(page, { browser_login: { ...BROWSER_LOGIN_OFF, noticeDue: true }, use_browser_login: BROWSER_LOGIN_OFF });
   await expect(page.getByText("Logging in is simpler now")).toBeVisible();
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "OK" }).click();
@@ -91,8 +91,8 @@ test("says once that logging in is simpler: OK reads no browser from then on", a
 });
 
 test("keeps the browser's login from the same notice, and shows where it is chosen", async ({ page }) => {
-  await openApp(page, { browser_login: { ...NO_BROWSER_LOGIN, noticeDue: true }, use_browser_login: { ...NO_BROWSER_LOGIN, on: true } });
+  await openApp(page, { browser_login: { ...BROWSER_LOGIN_OFF, noticeDue: true }, use_browser_login: { ...BROWSER_LOGIN_OFF, on: true } });
   await page.getByRole("button", { name: "Keep using my browser" }).press("Enter");
   await expectCall(page, "use_browser_login", { on: true });
-  await expect(page.getByRole("tab", { name: "Browser" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Logins" })).toBeFocused();
 });

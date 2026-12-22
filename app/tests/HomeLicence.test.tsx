@@ -70,7 +70,7 @@ describe("the home page and the licence", () => {
     expect(document.activeElement).toBe(within(main).getByRole("button", { name: "See plans" }));
     expect(calls("start_job")).toEqual([]);
     fireEvent.click(within(main).getByRole("button", { name: "I have a key" }));
-    expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Plan" }));
   });
 
   it("says when the plan ended, and Paste another link leads back to an empty field", async () => {

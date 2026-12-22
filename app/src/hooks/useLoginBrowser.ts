@@ -20,7 +20,6 @@ export interface LoginBrowser {
 export function useLoginBrowser(): LoginBrowser {
   const { value, save } = useSaved(BROWSER_LOGIN, browserLogin);
   const turn = useCallback((on: boolean) => save(saveBrowserLogin(on)), [save]);
-  // Rust answers a choice with every installed browser, so the readable ones are asked for again.
-  const choose = useCallback((id: string) => save(chooseBrowser(id).then(browserLogin)), [save]);
+  const choose = useCallback((id: string) => save(chooseBrowser(id)), [save]);
   return { login: value, turn, choose };
 }

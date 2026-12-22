@@ -65,7 +65,7 @@ test("says what did not work after the files were saved", async ({ page }) => {
     historyError: "the settings could not be saved",
     warnings: ["The recording could not be kept: the disk is full"],
   });
-  await expect(page.getByText(/History may not find it after you change the output folder: the settings could not be saved\./)).toBeVisible();
+  await expect(page.getByText(/Your lectures may not list it after you change the output folder: the settings could not be saved\./)).toBeVisible();
   await expect(page.getByText(/The recording is kept as a\.mp4\./)).toBeVisible();
   await expect(page.getByText(/The recording could not be kept: the disk is full\./)).toBeVisible();
   await expectNothingCutOff(page);

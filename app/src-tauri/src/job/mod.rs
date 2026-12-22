@@ -17,7 +17,7 @@ use lectern_cookie_reader::CookieFile;
 
 use crate::system::time_left::TimeLeft;
 pub use events::{Events, Sink};
-pub use failure::JobFailure;
+pub use failure::{JobFailure, is_disk_full};
 pub use transcript::{Saved, Transcript, duration};
 pub use view::{JobView, StepId};
 
@@ -409,7 +409,7 @@ fn keep_recording(
     };
     let renamed = save::add_about(files, &about).err().map(|e| {
         format!(
-            "History may still show the recording as kept, as its file could not be changed: {e}"
+            "Your lectures may still show the recording as kept, as its file could not be changed: {e}"
         )
     });
     let kept = format!("The recording could not be kept: {e}");
@@ -492,7 +492,7 @@ mod tests {
         assert!(warnings[0].starts_with("The recording could not be kept: "));
         std::fs::remove_file(&files.json).unwrap();
         let (_, warnings) = keep_recording(&asked, &gone, "s", &files, kept);
-        assert!(warnings[1].starts_with("History may still show the recording as kept"));
+        assert!(warnings[1].starts_with("Your lectures may still show the recording as kept"));
     }
 
     fn request<'a>(work_dir: &'a Path, output_dir: &'a Path) -> Request<'a> {

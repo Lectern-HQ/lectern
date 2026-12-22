@@ -15,5 +15,5 @@ interface Props {
 /** The formats a transcript can be saved in, in a menu under its button. */
 export function ExportMenu({ onExport, button }: Props) {
   const items = EXPORTS.map(({ format, name }) => ({ label: name, hint: `.${format}`, onSelect: () => onExport(format) }));
-  return <Menu label="Export as" items={items} button={button} />;
+  return <Menu label="Save a copy as" items={items} button={button} />;
 }

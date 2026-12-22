@@ -1,4 +1,4 @@
-//! The transcripts made before, for the History screen: the transcript files themselves.
+//! The transcripts made before, for the list on the home page: the transcript files themselves.
 //! Every `.json` with Lectern's block (see `steps/save/stored.rs`) at the top of a folder
 //! transcripts were saved in is one; nothing else is kept. Read by Rust only: the window gets
 //! rows without paths and names a transcript by its id, the time it was made.
@@ -74,7 +74,7 @@ impl Entry {
     }
 }
 
-/// One line of the History screen: no paths.
+/// One line of the list on the home page: no paths.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -148,7 +148,7 @@ pub fn entry(folders: &[PathBuf], id: u64) -> Result<Entry, String> {
     entries(folders)
         .into_iter()
         .find(|e| e.about.made == id)
-        .ok_or_else(|| "this transcript is no longer in your lectures".to_owned())
+        .ok_or_else(|| "this transcript's files can no longer be found".to_owned())
 }
 
 /// Deletes the transcript made at `id`: its four files. A kept recording stays. Returns the

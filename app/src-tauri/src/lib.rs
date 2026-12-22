@@ -78,7 +78,6 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::queue::stop_lecture,
         commands::queue::start_queue,
         commands::browsers::check_link,
-        commands::browsers::browsers,
         commands::browsers::choose_browser,
         commands::browsers::browser_login,
         commands::browsers::use_browser_login,

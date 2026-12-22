@@ -77,22 +77,16 @@ export interface BrowserOption {
   id: string;
   /** The name shown, for example `Google Chrome`. */
   name: string;
-  /** Whether macOS asks for the browser's key in the Keychain at the first read. */
-  keychain: boolean;
   /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
   fullDiskAccess: boolean;
-  /** Whether the app never reads this browser's login (Chromium browsers on Windows). */
-  inside: boolean;
 }
 
-/** The browser the user chose, and the installed browsers to choose from. */
+/** The browser the user chose, and the ones the app can read here to choose from. */
 export interface BrowserChoice {
-  /** The chosen browser's id, or null on the first run. */
+  /** The chosen browser's id, or null when none that can be read was chosen. */
   chosen: string | null;
-  /** The installed browsers, in the catalog's order. */
+  /** The browsers, in the catalog's order. */
   browsers: BrowserOption[];
-  /** The id to show selected: the default browser if installed, else the first. */
-  guess: string | null;
 }
 
 /** Whether the app reads a browser's login instead of the one made inside it (`BrowserLogin`
@@ -108,7 +102,7 @@ export interface BrowserLogin {
   noticeDue: boolean;
 }
 
-/** The settings the Settings screen's General tab shows. */
+/** The settings that Settings' Lectures group shows. */
 export interface GeneralSettings {
   /** The default transcript language, or null if the user never chose one. */
   language: LanguageCode | null;
@@ -167,9 +161,9 @@ export interface Transcript {
   duration: number;
   /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
   folder: string;
-  /** Its id in History, when it was made, which export and Show in Finder name it by. */
+  /** Its id in the list of lectures, when it was made, which export and Show in Finder name it by. */
   historyId: number;
-  /** Why History may not find a new transcript after the output folder changes, or null. Its files are saved either way. */
+  /** Why the home page may not list a new transcript after the output folder changes, or null. Its files are saved either way. */
   historyError: string | null;
   /** What did not work after the files were saved, such as keeping the recording. The transcript is saved either way. */
   warnings: string[];
@@ -189,12 +183,16 @@ export interface HistoryRow {
   duration: number;
 }
 
-/** Whether the speech models are installed (`Status` in `app/src-tauri/src/system/install.rs`). */
+/** Whether the speech models are installed (`ModelStatus` in `commands/models.rs`). */
 export interface ModelStatus {
+  /** Whether to welcome the user before the download: the app was never used here. */
+  welcome: boolean;
   /** Whether every model is in place. */
   installed: boolean;
   /** Bytes still to download; an interrupted download counts what it already has. */
   downloadBytes: number;
+  /** Bytes an interrupted download left, which the next one goes on from. */
+  partBytes: number;
   /** Bytes of all the models, installed or not. */
   totalBytes: number;
   /** Free space on the disk that holds the models, or null when the system does not say. */
@@ -217,14 +215,9 @@ export function checkLink(link: string): Promise<LinkCheck> {
   return invoke<LinkCheck>("check_link", { link });
 }
 
-/** The browser the user chose and the installed browsers, with the best guess. No dialog. */
-export function browsers(): Promise<BrowserChoice> {
-  return invoke<BrowserChoice>("browsers");
-}
-
-/** Saves the browser the user chose, by its id, and returns the choice as Rust now has it. */
-export function chooseBrowser(id: string): Promise<BrowserChoice> {
-  return invoke<BrowserChoice>("choose_browser", { id });
+/** Saves the browser the user chose, by its id, and returns the setting as Rust now has it. */
+export function chooseBrowser(id: string): Promise<BrowserLogin> {
+  return invoke<BrowserLogin>("choose_browser", { id });
 }
 
 /** Whether the app reads a browser's login, and which browser. No dialog; looks at no browser
@@ -361,7 +354,7 @@ export interface DoneLecture {
   id: number;
   /** The lecture's title from the site. */
   title: string;
-  /** The transcript's id in History, to open it. */
+  /** The transcript's id in the list of lectures, to open it. */
   historyId: number;
   /** What did not work after the transcript was saved. */
   warnings: string[];
