@@ -1,13 +1,15 @@
-//! What Lectern remembers between runs, in the store plugin's file in the app's data
-//! folder. Only the Rust side reads and writes it: the window asks through commands and
-//! has no permission for the store.
+//! What Lectern remembers between runs, in a file in the app's data folder. Only the Rust
+//! side reads and writes it: the window asks through commands. The file is read each time and
+//! replaced whole at each change, so a save that fails, or a crash, leaves it as it was.
 
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use lectern_cookie_reader::Browser;
+#[cfg(not(test))]
+use tauri::Manager;
 use tauri::{AppHandle, Runtime};
-use tauri_plugin_store::{Store, StoreExt};
 
 use crate::in_app_login;
 use crate::shared::is_offered_language;
@@ -58,9 +60,12 @@ const SHARED: &str =
 #[cfg(unix)]
 const EVERYONE_WRITES: u32 = 0o002;
 
-/// Held while the settings are changed, so taking back a change that could not be saved never
-/// takes back another one made in the meantime.
-static CHANGING: Mutex<()> = Mutex::new(());
+/// Held while the settings file is read or changed, so no change is lost to another one made in
+/// the meantime.
+static IN_USE: Mutex<()> = Mutex::new(());
+
+/// The settings as the file holds them, each under its key.
+type Saved = serde_json::Map<String, serde_json::Value>;
 
 /// Whether Lectern was used before, so the welcome does not show again. Earlier versions did not
 /// save [`WELCOMED`], but each saved the browser chosen on its first run, and a job its site.
@@ -85,10 +90,10 @@ fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
 pub fn choose_browser<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Browser, String> {
     let browser = Browser::by_id(id).ok_or_else(|| format!("unknown browser: {id}"))?;
     let first = get(app, BROWSER).is_none() && browser_login(app).is_none();
-    change(app, |store| {
-        store.set(BROWSER, browser.id());
+    change(app, |saved| {
+        saved.insert(BROWSER.into(), browser.id().into());
         if first {
-            store.set(BROWSER_LOGIN, false);
+            saved.insert(BROWSER_LOGIN.into(), false.into());
         }
     })?;
     Ok(browser)
@@ -137,8 +142,8 @@ pub fn remember_key_read<R: Runtime>(
 ) -> Result<(), String> {
     match browser {
         Some(browser) => save(app, BROWSER_KEY_READ, browser.id()),
-        None => change(app, |store| {
-            store.delete(BROWSER_KEY_READ);
+        None => change(app, |saved| {
+            saved.remove(BROWSER_KEY_READ);
         }),
     }
 }
@@ -239,8 +244,8 @@ pub fn save_licence_key<R: Runtime>(app: &AppHandle<R>, key: &str) -> Result<(),
 
 /// Removes the activated licence key.
 pub fn forget_licence_key<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    change(app, |store| {
-        store.delete(LICENCE_KEY);
+    change(app, |saved| {
+        saved.remove(LICENCE_KEY);
     })
 }
 
@@ -259,8 +264,8 @@ pub fn save_licence_record<R: Runtime>(app: &AppHandle<R>, record: &str) -> Resu
 /// Removes the licence's record, once it is kept in Credential Manager on Windows.
 #[cfg(any(test, windows))]
 pub fn forget_licence_record<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    change(app, |store| {
-        store.delete(LICENCE_RECORD);
+    change(app, |saved| {
+        saved.remove(LICENCE_RECORD);
     })
 }
 
@@ -303,17 +308,55 @@ fn check_not_shared(folder: &Path) -> Result<(), String> {
 
 /// The settings file. In tests, each test thread has a file of its own in the temporary
 /// folder, so tests running side by side never see each other's settings.
-fn file() -> PathBuf {
+#[cfg_attr(
+    test,
+    expect(clippy::unnecessary_wraps, reason = "only the real folder can fail")
+)]
+fn file<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     #[cfg(test)]
-    let file = tests::own_file();
+    let file = {
+        let _ = app;
+        tests::own_file()
+    };
     #[cfg(not(test))]
-    let file = PathBuf::from(FILE);
-    file
+    let file = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("the settings could not be opened: {e}"))?
+        .join(FILE);
+    Ok(file)
+}
+
+/// The settings in `file`: none before the first save, nor in a damaged file, which the next
+/// save replaces. A file that is there but cannot be opened is an error, so no change is ever
+/// saved over settings that were not read.
+fn read(file: &Path) -> Result<Saved, String> {
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Saved::new()),
+        Err(e) => Err(format!("the settings could not be opened: {e}")),
+    }
+}
+
+/// Puts `settings` in place of those in `file`, which stays as it was if anything fails.
+fn write(file: &Path, settings: &Saved) -> std::io::Result<()> {
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let bytes = serde_json::to_vec_pretty(settings)?;
+    new_file::replace(file, |mut fresh| {
+        #[cfg(test)]
+        tests::fail_halfway(&mut fresh)?;
+        fresh.write_all(&bytes)?;
+        // On the disk before it takes the old file's place, even if the power fails.
+        fresh.sync_all()
+    })
 }
 
 /// The value saved under `key`, if any: the one way a setting is read.
 fn get<R: Runtime>(app: &AppHandle<R>, key: &str) -> Option<serde_json::Value> {
-    app.store(file()).ok()?.get(key)
+    let _held = IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    read(&file(app).ok()?).ok()?.remove(key)
 }
 
 /// The text saved under `key`, if any and if it is text.
@@ -327,38 +370,19 @@ fn save<R: Runtime>(
     key: &str,
     value: impl Into<serde_json::Value>,
 ) -> Result<(), String> {
-    change(app, |store| store.set(key, value))
-}
-
-/// Changes the settings with `edit` and saves the file: the one way settings are changed.
-/// When the file cannot be saved, the settings in memory go back to what they were.
-fn change<R: Runtime>(app: &AppHandle<R>, edit: impl FnOnce(&Store<R>)) -> Result<(), String> {
-    let _held = CHANGING.lock().unwrap_or_else(PoisonError::into_inner);
-    let store = app
-        .store(file())
-        .map_err(|e| format!("the settings could not be opened: {e}"))?;
-    let before = store.entries();
-    edit(&store);
-    store.save().map_err(|e| {
-        put_back(&store, before);
-        format!("the settings could not be saved: {e}")
+    change(app, |saved| {
+        saved.insert(key.to_owned(), value.into());
     })
 }
 
-/// Puts the settings in `store` back to `before`. From memory, not from the file, which a
-/// failed save may have left empty. Only what differs is written, so no setting is ever
-/// missing for someone reading meanwhile.
-fn put_back<R: Runtime>(store: &Store<R>, before: Vec<(String, serde_json::Value)>) {
-    for key in store.keys() {
-        if !before.iter().any(|(kept, _)| *kept == key) {
-            store.delete(key);
-        }
-    }
-    for (key, value) in before {
-        if store.get(&key).as_ref() != Some(&value) {
-            store.set(key, value);
-        }
-    }
+/// Changes the settings with `edit` and saves the file: the one way settings are changed.
+/// When the file cannot be saved, nothing has changed.
+fn change<R: Runtime>(app: &AppHandle<R>, edit: impl FnOnce(&mut Saved)) -> Result<(), String> {
+    let _held = IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    let file = file(app)?;
+    let mut settings = read(&file)?;
+    edit(&mut settings);
+    write(&file, &settings).map_err(|e| format!("the settings could not be saved: {e}"))
 }
 
 #[cfg(test)]
@@ -372,25 +396,35 @@ pub mod tests {
         std::env::temp_dir().join(format!("lectern-test-settings-{name}.json"))
     }
 
-    /// An app with the store plugin, as the real app has, starting with no settings. Its
-    /// own identifier keeps any other file it writes away from the real app's folder.
+    /// An app starting with no settings. Its own identifier keeps any other file it writes away
+    /// from the real app's folder.
     pub fn app() -> tauri::App<tauri::test::MockRuntime> {
         let _ = std::fs::remove_file(own_file());
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
         context.config_mut().identifier = "com.lecternstudy.lectern.tests".into();
-        tauri::test::mock_builder()
-            .plugin(tauri_plugin_store::Builder::new().build())
-            .build(context)
-            .unwrap()
+        tauri::test::mock_builder().build(context).unwrap()
     }
 
-    /// Runs `run` while the settings cannot be saved, as on a full disk: a folder is where
-    /// this test thread's file goes.
+    thread_local! {
+        /// Whether this test thread's saves fail partway, as on a full disk.
+        static SAVES_FAIL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// While this test thread's saves fail, writes a part of a settings file into `fresh`, then
+    /// fails.
+    pub fn fail_halfway(fresh: &mut std::fs::File) -> std::io::Result<()> {
+        if !SAVES_FAIL.get() {
+            return Ok(());
+        }
+        fresh.write_all(b"{ \"lang")?;
+        Err(std::io::Error::other("the disk is full"))
+    }
+
+    /// Runs `run` while the settings cannot be saved.
     pub fn while_saves_fail<T>(run: impl FnOnce() -> T) -> T {
-        let _ = std::fs::remove_file(own_file());
-        std::fs::create_dir(own_file()).unwrap();
+        SAVES_FAIL.set(true);
         let result = run();
-        std::fs::remove_dir(own_file()).unwrap();
+        SAVES_FAIL.set(false);
         result
     }
 
@@ -415,6 +449,38 @@ pub mod tests {
         assert_eq!(get(handle, BROWSER), None);
         assert_eq!(get(handle, BROWSER_LOGIN), None);
         assert_eq!(licence_key(handle).as_deref(), Some("a.b"));
+    }
+
+    #[test]
+    fn a_damaged_file_starts_empty_and_one_that_cannot_be_opened_is_never_replaced() {
+        let app = updated(serde_json::json!("not settings"));
+        let handle = app.handle();
+        assert_eq!(default_language(handle), None);
+        choose_language(handle, "fr").unwrap();
+        assert_eq!(default_language(handle).as_deref(), Some("fr"));
+        // A folder in the file's place cannot be read as a file.
+        std::fs::remove_file(own_file()).unwrap();
+        std::fs::create_dir(own_file()).unwrap();
+        let refused = choose_language(handle, "en");
+        std::fs::remove_dir(own_file()).unwrap();
+        let reason = refused.unwrap_err();
+        assert!(reason.starts_with("the settings could not be opened: "));
+    }
+
+    #[test]
+    fn a_save_puts_a_new_file_in_place_and_never_writes_into_the_old_one() {
+        let app = app();
+        let handle = app.handle();
+        choose_language(handle, "fr").unwrap();
+        // A second name for the old file, which keeps what is in it once it is replaced.
+        let old = own_file().with_extension("old");
+        let _ = std::fs::remove_file(&old);
+        std::fs::hard_link(own_file(), &old).unwrap();
+        choose_language(handle, "en").unwrap();
+        let kept = std::fs::read_to_string(&old).unwrap();
+        std::fs::remove_file(&old).unwrap();
+        assert!(kept.contains("fr"), "{kept}");
+        assert_eq!(default_language(handle).as_deref(), Some("en"));
     }
 
     #[test]
@@ -542,7 +608,7 @@ pub mod tests {
         let handle = app.handle();
         choose_browser(handle, "firefox").unwrap();
         assert_eq!(browser_to_read(handle), None);
-        handle.store(file()).unwrap().set(BROWSER_LOGIN, "yes");
+        save(handle, BROWSER_LOGIN, "yes").unwrap();
         assert_eq!(browser_to_read(handle), None, "a damaged setting is off");
         choose_use_browser(handle, true).unwrap();
         assert_eq!(browser_to_read(handle), Browser::by_id("firefox"));
@@ -581,9 +647,9 @@ pub mod tests {
     fn a_language_this_version_does_not_offer_counts_as_no_choice() {
         let app = app();
         let handle = app.handle();
-        handle.store(file()).unwrap().set(LANGUAGE, "xx");
+        save(handle, LANGUAGE, "xx").unwrap();
         assert_eq!(default_language(handle), None);
-        handle.store(file()).unwrap().set(LANGUAGE, 3);
+        save(handle, LANGUAGE, 3).unwrap();
         assert_eq!(default_language(handle), None);
     }
 
@@ -670,12 +736,9 @@ pub mod tests {
     fn a_saved_folder_that_is_gone_counts_as_no_choice() {
         let app = app();
         let handle = app.handle();
-        handle
-            .store(file())
-            .unwrap()
-            .set(OUTPUT, "/no/such/folder/for/lectern");
+        save(handle, OUTPUT, "/no/such/folder/for/lectern").unwrap();
         assert_eq!(output_folder(handle), None);
-        handle.store(file()).unwrap().set(OUTPUT, 5);
+        save(handle, OUTPUT, 5).unwrap();
         assert_eq!(output_folder(handle), None);
     }
 
@@ -692,11 +755,10 @@ pub mod tests {
         remember_history_folder(handle, &one).unwrap();
         assert_eq!(history_folders(handle), [one.clone(), gone]);
         assert!(remember_history_folder(handle, Path::new("relative")).is_err());
-        let store = handle.store(file()).unwrap();
         let listed = serde_json::json!([one.to_str().unwrap(), 4, "relative"]);
-        store.set(HISTORY_FOLDERS, listed);
+        save(handle, HISTORY_FOLDERS, listed).unwrap();
         assert_eq!(history_folders(handle), [one]);
-        store.set(HISTORY_FOLDERS, "not a list");
+        save(handle, HISTORY_FOLDERS, "not a list").unwrap();
         assert!(history_folders(handle).is_empty());
     }
 
@@ -707,7 +769,7 @@ pub mod tests {
         assert!(!keep_media(handle));
         choose_keep_media(handle, true).unwrap();
         assert!(keep_media(handle));
-        handle.store(file()).unwrap().set(KEEP_MEDIA, "yes");
+        save(handle, KEEP_MEDIA, "yes").unwrap();
         assert!(!keep_media(handle));
     }
 
@@ -748,9 +810,9 @@ pub mod tests {
     fn an_id_this_version_does_not_know_counts_as_no_choice() {
         let app = app();
         let handle = app.handle();
-        handle.store(file()).unwrap().set(BROWSER, "netscape");
+        save(handle, BROWSER, "netscape").unwrap();
         assert_eq!(chosen_browser(handle), None);
-        handle.store(file()).unwrap().set(BROWSER, 7);
+        save(handle, BROWSER, 7).unwrap();
         assert_eq!(chosen_browser(handle), None);
     }
 }

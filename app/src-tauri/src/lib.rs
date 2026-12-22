@@ -47,7 +47,6 @@ pub fn run() {
         }))
         // After single-instance, which hands it a link that started a second copy.
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_store::Builder::new().build())
         // Only Rust opens dialogs (the folder for transcripts); the window has no dialog
         // permission, which the test below checks.
         .plugin(tauri_plugin_dialog::init())
