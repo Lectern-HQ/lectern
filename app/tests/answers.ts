@@ -74,7 +74,7 @@ export function onOldProcessor(status: ModelStatus): ModelStatus {
 /** What Lectern says on that computer, as a job does. */
 export const OLD_PROCESSOR = {
   title: "This computer cannot transcribe",
-  body: "Its processor is too old to run the speech model. You can still read the transcripts you have.",
+  body: "Its processor is too old to run the speech model.",
 };
 
 /** Where Windows saves transcripts, shown whole as Rust sends it there. */

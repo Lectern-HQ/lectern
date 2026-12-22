@@ -61,7 +61,7 @@ test("says a processor too old for the speech model plainly, with no Retry", asy
   await startTranscribing(page);
   await fail(page, "start_job", { kind: "processorTooOld" });
   await expect(page.getByText("This computer cannot transcribe")).toBeVisible();
-  await expect(page.getByText("Its processor is too old to run the speech model. You can still read the transcripts you have.")).toBeVisible();
+  await expect(page.getByText("Its processor is too old to run the speech model.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Back to start" }).click();
