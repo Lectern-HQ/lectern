@@ -83,7 +83,8 @@ export type JobFailure =
       tool: string;
     }
   | {
-      kind: "other";
+      /** `notFound`: the site has no such page or recording; shown as `other` is. */
+      kind: "notFound" | "other";
       /** What happened, in words from the step that failed. */
       detail: string;
     };

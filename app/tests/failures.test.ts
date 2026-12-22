@@ -190,6 +190,11 @@ describe("failure messages", () => {
     expect(message.retry).toBe(false);
   });
 
+  it("say the same for a recording the site no longer has as for any other failure", () => {
+    const detail = "yt-dlp stopped: ERROR: HTTP Error 404: Not Found";
+    expect(failureMessage({ kind: "notFound", detail })).toEqual(failureMessage({ kind: "other", detail }));
+  });
+
   it("show other details as given, without filling braces in them", () => {
     expect(failureMessage({ kind: "other", detail: "unreadable output: expected {host}" }).body).toBe(
       "Unreadable output: expected {host}.",

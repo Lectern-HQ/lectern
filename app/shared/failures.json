@@ -104,6 +104,12 @@
     "error": true
   },
   {
+    "kind": "notFound",
+    "title": "The transcription stopped",
+    "body": "{detail}",
+    "retry": true
+  },
+  {
     "kind": "diskFull",
     "title": "Your disk is full",
     "body": "Free some space on your disk, then try again.",

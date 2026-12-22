@@ -56,6 +56,8 @@ const PROTECTED: &[&str] = &["drm protected", "drm-protected"];
 /// What yt-dlp says when only ffmpeg could download the recording (for example an HLS
 /// stream with features its own downloader lacks), and it has none. Lower case.
 const NEEDS_FFMPEG: &[&str] = &["ffmpeg could not be found", "ffmpeg is not installed"];
+/// What yt-dlp says when the site has no such page or recording (any more). Lower case.
+const NOT_FOUND: &[&str] = &["http error 404", "http error 410"];
 /// How yt-dlp starts the line it prints when it skips a file over `--max-filesize`, after
 /// a carriage return. Only a line that starts so counts: `--no-quiet` also prints text the
 /// site chooses.
@@ -95,6 +97,8 @@ pub enum DownloadError {
     UnsupportedStream,
     /// The recording is larger than [`MAX_DOWNLOAD_BYTES`].
     TooBig,
+    /// The site has no such page or recording: how yt-dlp stopped, links shortened.
+    NotFound(ToolError),
     /// yt-dlp ended without saying where it saved the file.
     NoFile,
     /// yt-dlp named a file outside the work folder; it is not used.
@@ -122,7 +126,7 @@ impl std::fmt::Display for DownloadError {
             DownloadError::FileOutside => {
                 write!(f, "yt-dlp named a file outside the work folder")
             }
-            DownloadError::Tool(e) => write!(f, "{e}"),
+            DownloadError::NotFound(e) | DownloadError::Tool(e) => write!(f, "{e}"),
         }
     }
 }
@@ -300,6 +304,19 @@ fn unsupported_page(line: &str) -> Option<String> {
     lower[at..].split_whitespace().next().map(str::to_owned)
 }
 
+/// Why yt-dlp (`program`) failed when [`site_reason`] knows no reason: the site has no such
+/// recording, by the last line of its error output, or the tool's own failure.
+fn tool_failure(program: &Path, stderr: &str) -> DownloadError {
+    match process::failure(program, stderr) {
+        stopped @ ToolError::Stopped { .. }
+            if process::mentions_any(&process::last_line(stderr), NOT_FOUND) =>
+        {
+            DownloadError::NotFound(stopped)
+        }
+        other => DownloadError::Tool(other),
+    }
+}
+
 /// Runs yt-dlp (`program`) with `args` in the target's work folder and returns the
 /// downloaded file and title. A file is accepted only inside that folder, where the
 /// arguments ask yt-dlp to save it.
@@ -345,7 +362,7 @@ pub fn run(
         (true, None) => Err(DownloadError::NoFile),
         (false, _) => Err(
             site_reason(&finished.stderr_tail, &lecture_host(target.link))
-                .unwrap_or_else(|| process::failure(program, &finished.stderr_tail).into()),
+                .unwrap_or_else(|| tool_failure(program, &finished.stderr_tail)),
         ),
     }
 }
@@ -715,6 +732,28 @@ mod tests {
             );
             let err = run(&full.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err();
             assert_eq!(err, DownloadError::Tool(ToolError::DiskFull));
+        }
+
+        /// As yt-dlp prints it for a page the site does not have.
+        #[test]
+        fn a_recording_the_site_does_not_have_is_not_found_by_the_last_line_only() {
+            let gone = "ERROR: [generic] x: Unable to download webpage: HTTP Error 404: Not Found";
+            let run_saying = |name, lines: &str| {
+                let fake = FakeTool::new(name, &format!("printf '{lines}' >&2\nexit 1"));
+                run(&fake.path(), &[], &Cancel::default(), work(), |_| {}).unwrap_err()
+            };
+            assert_eq!(
+                run_saying("ytdlp-404", &format!("{gone}\n")),
+                DownloadError::NotFound(ToolError::Stopped {
+                    tool: "tool".into(),
+                    reason: gone.into()
+                })
+            );
+            let offline = format!("{gone}\nERROR: Failed to resolve host\n");
+            assert!(matches!(
+                run_saying("ytdlp-404-earlier", &offline),
+                DownloadError::Tool(ToolError::Stopped { .. })
+            ));
         }
 
         /// As yt-dlp 2026.08.19 prints it with `--no-quiet`, then ends without an error.

@@ -308,6 +308,9 @@ mod tests {
             JobFailure::UnsupportedStream,
             JobFailure::TooBig { max_bytes: 0 },
             JobFailure::TooLong { max_hours: 0 },
+            JobFailure::NotFound {
+                detail: String::new(),
+            },
             JobFailure::DiskFull,
             JobFailure::NotEnoughSpace {
                 needed_bytes: 0,
@@ -361,6 +364,7 @@ mod tests {
                 | JobFailure::UnsupportedStream
                 | JobFailure::TooBig { .. }
                 | JobFailure::TooLong { .. }
+                | JobFailure::NotFound { .. }
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::ToolMissing { .. }
