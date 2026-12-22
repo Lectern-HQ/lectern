@@ -124,8 +124,8 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(links::Links::default())
 }
 
-/// At start: empties the work folder, moves an old History into the transcripts, opens the
-/// saved list of lectures (starting none), names the
+/// At start: empties the work folder, removes unfinished saves of the settings, moves an old
+/// History into the transcripts, opens the saved list of lectures (starting none), names the
 /// window after the app and listens for `lectern://` links.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // First, before any cookie is read: the cookie files an earlier run left.
@@ -134,6 +134,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         lectern_cookie_reader::clean_up_on_signals,
     );
     places::clean_work_dir_at_start(app.handle());
+    // Before the old History, the first that can save a setting.
+    settings::clean_up_at_start(app.handle());
     history::move_old_history_at_start(app.handle());
     queue::open_at_start(app.handle());
     let name = app.package_info().name.clone();
