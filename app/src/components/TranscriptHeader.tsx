@@ -1,27 +1,29 @@
 import type { Transcript } from "../api/tauri";
 import { languageName } from "../job/languages";
+import { showInFolderLabel } from "../job/platform";
 import { formatDay, formatDuration } from "../job/units";
-import { Icon } from "./Icons";
 
-/** The transcript page's top: the lecture's title, and its language, day, length and skipped
- *  break. */
-export function TranscriptHeader({ transcript }: { transcript: Transcript }) {
-  const skipped = transcript.passages.find((p) => p.kind === "break");
+/** Props of {@link TranscriptHeader}. */
+interface Props {
+  /** The transcript shown. */
+  transcript: Transcript;
+  /** Shows its file in the Finder, or Explorer on Windows. */
+  onShow: () => void;
+}
+
+/** The transcript page's top: the lecture's title, its language, day and length, and the way
+ *  to its file. */
+export function TranscriptHeader({ transcript, onShow }: Props) {
+  const { title, language, date, duration } = transcript;
   return (
-    <header className="transcript-head">
-      <h1 className="page-title">{transcript.title}</h1>
-      <div className="chips">
-        <span className="chip">{languageName(transcript.language)}</span>
-        <span className="chip">
-          <Icon name="calendar" small />
-          {formatDay(transcript.date)}
-        </span>
-        <span className="chip">
-          <Icon name="clock" small />
-          {formatDuration(transcript.duration)}
-        </span>
-        {skipped?.kind === "break" && <span className="chip">{skipped.label}</span>}
-      </div>
-    </header>
+    <div>
+      <h1 className="page-title">{title}</h1>
+      <p className="transcript-about">
+        {languageName(language)}, {formatDay(date)}, {formatDuration(duration)}.{" "}
+        <button className="lnk" type="button" onClick={onShow}>
+          {showInFolderLabel()}
+        </button>
+      </p>
+    </div>
   );
 }

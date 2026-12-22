@@ -111,7 +111,7 @@ describe("transcribing a lecture", () => {
     expect(screen.getByText(/Saved as 2026-10-14 Politics\.txt and as subtitles \(\.srt, \.vtt\)/)).toBeTruthy();
     expect(screen.getByText(/~\/Documents\/Lectern Transcripts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
-    expect(screen.getByLabelText("Search in transcript")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save a copy" })).toBeTruthy();
     goHome();
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });

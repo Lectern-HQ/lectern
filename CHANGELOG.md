@@ -9,6 +9,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Privacy is a page of its own, opened from Settings, General. Plans opens from Settings, Licence and wherever a plan is needed; History opens from the header of the home page.
 - While Lectern works on a lecture, its link is shown with the page's path, never with what follows the `?`, which can hold a private token.
 - The question "Does your teacher allow downloads?" closes with Cancel or Escape instead of a close button.
+- A transcript is read on a page of its own, with Search, Copy all and Save a copy (Export before, the same `.txt`, `.srt` and `.vtt`) in a header that stays while the text scrolls. Search opens with Cmd+F, or Ctrl+F on Windows, goes on with Cmd+G, or Ctrl+G and F3, and closes with Escape.
+- Searching a long transcript keeps up with the typing, and going from match to match no longer waits.
+- When a copy of a transcript cannot be saved, Lectern says if the disk is full, and says that one of its files was moved or deleted before asking where to save.
 - You log in to your lecture site once in a window inside Lectern, on Mac and Windows. Lectern no longer looks at your browser, unless you turn on "Use a browser's login instead" in Settings.
 - The first run is two screens: a welcome, then the speech model's download, which starts with Continue and opens the home page when it is done. It no longer asks for a browser nor explains what macOS will ask.
 - When the speech model's download was interrupted, Lectern opens on it paused, with how much is there. After a damaged download it no longer says that it goes on where it stopped.

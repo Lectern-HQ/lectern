@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue } from "react";
 
 import type { Transcript } from "../api/tauri";
 import { AppShell, type Back } from "../components/AppShell";
@@ -10,8 +10,7 @@ import { Toast } from "../components/Toast";
 import { TranscriptHeader } from "../components/TranscriptHeader";
 import { TranscriptText } from "../components/TranscriptText";
 import { useTranscriptActions } from "../hooks/useTranscriptActions";
-import { showInFolderLabel } from "../job/platform";
-import { countMatches } from "../job/search";
+import { useTranscriptSearch } from "../hooks/useTranscriptSearch";
 
 /** Props of {@link TranscriptScreen}. */
 interface Props {
@@ -21,54 +20,38 @@ interface Props {
   back: Back;
 }
 
-/** The transcript to read, search, copy and export. */
+/** The transcript to read, search, copy and save a copy of. */
 export function TranscriptScreen({ transcript, back }: Props) {
-  const [query, setQuery] = useState("");
-  const [current, setCurrent] = useState(0);
-  const { notice, copy, exportAs, show } = useTranscriptActions();
-  const textRef = useRef<HTMLDivElement>(null);
-  const total = transcript.passages.reduce((n, p) => n + (p.kind === "paragraph" ? countMatches(p.text, query) : 0), 0);
-
-  useEffect(() => {
-    textRef.current?.querySelector("mark.cur")?.scrollIntoView?.({ block: "center" });
-  }, [current, query]);
-
-  const step = (by: number) => total && setCurrent((c) => (c + by + total) % total);
-  const search = (next: string) => {
-    setQuery(next);
-    setCurrent(0);
-  };
-
+  const { notice, copied, copy, exportAs, show } = useTranscriptActions();
+  const search = useTranscriptSearch(transcript.passages);
+  // The field keeps up with the typing; the marks in a long text follow.
+  const found = useDeferredValue(search.found);
+  const actions = (
+    <>
+      <SearchField search={search} />
+      <Button className="copy-all" onClick={() => copy(transcript.text)}>
+        {copied ? "Copied" : "Copy all"}
+      </Button>
+      <ExportMenu
+        button={(props) => (
+          <Button {...props}>
+            Save a copy
+            <Icon name="chevron" small />
+          </Button>
+        )}
+        onExport={(format) => exportAs(format, transcript.historyId)}
+      />
+    </>
+  );
   return (
-    <AppShell layout="reading" back={back}>
-      <section className="transcript">
-        <TranscriptHeader transcript={transcript} />
-        <div className="transcript-tools">
-          <SearchField query={query} onQuery={search} current={current} total={total} onStep={step} />
-          <span className="grow" />
-          <Button onClick={() => copy(transcript.text)}>
-            <Icon name="copy" small />
-            Copy all
-          </Button>
-          <ExportMenu
-            button={(props) => (
-              <Button {...props}>
-                Export
-                <Icon name="chevron" small />
-              </Button>
-            )}
-            onExport={(format) => exportAs(format, transcript.historyId)}
-          />
-          <Button onClick={() => show(transcript.historyId)}>
-            <Icon name="folder" small />
-            {showInFolderLabel()}
-          </Button>
-        </div>
-        <div ref={textRef}>
-          <TranscriptText passages={transcript.passages} query={query} current={current} />
-        </div>
-        <Toast note={notice} />
-      </section>
+    <AppShell layout="reading" back={back} actions={actions}>
+      <TranscriptHeader transcript={transcript} onShow={() => show(transcript.historyId)} />
+      <TranscriptText passages={transcript.passages} found={found} />
+      {/* The button says it to the eye, this to a screen reader. */}
+      <span className="sr-only" role="status">
+        {copied && notice?.text}
+      </span>
+      <Toast note={copied ? undefined : notice} />
     </AppShell>
   );
 }

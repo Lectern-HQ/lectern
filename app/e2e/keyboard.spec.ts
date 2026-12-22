@@ -41,7 +41,7 @@ test("opens a menu, moves in it and picks a line", async ({ page }) => {
   await openPage(page, "History");
   const button = page.getByRole("button", { name: "Export Droit des obligations, cours 5" });
   await button.press("Enter");
-  const menu = page.getByRole("menu", { name: "Export as" });
+  const menu = page.getByRole("menu", { name: "Save a copy as" });
   await expect(menu).toBeInViewport({ ratio: 1 });
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");

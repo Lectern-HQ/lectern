@@ -4,19 +4,27 @@ import { exportTranscript, showTranscript, type ExportFormat } from "../api/taur
 import { TOAST_MS, type ToastNote } from "../components/Toast";
 import { sentence } from "../job/messages";
 
+/** The note once the text is copied. */
+const COPIED = "Copied the whole transcript.";
+
 /** What the transcript view can do with the transcript, and the toast saying how it went. */
 export interface TranscriptActions {
   /** The last action's result, for the toast. */
   notice?: ToastNote;
+  /** Whether that action was a copy that worked, for a button that says so itself. */
+  copied: boolean;
   /** Copies `text` (the `.txt` as Rust sent it). */
   copy: (text: string) => void;
-  /** Has Rust export transcript `id` as `format`. */
+  /** Has Rust save a copy of transcript `id` as `format`, where the user says. */
   exportAs: (format: ExportFormat, id: number) => void;
   /** Has Rust show transcript `id` in the Finder, or Explorer on Windows. */
   show: (id: number) => void;
 }
 
-/** Copy, export and Show in Finder; export and Finder are done by Rust. Each result's notice
+/** Where a copy went, from the home folder: `~/Downloads/a.srt` reads `Downloads/a.srt`. */
+const fromHome = (place: string) => place.replace(/^~\//, "");
+
+/** Copy, Save a copy and Show in Finder; the last two are done by Rust. Each result's notice
  *  is cleared after {@link TOAST_MS}, so it is not shown again when its screen comes back. */
 export function useTranscriptActions(): TranscriptActions {
   const [notice, setNotice] = useState<ToastNote>();
@@ -29,13 +37,17 @@ export function useTranscriptActions(): TranscriptActions {
   const failed = (reason: unknown) => setNotice({ text: sentence(reason), ok: false });
   return {
     notice,
+    copied: notice?.text === COPIED,
     copy: (text) =>
       void navigator.clipboard.writeText(text).then(
-        () => done("Copied the whole transcript."),
+        () => done(COPIED),
         () => failed("The transcript could not be copied."),
       ),
     exportAs: (format, id) =>
-      void exportTranscript(format, id).then((place) => (place ? done(`Exported to ${place}.`) : setNotice(undefined)), failed),
+      void exportTranscript(format, id).then(
+        (place) => (place ? done(`Copy saved to ${fromHome(place)}`) : setNotice(undefined)),
+        failed,
+      ),
     show: (id) => void showTranscript(id).catch(failed),
   };
 }

@@ -9,7 +9,7 @@ import shared from "../../shared/exports.json";
 export interface ExportInfo {
   /** The file extension, for example `srt`, as the Rust side expects it. */
   readonly format: string;
-  /** The name shown in the Export menu. */
+  /** The name shown in the menu of formats. */
   readonly name: string;
   /** Whether it is a subtitle format, which the finished screen lists. */
   readonly subtitles: boolean;
