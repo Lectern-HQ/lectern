@@ -33,7 +33,9 @@ tauri-plugin-opener = "2"
 # With `deep-link`, a link that starts a second copy on Windows reaches the running one.
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-store = "2"
-tauri-plugin-updater = "2"
+# Its default features without `zip`: an update is a tar.gz on macOS and the installer itself on
+# Windows, so nothing here unpacks a zip.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 # The same HTTP client, TLS and crypto provider the updater uses, so nothing is built twice.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
