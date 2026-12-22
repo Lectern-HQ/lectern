@@ -8,7 +8,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::{SavedFiles, replace};
+use super::SavedFiles;
 use crate::steps::audio::Silence;
 use crate::steps::transcribe::Segment;
 use crate::system::new_file;
@@ -88,13 +88,13 @@ pub fn about(json: &Path) -> Option<About> {
 }
 
 /// Adds `about` to the `.json` of `files`, keeping its speech and silences, through
-/// [`replace`] so a crash never leaves half a transcript.
+/// [`new_file::replace`] so a crash never leaves half a transcript.
 pub fn add_about(files: &SavedFiles, about: &About) -> std::io::Result<()> {
     let stored = Stored {
         lectern: Some(Cow::Borrowed(about)),
         ..load(files)?
     };
-    replace(&files.json, |mut fresh| {
+    new_file::replace(&files.json, |mut fresh| {
         fresh.write_all(to_json(&stored).as_bytes())
     })
 }

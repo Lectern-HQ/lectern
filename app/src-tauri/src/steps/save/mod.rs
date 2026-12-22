@@ -74,9 +74,6 @@ impl SavedFiles {
     }
 }
 
-/// The end of the new file [`replace`] fills beside the one it replaces.
-const FRESH_SUFFIX: &str = "new";
-
 /// Writes the four files into `out_dir` (created if needed), the `.json` with `about`. Each
 /// is a new file: a name already taken, by a link too, is an error, never written through.
 /// If one cannot be written, the ones this call already wrote are removed, so a transcript
@@ -141,26 +138,12 @@ pub fn export_name(source: &Path, dir: &Path) -> String {
     }))
 }
 
-/// Copies the transcript file `source` to `target` (see [`replace`]): choosing the
+/// Copies the transcript file `source` to `target` (see [`new_file::replace`]): choosing the
 /// transcript itself leaves it as it was instead of emptying it.
 pub fn export(source: &Path, target: &Path) -> std::io::Result<()> {
-    replace(target, |mut fresh| {
+    new_file::replace(target, |mut fresh| {
         std::io::copy(&mut File::open(source)?, &mut fresh).map(drop)
     })
-}
-
-/// Puts a new `target` in place: `write` fills a new file beside it, `.<random>.new`, never
-/// through a link (see [`new_file::create`]), which is then renamed over `target`, so a
-/// crash or a failed write never leaves it half written. The new file's name does not grow
-/// with `target`'s, so a name near the length limit works too. The new file is removed if
-/// anything fails.
-fn replace(target: &Path, write: impl FnOnce(File) -> std::io::Result<()>) -> std::io::Result<()> {
-    let fresh = target.with_file_name(format!(".{}.{FRESH_SUFFIX}", new_file::unguessable()));
-    let done = write(new_file::create(&fresh)?).and_then(|()| std::fs::rename(&fresh, target));
-    if done.is_err() {
-        let _ = std::fs::remove_file(&fresh);
-    }
-    done
 }
 
 /// Deletes the four files of a transcript. A file already gone is not an error; a kept
