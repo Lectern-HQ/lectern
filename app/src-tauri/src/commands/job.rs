@@ -72,7 +72,7 @@ pub(super) struct Asked<'a> {
     pub language: &'a str,
     /// What covers the lecture, decided when it started.
     pub cover: Cover,
-    /// Called once the transcript files are saved and the lecture is counted.
+    /// Called once the transcript files are saved, before the lecture is counted.
     pub on_saved: &'a dyn Fn(),
 }
 
@@ -92,8 +92,9 @@ pub(super) fn run_lecture<R: Runtime, F: Sink>(
     let count = Count::default();
     let counting = || licence::count_lecture(app, asked.cover);
     let on_saved = || {
-        count.now(counting);
+        // First: counting can wait for the user to answer the Keychain.
         (asked.on_saved)();
+        count.now(counting);
     };
     // Lectern's own cookie store, where the login made inside is.
     let inside = super::in_app_login::store(app);

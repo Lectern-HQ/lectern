@@ -354,7 +354,8 @@ export function watchQueue(onQueue: (queue: QueueView) => void): Promise<void> {
 }
 
 /** Adds a lecture at the end of the list and saves it. Starts nothing, but a list that runs goes
- *  on to it. Rejects with the reason: an unusable link, no permission from the teacher, or a
+ *  on to it. Wait for each add before the next one: the order they arrive in is the order they
+ *  run in. Rejects with the reason: an unusable link, no permission from the teacher, or a
  *  list that could not be saved. */
 export function addToQueue(link: string, language: LanguageCode, teacherAllows: boolean): Promise<void> {
   return invoke("add_to_queue", { link, language, teacherAllows });
