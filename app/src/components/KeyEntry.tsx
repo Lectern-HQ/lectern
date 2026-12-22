@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 
 import { refusalLine } from "../job/licence";
 import { Button } from "./Button";
@@ -7,68 +7,50 @@ import { TextField } from "./TextField";
 
 /** Props of {@link KeyEntry}. */
 interface Props {
-  /** The field's label, for example `Licence key`. */
+  /** The field's label. */
   label: string;
   /** Has Rust check and save the key; resolves to Rust's words if it refused it. */
   onActivate: (key: string) => Promise<string | undefined>;
-  /** Shows the plans; without it, the line under the field has no See plans. */
-  onSeePlans?: () => void;
 }
 
 /** A licence key field with Activate. While Rust checks, a short line says so; a refused key
  *  stays in the field with what to do next. */
-export function KeyEntry({ label, onActivate, onSeePlans }: Props) {
+export function KeyEntry({ label, onActivate }: Props) {
   const [text, setText] = useState("");
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string>();
+  const form = useRef<HTMLFormElement>(null);
   const id = useId();
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (checking) return;
+    if (!text.trim()) {
+      setProblem("Paste your key first.");
+      form.current?.querySelector("input")?.focus();
+      return;
+    }
     setChecking(true);
     setProblem(undefined);
     void onActivate(text).then((refused) => {
       setChecking(false);
-      setProblem(refused);
+      setProblem(refused && refusalLine(refused));
     });
   };
   return (
-    <form className="key-entry" onSubmit={submit}>
-      <label className="label" htmlFor={id}>
-        {label}
-      </label>
+    <form className="key-entry" onSubmit={submit} ref={form}>
+      <label htmlFor={id}>{label}</label>
       <div className="key-row">
         <TextField id={id} className="key-field" value={text} onChange={setText} state={problem ? "bad" : undefined} />
-        <Button tone="primary" type="submit" disabled={checking || !text.trim()}>
+        <Button type="submit" disabled={checking}>
           Activate
         </Button>
       </div>
-      <KeyLine checking={checking} problem={problem} onSeePlans={onSeePlans} />
-    </form>
-  );
-}
-
-/** The line under the key field: checking, why the key was refused, or where a key comes from. */
-function KeyLine({ checking, problem, onSeePlans }: Pick<Props, "onSeePlans"> & { checking: boolean; problem?: string }) {
-  if (checking) return <Loading>Checking your key…</Loading>;
-  if (problem) {
-    return (
-      <p className="problem key-line" role="alert">
-        {refusalLine(problem)}
-      </p>
-    );
-  }
-  return (
-    <p className="t-cap key-line">
-      Paste the key you see after you pay.
-      {onSeePlans && (
-        <>
-          {" "}
-          No key yet?{" "}
-          <button className="lnk" type="button" onClick={onSeePlans}>
-            See plans
-          </button>
-        </>
+      {checking && <Loading>Checking your key…</Loading>}
+      {problem && (
+        <p className="problem" role="alert">
+          {problem}
+        </p>
       )}
-    </p>
+    </form>
   );
 }

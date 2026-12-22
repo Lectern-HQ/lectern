@@ -1,27 +1,21 @@
 import { AppShell } from "../components/AppShell";
 import type { AppState } from "../hooks/useApp";
-import { SettingsScreen } from "./SettingsScreen";
+import { AppGroup } from "./settings/AppGroup";
+import { LecturesGroup } from "./settings/LecturesGroup";
+import { LoginsGroup } from "./settings/LoginsGroup";
+import { PlanGroup } from "./settings/PlanGroup";
 
-/** The Settings page, with Rust's settings and the calls that change them. */
+/** The Settings page, in one column. It shows what Rust sends and sends every change to Rust. */
 export function SettingsArea({ app }: { app: AppState }) {
-  const { choice, choose, settings, updates, licence, views, models } = app;
+  const { settings, updates, licence, views, models } = app;
   return (
     <AppShell back={{ label: views.backLabel, onBack: views.back }}>
-      <SettingsScreen
-        choice={choice ?? null}
-        onChooseBrowser={(id) => void choose(id)}
-        general={settings.general ?? null}
-        onChooseLanguage={(code) => void settings.chooseLanguage(code)}
-        onChooseFolder={settings.chooseOutputFolder}
-        onKeepMedia={(keep) => void settings.chooseKeepMedia(keep)}
-        updates={updates}
-        licence={licence}
-        onSeePlans={views.openPlans}
-        onReadPrivacy={views.openPrivacy}
-        modelBytes={models.status?.totalBytes}
-        tab={views.settingsTab}
-        onTab={views.showSettingsTab}
-      />
+      <h1 className="page-title">Settings</h1>
+      <LecturesGroup settings={settings} />
+      <LoginsGroup arrive={views.settingsGroup === "logins"} />
+      <PlanGroup licence={licence} onSeePlans={views.openPlans} arrive={views.settingsGroup === "plan"} />
+      <AppGroup updates={updates} modelBytes={models.status?.totalBytes} onReadPrivacy={views.openPrivacy} />
+      <p className="settings-end">Settings are saved on this computer only.</p>
     </AppShell>
   );
 }

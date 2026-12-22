@@ -12,15 +12,13 @@ interface Props {
   picked: string;
   /** Called with a browser's id when the user selects it. */
   onPick: (id: string) => void;
-  /** The best guess's id, marked with a chip; none in Settings. */
+  /** The best guess's id, marked with a chip. */
   guess?: string | null;
-  /** A short line under each browser's name, for example whether it has a login. */
-  noteFor?: (id: string) => string | undefined;
 }
 
-/** The installed browsers as one radio group, for the first run and Settings, or a note
+/** The installed browsers as one radio group, for the first run, or a note
  *  saying how to get one when none is installed. */
-export function BrowserList({ legend, browsers, picked, onPick, guess, noteFor }: Props) {
+export function BrowserList({ legend, browsers, picked, onPick, guess }: Props) {
   if (browsers.length === 0) return <NoBrowser />;
   return (
     <fieldset className="plain">
@@ -37,7 +35,7 @@ export function BrowserList({ legend, browsers, picked, onPick, guess, noteFor }
             />
             <span className="bi-name">
               {browser.name}
-              {note(browser, noteFor) && <span className="t-cap bi-note">{note(browser, noteFor)}</span>}
+              {browser.inside && <span className="t-cap bi-note">{phrase("insideNote")}</span>}
             </span>
             {browser.id === guess && <span className="chip chip-accent">Best guess</span>}
           </label>
@@ -61,10 +59,4 @@ function NoBrowser() {
       </div>
     </div>
   );
-}
-
-/** The line under `browser`: that the user logs in inside the app where Rust says so, which
- *  no browser login then changes, else what `noteFor` says. */
-function note(browser: BrowserOption, noteFor: Props["noteFor"]): string | undefined {
-  return browser.inside ? phrase("insideNote") : noteFor?.(browser.id);
 }

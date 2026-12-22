@@ -1,81 +1,88 @@
-import type { BrowserChoice } from "../api/tauri";
-import { chosenBrowser } from "../job/browsers";
+import { useId } from "react";
+
 import { APP_NAME } from "../job/messages";
 import { onWindows } from "../job/platform";
-import { SavedHere } from "./settings/SavedHere";
+import { SITE } from "../job/updateView";
 
-/** Props of {@link PrivacyScreen}. */
-interface Props {
-  /** The chosen browser and the installed ones. */
-  choice: BrowserChoice | null;
-}
-
-/** What Lectern reads, keeps and sends, as the app does today. */
-export function PrivacyScreen({ choice }: Props) {
+/** What Lectern looks at, keeps and sends, as the Rust side does it. A line changes only with
+ *  what the app does. */
+export function PrivacyScreen() {
+  const vault = onWindows() ? "Windows Credential Manager" : "your Keychain";
   return (
-    <div className="settings">
+    <div className="privacy">
       <h1 className="page-title">Privacy</h1>
-      <PrivacyList title={`What ${APP_NAME} reads and keeps`} items={readsAndKeeps(choice)} />
-      <PrivacyList title={`What ${APP_NAME} sends`} items={SENDS} />
-      <SavedHere />
+      <PrivacyList title="When you paste a link" items={[LINK_CHECK]} />
+      <PrivacyList title="Your logins" items={LOGINS} />
+      <PrivacyList title="Stays on your computer" items={staysHere(vault)} />
+      <PrivacyList title="Sent to our licence service, once you have a key" items={sentForLicence(vault)} note={SERVICE_KEEPS} />
+      <PrivacyList title="Downloads" items={DOWNLOADS} />
     </div>
   );
 }
 
-/** What Lectern reads and keeps on this computer. The browser's login has no line where the
- *  login made inside the app always replaces it (a Chromium browser on Windows). */
-function readsAndKeeps(choice: BrowserChoice | null): string[] {
-  const browser = chosenBrowser(choice) ?? "your browser";
-  const inside = choice?.browsers.find((b) => b.id === choice.chosen)?.inside === true;
+/** What a pasted link starts: the check of the login (`check_link`), which asks every browser
+ *  at once when it asks any. */
+const LINK_CHECK = `${APP_NAME} checks if you are logged in to that site inside ${APP_NAME}. If you turned on a browser's login, it also looks for which browsers on this computer have a login for that site, without reading the login itself.`;
+
+/** Which logins are read or kept, and where they go. */
+const LOGINS: readonly string[] = [
+  `A login you make inside ${APP_NAME}. You log in on the site's own login page, and ${APP_NAME} keeps the login, and the login page's own, on this computer until you sign out.`,
+  `Only if you turn on a browser's login in Settings: your login for that site, read when you transcribe. It goes only to that site, and ${APP_NAME}'s copy is deleted right after the download.`,
+  `${APP_NAME} does not keep your passwords. One you type in the login window goes to the site's login page, and ${APP_NAME} never sees the ones in your browser.`,
+];
+
+/** What is kept on this computer; `vault` is where the licence's record is (`licence/vault.rs`). */
+function staysHere(vault: string): string[] {
   return [
-    "The link you paste.",
-    "Which browsers have a login for the lecture's site, not the login itself.",
-    ...(inside ? [] : [`When you transcribe, the login for that site only, from ${browser}, into a private file deleted right after the download.`]),
-    `When ${APP_NAME} does not or cannot read your browser's login, the login you make inside ${APP_NAME}, for the lecture's site only.`,
-    `A login you make inside ${APP_NAME} is kept on this computer until you sign out. So is the login page's own login.`,
-    `Sign out clears every login made inside ${APP_NAME}.`,
-    "The name of the last lecture site.",
-    "The folders your transcripts were saved in, to list them in History.",
-    "Your licence key, which holds your email, saved on this computer.",
-    licenceRecordLine(),
-    "The licence id and dates of your newest key, kept there too, even after you remove the key.",
+    "Your recordings, audio and transcripts.",
+    "The folders your transcripts were saved in, to list them for you.",
+    "The name of the last lecture site, and the links waiting in your list, until each one is done, skipped or removed.",
+    `How many free lectures you used and the latest date ${APP_NAME} saw, kept in ${vault}.`,
+    "Your licence key, which holds your email. It is sent only as described below.",
+    `The licence id and dates of your newest key, even after you remove it, kept in ${vault}.`,
   ];
 }
 
-/** What Lectern sends, and what the licence service keeps of it. */
-const SENDS: readonly string[] = [
-  "Never your passwords.",
-  "Never the recording, the audio or the transcript.",
-  "Your logins go only to the sites they belong to.",
+/** What the licence service keeps. */
+const SERVICE_KEEPS = "The service keeps the licence id, the random ids and the dates, to count your computers.";
+
+/** What the licence service is sent; `vault` as in {@link staysHere}. */
+function sentForLicence(vault: string): string[] {
+  return [
+    `Your licence id and a random id for this computer, when a key is added, replaced or removed, or each time ${APP_NAME} opens until the key is counted. The random id is kept in ${vault}.`,
+    "Your licence id alone, to renew your plan.",
+    "Your key, which holds your email, when you show your computers or remove another one, with the random id of the one you remove. The service does not keep your key.",
+  ];
+}
+
+/** What is asked of other servers. */
+const DOWNLOADS: readonly string[] = [
   "The speech model is downloaded once from huggingface.co. Nothing about your lectures is sent.",
-  `When it opens, ${APP_NAME} looks for an update at lecternstudy.com. Nothing about you is sent.`,
-  "Activating a key sends its licence id and this computer's random id.",
-  `If this computer is not counted yet, ${APP_NAME} sends the same two ids when it opens.`,
-  "Removing or replacing a key sends its licence id and this computer's random id.",
-  "Renewing your plan sends the licence id alone.",
-  "Opening the Licence tab with a key saved sends the key, which holds your email, to list your computers.",
-  "Removing another computer there sends the key and that computer's random id.",
-  "The licence service keeps the licence id, the random ids and the dates, to count your computers.",
-  "The licence service does not keep the key or your email.",
+  `${APP_NAME} looks for updates at ${SITE} when it opens and when you ask. This sends nothing that identifies you.`,
 ];
 
-/** Where the free lectures used and this computer's random id are kept: the Keychain on
- *  macOS, Windows Credential Manager on Windows (`licence/vault.rs`). */
-function licenceRecordLine(): string {
-  const kept = onWindows() ? "in Windows Credential Manager for your account" : "in your Keychain";
-  return `How many free lectures you used, the latest date it saw and a random id for this computer, kept ${kept}.`;
+/** Props of {@link PrivacyList}. */
+interface ListProps {
+  /** What the list is about, also its name for screen readers. */
+  title: string;
+  /** Its lines. */
+  items: readonly string[];
+  /** A line under the list. */
+  note?: string;
 }
 
 /** One titled list on the Privacy page. */
-function PrivacyList({ title, items }: { title: string; items: readonly string[] }) {
+function PrivacyList({ title, items, note }: ListProps) {
+  const id = useId();
   return (
-    <section className="card privacy-list">
-      <h2 className="settings-h">{title}</h2>
-      <ul className="t-small text2">
+    <section aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <ul>
         {items.map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
+      {note && <p>{note}</p>}
     </section>
   );
 }

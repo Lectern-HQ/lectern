@@ -41,7 +41,7 @@ test("shows the way to a plan instead of a job when the free lectures are used",
   await expect(main.getByLabel("Lecture link")).toHaveValue(LINK);
   await expectNothingCutOff(page);
   await main.getByRole("button", { name: "I have a key" }).click();
-  await expect(page.getByRole("tab", { name: "Licence" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Plan", exact: true })).toBeFocused();
 });
 
 test("says when the plan ended, and See plans leads to the plans", async ({ page }) => {

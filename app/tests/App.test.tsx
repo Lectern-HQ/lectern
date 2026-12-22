@@ -132,12 +132,12 @@ describe("transcribing a lecture", () => {
     await screen.findByRole("heading", { name: "Transcribing your lecture" });
   });
 
-  it("goes to the Browser tab from a failed login", async () => {
+  it("goes to the logins in Settings from a failed login", async () => {
     await startTranscribing();
     send(viewAt("login", "failed"));
     await act(async () => failJob({ kind: "needsAccess", browser: "Safari" }));
     fireEvent.click(screen.getByRole("button", { name: "Choose another browser" }));
-    expect(screen.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Logins" }));
   });
 
   it("logs in inside the app when the browser cannot be read, then runs the job again", async () => {

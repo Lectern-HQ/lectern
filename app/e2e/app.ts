@@ -7,7 +7,7 @@ import { expect, type Page } from "@playwright/test";
 import type { LinkKey, ModelProgress } from "../src/api/tauri";
 import type { StepState } from "../src/job/model";
 import type { Measure } from "../src/job/view";
-import { GENERAL, HISTORY_ROWS, LINK, MODELS_INSTALLED, NO_PLAN, TRANSCRIPT, USABLE_LINK } from "../tests/answers";
+import { BROWSER_LOGIN_OFF, GENERAL, HISTORY_ROWS, LINK, MODELS_INSTALLED, NO_PLAN, TRANSCRIPT, USABLE_LINK } from "../tests/answers";
 
 /** The window as it opens (`tauri.conf.json`). */
 export const WINDOW = { width: 960, height: 640 };
@@ -29,6 +29,7 @@ export const DIA_CHOSEN = {
 const READY: Record<string, unknown> = {
   platform: "macos",
   browsers: DIA_CHOSEN,
+  browser_login: BROWSER_LOGIN_OFF,
   model_status: MODELS_INSTALLED,
   general_settings: GENERAL,
   licence_status: NO_PLAN,
@@ -67,12 +68,11 @@ export async function openApp(page: Page, answers: Record<string, unknown> = {},
   await page.goto("/e2e/index.html");
 }
 
-/** Opens History or Settings from the home page's header, or Plans from Settings' Licence tab. */
+/** Opens History or Settings from the home page's header, or Plans from Settings. */
 export async function openPage(page: Page, name: "History" | "Settings" | "Plans") {
   if (name !== "Plans") return page.getByRole("banner").getByRole("button", { name }).click();
   await openPage(page, "Settings");
-  await page.getByRole("tab", { name: "Licence" }).click();
-  await page.getByRole("button", { name: /^See (your plan|plans)$/ }).click();
+  await page.getByRole("button", { name: /^Add (licence key|a new key)$/ }).click();
 }
 
 /** Goes back from a page with the header's button, which names the page it leads to. */

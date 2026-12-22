@@ -2,7 +2,6 @@
    those screens stay usable. Nothing new uses them: each goes with the last screen that does,
    and this file with them. */
 
-.t-lead { margin: 0; font-size: var(--fs-large); text-wrap: pretty; }
 .t-small, .t-cap { font-size: var(--fs-note); }
 .t-cap, .text2 { color: var(--text2); }
 .strong { font-weight: 600; }

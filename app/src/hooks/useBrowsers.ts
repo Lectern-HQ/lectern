@@ -18,7 +18,7 @@ export interface Browsers {
   choose: (id: string) => Promise<void>;
 }
 
-/** The installed browsers and the user's choice among them, for the first run and Settings. */
+/** The installed browsers and the user's choice among them, for the first run and the home page. */
 export function useBrowsers(): Browsers {
   const { value, save } = useSaved(BROWSERS, browsers);
   const choose = useCallback((id: string) => save(chooseBrowser(id)).then(() => undefined), [save]);

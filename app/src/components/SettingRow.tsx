@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 /** Props of {@link SettingRow}. */
 interface RowProps {
@@ -16,10 +16,19 @@ export function SettingRow({ label, note, children }: RowProps) {
     <div className="setting-row">
       <div className="setting-text">
         <div className="setting-label">{label}</div>
-        {note && <div className="setting-note">{note}</div>}
+        {note && <span className="setting-note">{note}</span>}
       </div>
       {children}
     </div>
+  );
+}
+
+/** A row's note when something went wrong, which screen readers say at once. */
+export function BadNote({ children }: { children: ReactNode }) {
+  return (
+    <span className="setting-bad" role="alert">
+      {children}
+    </span>
   );
 }
 
@@ -27,16 +36,30 @@ export function SettingRow({ label, note, children }: RowProps) {
 interface GroupProps {
   /** The group's title, also its name for screen readers. */
   title: string;
+  /** The title's element, for a caller that moves the focus to it. */
+  titleRef?: RefObject<HTMLHeadingElement | null>;
+  /** Whether the page opened to show this group: it scrolls into view and its title takes the focus. */
+  arrive?: boolean;
   /** Its `SettingRow`s. */
   children: ReactNode;
 }
 
 /** A titled group of settings. */
-export function SettingGroup({ title, children }: GroupProps) {
+export function SettingGroup({ title, titleRef, arrive = false, children }: GroupProps) {
   const id = useId();
+  const own = useRef<HTMLHeadingElement>(null);
+  const heading = titleRef ?? own;
+  useEffect(() => {
+    if (!arrive) return;
+    heading.current?.focus({ preventScroll: true });
+    // jsdom has no scrollIntoView.
+    heading.current?.scrollIntoView?.({ block: "start" });
+  }, [arrive, heading]);
   return (
     <section className="setting-group" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
+      <h2 id={id} ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
       {children}
     </section>
   );

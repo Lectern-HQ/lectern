@@ -1,4 +1,4 @@
-/** Settings, General: the default language, the output folder and keeping the recording,
+/** Settings, Lectures: the default language, the folder and keeping the recording,
  *  each saved through Rust. */
 
 import { expect, test } from "@playwright/test";
@@ -8,8 +8,8 @@ import { expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app"
 import { openSettings } from "./settings";
 
 test("saves the default language, which the Transcribe screen then starts with", async ({ page }) => {
-  const panel = await openSettings(page, "General", { choose_language: { ...GENERAL, language: "fr" } });
-  const picker = panel.getByLabel("Default transcript language");
+  const panel = await openSettings(page, "Lectures", { choose_language: { ...GENERAL, language: "fr" } });
+  const picker = panel.getByLabel("Spoken language");
   await expect(picker).toHaveValue("en");
   await expectNothingCutOff(page);
   await picker.selectOption("fr");
@@ -25,9 +25,9 @@ test("starts the Transcribe screen with the language saved before", async ({ pag
 });
 
 test("changes the output folder through the dialog Rust opens, and says when it refused one", async ({ page }) => {
-  const panel = await openSettings(page, "General", { choose_output_folder: { ...GENERAL, outputFolder: "/Volumes/USB/Lectures" } });
+  const panel = await openSettings(page, "Lectures", { choose_output_folder: { ...GENERAL, outputFolder: "/Volumes/USB/Lectures" } });
   await expect(panel.getByText("~/Documents/Lectern Transcripts")).toBeVisible();
-  await expect(panel.getByText("Settings are saved on this computer only.")).toBeVisible();
+  await expect(page.getByText("Settings are saved on this computer only.")).toBeVisible();
   await panel.getByRole("button", { name: "Change" }).click();
   await expectCall(page, "choose_output_folder");
   await expect(panel.getByText("/Volumes/USB/Lectures")).toBeVisible();
@@ -39,18 +39,18 @@ test("changes the output folder through the dialog Rust opens, and says when it 
 });
 
 test("keeps the downloaded recording only once the user turns it on", async ({ page }) => {
-  const panel = await openSettings(page, "General", { choose_keep_media: { ...GENERAL, keepMedia: true } });
-  const toggle = panel.getByRole("switch", { name: /Keep the downloaded media/ });
+  const panel = await openSettings(page, "Lectures", { choose_keep_media: { ...GENERAL, keepMedia: true } });
+  const toggle = panel.getByRole("switch", { name: "Keep the recording" });
   await expect(toggle).not.toBeChecked();
-  await expect(panel.getByText(/^Off\. Lectern deletes the video and audio/)).toBeVisible();
+  await expect(panel.getByText("Deleted once the transcript is saved")).toBeVisible();
   await toggle.click();
   await expectCall(page, "choose_keep_media", { keep: true });
   await expect(toggle).toBeChecked();
-  await expect(panel.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeVisible();
+  await expect(panel.getByText("Saved next to the transcript")).toBeVisible();
 });
 
 test("has no output folder line when Rust could not give the settings", async ({ page }) => {
-  const panel = await openSettings(page, "General", {}, { general_settings: "the settings could not be read" });
-  await expect(panel.getByText("Output folder")).toHaveCount(0);
-  await expect(panel.getByLabel("Default transcript language")).toHaveValue("en");
+  const panel = await openSettings(page, "Lectures", {}, { general_settings: "the settings could not be read" });
+  await expect(panel.getByText("Save transcripts in")).toHaveCount(0);
+  await expect(panel.getByLabel("Spoken language")).toHaveValue("en");
 });

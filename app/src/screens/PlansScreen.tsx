@@ -1,121 +1,53 @@
-import type { LicenceView, PlanPage, PlanView } from "../api/tauri";
+import type { PlanId } from "../api/tauri";
 import { Button } from "../components/Button";
-import { Icon } from "../components/Icons";
-import { TryAgain } from "../components/TryAgain";
-import { YourPlan } from "../components/YourPlan";
-import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
-import { freeSummary, hasActivePlan, keychainHint } from "../job/licence";
+import { KeyEntry } from "../components/KeyEntry";
 import { PLANS, VAT_NOTE, type PlanInfo } from "../job/plans";
 
 /** Props of {@link PlansScreen}. */
 interface Props {
-  /** The licence as Rust has it, for the free lectures or the active plan; null outside the app. */
-  licence: LicenceView | null | undefined;
-  /** Has Rust open a plan's payment page, or the page to manage the active plan, in the browser. */
-  onOpen: (page: PlanPage) => void;
-  /** Goes to Settings' Licence tab, where the key is entered and kept. */
-  onEnterKey: () => void;
-  /** Has Rust read the licence again, after the Keychain could not be read. */
-  onTryAgain?: () => void;
-  /** Whether Rust is reading the licence again. */
-  refreshing?: boolean;
+  /** Has Rust open a plan's payment page in the browser: payment never happens in the app. */
+  onBuy: (plan: PlanId) => void;
+  /** Has Rust check and save a key; resolves to Rust's words if it refused it. */
+  onActivate: (key: string) => Promise<string | undefined>;
 }
 
-/** The plan an active key gives, or null without a key or once its plan ended. */
-function activePlan(licence: LicenceView | null | undefined): PlanView | null {
-  return licence?.plan && hasActivePlan(licence) ? licence.plan : null;
-}
-
-/** While a plan is active, that plan and the way to manage it, with nothing to buy. Without
- *  one, or once it ended, the three plans, each with Buy, which opens the payment page in the
- *  browser: payment never happens in the app.  */
-export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshing }: Props) {
-  const title = useFocusOnAccess<HTMLHeadingElement>(licence?.keychainUnreadable);
-  const keychain = licence?.keychainUnreadable;
-  const current = activePlan(licence);
-  if (current) {
-    return (
-      <YourPlan
-        plan={current}
-        notice={licence?.notice ?? null}
-        onManage={() => onOpen("manage")}
-        onOpenLicence={onEnterKey}
-      />
-    );
-  }
+/** The three plans, each with Buy, and the field for the key the user gets after paying. */
+export function PlansScreen({ onBuy, onActivate }: Props) {
   return (
-    <section className="plans" aria-labelledby="plans-title">
-      <div>
-        <h1 className="page-title" id="plans-title" ref={title} tabIndex={-1}>
-          Choose a plan
-        </h1>
-        <p className="t-small text2 plans-sub">
-          {licence ? `${freeSummary(licence)} ` : ""}
-          {keychain ? `${keychainHint()} ` : ""}Pick the plan that fits how you study. Your transcripts stay yours.
-        </p>
-        {keychain && <TryAgain onClick={onTryAgain} busy={refreshing} />}
-      </div>
-      <ul className="plans-grid">
+    <>
+      <h1 className="page-title">Choose a plan</h1>
+      <p className="plans-sub">Your transcripts stay yours, with or without one.</p>
+      <ul className="plan-list">
         {PLANS.map((plan) => (
-          <PlanCard key={plan.id} plan={plan} onBuy={() => onOpen(plan.id)} />
+          <PlanRow key={plan.id} plan={plan} onBuy={() => onBuy(plan.id)} />
         ))}
       </ul>
-      <p className="quiet-line">
-        <Icon name="open" small />
-        Buy opens your browser. Pay there, then paste your key here.
-      </p>
-      <div className="between plans-foot">
-        <EnterKeyLine onEnterKey={onEnterKey} />
-        <span className="t-cap">{VAT_NOTE}</span>
-      </div>
-    </section>
+      <p className="plans-terms">You pay in your browser. Plans renew until you stop them. {VAT_NOTE}</p>
+      <KeyEntry label="Already bought? Paste your key" onActivate={onActivate} />
+    </>
   );
 }
 
-/** `Already bought? Enter your key`, which leads to the key field in Settings. */
-function EnterKeyLine({ onEnterKey }: { onEnterKey: () => void }) {
+/** One plan: its name over a line about it, its price over how often it is paid, and Buy. */
+function PlanRow({ plan, onBuy }: { plan: PlanInfo; onBuy: () => void }) {
   return (
-    <span className="t-small text2">
-      Already bought?{" "}
-      <button className="lnk" type="button" onClick={onEnterKey}>
-        Enter your key
-      </button>
-    </span>
-  );
-}
-
-/** Props of {@link PlanCard}. */
-interface PlanCardProps {
-  /** The plan, as the design draws it. */
-  plan: PlanInfo;
-  /** Opens its payment page; without it the card has no Buy. */
-  onBuy?: () => void;
-}
-
-/** One plan, as the design draws it: its name, its price over how often it is paid, a line
- *  about it, and Buy, which leaves the app for the browser. The same markup is a card, or a
- *  row with the short note and a small Buy at the smallest window sizes (settings.css). */
-function PlanCard({ plan, onBuy }: PlanCardProps) {
-  return (
-    <li className={plan.badge ? "card plan-card plan-card-best" : "card plan-card"}>
-      <div className="between plan-head">
-        <h2 className="settings-h">{plan.name}</h2>
-        {plan.badge && <span className="chip chip-accent">{plan.badge}</span>}
+    <li className="plan-row">
+      <div className="plan-text">
+        <h2>{plan.name}</h2>
+        <p>{plan.note}</p>
       </div>
-      <p className="t-cap plan-short">{plan.shortNote}</p>
       <div className="plan-cost">
         <p className="plan-price">{plan.price}</p>
-        <p className="t-cap plan-per">{plan.per}</p>
+        <span className="plan-per">{plan.per}</span>
       </div>
-      <p className="t-small text2 plan-note">{plan.note}</p>
-      {onBuy && (
-        <Button tone={plan.badge ? "primary" : "outline"} className="plan-buy" onClick={onBuy}>
-          <span>
-            Buy <span className="plan-buy-name">{plan.name.toLowerCase()}</span>
-          </span>
-          <Icon name="open" small />
-        </Button>
-      )}
+      <Button
+        className="plan-buy"
+        tone={plan.best ? "primary" : "outline"}
+        aria-label={`Buy ${plan.name.toLowerCase()}`}
+        onClick={onBuy}
+      >
+        Buy
+      </Button>
     </li>
   );
 }

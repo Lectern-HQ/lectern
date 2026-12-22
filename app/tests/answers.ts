@@ -5,6 +5,7 @@
 
 import type {
   BrowserChoice,
+  BrowserLogin,
   GeneralSettings,
   HistoryRow,
   LicenceView,
@@ -73,6 +74,24 @@ export const WINDOWS_FOLDER = "C:\\Users\\Camille Dupont-Rousseau\\Documents\\Le
 /** `browsers` when Lectern finds no browser it can read. */
 export const NO_BROWSERS: BrowserChoice = { chosen: null, browsers: [], guess: null };
 
+/** `browser_login` as it is unless the user turned it on: no browser is looked at. */
+export const BROWSER_LOGIN_OFF: BrowserLogin = { on: false, choice: null, noticeDue: false };
+
+/** `browser_login` once turned on, with Arc chosen among the browsers Lectern can read. */
+export const BROWSER_LOGIN_ON: BrowserLogin = {
+  on: true,
+  choice: {
+    chosen: "arc",
+    browsers: [
+      { id: "arc", name: "Arc", keychain: true, fullDiskAccess: false, inside: false },
+      { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
+      { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
+    ],
+    guess: "arc",
+  },
+  noticeDue: false,
+};
+
 /** `general_settings` before the user changed any. */
 export const GENERAL: GeneralSettings = {
   language: null,
@@ -92,7 +111,7 @@ export const NO_PLAN: LicenceView = {
 
 /** What Rust says when the key entered is already active on 3 other Macs. */
 export const TOO_MANY_MACS =
-  "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings > Licence, then try again.";
+  "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings, then try again.";
 
 /** What Rust says when the key entered was revoked. */
 export const KEY_REVOKED = "This key has been revoked, so it cannot be activated.";
@@ -131,10 +150,10 @@ export const ONE_MAC: MacsView = { ...TWO_MACS, macs: TWO_MACS.macs.slice(0, 1),
 
 /** What Rust says when the key freed as many Macs as it may this year. */
 export const FREE_LIMIT =
-  "This key has freed as many computers as it may this year. You can free another on 6 November 2027. Removing the key on that computer frees it without counting.";
+  "No removals left this year. You can remove another on 6 November 2027. Until then, remove the key on the computer itself: that does not count.";
 
 /** What Rust says when the licence service could not be reached for the key's Macs. */
-export const MACS_OFFLINE = "Your computers could not be loaded without the internet. Check your connection, then try again.";
+export const MACS_OFFLINE = "They could not be loaded without the internet. Check your connection, then try again.";
 
 /** `licence_status` after a Yearly plan ended on 19 March 2027, with the free lectures used. */
 export const PLAN_ENDED: LicenceView = { ...FREE_USED, plan: plan({ ended: true }) };

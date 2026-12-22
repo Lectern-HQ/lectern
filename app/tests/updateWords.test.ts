@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { UpdateProblem } from "../src/api/tauri";
 import type { Updates } from "../src/hooks/useUpdate";
 import { setPlatform } from "../src/job/platform";
-import { checkLabel, checkMessage, checkProblem, offersDownload, updateView } from "../src/job/updateView";
+import { checkLabel, checkNote, checkProblem, offersDownload, updateView } from "../src/job/updateView";
 
 /** The updates of a failed install, as the hook holds them. */
 function failedWith(problem: UpdateProblem): Updates {
@@ -56,13 +56,13 @@ describe("a failed update install (#340)", () => {
 describe("a failed update check", () => {
   it("names the reason Rust gives, and offers the download for all but a connection problem", () => {
     const offline = { kind: "failed", problem: "offline" } as const;
-    expect(checkMessage(offline)).toBe(
+    expect(checkNote(offline)).toBe(
       "Lectern could not check for updates. Check your internet connection, then try again.",
     );
-    expect(checkLabel(offline)).toBe("Retry");
+    expect(checkLabel(offline)).toBe("Try again");
     expect(offersDownload(checkProblem(offline))).toBe(false);
     const other = { kind: "failed", problem: "other" } as const;
-    expect(checkMessage(other)).toContain("Something went wrong.");
+    expect(checkNote(other)).toContain("Something went wrong.");
     expect(offersDownload(checkProblem(other))).toBe(true);
   });
 

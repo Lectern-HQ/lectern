@@ -35,7 +35,7 @@ describe("useView", () => {
     const { now, go } = start();
     go((v) => v.openPlans());
     go((v) => v.openLicenceSettings());
-    expect([now().view, now().settingsTab, now().backLabel]).toEqual(["settings", "licence", "Plans"]);
+    expect([now().view, now().settingsGroup, now().backLabel]).toEqual(["settings", "plan", "Plans"]);
     go((v) => v.openPlans());
     expect([now().view, now().backLabel]).toEqual(["plans", "Lectures"]);
   });
@@ -49,11 +49,11 @@ describe("useView", () => {
     expect(now().view).toBe("home");
   });
 
-  it("opens Settings on the tab asked for", () => {
+  it("opens Settings at the group asked for, and at its top otherwise", () => {
     const { now, go } = start();
     go((v) => v.openBrowserSettings());
-    expect(now().settingsTab).toBe("browser");
+    expect(now().settingsGroup).toBe("logins");
     go((v) => v.openSettings());
-    expect(now().settingsTab).toBe("general");
+    expect(now().settingsGroup).toBeUndefined();
   });
 });

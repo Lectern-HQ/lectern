@@ -117,7 +117,7 @@ export interface BrowserLogin {
   noticeDue: boolean;
 }
 
-/** The settings the Settings screen's General tab shows. */
+/** The settings that Settings' Lectures group shows. */
 export interface GeneralSettings {
   /** The default transcript language, or null if the user never chose one. */
   language: LanguageCode | null;
