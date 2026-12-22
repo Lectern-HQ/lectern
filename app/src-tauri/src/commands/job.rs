@@ -1,16 +1,14 @@
-//! Running a transcription job and stopping it.
+//! Transcribing one lecture of the list (`commands/queue.rs`), and stopping the job that runs.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use lectern_cookie_reader::Browser;
-use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
-use super::exclusive;
 use crate::browsers;
 use crate::in_app_login::{self, CookieStore};
-use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
+use crate::job::{self, Events, JobFailure, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::licence::{self, Cover};
 use crate::places::{self, Places};
@@ -28,44 +26,6 @@ use crate::system::work_lock::{self, WorkLock};
 const ANOTHER_COPY_RUNS_A_JOB: &str =
     "another copy of Lectern is using the work folder; try again once it is done";
 
-/// Runs the job for the lecture at `link`, transcribed in `language` (a code from
-/// `app/shared/languages.json`). The job's whole state goes to `on_event` each time it
-/// changes, ending failed or cancelled if the job did; `cancel_job` stops it. The window
-/// never passes file paths: every file stays in the work folder. Refused when no plan
-/// covers the lecture and the free lectures are used.
-#[tauri::command]
-pub async fn start_job<R: Runtime>(
-    app: AppHandle<R>,
-    jobs: State<'_, Jobs>,
-    link: String,
-    language: String,
-    on_event: Channel<JobView>,
-) -> Result<Transcript, JobFailure> {
-    // The window may have closed; the job goes on until it ends or is cancelled.
-    let mut events = Events::new(move |view| drop(on_event.send(view)));
-    // Decided once here: a plan that ends while the job runs still covers this lecture.
-    let result = match licence::cover(&app, licence::now(&app)) {
-        Some(cover) => {
-            let (running, mut events) = (app.clone(), events.clone());
-            exclusive(&app, &jobs, move |places, cancel| {
-                let asked = Asked {
-                    link: &link,
-                    language: &language,
-                    cover,
-                    on_saved: &|| {},
-                };
-                run_lecture(&running, &places, &cancel, &asked, &mut events)
-            })
-            .await
-        }
-        None => Err(JobFailure::NoPlan),
-    };
-    // A job that could not start (no plan, another one runs, a folder is missing) ends its
-    // state here; one that ran has ended it already, and this changes nothing.
-    events.end(&result);
-    result
-}
-
 /// One lecture to transcribe, for [`run_lecture`].
 pub(super) struct Asked<'a> {
     /// The lecture's link.
@@ -80,7 +40,7 @@ pub(super) struct Asked<'a> {
 
 /// Transcribes one lecture with the user's settings, sending its state to `events`, and
 /// counts it as its cover says once its transcript is saved. The one way a lecture is
-/// transcribed, alone or from the list (`commands/queue.rs`); the caller holds the job slot.
+/// transcribed; the caller holds the job slot.
 pub(super) fn run_lecture<R: Runtime, F: Sink>(
     app: &AppHandle<R>,
     places: &Places,
@@ -292,59 +252,6 @@ fn run_job<F: Sink>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tauri::Manager;
-
-    #[test]
-    fn the_job_command_refuses_a_second_job_and_frees_the_slot_after_a_failure() {
-        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
-        let app = crate::settings::tests::app();
-        app.manage(Jobs::default());
-        let handle = app.handle().clone();
-        let jobs = app.state::<Jobs>();
-        let states = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
-        let sink = states.clone();
-        let channel = Channel::new(move |body| {
-            if let tauri::ipc::InvokeResponseBody::Json(json) = body {
-                let view: serde_json::Value = serde_json::from_str(&json).unwrap();
-                sink.lock().push(view["state"].clone());
-            }
-            Ok(())
-        });
-
-        let running = jobs.begin().unwrap();
-        let refused = tauri::async_runtime::block_on(start_job(
-            handle.clone(),
-            jobs.clone(),
-            "https://no-such-site.invalid/x".into(),
-            "en".into(),
-            channel.clone(),
-        ));
-        assert_eq!(
-            refused.unwrap_err(),
-            JobFailure::other("a job is already running")
-        );
-        assert_eq!(
-            *states.lock(),
-            ["failed"],
-            "the window is told the job ended"
-        );
-        cancel_job(jobs.clone());
-        assert!(running.is_cancelled());
-        jobs.end();
-
-        let failed = tauri::async_runtime::block_on(start_job(
-            handle,
-            jobs.clone(),
-            "http://not-https.example".into(),
-            "en".into(),
-            channel,
-        ));
-        assert!(failed.is_err());
-        assert!(
-            jobs.begin().is_ok(),
-            "the slot is free again after a failure"
-        );
-    }
 
     /// A login request for a site no browser is logged in to, from the store `inside`, reading
     /// `browser` first. No other field matters to it.
@@ -401,31 +308,6 @@ mod tests {
         );
         drop(held);
         assert!(hold_work_folder(&work).is_ok());
-    }
-
-    #[test]
-    fn a_job_is_refused_without_a_plan_once_the_free_lectures_are_used() {
-        let app = crate::settings::tests::app();
-        app.manage(Jobs::default());
-        licence::use_up_free_lectures(app.handle());
-        let channel = Channel::new(|_| Ok(()));
-        let refused = tauri::async_runtime::block_on(start_job(
-            app.handle().clone(),
-            app.state::<Jobs>(),
-            "https://mediaserver.unige.ch/play/1".into(),
-            "en".into(),
-            channel,
-        ));
-        assert_eq!(refused.unwrap_err(), JobFailure::NoPlan);
-        assert!(
-            app.state::<Jobs>().begin().is_ok(),
-            "the slot was never taken"
-        );
-        assert_eq!(
-            crate::settings::last_site(app.handle()),
-            None,
-            "nothing was remembered"
-        );
     }
 
     #[test]

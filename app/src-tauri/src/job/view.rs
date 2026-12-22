@@ -140,6 +140,9 @@ pub struct StepView {
 pub struct JobView {
     /// Where the job is.
     pub state: JobState,
+    /// The lecture's title from the site, once the download has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// Every step, in order.
     pub steps: Vec<StepView>,
 }
@@ -149,6 +152,7 @@ impl Default for JobView {
     fn default() -> Self {
         Self {
             state: JobState::Running,
+            title: None,
             steps: StepId::ALL
                 .iter()
                 .map(|&id| StepView {

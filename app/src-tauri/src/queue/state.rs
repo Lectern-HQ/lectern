@@ -41,14 +41,18 @@ pub struct Skipped {
     pub failure: JobFailure,
 }
 
-/// A lecture whose transcript is saved, without its link.
+/// A lecture whose transcript is saved. Kept in memory only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Done {
     /// Its number in the list.
     pub id: u64,
+    /// The lecture's page: its link without what can hold a private token.
+    pub page: String,
     /// The lecture's title from the site.
     pub title: String,
+    /// The folder it was saved in, as shown to the user (`~/Documents/...`).
+    pub folder: String,
     /// The transcript's id in History, to open it.
     pub history_id: u64,
     /// What did not work after the transcript was saved, in words for the window.
@@ -60,14 +64,17 @@ pub struct Done {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueView {
-    /// Whether the list runs.
+    /// Whether the list runs. False only once the job slot is free, so it can go on at once.
     pub running: bool,
+    /// Whether the lectures waiting are those of the last time Lectern was open, and the list
+    /// was not started since.
+    pub reopened: bool,
     /// The lectures not done yet, in order; the one being transcribed is the first.
     pub waiting: Vec<Entry>,
     /// The lecture being transcribed.
     pub current: Option<Current>,
-    /// Why the list paused on its first lecture; none when the user stopped it, or when it was
-    /// not started since Lectern opened.
+    /// Why the list stopped before its first lecture, `Cancelled` when the user stopped all of
+    /// it; none once that lecture was removed.
     pub paused_by: Option<JobFailure>,
     /// The lectures skipped since Lectern opened, or since the list was cleared.
     pub did_not_work: Vec<Skipped>,
@@ -129,22 +136,19 @@ impl State {
         let id = entry.id;
         let failure = match result {
             Ok(transcript) => {
-                self.view.done.push(done(id, transcript));
+                self.view.done.push(done(&entry, transcript));
                 return self.forget(id);
             }
             Err(failure) => failure,
         };
         match Fate::of(&failure) {
-            Fate::Stopped if stopped => self.view.running = false,
+            Fate::Stopped if stopped => self.view.paused_by = Some(failure),
             Fate::Stopped => self.forget(id),
             Fate::Skip => {
                 self.view.did_not_work.push(Skipped { entry, failure });
                 self.forget(id);
             }
-            Fate::Pause => {
-                self.view.running = false;
-                self.view.paused_by = Some(failure);
-            }
+            Fate::Pause => self.view.paused_by = Some(failure),
         }
     }
 
@@ -175,12 +179,14 @@ impl State {
     }
 }
 
-/// The lecture `id` as done, with its `transcript`'s warnings.
-fn done(id: u64, transcript: Transcript) -> Done {
+/// The lecture of `entry` as done, with its `transcript`'s warnings.
+fn done(entry: &Entry, transcript: Transcript) -> Done {
     let warnings = transcript.warnings.into_iter();
     Done {
-        id,
+        id: entry.id,
+        page: entry.lecture.link.page().into(),
         title: transcript.title,
+        folder: transcript.folder,
         history_id: transcript.history_id,
         warnings: warnings.chain(transcript.history_error).collect(),
     }

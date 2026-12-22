@@ -88,6 +88,7 @@ impl Queue {
         self.change(|state| {
             let saved = store.load();
             state.view.waiting = saved.into_iter().map(|l| state.numbered(l)).collect();
+            state.view.reopened = !state.view.waiting.is_empty();
             state.store = Some(store);
         });
     }
@@ -155,21 +156,27 @@ impl Queue {
         }
     }
 
+    /// Says that the list runs, from here until [`Queue::end`]. False if it does already: it goes
+    /// on to a lecture added meanwhile.
+    pub fn begin(&self) -> bool {
+        self.change(|state| {
+            let starts = !state.view.running;
+            if starts {
+                state.view.running = true;
+                state.view.reopened = false;
+                state.view.paused_by = None;
+            }
+            starts
+        })
+    }
+
     /// Transcribes the lectures in order with `transcribe` until none waits, one pauses the
-    /// list, or `whole` is cancelled, which keeps every lecture not done yet. The end is not
-    /// sent here: the caller sends it ([`Queue::tell`]) once the job slot is free, so the list
-    /// can go on as soon as the window says it stopped.
+    /// list, or `whole` is cancelled, which keeps every lecture not done yet.
     pub fn run(
         &self,
         whole: &Cancel,
         mut transcribe: impl FnMut(&Turn) -> Result<Transcript, JobFailure>,
     ) {
-        let _ends = EndsStopped(self);
-        {
-            let mut state = self.0.state.lock();
-            state.view.running = true;
-            state.view.paused_by = None;
-        }
         while let Some(turn) = self.next(whole) {
             let result = transcribe(&turn);
             let entry = Entry {
@@ -181,16 +188,31 @@ impl Queue {
         }
     }
 
-    /// The first lecture's turn, or none once the list stopped or nothing waits. The list
-    /// counts as stopped from then on, so a lecture added later waits for a new start.
+    /// Ends a run once the job slot is free; `failure` is why it could not start, or broke off.
+    /// True if the list goes on instead: a lecture was added after the last one ended.
+    pub fn end(&self, failure: Option<JobFailure>) -> bool {
+        self.change(|state| {
+            state.idle();
+            let waits = !state.view.waiting.is_empty();
+            if waits && failure.is_some() {
+                state.view.paused_by = failure;
+            }
+            state.view.running = waits && state.view.paused_by.is_none();
+            state.view.running
+        })
+    }
+
+    /// The first lecture's turn, or none once the list paused, was stopped or nothing waits.
     fn next(&self, whole: &Cancel) -> Option<Turn> {
         let mut state = self.0.state.lock();
-        let goes_on = state.view.running && !whole.is_cancelled();
-        let first = state.view.waiting.first().filter(|_| goes_on).cloned();
-        let Some(Entry { id, lecture }) = first else {
-            state.view.running = false;
+        let Entry { id, lecture } = state.view.waiting.first()?.clone();
+        if whole.is_cancelled() {
+            // Between two lectures, so none of them said it.
+            state.view.paused_by.get_or_insert(JobFailure::Cancelled);
+        }
+        if state.view.paused_by.is_some() {
             return None;
-        };
+        }
         let cancel = whole.part();
         state.cancel = Some(cancel.clone());
         let job = JobView::default();
@@ -212,17 +234,6 @@ impl Queue {
         // The window may be closed; the list goes on.
         self.0.window.send(state.view.clone());
         result
-    }
-}
-
-/// Marks the list as stopped when its run ends in any way, a panic in a job too.
-struct EndsStopped<'a>(&'a Queue);
-
-impl Drop for EndsStopped<'_> {
-    fn drop(&mut self) {
-        let mut state = self.0.0.state.lock();
-        state.idle();
-        state.view.running = false;
     }
 }
 

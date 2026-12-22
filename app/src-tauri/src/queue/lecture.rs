@@ -21,6 +21,11 @@ impl Link {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The link up to its path: without the query and the fragment, which can hold a token.
+    pub fn page(&self) -> &str {
+        self.0.split(['?', '#']).next().unwrap_or_default()
+    }
 }
 
 impl std::fmt::Debug for Link {
@@ -92,6 +97,18 @@ pub mod tests {
         assert_eq!(refused(good, "en", false), NOT_ALLOWED);
         let added = Lecture::new(&format!(" {good}\n"), "fr".into(), true).unwrap();
         assert_eq!(added.link.as_str(), good);
+    }
+
+    #[test]
+    fn a_links_page_has_neither_its_query_nor_its_fragment() {
+        for link in [
+            "https://a.ch/1",
+            "https://a.ch/1?t=S#x",
+            "https://a.ch/1#t=S?",
+        ] {
+            let lecture = Lecture::new(link, "en".into(), true).unwrap();
+            assert_eq!(lecture.link.page(), "https://a.ch/1");
+        }
     }
 
     #[test]

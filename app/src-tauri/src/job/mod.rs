@@ -252,6 +252,7 @@ where
         }
         (result, _) => result.map_err(|e| JobFailure::of_download(e, &source))?,
     };
+    events.titled(downloaded.title.as_deref());
     events.done(StepId::Download);
     Ok(downloaded)
 }
@@ -841,6 +842,13 @@ mod tests {
             );
             let last = sent.0.lock().last().cloned().unwrap();
             assert_eq!(last.state, JobState::Done);
+            let titled: Vec<bool> = sent.0.lock().iter().map(|v| v.title.is_some()).collect();
+            let known_from = titled.iter().position(|&t| t).unwrap();
+            assert_eq!(
+                sent.0.lock()[known_from].steps[1].state,
+                view::StepState::Running
+            );
+            assert_eq!(last.title.as_deref(), Some("Macro (1)"));
         }
 
         #[test]

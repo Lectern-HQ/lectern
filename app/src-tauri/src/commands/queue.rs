@@ -4,7 +4,7 @@
 //! The commands run off the window's thread, as they save the list.
 
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use super::exclusive;
 use super::job::{Asked, run_lecture};
@@ -56,26 +56,25 @@ pub fn stop_lecture(queue: State<'_, Queue>, id: u64) {
 }
 
 /// Transcribes the lectures of the list in order, from the first, until none waits, one pauses
-/// the list or `cancel_job` stops it; ends then. Refused while another job runs. The list holds
-/// the one job slot from start to end, and the computer stays awake.
+/// the list or `cancel_job` stops it; ends then. Does nothing while the list runs. When another
+/// job runs, the list pauses with that reason. It holds the one job slot from its first lecture
+/// to its last, and the computer stays awake.
 #[tauri::command]
-pub async fn start_queue<R: Runtime>(
-    app: AppHandle<R>,
-    jobs: State<'_, Jobs>,
-    queue: State<'_, Queue>,
-) -> Result<(), JobFailure> {
-    let (list, running) = (queue.inner().clone(), app.clone());
-    let result = exclusive(&app, &jobs, move |_, cancel| {
-        list.run(&cancel, |turn| transcribe(&running, turn));
-        Ok(())
-    })
-    .await;
-    queue.tell();
-    result
+pub async fn start_queue<R: Runtime>(app: AppHandle<R>) {
+    let (queue, jobs) = (app.state::<Queue>().inner().clone(), app.state::<Jobs>());
+    let mut goes_on = queue.begin();
+    while goes_on {
+        let (list, running) = (queue.clone(), app.clone());
+        let ran = exclusive(&app, &jobs, move |_, cancel| {
+            list.run(&cancel, |turn| transcribe(&running, turn));
+            Ok(())
+        });
+        goes_on = queue.end(ran.await.err());
+    }
 }
 
-/// Transcribes the lecture whose `turn` it is, as `start_job` does: whether a plan covers it
-/// and the folders are decided as it starts.
+/// Transcribes the lecture whose `turn` it is. Whether a plan covers it and the folders are
+/// decided as it starts, so a plan that ends while it runs still covers it.
 fn transcribe<R: Runtime>(app: &AppHandle<R>, turn: &Turn) -> Result<Transcript, JobFailure> {
     let cover = licence::cover(app, licence::now(app)).ok_or(JobFailure::NoPlan)?;
     let places = Places::of(app).map_err(JobFailure::other)?;
@@ -92,10 +91,9 @@ fn transcribe<R: Runtime>(app: &AppHandle<R>, turn: &Turn) -> Result<Transcript,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::queue::tests::opened;
+    use crate::queue::tests::{drive, opened};
     use crate::system::process::Cancel;
     use crate::testing::TempFolder;
-    use tauri::Manager;
     use tauri::async_runtime::block_on;
 
     /// A usable link no job here ever opens.
@@ -135,8 +133,9 @@ mod tests {
         watch_queue(queue.clone(), channel);
         add_to_queue(queue.clone(), LINK.into(), "en".into(), true).unwrap();
         // On this thread, whose settings file the test app reads.
-        queue.run(&Cancel::default(), |turn| transcribe(app.handle(), turn));
-        queue.tell();
+        drive(&queue, &Cancel::default(), |turn| {
+            transcribe(app.handle(), turn)
+        });
         let sent = last.lock().clone();
         assert_eq!(sent["pausedBy"]["kind"], "noPlan");
         assert_eq!(sent["waiting"][0]["link"], LINK);
@@ -160,7 +159,7 @@ mod tests {
         let work = Places::of(app.handle()).unwrap().work;
         let _held = crate::system::work_lock::try_hold(&work).unwrap().unwrap();
         let mut ended = None;
-        queue.run(&Cancel::default(), |turn| {
+        drive(&queue, &Cancel::default(), |turn| {
             let result = transcribe(app.handle(), turn);
             ended = result.as_ref().err().cloned();
             result
@@ -192,43 +191,61 @@ mod tests {
         assert_eq!(last.lock()["waiting"], serde_json::json!([]));
     }
 
+    /// Runs `start_queue` on this thread until it ends.
+    fn start(app: &tauri::App<tauri::test::MockRuntime>) {
+        block_on(start_queue(app.handle().clone()));
+    }
+
     #[test]
-    fn the_list_and_a_single_job_never_run_at_the_same_time() {
+    fn a_list_that_cannot_start_as_another_job_runs_says_so_and_can_go_on_after() {
         let dir = TempFolder::new("queue-slot");
         let app = app(&dir);
         let (jobs, queue) = (app.state::<Jobs>(), app.state::<Queue>());
-        let start = || {
-            block_on(start_queue(
-                app.handle().clone(),
-                jobs.clone(),
-                queue.clone(),
-            ))
-        };
-        let _job = jobs.begin().unwrap();
+        let (last, channel) = last_sent();
+        watch_queue(queue.clone(), channel);
+        let _download = jobs.begin().unwrap();
         add_to_queue(queue.clone(), LINK.into(), "en".into(), true).unwrap();
-        assert_eq!(
-            start().unwrap_err(),
-            JobFailure::other("a job is already running")
-        );
+        start(&app);
+        let refused = last.lock().clone();
+        assert_eq!(refused["running"], false);
+        assert_eq!(refused["pausedBy"]["detail"], "a job is already running");
+        assert_eq!(refused["waiting"][0]["link"], LINK, "nothing is lost");
         jobs.end();
         clear_queue(queue.clone()).unwrap();
-        // The list keeps the slot from its first lecture to its last, as `start_queue` runs it.
-        let tries = block_on(exclusive(app.handle(), &jobs, {
-            let (list, handle) = (queue.inner().clone(), app.handle().clone());
-            for name in ["one", "two"] {
-                add_to_queue(queue.clone(), format!("{LINK}{name}"), "en".into(), true).unwrap();
-            }
-            move |_, cancel| {
-                let mut tries = Vec::new();
-                list.run(&cancel, |_| {
-                    tries.push(handle.state::<Jobs>().begin().is_err());
-                    Err(JobFailure::UnsupportedSite)
-                });
-                Ok(tries)
-            }
+        start(&app);
+        assert_eq!(last.lock()["running"], false, "an empty list ends at once");
+        assert!(jobs.begin().is_ok(), "the slot is free again");
+    }
+
+    #[test]
+    fn the_list_holds_the_job_slot_from_its_first_lecture_to_its_last() {
+        let dir = TempFolder::new("queue-holds");
+        let app = app(&dir);
+        let (jobs, queue) = (app.state::<Jobs>(), app.state::<Queue>());
+        let (list, handle) = (queue.inner().clone(), app.handle().clone());
+        for name in ["one", "two"] {
+            add_to_queue(queue.clone(), format!("{LINK}{name}"), "en".into(), true).unwrap();
+        }
+        let tries = block_on(exclusive(app.handle(), &jobs, move |_, cancel| {
+            let mut tries = Vec::new();
+            drive(&list, &cancel, |_| {
+                tries.push(handle.state::<Jobs>().begin().is_err());
+                Err(JobFailure::UnsupportedSite)
+            });
+            Ok(tries)
         }));
         assert_eq!(tries.unwrap(), [true, true]);
-        assert_eq!(start(), Ok(()), "an empty list ends at once");
-        assert!(jobs.begin().is_ok(), "the slot is free again");
+    }
+
+    #[test]
+    fn starting_a_list_that_runs_does_nothing() {
+        let dir = TempFolder::new("queue-started-twice");
+        let app = app(&dir);
+        let queue = app.state::<Queue>();
+        add_to_queue(queue.clone(), LINK.into(), "en".into(), true).unwrap();
+        assert!(queue.begin());
+        start(&app);
+        assert!(app.state::<Jobs>().begin().is_ok(), "the slot is not taken");
+        assert!(queue.end(None), "the lecture is still to be done");
     }
 }

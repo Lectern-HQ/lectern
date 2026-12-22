@@ -69,7 +69,6 @@ pub fn run() {
 /// The commands the window may call, each named by its file in `commands`.
 fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
-        commands::job::start_job,
         commands::job::cancel_job,
         commands::queue::watch_queue,
         commands::queue::add_to_queue,

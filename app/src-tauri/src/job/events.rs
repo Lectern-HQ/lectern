@@ -65,6 +65,12 @@ impl<F: Sink> Events<F> {
         self.change(|view| view.measure(StepId::Transcribe, measure));
     }
 
+    /// Reports the lecture's title, which the site gives with the recording.
+    pub fn titled(&mut self, title: Option<&str>) {
+        let title = title.map(str::to_owned);
+        self.change(|view| view.title = title);
+    }
+
     /// Reports that `step` finished successfully now.
     pub fn done(&mut self, step: StepId) {
         let now = Instant::now();
@@ -148,6 +154,7 @@ mod tests {
         events.started(StepId::Download);
         events.waiting_for_login("Arc", Duration::from_secs(35));
         events.progress(StepId::Download, 5.0, None);
+        events.titled(Some("Algebra"));
         let mut last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         let took = last["steps"][0]
             .as_object_mut()
@@ -161,6 +168,7 @@ mod tests {
             last,
             serde_json::json!({
                 "state": "running",
+                "title": "Algebra",
                 "steps": [
                     {"id": "login", "state": "done"},
                     {"id": "download", "state": "running", "measure": {"kind": "progress", "done": 5.0, "total": null}},
@@ -172,6 +180,7 @@ mod tests {
             })
         );
         let waiting = serde_json::to_value(&sent.lock()[3]).unwrap();
+        assert!(waiting.get("title").is_none(), "not known before");
         assert_eq!(
             waiting["steps"][1]["measure"],
             serde_json::json!({"kind": "waitingForLogin", "browser": "Arc", "seconds": 35})
