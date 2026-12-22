@@ -46,8 +46,12 @@ export type JobFailure =
         | "processorTooOld"
         | "modelMissing"
         | "noPlan"
-        | "cancelled"
         | "insideLoginExpired";
+    }
+  | {
+      kind: "cancelled";
+      /** Whether a job had started and the files it made are known to be deleted. */
+      filesDeleted?: boolean;
     }
   | {
       kind: "tooBig";

@@ -31,7 +31,8 @@ pub struct Current {
     pub job: JobView,
 }
 
-/// A lecture that was skipped. Kept in memory only: its link is no longer on disk.
+/// A lecture that was skipped, or the only one, once the user stopped it. Kept in memory only, to
+/// be tried again: its link is no longer on disk.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Skipped {
     /// The lecture.
@@ -76,7 +77,8 @@ pub struct QueueView {
     /// Why the list stopped before its first lecture, `Cancelled` when the user stopped all of
     /// it; none once that lecture was removed.
     pub paused_by: Option<JobFailure>,
-    /// The lectures skipped since Lectern opened, or since the list was cleared.
+    /// The lectures skipped since Lectern opened or since the list was cleared, or the only one,
+    /// once the user stopped it.
     pub did_not_work: Vec<Skipped>,
     /// The lectures done since Lectern opened, or since the list was cleared.
     pub done: Vec<Done>,
@@ -143,13 +145,29 @@ impl State {
         };
         match Fate::of(&failure) {
             Fate::Stopped if stopped => self.view.paused_by = Some(failure),
-            Fate::Stopped => self.forget(id),
+            Fate::Stopped => {
+                if self.is_only() {
+                    self.view.did_not_work.push(Skipped { entry, failure });
+                }
+                self.forget(id);
+            }
             Fate::Skip => {
                 self.view.did_not_work.push(Skipped { entry, failure });
                 self.forget(id);
             }
             Fate::Pause => self.view.paused_by = Some(failure),
         }
+    }
+
+    /// Whether the list is about one lecture alone, not done yet.
+    fn is_only(&self) -> bool {
+        let QueueView {
+            waiting,
+            done,
+            did_not_work,
+            ..
+        } = &self.view;
+        waiting.len() == 1 && done.is_empty() && did_not_work.is_empty()
     }
 
     /// No lecture is being transcribed any more.

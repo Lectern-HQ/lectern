@@ -19,7 +19,7 @@ export function StopDialog({ lectures, onStopOne, onStopAll, onKeep }: Props) {
   const keep = { label: "Keep going", onClick: onKeep };
   const stop =
     lectures === 1
-      ? [{ label: "Stop and discard", tone: "danger", onClick: onStopAll } as const]
+      ? [{ label: "Stop and discard", tone: "danger", onClick: onStopOne } as const]
       : [
           { label: lectures === 2 ? "Stop both" : `Stop all ${lectures}`, onClick: onStopAll },
           { label: "Stop this one", tone: "danger", onClick: onStopOne } as const,

@@ -36,6 +36,14 @@ function pause(pausedBy: JobFailure) {
   ended();
 }
 
+/** Stops the running lecture `first`: the only one can be tried again, and the rest go on without it. */
+function stop(first: QueuedLecture) {
+  const { waiting, done, didNotWork } = view;
+  const isOnly = waiting.length + done.length + didNotWork.length === 1;
+  const stopped = { ...first, failure: { kind: "cancelled", filesDeleted: true } as const };
+  goOn(waiting.slice(1), isOnly ? { didNotWork: [stopped] } : {});
+}
+
 /** `start_queue`: runs until the list ends. */
 function start(): Promise<void> | void {
   if (view.running) return;
@@ -87,8 +95,8 @@ export function answerQueue(first: QueueView = queueView()) {
         pausedBy: view.waiting[0]?.id === id ? null : view.pausedBy,
       }),
     clear_queue: () => change(queueView()),
-    stop_lecture: ({ id }) => view.waiting[0]?.id === id && goOn(view.waiting.slice(1)),
-    cancel_job: () => view.running && pause({ kind: "cancelled" }),
+    stop_lecture: ({ id }) => view.waiting[0]?.id === id && stop(view.waiting[0]),
+    cancel_job: () => view.running && pause({ kind: "cancelled", filesDeleted: true }),
   };
   for (const [command, answer] of Object.entries(answers)) fake.handlers.set(command, answer);
 }

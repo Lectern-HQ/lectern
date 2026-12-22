@@ -145,8 +145,8 @@ impl Queue {
         })
     }
 
-    /// Stops the lecture `id` if it is the one being transcribed: it leaves the list, and the
-    /// rest go on. A stop that arrives after it ended never stops the next one.
+    /// Stops the lecture `id` if it is the one being transcribed: it leaves the list and the disk,
+    /// and the rest go on. A stop that arrives after it ended never stops the next one.
     pub fn stop(&self, id: u64) {
         let state = self.0.state.lock();
         if state.view.current.as_ref().is_some_and(|c| c.id == id)
@@ -208,7 +208,10 @@ impl Queue {
         let Entry { id, lecture } = state.view.waiting.first()?.clone();
         if whole.is_cancelled() {
             // Between two lectures, so none of them said it.
-            state.view.paused_by.get_or_insert(JobFailure::Cancelled);
+            state
+                .view
+                .paused_by
+                .get_or_insert_with(JobFailure::cancelled);
         }
         if state.view.paused_by.is_some() {
             return None;

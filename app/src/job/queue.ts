@@ -5,7 +5,7 @@
 
 import type { DoneLecture, QueueView, QueuedLecture } from "../api/tauri";
 import type { JobFailure } from "./failures";
-import { APP_NAME, phrase, sentence } from "./messages";
+import { phrase, sentence } from "./messages";
 
 /** The list without the running lecture's job, whose measures change all the time. */
 export type LectureQueue = Omit<QueueView, "current">;
@@ -96,7 +96,7 @@ export function topOf(queue: LectureQueue, starting: boolean): Top {
 function stoppedTop({ waiting, pausedBy, reopened }: LectureQueue, first: QueuedLecture): Top {
   const count = waiting.length;
   if (!pausedBy) return { kind: "waiting", count, why: reopened ? "reopened" : "paused" };
-  if (pausedBy.kind === "cancelled" && count > 1) return { kind: "waiting", count, why: "stopped" };
+  if (pausedBy.kind === "cancelled") return { kind: "waiting", count, why: "stopped" };
   // The page is the model's download while it is missing, so here it is back.
   if (pausedBy.kind === "modelMissing") return { kind: "waiting", count, why: "paused" };
   return { kind: "problem", lecture: first, failure: pausedBy, waiting: count };
@@ -144,7 +144,7 @@ export function waitingWords(count: number, why: Extract<Top, { kind: "waiting" 
   const one = count === 1;
   const because = {
     reopened: `You quit before ${one ? "it was" : "they were"} done. `,
-    stopped: `You stopped the list. ${APP_NAME} deleted what it had made of the first lecture. `,
+    stopped: "You stopped the list. ",
     paused: "",
   }[why];
   return {

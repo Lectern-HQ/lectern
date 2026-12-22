@@ -6,5 +6,6 @@
   "keepsDownload": "What was downloaded is kept, and the download continues where it stopped next time.",
   "goesOn": "{app} goes on where it stopped.",
   "keepsTranscripts": "Everything you have already transcribed stays here.",
+  "madeDeleted": "The files {app} made were deleted.",
   "nothingLeft": "Nothing was uploaded, and the files {app} made were deleted."
 }

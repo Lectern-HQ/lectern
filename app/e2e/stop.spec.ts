@@ -15,7 +15,7 @@ test("asks before stopping, keeps going, then stops through Rust and can start a
 
   await stop(page).click();
   await page.getByRole("button", { name: "Stop and discard" }).click();
-  await expectCall(page, "cancel_job");
+  await expectCall(page, "stop_lecture", { id: 1 });
   await expect(page.getByRole("heading", { name: "Transcription cancelled" })).toBeVisible();
   await expect(page.getByText("You stopped it. The files Lectern made were deleted.")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);

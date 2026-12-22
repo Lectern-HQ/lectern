@@ -372,7 +372,8 @@ export interface QueueView {
   /** Why the list stopped before its first lecture, `cancelled` when the user stopped all of it, or
    *  null: it was not started yet, or that lecture was removed since. */
   pausedBy: JobFailure | null;
-  /** The lectures skipped since the app opened or the list was cleared. */
+  /** The lectures skipped since the app opened or the list was cleared, or the only one, once the
+   *  user stopped it. */
   didNotWork: SkippedLecture[];
   /** The lectures done since the app opened or the list was cleared. */
   done: DoneLecture[];

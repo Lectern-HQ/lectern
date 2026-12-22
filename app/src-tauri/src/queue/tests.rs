@@ -76,7 +76,7 @@ fn run(
 /// How a job ends once its `cancel` was pressed, as `job::settle` says.
 fn stopped(cancel: &Cancel) -> Result<Transcript, JobFailure> {
     assert!(cancel.is_cancelled());
-    Err(JobFailure::Cancelled)
+    Err(JobFailure::cancelled())
 }
 
 #[test]
@@ -198,6 +198,34 @@ fn stopping_one_lecture_drops_it_and_the_rest_go_on() {
 }
 
 #[test]
+fn stopping_the_only_lecture_takes_its_link_off_the_disk_and_keeps_it_to_start_again() {
+    let dir = TempFolder::new("queue-stop-only");
+    let queue = list_of(&dir, &["one"]);
+    drive(&queue, &Cancel::default(), |turn| {
+        queue.stop(turn.id);
+        stopped(&turn.cancel)
+    });
+    let view = view(&queue);
+    assert!(view.waiting.is_empty() && view.paused_by.is_none());
+    assert_eq!(view.did_not_work.len(), 1);
+    assert_eq!(view.did_not_work[0].failure, JobFailure::cancelled());
+    assert_eq!(name(&view.did_not_work[0].entry.lecture), "one");
+    assert!(on_disk(&dir).is_empty());
+}
+
+#[test]
+fn a_quit_keeps_the_link_of_the_only_lecture() {
+    let dir = TempFolder::new("queue-quit-only");
+    let queue = list_of(&dir, &["one"]);
+    let whole = Cancel::default();
+    drive(&queue, &whole, |turn| {
+        whole.cancel();
+        stopped(&turn.cancel)
+    });
+    assert_eq!(on_disk(&dir), ["one"]);
+}
+
+#[test]
 fn stopping_all_keeps_every_lecture_not_done_and_says_the_user_stopped_it() {
     let dir = TempFolder::new("queue-stop-all");
     let queue = list_of(&dir, &["one", "two", "three"]);
@@ -213,7 +241,7 @@ fn stopping_all_keeps_every_lecture_not_done_and_says_the_user_stopped_it() {
     });
     let view = view(&queue);
     assert!(!view.running && view.current.is_none() && !view.reopened);
-    assert_eq!(view.paused_by, Some(JobFailure::Cancelled));
+    assert_eq!(view.paused_by, Some(JobFailure::cancelled()));
     assert_eq!(waiting(&queue), ["two", "three"]);
 }
 
@@ -229,7 +257,7 @@ fn stopping_all_between_two_lectures_stops_before_the_next() {
         Ok(transcript(&dir, &turn.lecture))
     });
     assert_eq!(tried, 1);
-    assert_eq!(view(&queue).paused_by, Some(JobFailure::Cancelled));
+    assert_eq!(view(&queue).paused_by, Some(JobFailure::cancelled()));
     assert_eq!(on_disk(&dir), ["two"]);
 }
 

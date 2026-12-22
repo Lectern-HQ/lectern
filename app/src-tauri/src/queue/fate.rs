@@ -44,7 +44,7 @@ impl Fate {
             | JobFailure::UpdateFailed { .. }
             // No internet is one of these, and so is anything not known to be the lecture's own.
             | JobFailure::Other { .. } => Fate::Pause,
-            JobFailure::Cancelled => Fate::Stopped,
+            JobFailure::Cancelled { .. } => Fate::Stopped,
         }
     }
 }
@@ -85,6 +85,6 @@ mod tests {
         ] {
             assert_eq!(Fate::of(&failure), Fate::Pause, "{failure:?}");
         }
-        assert_eq!(Fate::of(&JobFailure::Cancelled), Fate::Stopped);
+        assert_eq!(Fate::of(&JobFailure::cancelled()), Fate::Stopped);
     }
 }

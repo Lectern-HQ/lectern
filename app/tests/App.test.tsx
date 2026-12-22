@@ -152,23 +152,28 @@ describe("a transcript that is ready", () => {
 });
 
 describe("stopping the one lecture", () => {
-  it("asks first, then keeps the link so it can start again", async () => {
+  it("asks first, then can start again, though the link is no longer saved", async () => {
     await startTranscribing();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     const dialog = screen.getByRole("alertdialog", { name: "Stop this transcription?" });
     expect(within(dialog).getByText("Lectern will stop now and delete the files it made so far.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Keep going" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(calls("cancel_job")).toEqual([]);
+    expect(calls("stop_lecture")).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop and discard" }));
-    expect(calls("cancel_job")).toHaveLength(1);
+    expect(calls("stop_lecture")).toEqual([{ id: 1 }]);
+    // Stopping the whole list would keep the link for the next time the app opens.
+    expect(calls("cancel_job")).toEqual([]);
     expect(screen.getByRole("heading", { name: "Transcription cancelled" })).toBeTruthy();
+    expect(screen.getByText("You stopped it. The files Lectern made were deleted.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start again" }));
-    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
-    expect(calls("add_to_queue")).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
+    const [first, again] = calls("add_to_queue");
+    expect(again).toEqual(first);
+    await waitFor(() => expect(calls("remove_from_queue")).toEqual([{ id: 1 }]));
   });
 
   it("closes the question when the lecture ends meanwhile", async () => {

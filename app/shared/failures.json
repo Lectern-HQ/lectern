@@ -191,7 +191,8 @@
   {
     "kind": "cancelled",
     "title": "Transcription cancelled",
-    "body": "You stopped it. The files {app} made were deleted.",
+    "body": "You stopped it.",
+    "after": "madeDeleted",
     "buttons": [
       { "action": "pasteLink", "label": "Paste another link" },
       { "action": "tryAgain", "label": "Start again" }

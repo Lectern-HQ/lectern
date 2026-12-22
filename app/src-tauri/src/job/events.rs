@@ -221,7 +221,7 @@ mod tests {
             end: None,
         }]);
         events.end(&Ok::<(), JobFailure>(()));
-        events.end(&Err::<(), _>(JobFailure::Cancelled));
+        events.end(&Err::<(), _>(JobFailure::cancelled()));
         let last = serde_json::to_value(sent.lock().last().unwrap()).unwrap();
         assert_eq!(last["state"], "cancelled");
         assert_eq!(last["steps"][3]["state"], "cancelled");

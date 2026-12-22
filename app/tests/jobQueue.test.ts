@@ -44,13 +44,15 @@ describe("what the top of the home page is about", () => {
       waiting: 2,
     });
     expect(top({ didNotWork: [skipped(1)] })).toMatchObject({ kind: "problem", failure: { kind: "protectedStream" }, waiting: 0 });
-    expect(top({ waiting: [queued(1)], pausedBy: { kind: "cancelled" } }).kind).toBe("problem");
+    const stopped = { ...queued(1), failure: { kind: "cancelled" } } as const;
+    expect(top({ didNotWork: [stopped] })).toMatchObject({ kind: "problem", failure: { kind: "cancelled" }, waiting: 0 });
   });
 
   it("asks to go on after a quit, after stopping several, and once what stopped the list is gone", () => {
     const waiting = [queued(1), queued(2)];
     expect(top({ waiting, reopened: true })).toEqual({ kind: "waiting", count: 2, why: "reopened" });
     expect(top({ waiting, pausedBy: { kind: "cancelled" } })).toEqual({ kind: "waiting", count: 2, why: "stopped" });
+    expect(top({ waiting: [queued(1)], pausedBy: { kind: "cancelled" } })).toEqual({ kind: "waiting", count: 1, why: "stopped" });
     expect(top({ waiting, pausedBy: { kind: "modelMissing" } })).toEqual({ kind: "waiting", count: 2, why: "paused" });
     expect(top({ waiting })).toEqual({ kind: "waiting", count: 2, why: "paused" });
   });
@@ -99,7 +101,7 @@ describe("the words about the list", () => {
     });
     expect(waitingWords(1, "reopened").body).toBe("You quit before it was done. Nothing starts until you say so.");
     expect(waitingWords(1, "paused")).toEqual({ title: "1 lecture is waiting", body: "Nothing starts until you say so." });
-    expect(waitingWords(2, "stopped").body).toContain("You stopped the list.");
+    expect(waitingWords(2, "stopped").body).toBe("You stopped the list. Nothing starts until you say so.");
   });
 
   it("say what stopping and quitting lose, and that a quit keeps every link", () => {

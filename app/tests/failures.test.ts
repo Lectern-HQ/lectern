@@ -63,6 +63,11 @@ describe("failure messages", () => {
     });
   });
 
+  it("say that a stopped lecture's files were deleted only when Rust says so", () => {
+    expect(failureMessage({ kind: "cancelled", filesDeleted: true }).body).toBe("You stopped it. The files Lectern made were deleted.");
+    expect(failureMessage({ kind: "cancelled", filesDeleted: false }).body).toBe("You stopped it.");
+  });
+
   it("use default words for an empty field and leave out a part whose field is empty", () => {
     const { body } = failureMessage({
       kind: "notLoggedIn",

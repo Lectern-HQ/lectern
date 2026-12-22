@@ -58,7 +58,6 @@ describe("a problem that stops the list", () => {
     [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space", ["Try again", OTHER]],
     [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete", ["Download from lecternstudy.com", OTHER]],
     [{ kind: "processorTooOld" }, "This computer cannot transcribe", ["Back to your lectures"]],
-    [{ kind: "cancelled" }, "Transcription cancelled", [OTHER, "Start again"]],
     [{ kind: "other", detail: "boom" }, "The transcription stopped", ["Try again", OTHER]],
   ];
   it.each(CASES)("says why and what to do: %j", async (failure, title, buttons) => {

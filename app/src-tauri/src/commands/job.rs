@@ -104,15 +104,23 @@ fn run_in_work_folder<F: Sink>(
     // failure, the failure is what the user needs to know.
     let cleaned =
         work::empty(&places.work).map_err(|e| format!("The work folder could not be emptied: {e}"));
-    let result = match (result, cleaned) {
+    end_job(job::settle(result, cancel, events), cleaned)
+}
+
+/// The `result` of a job whose work folder was emptied or not, as `cleaned` says: only then are
+/// its files known to be deleted.
+fn end_job(
+    result: Result<Transcript, JobFailure>,
+    cleaned: Result<(), String>,
+) -> Result<Transcript, JobFailure> {
+    match (result, cleaned) {
         (Ok(transcript), cleaned) => Ok(transcript.warned(cleaned.err())),
         (Err(failure), Ok(())) => Err(failure.with_files_deleted()),
         (Err(failure), Err(reason)) => {
             eprintln!("{reason}");
             Err(failure)
         }
-    };
-    job::settle(result, cancel, events)
+    }
 }
 
 /// Takes the work folder's lock for a job, or says that another copy of the app is using
@@ -308,6 +316,19 @@ mod tests {
         );
         drop(held);
         assert!(hold_work_folder(&work).is_ok());
+    }
+
+    #[test]
+    fn a_stopped_job_says_its_files_are_deleted_only_when_they_are() {
+        let stopped = |cleaned| end_job(Err(JobFailure::cancelled()), cleaned).unwrap_err();
+        assert_eq!(
+            stopped(Ok(())),
+            JobFailure::Cancelled {
+                files_deleted: true
+            }
+        );
+        let kept = stopped(Err("the folder is busy".into()));
+        assert_eq!(kept, JobFailure::cancelled());
     }
 
     #[test]

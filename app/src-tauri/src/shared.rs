@@ -329,7 +329,7 @@ mod tests {
             JobFailure::UpdateFailed {
                 problem: crate::updates::UpdateProblem::Other,
             },
-            JobFailure::Cancelled,
+            JobFailure::cancelled(),
             JobFailure::other(""),
         ]
     }
@@ -374,7 +374,7 @@ mod tests {
                 | JobFailure::ModelDownloadFailed { .. }
                 | JobFailure::NoPlan
                 | JobFailure::UpdateFailed { .. }
-                | JobFailure::Cancelled
+                | JobFailure::Cancelled { .. }
                 | JobFailure::Other { .. } => {}
             }
         }
