@@ -81,6 +81,29 @@ describe("Settings, Plan", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(group).getByRole("heading", { name: "Plan" })));
   });
 
+  it("says why the key could not be removed and keeps it, until a retry works", async () => {
+    rust.licence = { ...rust.licence, plan: plan() };
+    let answer: () => unknown = () => Promise.reject("the settings could not be saved: disk full");
+    fake.handlers.set("remove_licence", () => answer());
+    const group = await openPlanGroup();
+    const remove = async () => {
+      fireEvent.click(await within(group).findByRole("button", { name: "Remove key" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove key" }));
+    };
+    await remove();
+    expect((await within(group).findByRole("alert")).textContent).toBe(
+      "Could not remove the key: the settings could not be saved: disk full",
+    );
+    expect(within(group).getByText(/^Bought with sam@example\.com/)).toBeTruthy();
+    let finish: (licence: LicenceView) => void = () => undefined;
+    answer = () => new Promise<LicenceView>((resolve) => (finish = resolve));
+    await remove();
+    expect(within(group).queryByRole("alert")).toBeNull();
+    await act(async () => finish({ ...rust.licence, plan: null }));
+    expect(within(group).getByRole("button", { name: "Add licence key" })).toBeTruthy();
+    expect(within(group).queryByRole("alert")).toBeNull();
+  });
+
   it("says while renewing, and when the plan was not renewed", async () => {
     rust.licence = { ...rust.licence, plan: plan() };
     let renewed: (view: LicenceView) => void = () => {};

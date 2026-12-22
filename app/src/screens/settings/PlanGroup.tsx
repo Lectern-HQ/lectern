@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { LicenceView, PlanView } from "../../api/tauri";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
-import { SettingGroup, SettingRow } from "../../components/SettingRow";
+import { BadNote, SettingGroup, SettingRow } from "../../components/SettingRow";
 import { TryAgain } from "../../components/TryAgain";
 import { useFocusOnAccess } from "../../hooks/useFocusOnAccess";
 import type { Licence } from "../../hooks/useLicence";
@@ -27,7 +27,11 @@ interface Props {
 export function PlanGroup({ licence, onSeePlans, arrive }: Props) {
   const { licence: view, remove } = licence;
   const title = useFocusOnAccess<HTMLHeadingElement>(view?.keychainUnreadable);
-  const onRemove = () => void remove().then(() => title.current?.focus());
+  const onRemove = async () => {
+    const refused = await remove();
+    if (refused === undefined) title.current?.focus();
+    return refused;
+  };
   return (
     <SettingGroup title="Plan" titleRef={title} arrive={arrive}>
       {view === null && (
@@ -75,14 +79,15 @@ interface KeyRowProps {
   plan: PlanView | null;
   /** Goes to the key field. */
   onAddKey: () => void;
-  /** Has Rust remove the key, after the user confirmed. */
-  onRemove: () => void;
+  /** Has Rust remove the key, after the user confirmed. Resolves to Rust's reason if it could not. */
+  onRemove: () => Promise<string | undefined>;
 }
 
 /** The licence key: adding one, whom the saved one was bought with (never the key itself), and
- *  removing it, which asks first. */
+ *  removing it, which asks first and says why if it could not. */
 function KeyRow({ plan, onAddKey, onRemove }: KeyRowProps) {
   const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string>();
   if (!plan) {
     return (
       <SettingRow label="Licence key" note="Already bought? Paste the key you got after paying.">
@@ -92,10 +97,22 @@ function KeyRow({ plan, onAddKey, onRemove }: KeyRowProps) {
   }
   const confirm = () => {
     setAsking(false);
-    onRemove();
+    setRefused(undefined);
+    void onRemove().then(setRefused);
   };
+  const note = (
+    <>
+      Bought with {plan.email}
+      {refused && (
+        <>
+          <br />
+          <BadNote>Could not remove the key: {refused}</BadNote>
+        </>
+      )}
+    </>
+  );
   return (
-    <SettingRow label="Licence key" note={`Bought with ${plan.email}`}>
+    <SettingRow label="Licence key" note={note}>
       <div className="actions setting-actions">
         {plan.ended && <Button onClick={onAddKey}>Add a new key</Button>}
         <Button tone={plan.ended ? "quiet" : "outline"} onClick={() => setAsking(true)}>

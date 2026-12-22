@@ -19,6 +19,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - The first run is two screens: a welcome, then the speech model's download, which starts with Continue and opens the home page when it is done. It no longer asks for a browser nor explains what macOS will ask.
 - When the speech model's download was interrupted, Lectern opens on it paused, with how much is there. After a damaged download it no longer says that it goes on where it stopped.
 - After your browser's login expired, logging in inside Lectern now works at once.
+- When your licence key cannot be removed, Settings says why. Before, nothing happened.
 - Failures say in fewer words what happened and what to do.
 - The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
 
