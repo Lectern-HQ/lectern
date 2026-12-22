@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { logInInside, type LicenceView } from "../api/tauri";
 import { sentence } from "../job/messages";
 import { nextStep, type Step } from "../job/nextStep";
-import type { BrowserLoginChoice } from "./useBrowserLogin";
 import type { LinkCheckState } from "./useLinkCheck";
+import type { LoginBrowser } from "./useLoginBrowser";
 
 /** What {@link useTranscribe} works with. */
 interface Needs {
@@ -17,7 +17,7 @@ interface Needs {
   /** The link's check. */
   linkCheck: LinkCheckState;
   /** Whether a browser's login is read. */
-  browserLogin: BrowserLoginChoice;
+  browser: LoginBrowser;
   /** Starts the job. */
   start: () => void;
 }
@@ -69,7 +69,7 @@ function useTries() {
 
 /** Takes the user from Transcribe to the job, one step at a time. The job starts only after
  *  the tick for this very link. */
-export function useTranscribe({ link, allowed, licence, linkCheck, browserLogin, start }: Needs): Transcribe {
+export function useTranscribe({ link, allowed, licence, linkCheck, browser, start }: Needs): Transcribe {
   const [step, setStep] = useState<Step>();
   const [missed, setMissed] = useState(false);
   const { problem, end, attempt } = useTries();
@@ -85,7 +85,7 @@ export function useTranscribe({ link, allowed, licence, linkCheck, browserLogin,
     if ((await logInInside(link)) && counts()) start();
   };
   const instead = async (counts: () => boolean) => {
-    const refused = await browserLogin.choose(false);
+    const refused = await browser.turn(false);
     if (refused !== undefined) throw refused;
     if (!counts()) return;
     linkCheck.checkAgain();

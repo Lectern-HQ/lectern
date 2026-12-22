@@ -15,7 +15,7 @@ interface Props {
   link?: string;
   /** Shows the Plans screen. */
   onSeePlans?: () => void;
-  /** Goes to Settings' Licence tab, to enter a key. */
+  /** Goes to Settings, to enter a key. */
   onEnterKey?: () => void;
   /** Has Rust read the licence again, which asks for the Keychain again. */
   onTryAgain?: () => void;

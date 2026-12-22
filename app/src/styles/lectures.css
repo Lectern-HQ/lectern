@@ -2,15 +2,15 @@
 
 .lectures { margin-top: 36px; }
 .lectures-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-right: -8px; }
-.lectures-head h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
+.lectures h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
 .lectures-count { font-weight: 500; color: var(--text2); }
-.lectures-search { width: 258px; }
+.lectures-search { width: 250px; }
 .lectures-problem { margin: 10px 0 14px; }
 .lectures-rows { margin: 4px 0 0; padding: 0; list-style: none; }
 .lectures-month { margin: 20px 0 0; font-size: var(--fs-note); font-weight: 600; color: var(--text2); }
 .lectures-none { margin: 12px 0 0; color: var(--text2); }
 .lectures-none:empty { display: none; }
-.lectures-unreadable { margin: 10px 0 14px; }
+.lectures-unreadable { margin: 10px 0 14px; color: var(--text2); text-wrap: pretty; }
 
 /* A long list keeps its heading and search in sight. */
 .lectures-long { margin-top: 28px; }

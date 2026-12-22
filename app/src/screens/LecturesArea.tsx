@@ -206,9 +206,7 @@ function LecturesUnreadable({ folder, onRetry }: UnreadableProps) {
   const place = folder ? `folder ${folder.replace(/^~\//, "")}` : "folder for your transcripts";
   return (
     <section className="lectures">
-      <div className="lectures-head">
-        <h2>Your lectures</h2>
-      </div>
+      <h2>Your lectures</h2>
       <p className="lectures-unreadable" role="alert">
         Lectern could not read your list of transcripts. Check that the {place} still exists, then try again.
       </p>

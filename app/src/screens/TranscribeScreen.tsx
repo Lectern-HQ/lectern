@@ -7,9 +7,9 @@ import { LinkField } from "../components/LinkField";
 import { LinkStatus } from "../components/LinkStatus";
 import { NeedsPlan } from "../components/NeedsPlan";
 import type { AppState } from "../hooks/useApp";
-import { useBrowserLogin } from "../hooks/useBrowserLogin";
 import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
 import { useLinkCheck, type LinkCheckState } from "../hooks/useLinkCheck";
+import { useLoginBrowser } from "../hooks/useLoginBrowser";
 import { useTranscribe, type Transcribe } from "../hooks/useTranscribe";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { freeLine } from "../job/licence";
@@ -26,7 +26,7 @@ export function TranscribeScreen({ app, children }: { app: AppState; children: (
   const link = draft.link.trim();
   const language = draft.language ?? settings.general?.language ?? DEFAULT_LANGUAGE;
   const linkCheck = useLinkCheck(link);
-  const browserLogin = useBrowserLogin();
+  const browser = useLoginBrowser();
   const start = () => {
     jobs.start(link, language);
     draft.clear();
@@ -36,13 +36,13 @@ export function TranscribeScreen({ app, children }: { app: AppState; children: (
     allowed: draft.allowed,
     licence: licence.licence,
     linkCheck,
-    browserLogin,
+    browser,
     start,
   });
   const { step } = transcribe;
   return (
     <>
-      <HomeNotices app={app} browserLogin={browserLogin} onLoginChanged={linkCheck.checkAgain} />
+      <HomeNotices app={app} browser={browser} onLoginChanged={linkCheck.checkAgain} />
       {step ? (
         <StepFirst key={step} app={app} step={step} linkCheck={linkCheck} transcribe={transcribe} />
       ) : (
@@ -79,7 +79,7 @@ function LinkForm({ app, language, linkCheck, transcribe }: PartProps & { langua
     draft.setLink(text);
   };
   return (
-    <form onSubmit={submit}>
+    <form className="home-top" onSubmit={submit}>
       <h1 className="page-title">Paste a lecture link</h1>
       <LinkField value={draft.link} onChange={type} check={check} inputRef={linkRef} />
       <LinkStatus link={link} check={check} onSignOut={signOut} />
@@ -149,7 +149,7 @@ function StepFirst({ app, step, linkCheck, transcribe }: PartProps & { step: Ste
     </Button>
   );
   return (
-    <div ref={box}>
+    <div className="home-top" ref={box}>
       {step === "needsPlan" && licence.licence && (
         <NeedsPlan
           link={link}

@@ -1,6 +1,6 @@
 /* The home page: the notice, the link form and the steps before a job. */
 
-.home-notice > .notice { margin-bottom: 28px; }
+.notice + .home-top { margin-top: 28px; }
 
 /* The link and what is said about it */
 .link-field { margin-top: 16px; }
@@ -8,7 +8,7 @@
 .link-status p { margin: 0; }
 .link-status .link-good { display: flex; align-items: flex-start; gap: 8px; }
 .link-good > .ic { margin-top: 2px; }
-.link-sign-out { font-weight: 600; }
+.link-sign-out { margin-left: 4px; font-weight: 600; }
 
 /* What the job needs once the link is fine */
 .teacher { margin-top: 18px; }
