@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { LicenceView, LinkKey } from "../src/api/tauri";
-import { MODELS_INSTALLED, NO_PLAN, plan, TOO_MANY_MACS, USABLE_LINK } from "./answers";
+import { doneLecture, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, queued, TOO_MANY_MACS, USABLE_LINK } from "./answers";
+import { answerQueue } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
+import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -84,5 +86,17 @@ describe("a key from a lectern:// link", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("The licence was not activated");
     expect(alert.textContent).toContain(`${TOO_MANY_MACS} Paid and still stuck? Write to support@lecternstudy.com.`);
+  });
+
+  it.each([
+    ["is done", NO_PLAN, queueView({ done: [doneLecture(1)] })],
+    ["waits for a licence that cannot be read", NO_KEYCHAIN, queueView({ waiting: [queued(1)], pausedBy: { kind: "noPlan" } })],
+  ])("says so also while the page is about a lecture that %s", async (_, now, queue) => {
+    licence = now;
+    answerQueue(queue);
+    fake.handlers.set("activate_link", () => Promise.reject(TOO_MANY_MACS));
+    const dialog = await openWithLink();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
+    expect(await screen.findByText("The licence was not activated")).toBeTruthy();
   });
 });

@@ -102,6 +102,34 @@ function stoppedTop({ waiting, pausedBy, reopened }: LectureQueue, first: Queued
   return { kind: "problem", lecture: first, failure: pausedBy, waiting: count };
 }
 
+/** What tells one problem from another: its lecture and why it stopped. Undefined when `top` is
+ *  about none. */
+export function problemId(top: Top): string | undefined {
+  return top.kind === "problem" ? `${top.lecture.id} ${top.failure.kind}` : undefined;
+}
+
+/** The line that says `count` transcripts are ready. */
+export function readyLine(count: number): string {
+  return count === 1 ? "Your transcript is ready" : `${count} transcripts are ready`;
+}
+
+/** What `top` says once no lecture runs any more, as its title and for a screen reader. Empty while
+ *  one runs, whose steps are told, and for a problem, which is an alert. */
+export function endedLine(top: Top): string {
+  switch (top.kind) {
+    case "ready":
+      return `${top.lecture.title}. ${readyLine(1)}`;
+    case "allReady":
+      return readyLine(top.lectures.length);
+    case "noneWorked":
+      return `None of the ${top.count} lectures worked`;
+    case "waiting":
+      return waitingWords(top.count, top.why).title;
+    default:
+      return "";
+  }
+}
+
 /** The lectures listed under "Next": those after the running one, or all that wait, unless the one
  *  the page is about is the only one. */
 export function nextLectures({ waiting }: LectureQueue, top: Top): readonly QueuedLecture[] {

@@ -4,7 +4,7 @@ import { StatusTop } from "../components/StatusTop";
 import type { AppState } from "../hooks/useApp";
 import { useTries } from "../hooks/useTries";
 import { shownLink } from "../job/link";
-import { savedWords, waitingWords, warningsOf, type Top } from "../job/queue";
+import { endedLine, problemId, readyLine, savedWords, waitingWords, warningsOf, type Top } from "../job/queue";
 import { ProblemTop } from "./ProblemTop";
 import { RunningTop } from "./RunningTop";
 
@@ -25,8 +25,8 @@ export function JobArea({ app, top }: { app: AppState; top: Top }) {
     case "running":
       return <RunningTop app={app} top={top} />;
     case "problem":
-      // Another problem is another top, so a login that still comes for this one does nothing.
-      return <ProblemTop key={`${top.lecture.id} ${top.failure.kind}`} app={app} top={top} />;
+      // Another problem is another top, so a screen reader says it anew.
+      return <ProblemTop key={problemId(top)} app={app} top={top} />;
     case "waiting":
       return <WaitingTop app={app} top={top} />;
     case "ready":
@@ -75,7 +75,7 @@ function ReadyTop({ app: { lectures, views }, top: { lecture } }: TopProps<"read
       link={shownLink(lecture.page)}
       title={lecture.title}
       share={1}
-      strong="Your transcript is ready"
+      strong={readyLine(1)}
       problems={[...warningsOf([lecture]), ...(problem ? [problem] : [])]}
       actions={actions}
     >
@@ -84,7 +84,7 @@ function ReadyTop({ app: { lectures, views }, top: { lecture } }: TopProps<"read
   );
 }
 
-/** Several lectures, all done or none of them. */
+/** Several lectures, all done or none of them. `HomeArea` has a screen reader say its title. */
 function EndedTop({ app: { lectures }, top }: TopProps<"allReady" | "noneWorked">) {
   const actions = (
     <Button tone="primary" onClick={lectures.clear}>
@@ -93,14 +93,14 @@ function EndedTop({ app: { lectures }, top }: TopProps<"allReady" | "noneWorked"
   );
   if (top.kind === "noneWorked") {
     return (
-      <StatusTop title={`None of the ${top.count} lectures worked`} actions={actions} alert>
+      <StatusTop title={endedLine(top)} actions={actions}>
         The reason is under each of them.
       </StatusTop>
     );
   }
   const { lectures: done } = top;
   return (
-    <StatusTop title={`${done.length} transcripts are ready`} share={1} problems={warningsOf(done)} actions={actions}>
+    <StatusTop title={endedLine(top)} share={1} problems={warningsOf(done)} actions={actions}>
       {savedWords(done)}
     </StatusTop>
   );

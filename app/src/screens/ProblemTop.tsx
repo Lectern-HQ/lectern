@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { logInInside } from "../api/tauri";
 import { BrowserLoginLink } from "../components/BrowserLoginLink";
 import { Button } from "../components/Button";
 import { DownloadLatest } from "../components/DownloadLatest";
@@ -8,7 +7,6 @@ import { NeedsPlan } from "../components/NeedsPlan";
 import { OpenAccessSettings } from "../components/OpenAccessSettings";
 import { StatusTop } from "../components/StatusTop";
 import type { AppState } from "../hooks/useApp";
-import { useTries } from "../hooks/useTries";
 import { failureMessage, type FailureButton, type FailureButtonAction } from "../job/failures";
 import { shownLink } from "../job/link";
 import type { TopProps } from "./JobArea";
@@ -24,25 +22,21 @@ type WaysOut = Partial<Record<FailureButtonAction, () => void>>;
 
 /** Why the first lecture did not work, with the ways out `app/shared/failures.json` gives. */
 export function ProblemTop({ app, top }: TopProps<"problem">) {
-  const { lectures, views } = app;
+  const { lectures, problemLogin, views } = app;
   const { lecture, failure, waiting } = top;
-  const { problem, attempt } = useTries();
+  const { problem } = problemLogin;
   const goOn = () => (waiting ? lectures.go() : lectures.again(lecture));
-  const logIn = () =>
-    attempt(async (counts) => {
-      if ((await logInInside(lecture.link)) && counts()) goOn();
-    });
   const link = shownLink(lecture.link);
   const { title, body, buttons } = failureMessage(failure, waiting);
   // A single lecture is never a dead end: there is always a way to another link.
   const leave = waiting <= 1 && !buttons.some(({ action }) => LEAVES.has(action)) && (
-    <Button tone="quiet" onClick={lectures.clear}>
+    <Button key="leave" tone="quiet" onClick={lectures.clear}>
       Paste another link
     </Button>
   );
   if (failure.kind === "noPlan") return <NoPlanTop app={app} link={link} onGoOn={goOn} leave={leave} />;
   const does: WaysOut = {
-    logIn,
+    logIn: () => problemLogin.logIn(lecture.link, goOn),
     tryAgain: goOn,
     useAnotherBrowser: views.openBrowserSettings,
     pasteLink: lectures.clear,
@@ -55,7 +49,13 @@ export function ProblemTop({ app, top }: TopProps<"problem">) {
       <StatusTop link={link} title={title} problems={problem ? [problem] : []} actions={actions} alert={alert}>
         {body}
       </StatusTop>
-      {buttons.some(({ action }) => action === "useBrowserLogin") && <BrowserLoginLink onClick={views.openBrowserSettings} />}
+      {buttons
+        .filter(({ action }) => action === "useBrowserLogin")
+        .map(({ action, label }) => (
+          <BrowserLoginLink key={action} onClick={views.openBrowserSettings}>
+            {label}
+          </BrowserLoginLink>
+        ))}
     </>
   );
 }

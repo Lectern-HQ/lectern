@@ -1,10 +1,10 @@
-/** The small way out where the login window does not work: Settings, where a browser's login is
- *  turned on. */
-export function BrowserLoginLink({ onClick }: { onClick: () => void }) {
+/** The small way out under a login's buttons: Settings, where a browser's login is turned on and
+ *  the browser is picked. Its words are the `children`. */
+export function BrowserLoginLink({ onClick, children }: { onClick: () => void; children: string }) {
   return (
     <p className="step-other">
       <button className="lnk" type="button" onClick={onClick}>
-        The window does not work? Use a browser's login
+        {children}
       </button>
     </p>
   );

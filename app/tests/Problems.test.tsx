@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { JobFailure } from "../src/job/failures";
-import { queued, skipped } from "./answers";
+import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON, queued, skipped, USABLE_LINK, WILL_LOG_IN } from "./answers";
 import { answerQueue, list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { answerLicence } from "./licenceFake";
+import { allow, goHome, openSettings, TEACHER } from "./navigate";
 import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -34,6 +35,13 @@ const waysOut = () => [...document.querySelectorAll(".status-top button")].map((
 /** Presses `name`. */
 const pressButton = (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
 
+/** Has the login window stay open until the test says how it closed. */
+function holdLogin() {
+  let close: (loggedIn: boolean) => void = () => undefined;
+  fake.handlers.set("log_in_inside", () => new Promise<boolean>((resolve) => (close = resolve)));
+  return (loggedIn: boolean) => close(loggedIn);
+}
+
 /** What a browser's login that cannot be read carries. */
 const DIA = { browser: "Dia" } as const;
 
@@ -47,10 +55,10 @@ describe("a problem that stops the list", () => {
       "Log in to your lecture site",
       ["Log in here", "Try again", "Use another browser", OTHER],
     ],
-    [{ kind: "needsAccess", ...DIA }, "Lectern cannot read Dia", ["Log in here", "Open System Settings", "Use another browser", OTHER]],
+    [{ kind: "needsAccess", ...DIA }, "Lectern cannot read Dia", ["Log in here", "Try again", "Open System Settings", OTHER]],
     [{ kind: "browserOpen", ...DIA }, "Close Dia first", ["Log in here", "Dia is closed, try again", OTHER]],
-    [{ kind: "appBound", ...DIA }, "Dia keeps its login to itself", ["Log in here", "Use another browser", OTHER]],
-    [{ kind: "notLoggedInInside", browser: null }, "Log in to your lecture site", ["Log in", OTHER]],
+    [{ kind: "appBound", ...DIA }, "Dia keeps its login to itself", ["Log in here", "Try again", "Use another browser", OTHER]],
+    [{ kind: "notLoggedInInside", browser: null }, "Log in to your lecture site", ["Log in", "Try again", OTHER]],
     [{ kind: "keychainDenied", ...DIA }, "Lectern could not read your login", ["Log in here", "Try again", OTHER]],
     [{ kind: "sessionExpired", ...DIA }, "Your login has expired", ["Log in here", "Try again", OTHER]],
     [{ kind: "insideLoginExpired" }, "Your login has expired", ["Log in", OTHER]],
@@ -80,7 +88,7 @@ describe("a problem that stops the list", () => {
     fake.handlers.set("log_in_inside", () => loggedIn);
     await pausedBy({ kind: "notLoggedInInside", browser: null }, 4);
     expect(screen.getByText(/You log in once, and all 4 lectures go on by themselves\./)).toBeTruthy();
-    expect(waysOut()).toEqual(["Log in"]);
+    expect(waysOut()).toEqual(["Log in", "Try again"]);
     await pressButton("Log in");
     expect(calls("log_in_inside")).toEqual([{ link: queued(1).link }]);
     expect(calls("start_queue")).toEqual([]);
@@ -91,14 +99,55 @@ describe("a problem that stops the list", () => {
   });
 
   it("starts nothing when the login comes after the lecture was removed", async () => {
-    let answer: (loggedIn: boolean) => void = () => undefined;
-    fake.handlers.set("log_in_inside", () => new Promise<boolean>((resolve) => (answer = resolve)));
+    const answer = holdLogin();
     await pausedBy({ kind: "insideLoginExpired" }, 2);
     await pressButton("Log in");
     await pressButton("Remove mediaserver.unige.ch/play/1");
     await act(async () => answer(true));
     expect(calls("start_queue")).toEqual([]);
     expect(screen.getByRole("heading", { name: "1 lecture is waiting" })).toBeTruthy();
+  });
+
+  it("goes on by itself also when Settings shows by the time the user is logged in", async () => {
+    const answer = holdLogin();
+    await pausedBy({ kind: "insideLoginExpired" }, 2);
+    await pressButton("Log in");
+    await openSettings();
+    await act(async () => answer(true));
+    expect(calls("start_queue")).toHaveLength(1);
+    goHome();
+    expect(screen.getByText(/^Lecture 1 of 2, /, { selector: ".status-top p" })).toBeTruthy();
+  });
+
+  it.each([
+    ["the list was cleared", queueView()],
+    ["another problem stopped it", queueView({ waiting: [queued(1)], pausedBy: { kind: "diskFull" } })],
+  ])("starts nothing when the login comes after %s while Settings shows", async (_, now) => {
+    const answer = holdLogin();
+    await pausedBy({ kind: "insideLoginExpired" });
+    await pressButton("Log in");
+    await openSettings();
+    act(() => list.show(now));
+    await act(async () => answer(true));
+    expect(calls("start_queue")).toEqual([]);
+  });
+
+  it("has the link typed under it checked again after the login, so Add asks for none", async () => {
+    fake.handlers.set("check_link", () => WILL_LOG_IN);
+    fake.handlers.set("log_in_inside", () => true);
+    answerQueue(queueView({ waiting: [queued(1)], reopened: true }));
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText("Another lecture link"), { target: { value: queued(2).link } });
+    await screen.findByRole("checkbox", { name: TEACHER });
+    act(() => list.pause({ kind: "notLoggedInInside", browser: null }));
+    expect(screen.getByText(/You will log in to your lecture site/)).toBeTruthy();
+    fake.handlers.set("check_link", () => USABLE_LINK);
+    await pressButton("Log in");
+    expect(await screen.findByText(/You are signed in to mediaserver\.unige\.ch/)).toBeTruthy();
+    allow();
+    await pressButton("Add");
+    expect(calls("add_to_queue")).toHaveLength(1);
+    expect(calls("log_in_inside")).toHaveLength(1);
   });
 
   it("says why the login window could not open, and stays", async () => {
@@ -109,10 +158,36 @@ describe("a problem that stops the list", () => {
     expect(screen.getByRole("heading", { name: "Your login has expired" })).toBeTruthy();
   });
 
-  it("leads to the browser's login in Settings", async () => {
-    await pausedBy({ kind: "notLoggedInInside", browser: null });
+  it.each([1, 3])("goes on with %i after a browser's login was turned on in Settings", async (waiting) => {
+    fake.handlers.set("browser_login", () => BROWSER_LOGIN_OFF);
+    fake.handlers.set("use_browser_login", () => BROWSER_LOGIN_ON);
+    fake.handlers.set("site_logins", () => ({ site: null, loggedIn: [] }));
+    await pausedBy({ kind: "notLoggedInInside", browser: null }, waiting);
     await pressButton("The window does not work? Use a browser's login");
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Logins" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Use a browser's login instead" }));
+    await screen.findByRole("combobox", { name: "Browser" });
+    goHome();
+    expect(calls("start_queue")).toEqual([]);
+    await pressButton("Try again");
+    expect(calls("start_queue")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+  });
+
+  it.each<JobFailure>([
+    { kind: "appBound", ...DIA },
+    { kind: "needsAccess", ...DIA },
+  ])("goes on after another browser was picked in Settings: %j", async (failure) => {
+    fake.handlers.set("browser_login", () => BROWSER_LOGIN_ON);
+    fake.handlers.set("choose_browser", () => BROWSER_LOGIN_ON);
+    fake.handlers.set("site_logins", () => ({ site: null, loggedIn: [] }));
+    await pausedBy(failure, 3);
+    await pressButton("Use another browser");
+    fireEvent.change(await screen.findByRole("combobox", { name: "Browser" }), { target: { value: "firefox" } });
+    await waitFor(() => expect(calls("choose_browser")).toEqual([{ id: "firefox" }]));
+    goHome();
+    await pressButton("Try again");
+    expect(calls("start_queue")).toHaveLength(1);
   });
 
   it("opens Full Disk Access in System Settings, and the website for a new copy", async () => {
@@ -157,5 +232,15 @@ describe("the one lecture with a problem of its own", () => {
     expect(calls("add_to_queue")).toEqual([{ link: lecture.link, language: "fr", teacherAllows: true }]);
     await waitFor(() => expect(calls("remove_from_queue")).toEqual([{ id: 1 }]));
     expect(screen.queryByText("Did not work")).toBeNull();
+  });
+
+  it("is tried again once, however often the button is pressed", async () => {
+    answerQueue(queueView({ didNotWork: [skipped(1, { kind: "notFound", detail: "the page is gone" })] }));
+    fake.handlers.set("add_to_queue", () => new Promise(() => undefined));
+    render(<App />);
+    const again = await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(again);
+    fireEvent.click(again);
+    expect(calls("add_to_queue")).toHaveLength(1);
   });
 });

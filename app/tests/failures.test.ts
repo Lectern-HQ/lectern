@@ -94,7 +94,9 @@ describe("failure messages", () => {
     expect(access.title).toBe("Lectern cannot read Google Chrome");
     expect(access.body).toMatch(/^Your Mac protects the login in Google Chrome\. The simplest way is to log in/);
     expect(access.body).toContain("all your files, Mail and Messages included");
-    expect(access.buttons.map(({ action }) => action)).toEqual(["logIn", "openSystemSettings", "useAnotherBrowser"]);
+    expect(access.buttons.map(({ action }) => action)).toEqual([
+      ...["logIn", "tryAgain", "openSystemSettings", "useBrowserLogin"],
+    ]);
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
       "Google Chrome keeps its login to itself",
     );
@@ -126,6 +128,13 @@ describe("failure messages", () => {
       expect(message.buttons[0].action, failure.kind).toBe("logIn");
       expect(`${message.title} ${message.body}`, failure.kind).not.toMatch(/cookies\.txt/);
     }
+  });
+
+  it("can be tried again wherever they lead to the browser's login in Settings, to go on after it", () => {
+    const actions = shared.map(({ buttons }) => buttons.map(({ action }) => action));
+    const toSettings = actions.filter((all) => all.includes("useAnotherBrowser") || all.includes("useBrowserLogin"));
+    expect(toSettings).toHaveLength(4);
+    for (const all of toSettings) expect(all).toContain("tryAgain");
   });
 
   it("say to log in again here, or in the browser whose login expired", () => {

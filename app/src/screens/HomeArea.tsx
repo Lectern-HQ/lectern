@@ -7,7 +7,7 @@ import { Icon } from "../components/Icons";
 import { DidNotWork, NextLectures } from "../components/QueueLists";
 import type { AppState } from "../hooks/useApp";
 import { sentence } from "../job/messages";
-import { nextLectures, topOf, type Top } from "../job/queue";
+import { endedLine, nextLectures, topOf, type Top } from "../job/queue";
 import { JobArea } from "./JobArea";
 import { LecturesArea } from "./LecturesArea";
 import { TranscribeScreen } from "./TranscribeScreen";
@@ -24,6 +24,9 @@ export function HomeArea({ app }: { app: AppState }) {
   const page = useFocusOnTop(top, `${draft.link === ""} ${queue.waiting.length} ${queue.didNotWork.length}`);
   return (
     <AppShell actions={<HomeActions app={app} top={top} />}>
+      <p className="sr-only" role="status">
+        {endedLine(top)}
+      </p>
       <div className="home-status" ref={page} tabIndex={-1}>
         <JobArea app={app} top={top} />
       </div>

@@ -5,6 +5,7 @@ import { useGeneralSettings } from "./useGeneralSettings";
 import { useLicence } from "./useLicence";
 import { useLicenceLink } from "./useLicenceLink";
 import { useModels } from "./useModels";
+import { useProblemLogin } from "./useProblemLogin";
 import { useQueue, type Lectures } from "./useQueue";
 import { useQuitWhileWorking } from "./useQuitWhileWorking";
 import { useUpdate } from "./useUpdate";
@@ -21,6 +22,7 @@ export type AppState = ReturnType<typeof useApp>;
 /** The app's state from Rust and the page shown, kept in one place. */
 export function useApp() {
   const lectures = useQueue();
+  const problemLogin = useProblemLogin(lectures);
   const models = useModels();
   const settings = useGeneralSettings();
   const updates = useUpdate();
@@ -33,7 +35,7 @@ export function useApp() {
   const checking = phase === "checking" || settings.general === undefined;
   const stage: Stage = checking ? "checking" : phase === "ready" ? "ready" : "firstRun";
   useFollowUp(lectures, models.check, licence.refresh);
-  return { stage, lectures, models, settings, updates, licence, views, draft, link, quitting };
+  return { stage, lectures, problemLogin, models, settings, updates, licence, views, draft, link, quitting };
 }
 
 /** Asks Rust again for what the list has shown to be out of date: the licence once a lecture was

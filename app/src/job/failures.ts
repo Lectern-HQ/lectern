@@ -119,7 +119,8 @@ interface FailureText {
 }
 
 /** What a failure's button does. `logIn` opens the site inside the app and then goes on;
- *  `useBrowserLogin` turns that setting on, and `useAnotherBrowser` goes to its list of browsers. */
+ *  `useBrowserLogin` and `useAnotherBrowser` go to that setting, the first as a small link under
+ *  the buttons. */
 export type FailureButtonAction =
   | "logIn"
   | "useBrowserLogin"

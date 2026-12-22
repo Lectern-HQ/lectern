@@ -5,7 +5,7 @@ import { BrowserLoginLink } from "../components/BrowserLoginLink";
 import { Button } from "../components/Button";
 import { StatusTop } from "../components/StatusTop";
 import type { Transcribe } from "../hooks/useTranscribe";
-import { APP_NAME } from "../job/messages";
+import { APP_NAME, phrase } from "../job/messages";
 
 /** Props of {@link LogInStep} and {@link PermissionStep}. */
 interface Props {
@@ -35,7 +35,7 @@ export function LogInStep({ link, transcribe, leave, under, onUseBrowser }: Prop
         {APP_NAME} opens the site in a window of its own. You log in once, and {APP_NAME} keeps the login on this
         computer until you sign out.
       </StatusTop>
-      <BrowserLoginLink onClick={onUseBrowser} />
+      <BrowserLoginLink onClick={onUseBrowser}>{phrase("windowFails")}</BrowserLoginLink>
     </>
   );
 }

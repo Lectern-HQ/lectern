@@ -1,6 +1,7 @@
 {
   "fullDiskAccess": "Full Disk Access, which lets an app read all your files, Mail and Messages included",
   "breakSkipped": "Break skipped, {minutes} min",
+  "windowFails": "The window does not work? Use a browser's login",
   "stopDiscards": "{app} will stop now and delete the files it made so far.",
   "stopOneDiscards": "{app} deletes what it made of this lecture so far.",
   "keepsDownload": "What was downloaded is kept, and the download continues where it stopped next time.",

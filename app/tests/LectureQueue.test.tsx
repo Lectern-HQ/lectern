@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { HISTORY_ROWS, LINK, queued, WILL_LOG_IN } from "./answers";
+import { HISTORY_ROWS, LINK, queued, skipped, WILL_LOG_IN } from "./answers";
 import { answerQueue, list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { answerLicence } from "./licenceFake";
@@ -105,11 +105,92 @@ describe("adding a lecture just as the list pauses", () => {
       if (order === "after") pause();
       return starts;
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    // The page is about the problem, with no field once the add was answered.
-    await waitFor(() => expect(screen.queryByLabelText("Another lecture link")).toBeNull());
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add" })));
     expect(screen.getByRole("heading", { name: "Your login has expired" })).toBeTruthy();
+    expect(rowsOf("Next")).toHaveLength(2);
     expect(calls("start_queue")).toHaveLength(1);
+  });
+});
+
+describe("the field for one more lecture after the list ended", () => {
+  /** Presses Add on a link that needs a login, so the step for it shows under the lecture that runs. */
+  async function askToLogIn() {
+    fake.handlers.set("check_link", () => WILL_LOG_IN);
+    await pasteAnother();
+    allow();
+    press(screen.getByRole("button", { name: "Add" }));
+  }
+
+  it("stays when its text is cleared, and is not there if nothing was typed", async () => {
+    await openRunning(2);
+    await pasteAnother();
+    act(() => list.pause({ kind: "diskFull" }));
+    fireEvent.change(screen.getByLabelText("Another lecture link"), { target: { value: "" } });
+    expect(screen.getByLabelText("Another lecture link")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: "Stop" });
+    act(() => list.pause({ kind: "diskFull" }));
+    expect(screen.queryByLabelText("Another lecture link")).toBeNull();
+  });
+
+  it("is back with the focus, and the finished list gone, from the login for a link", async () => {
+    await openRunning(1);
+    await askToLogIn();
+    act(() => list.finish());
+    press(screen.getByRole("button", { name: "Paste another link" }));
+    const field = await screen.findByLabelText("Lecture link");
+    expect(document.activeElement).toBe(field);
+    expect(calls("clear_queue")).toHaveLength(1);
+    expect(screen.queryByText("Your transcript is ready")).toBeNull();
+  });
+
+  it("is back from it with every lecture that still waits kept", async () => {
+    await openRunning(3);
+    await askToLogIn();
+    act(() => list.pause({ kind: "diskFull" }));
+    press(screen.getByRole("button", { name: "Paste another link" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Another lecture link"));
+    expect(calls("clear_queue")).toEqual([]);
+    expect(rowsOf("Next")).toHaveLength(3);
+  });
+});
+
+describe("what a screen reader is told", () => {
+  /** The lines screen readers say as they change, those of the page's own lists aside. */
+  const said = () => [...document.querySelectorAll("p.sr-only[role=status]")].map((line) => line.textContent).filter(Boolean);
+
+  it("is that the lectures are done, by a region that was there before", async () => {
+    await openRunning(2);
+    const region = document.querySelector("p.sr-only[role=status]:empty");
+    expect(region).toBeTruthy();
+    act(() => list.finish({ title: "Algebra" }));
+    expect(region?.textContent).toBe("");
+    act(() => list.finish());
+    expect(region?.textContent).toBe("2 transcripts are ready");
+    expect(region?.isConnected).toBe(true);
+    expect(said()).toEqual(["2 transcripts are ready"]);
+  });
+
+  it("names the one lecture that is done", async () => {
+    await openRunning(1);
+    act(() => list.finish({ title: "Algebra" }));
+    expect(said()).toEqual(["Algebra. Your transcript is ready"]);
+  });
+
+  it("is that lectures wait, or that none worked, once and not as an alert too", async () => {
+    await openRunning(2);
+    act(() => list.pause({ kind: "cancelled" }));
+    expect(said()).toEqual(["2 lectures are waiting"]);
+    act(() => list.show(queueView({ didNotWork: [skipped(1), skipped(2)] })));
+    expect(said()).toEqual(["None of the 2 lectures worked"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is a problem as an alert only", async () => {
+    await openRunning(1);
+    act(() => list.pause({ kind: "diskFull" }));
+    expect(screen.getByRole("alert").textContent).toContain("Your disk is full");
+    expect(said()).toEqual([]);
   });
 });
 
@@ -156,6 +237,15 @@ describe("the list while it runs", () => {
     expect(await screen.findByRole("heading", { name: "3 lectures are waiting" })).toBeTruthy();
     expect(screen.getByText(/^You stopped the list\./)).toBeTruthy();
     expect(rowsOf("Next")).toHaveLength(3);
+  });
+
+  it("closes the question about a lecture that ends meanwhile, and stops nothing", async () => {
+    await openRunning(2);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    act(() => list.finish());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText(/^Lecture 2 of 2, /, { selector: ".status-top p" })).toBeTruthy();
+    expect([...calls("stop_lecture"), ...calls("cancel_job")]).toEqual([]);
   });
 
   it("says that a quit keeps every link", async () => {

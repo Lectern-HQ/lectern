@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
@@ -36,10 +36,10 @@ interface Props {
  *  first lecture and for one more. It stays while the list starts and ends, so nothing typed is
  *  lost. */
 export function TranscribeScreen({ app, top, children }: Props) {
-  const { draft, lectures, licence, settings } = app;
+  const { draft, lectures, licence, problemLogin, settings } = app;
   const link = draft.link.trim();
   const language = draft.language ?? settings.general?.language ?? DEFAULT_LANGUAGE;
-  const linkCheck = useLinkCheck(link);
+  const linkCheck = useLinkCheck(link, problemLogin.made);
   const browser = useLoginBrowser();
   const linkRef = useFocusOnAccess<HTMLInputElement>(needsVault(licence.licence));
   const another = top.kind !== "form";
@@ -57,23 +57,36 @@ export function TranscribeScreen({ app, top, children }: Props) {
     start,
   });
   const { step } = transcribe;
-  // The top already says why no plan covers the lecture.
-  const saidAbove = top.kind === "problem" && top.failure.kind === "noPlan";
   const takesMore = top.kind === "form" || top.kind === "running" || top.kind === "waiting";
-  const parts = { app, linkCheck, transcribe, another };
+  const hasField = useFieldStays(takesMore, draft.link !== "");
+  const leaveStep = () => {
+    transcribe.leave();
+    draft.setLink("");
+    // Another link is wanted, and nothing is left to do for the lectures before it. A problem
+    // stays: its lectures can still go on.
+    if (!takesMore && top.kind !== "problem") lectures.clear();
+  };
+  const parts = { app, linkCheck, linkRef, transcribe, another };
   return (
     <>
-      {(!another || (needsVault(licence.licence) && !saidAbove)) && (
-        <HomeNotices app={app} browser={browser} onLoginChanged={linkCheck.checkAgain} />
-      )}
+      <HomeNotices app={app} browser={browser} onLoginChanged={linkCheck.checkAgain} top={top} />
       {step ? (
-        <StepFirst key={step} step={step} {...parts} />
+        <StepFirst key={step} step={step} onLeave={leaveStep} {...parts} />
       ) : (
-        (takesMore || draft.link) && <LinkForm language={language} linkRef={linkRef} {...parts} />
+        hasField && <LinkForm language={language} {...parts} />
       )}
       {children(!link && !step && !another)}
     </>
   );
+}
+
+/** Whether the link field shows: always while the list `takesMore`, and after that only once a
+ *  link was `typed` in it, from then on also while it is empty. */
+function useFieldStays(takesMore: boolean, typed: boolean): boolean {
+  const [stays, setStays] = useState(false);
+  const inUse = !takesMore && (typed || stays);
+  if (inUse !== stays) setStays(inUse);
+  return takesMore || inUse;
 }
 
 /** What the form and the steps before a job share. */
@@ -86,14 +99,22 @@ interface PartProps {
   transcribe: Transcribe;
   /** Whether it is for one more lecture. */
   another: boolean;
+  /** The link field, while the form shows. */
+  linkRef: RefObject<HTMLInputElement | null>;
 }
 
-/** Props of {@link LinkForm}: the shared ones, with the lecture's language and the link field. */
+/** Props of {@link LinkForm}: the shared ones, with the lecture's language. */
 interface FormProps extends PartProps {
   /** The language spoken. */
   language: LanguageCode;
-  /** The link field. */
-  linkRef: Ref<HTMLInputElement>;
+}
+
+/** Props of {@link StepFirst}: the shared ones, with the step. */
+interface StepProps extends PartProps {
+  /** What the user must do first. */
+  step: Step;
+  /** Leaves the step for another link. */
+  onLeave: () => void;
 }
 
 /** The link, and once it is fine what the job needs: the teacher's word, the language, Transcribe. */
@@ -184,20 +205,20 @@ function FreeLeft({ app: { licence, views } }: { app: AppState }) {
 }
 
 /** What comes before the job, in place of the form. The focus goes to its main button, as
- *  Transcribe is gone; Paste another link leads back to the form. */
-function StepFirst({ app, step, linkCheck, transcribe, another }: PartProps & { step: Step }) {
+ *  Transcribe is gone; Paste another link leads back to the form. After a step for one more
+ *  lecture, the focus is in the field again, for the next link. */
+function StepFirst({ app, step, linkCheck, linkRef, transcribe, another, onLeave }: StepProps) {
   const { draft, licence, views } = app;
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.querySelector("button")?.focus(), []);
+  useEffect(() => {
+    box.current?.querySelector("button")?.focus();
+    return () => {
+      if (another) linkRef.current?.focus();
+    };
+  }, []);
   const link = shownLink(draft.link.trim());
   const leave = (
-    <Button
-      tone="quiet"
-      onClick={() => {
-        transcribe.leave();
-        draft.setLink("");
-      }}
-    >
+    <Button tone="quiet" onClick={onLeave}>
       Paste another link
     </Button>
   );

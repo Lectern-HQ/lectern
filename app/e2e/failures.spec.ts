@@ -4,8 +4,8 @@
 import { expect, test } from "@playwright/test";
 
 import type { JobFailure } from "../src/job/failures";
-import { LINK } from "../tests/answers";
-import { calls, expectCall, expectNothingCutOff, openApp, pauseList, skipLecture, startTranscribing, stop } from "./app";
+import { BROWSER_LOGIN_ON, LINK } from "../tests/answers";
+import { answer, calls, expectCall, expectNothingCutOff, goBack, openApp, openList, pauseList, skipLecture, startTranscribing, stop } from "./app";
 
 /** Problems that stop the list, those with the longest words among them, and their titles. */
 const STOPS: [JobFailure, string][] = [
@@ -56,8 +56,8 @@ test("logs in inside Lectern when the Keychain was refused, then goes on by itse
   await expect(stop(page)).toBeVisible();
 });
 
-test("leads to System Settings or another browser when Full Disk Access is needed", async ({ page }) => {
-  await openApp(page, { open_full_disk_access_settings: null });
+test("leads to System Settings or another browser when Full Disk Access is needed, then goes on", async ({ page }) => {
+  await openApp(page, { open_full_disk_access_settings: null, browser_login: BROWSER_LOGIN_ON, choose_browser: BROWSER_LOGIN_ON });
   await startTranscribing(page);
   await pauseList(page, { kind: "needsAccess", browser: "Safari" });
   await page.getByRole("button", { name: "Open System Settings" }).click();
@@ -65,7 +65,29 @@ test("leads to System Settings or another browser when Full Disk Access is neede
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Use another browser" }).click();
   await expect(page.getByRole("heading", { name: "Logins" })).toBeFocused();
+  await page.getByRole("combobox", { name: "Browser" }).selectOption("firefox");
+  await expectCall(page, "choose_browser", { id: "firefox" });
+  await goBack(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
 });
+
+for (const waiting of [1, 3]) {
+  test(`goes on with ${waiting} waiting once a browser's login is turned on in Settings`, async ({ page }) => {
+    await openList(page, waiting);
+    await pauseList(page, { kind: "notLoggedInInside", browser: null });
+    await expectNothingCutOff(page);
+    await page.getByRole("button", { name: "The window does not work? Use a browser's login" }).click();
+    await answer(page, "use_browser_login", BROWSER_LOGIN_ON);
+    await page.getByRole("switch", { name: "Use a browser's login instead" }).click();
+    await expect(page.getByRole("combobox", { name: "Browser" })).toBeVisible();
+    await goBack(page);
+    expect(await calls(page, "start_queue")).toHaveLength(1);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(stop(page)).toBeVisible();
+    expect(await calls(page, "start_queue")).toHaveLength(2);
+  });
+}
 
 test("offers only another link when trying again cannot help", async ({ page }) => {
   await openApp(page);

@@ -22,10 +22,11 @@ function loadCheck(key: string): Promise<LinkCheck> {
   return checkLink(key.slice(key.indexOf("\n") + 1));
 }
 
-/** Whether `link` can be used and which login a job would use. */
-export function useLinkCheck(link: string): LinkCheckState {
+/** Whether `link` can be used and which login a job would use, checked again once `logins`, how
+ *  many were made elsewhere, changes. */
+export function useLinkCheck(link: string, logins: number): LinkCheckState {
   const [revision, setRevision] = useState(0);
-  const check = useLoaded(link ? `${revision}\n${link}` : undefined, loadCheck, LINK_CHECK_DELAY_MS);
+  const check = useLoaded(link ? `${revision + logins}\n${link}` : undefined, loadCheck, LINK_CHECK_DELAY_MS);
   const checkAgain = () => setRevision((r) => r + 1);
   // A sign out that failed leaves the login, which the line under the link then still shows.
   const signOut = () => void signOutInside().then(checkAgain, checkAgain);

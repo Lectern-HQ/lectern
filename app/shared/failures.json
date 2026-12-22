@@ -16,8 +16,9 @@
     "body": "Your Mac protects the login in {browser}. The simplest way is to log in here, inside {app}. Otherwise {app} needs {fullDiskAccess}. Turn it on in System Settings, then quit and reopen {app}.",
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" },
       { "action": "openSystemSettings", "label": "Open System Settings" },
-      { "action": "useAnotherBrowser", "label": "Use another browser" }
+      { "action": "useBrowserLogin", "label": "Use another browser" }
     ]
   },
   {
@@ -35,6 +36,7 @@
     "body": "{browser} lets no other app read its login. Log in here, or log in with another browser.",
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" },
       { "action": "useAnotherBrowser", "label": "Use another browser" }
     ]
   },
@@ -45,7 +47,8 @@
     "several": "[{app} could not read the login in {browser}. ]{app} opens the site in a window of its own. You log in once, and all {count} lectures go on by themselves. {app} keeps the login on this computer until you sign out.",
     "buttons": [
       { "action": "logIn", "label": "Log in" },
-      { "action": "useBrowserLogin", "label": "Use a browser's login" }
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "useBrowserLogin", "label": "{windowFails}" }
     ]
   },
   {

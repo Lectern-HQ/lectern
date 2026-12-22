@@ -30,7 +30,7 @@ test("shows each step from the start to the transcript", async ({ page }) => {
   await expect(page.getByLabel("Another lecture link")).toBeVisible();
 
   await finishLecture(page, { title: "Macroeconomics II, Lecture 7", historyId: 7 });
-  await expect(page.getByText("Your transcript is ready")).toBeVisible();
+  await expect(page.locator(".status-top").getByText("Your transcript is ready")).toBeVisible();
   await expect(page.getByText("Saved in Documents/Lectern as text and subtitles.")).toBeVisible();
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Read it" }).click();

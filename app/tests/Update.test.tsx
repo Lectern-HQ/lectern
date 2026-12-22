@@ -2,10 +2,11 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { HISTORY_ROWS, MODELS_INSTALLED, USABLE_LINK } from "./answers";
-import { answerQueue } from "./fakeQueue";
+import { doneLecture, HISTORY_ROWS, MODELS_INSTALLED, USABLE_LINK } from "./answers";
+import { answerQueue, list } from "./fakeQueue";
 import { fake, invoke } from "./fakeTauri";
 import { allow, pasteLink, pressTranscribe } from "./navigate";
+import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -53,6 +54,15 @@ describe("a newer version on the home page", () => {
     expect(screen.queryByRole("button", { name: "Download from lecternstudy.com" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("aria-valuenow")).toBe("0");
+  });
+
+  it("says how its download goes, and that it failed, also while the page is about a lecture", async () => {
+    answerQueue();
+    await install();
+    act(() => list.show(queueView({ done: [doneLecture(1)] })));
+    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" })).toBeTruthy();
+    await act(async () => failInstall({ kind: "updateFailed", problem: "offline" }));
+    expect(screen.getByRole("alert").textContent).toContain("Lectern 0.2.0 could not be installed");
   });
 
   it("is downloaded from the website by a copy that cannot update itself", async () => {
