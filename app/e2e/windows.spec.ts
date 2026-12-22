@@ -1,10 +1,9 @@
-/** The app on Windows: no Keychain or Full Disk Access step, what Windows does instead, Show
- *  in folder, the whole folder path, and logging in inside Lectern when Chrome or Edge keep
- *  their login. */
+/** The app on Windows: a first run without a word of macOS, Show in folder, the whole folder
+ *  path, and logging in inside Lectern when Chrome or Edge keep their login. */
 
 import { expect, test } from "@playwright/test";
 
-import { GENERAL, LINK, MODELS_MISSING, TRANSCRIPT, WINDOWS_FIRST_RUN, WINDOWS_FOLDER } from "../tests/answers";
+import { GENERAL, LINK, MODELS_NEW, TRANSCRIPT, WINDOWS_FOLDER } from "../tests/answers";
 import { calls, expectCall, expectNothingCutOff, fail, finish, openApp, sendDone, startTranscribing } from "./app";
 import { openPrivacy, openSettings } from "./settings";
 
@@ -14,24 +13,12 @@ const WINDOWS = { platform: "windows" };
 /** A finished transcript saved in the Windows folder. */
 const WINDOWS_TRANSCRIPT = { ...TRANSCRIPT, folder: WINDOWS_FOLDER };
 
-test("goes from the browser straight to the speech model, saying what Windows does instead", async ({ page }) => {
-  await openApp(page, {
-    ...WINDOWS,
-    browsers: WINDOWS_FIRST_RUN,
-    choose_browser: { ...WINDOWS_FIRST_RUN, chosen: "chrome" },
-    model_status: MODELS_MISSING,
-  });
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByText(/^Windows protects your browsers' logins for your account/)).toBeVisible();
-  await expect(page.getByText(/you log in to your lecture site once inside Lectern, which keeps that login for that site only\.$/)).toBeVisible();
-  await expect(page.getByText("You log in to your lecture site inside Lectern")).toHaveCount(2);
+test("goes from the welcome to the download, naming nothing of a Mac", async ({ page }) => {
+  await openApp(page, { ...WINDOWS, model_status: MODELS_NEW });
   await expectNothingCutOff(page);
-  await page.getByRole("radio", { name: /^Google Chrome/ }).check();
   await page.getByRole("button", { name: "Continue" }).click();
-  await expectCall(page, "choose_browser", { id: "chrome" });
-  await expect(page.getByRole("heading", { name: "Download the speech model" })).toBeVisible();
-  await expect(page.getByText("This PC only")).toBeVisible();
-  await expect(page.getByText(/macOS|Keychain|Full Disk Access/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Getting Lectern ready" })).toBeVisible();
+  await expect(page.getByText(/macOS|Mac|Keychain|Full Disk Access/)).toHaveCount(0);
   await expectNothingCutOff(page);
 });
 

@@ -190,7 +190,7 @@
   {
     "kind": "modelDownloadFailed",
     "title": "The speech model could not be downloaded",
-    "body": "Check your internet connection. {app} goes on where it stopped.[ What happened: {detail}.]",
+    "body": "Check your internet connection.[ What happened: {detail}.]",
     "step": "Download failed",
     "buttons": [
       { "action": "tryAgain", "label": "Try again" }
