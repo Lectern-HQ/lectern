@@ -109,7 +109,7 @@ struct Reply {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacsView {
-    /// The Macs, newest first.
+    /// This Mac, then the others, newest first.
     macs: Vec<MacView>,
     /// How many Macs one key works on.
     macs_per_key: u32,
@@ -216,8 +216,8 @@ async fn post(
     serde_json::from_slice(&answer.body).map_err(|_| Refused::Busy)
 }
 
-/// The view of `reply`, with `machine` marked as this Mac. A time that is none is the
-/// service's mistake: busy or broken.
+/// The view of `reply`, with `machine` marked as this Mac and first. A time that is none is
+/// the service's mistake: busy or broken.
 fn view_of(reply: Reply, machine: Option<&str>) -> Result<MacsView, Refused> {
     let mac = |mac: Mac| {
         Some(MacView {
@@ -227,12 +227,15 @@ fn view_of(reply: Reply, machine: Option<&str>) -> Result<MacsView, Refused> {
         })
     };
     let macs = reply.macs.into_iter().map(mac).collect::<Option<Vec<_>>>();
+    let mut macs = macs.ok_or(Refused::Busy)?;
+    // Stable, so the others stay in the service's order.
+    macs.sort_by_key(|mac| !mac.this_mac);
     let next_free_on = reply
         .next_free_at
         .map(|at| time_of(at).map(local_day).ok_or(Refused::Busy))
         .transpose()?;
     Ok(MacsView {
-        macs: macs.ok_or(Refused::Busy)?,
+        macs,
         macs_per_key: macs_per_key(),
         frees_left: reply.frees_left,
         next_free_on,
@@ -334,6 +337,17 @@ mod tests {
         assert_eq!((view.macs_per_key, view.frees_left), (3, 2));
         assert_eq!(view.next_free_on, None);
         assert_eq!(server.bodies(), [json!({ "key": "k.s" }).to_string()]);
+    }
+
+    #[test]
+    fn this_mac_comes_first_and_the_others_stay_newest_first() {
+        let ids = ["newest", HERE, "oldest"];
+        let macs = ids.map(|id| json!({ "machineId": id, "activatedAt": NOV_6 }));
+        let answer = json!({ "macs": macs, "freesLeft": 2, "nextFreeAt": null }).to_string();
+        let server = service(200, &answer);
+        let view = block_on(list(&Client::plain(), &server.url(), &here("k.s"))).unwrap();
+        let listed: Vec<_> = view.macs.iter().map(|m| m.machine_id.as_str()).collect();
+        assert_eq!(listed, [HERE, "newest", "oldest"]);
     }
 
     #[test]

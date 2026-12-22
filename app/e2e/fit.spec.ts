@@ -1,9 +1,10 @@
-/** Text that must be read whole: the lectures' titles and Settings' transcripts folder, at both
- *  window sizes. `expectNothingCutOff` leaves these to this file. */
+/** Text that must be read whole: the lectures' titles, Settings' transcripts folder and the
+ *  language chosen, at both window sizes. `expectNothingCutOff` leaves these to this file. */
 
 import { expect, test, type Locator } from "@playwright/test";
 
-import { openApp } from "./app";
+import { GENERAL } from "../tests/answers";
+import { expectNothingCutOff, openApp } from "./app";
 import { openSettings } from "./settings";
 
 /** The width each of `texts` needs and the width it has, for those cut short. */
@@ -25,4 +26,30 @@ test("shows the default transcripts folder in Settings whole", async ({ page }) 
   const folder = panel.getByText("~/Documents/Lectern Transcripts");
   await expect(folder).toBeVisible();
   expect(await cutShort(folder)).toEqual([]);
+});
+
+/** How much wider than its room the text of the picker's chosen line is, in pixels. The page
+ *  gives the room rounded, so less than 1 is none. */
+function overflow(picker: Locator) {
+  return picker.evaluate((select: HTMLSelectElement) => {
+    const { font, paddingLeft, paddingRight } = getComputedStyle(select);
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = font;
+    const room = select.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+    return pen.measureText(select.selectedOptions[0].label).width - room;
+  });
+}
+
+test("shows the longest language whole in Settings, and a short one at the design's width", async ({ page }) => {
+  const panel = await openSettings(page, "Lectures", {
+    general_settings: { ...GENERAL, language: "auto" },
+    choose_language: GENERAL,
+  });
+  const picker = panel.getByLabel("Spoken language");
+  await expect(picker).toHaveValue("auto");
+  expect(await overflow(picker)).toBeLessThan(1);
+  await expectNothingCutOff(page);
+  await picker.selectOption("en");
+  await expect(picker).toHaveValue("en");
+  expect((await picker.boundingBox())?.width).toBe(160);
 });

@@ -80,7 +80,7 @@ interface ListProps {
   onRemove: (computer: MacRow) => void;
 }
 
-/** One row per computer, newest first. Remove is off while none may be removed this year. */
+/** One row per computer, in Rust's order. Remove is off while none may be removed this year. */
 function ComputerList({ computers, busy, onRemove }: ListProps) {
   return (
     <ul className="computer-list">

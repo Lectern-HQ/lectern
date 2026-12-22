@@ -53,6 +53,6 @@ export function TextField({ value, onChange, size = "small", state, clearLabel, 
 }
 
 /** Moves the focus to the input inside `field`. */
-function focusInput(field: HTMLElement | null) {
+export function focusInput(field: HTMLElement | null) {
   field?.querySelector("input")?.focus();
 }
