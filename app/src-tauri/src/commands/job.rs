@@ -73,7 +73,13 @@ pub(super) fn run_lecture<R: Runtime, F: Sink>(
             _ => {}
         },
     };
-    let result = run_in_work_folder(places, &request, cancel, events);
+    let result = run_in_work_folder(&places.work, cancel, events, |events| {
+        #[cfg(test)]
+        if let Some(job) = tauri::Manager::try_state::<tests::StandIn>(app) {
+            return (job.0)(request.link, request.on_saved);
+        }
+        run_job(places, &request, cancel, events)
+    });
     if matches!(result, Err(JobFailure::KeychainDenied { .. })) {
         remember_key(app, None);
     }
@@ -89,21 +95,21 @@ fn remember_key<R: Runtime>(app: &AppHandle<R>, browser: Option<Browser>) {
     }
 }
 
-/// Runs the job in the work folder, which no other copy of the app may use meanwhile, and
+/// Runs `job` in the work `folder`, which no other copy of the app may use meanwhile, and
 /// empties the folder after it.
 fn run_in_work_folder<F: Sink>(
-    places: &Places,
-    request: &JobRequest,
+    folder: &Path,
     cancel: &Cancel,
     events: &mut Events<F>,
+    job: impl FnOnce(&mut Events<F>) -> Result<Transcript, JobFailure>,
 ) -> Result<Transcript, JobFailure> {
     // Held until the work folder is emptied below, so no other copy empties it first.
-    let _held = hold_work_folder(&places.work)?;
-    let result = run_job(places, request, cancel, events);
+    let _held = hold_work_folder(folder)?;
+    let result = job(events);
     // The transcript is saved elsewhere; nothing in the work folder is kept. After a
     // failure, the failure is what the user needs to know.
     let cleaned =
-        work::empty(&places.work).map_err(|e| format!("The work folder could not be emptied: {e}"));
+        work::empty(folder).map_err(|e| format!("The work folder could not be emptied: {e}"));
     end_job(job::settle(result, cancel, events), cleaned)
 }
 
@@ -258,8 +264,15 @@ fn run_job<F: Sink>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+
+    /// How a job ends for its link, given what to call once its transcript is saved.
+    type Job = dyn Fn(&str, &dyn Fn()) -> Result<Transcript, JobFailure> + Send + Sync;
+
+    /// Managed by a test's app, takes the place of the tools' work in each job: the job slot, the
+    /// licence, the count and the work folder are the real ones.
+    pub struct StandIn(pub Box<Job>);
 
     /// A login request for a site no browser is logged in to, from the store `inside`, reading
     /// `browser` first. No other field matters to it.

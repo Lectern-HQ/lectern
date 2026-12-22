@@ -48,7 +48,8 @@ pub struct Skipped {
 pub struct Done {
     /// Its number in the list.
     pub id: u64,
-    /// The lecture's page: its link without what can hold a private token.
+    /// The lecture's page: its link cut at the first `?`, `#` or `;` ([`Link::page`]), as the
+    /// query, the fragment and a path parameter can hold a private token.
     pub page: String,
     /// The lecture's title from the site.
     pub title: String,

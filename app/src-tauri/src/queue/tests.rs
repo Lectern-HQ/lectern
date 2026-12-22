@@ -48,7 +48,7 @@ fn transcript(dir: &TempFolder, lecture: &Lecture) -> Transcript {
 }
 
 /// Runs `queue` as `start_queue` does, each lecture with `transcribe`.
-pub fn drive(
+fn drive(
     queue: &Queue,
     whole: &Cancel,
     transcribe: impl FnMut(&Turn) -> Result<Transcript, JobFailure>,
@@ -173,6 +173,24 @@ fn removing_the_lecture_the_list_paused_on_lets_the_next_one_go_first() {
 }
 
 #[test]
+fn removing_a_lecture_as_the_list_stops_never_starts_the_next() {
+    for (names, left) in [(&["one", "two"][..], &["two"][..]), (&["one"], &[])] {
+        let dir = TempFolder::new("queue-remove-stopping");
+        let queue = list_of(&dir, names);
+        let whole = Cancel::default();
+        whole.cancel();
+        assert!(queue.begin());
+        queue.run(&whole, |_| panic!("the list was stopped"));
+        // The list still holds the job slot here.
+        queue.remove(1).unwrap();
+        assert!(!queue.end(None), "nothing goes on");
+        assert_eq!(on_disk(&dir), left);
+        let why = (!left.is_empty()).then(JobFailure::cancelled);
+        assert_eq!(view(&queue).paused_by, why);
+    }
+}
+
+#[test]
 fn stopping_one_lecture_drops_it_and_the_rest_go_on() {
     let dir = TempFolder::new("queue-stop-one");
     let queue = list_of(&dir, &["one", "two"]);
@@ -278,6 +296,21 @@ fn a_lecture_added_as_the_list_ends_has_it_go_on() {
 }
 
 #[test]
+fn only_a_lecture_added_to_an_empty_list_that_does_not_run_starts_it() {
+    let dir = TempFolder::new("queue-add-starts");
+    let queue = opened(&dir);
+    assert!(queue.add(lecture("one")).unwrap());
+    assert!(!queue.add(lecture("two")).unwrap(), "one waits already");
+    assert!(queue.begin());
+    queue.run(&Cancel::default(), |_| Err(JobFailure::DiskFull));
+    // Paused, and the window is not told yet: a start now would try the lecture again.
+    assert!(!queue.add(lecture("three")).unwrap());
+    assert!(!queue.end(None));
+    assert!(!queue.add(lecture("four")).unwrap());
+    assert_eq!(view(&queue).paused_by, Some(JobFailure::DiskFull));
+}
+
+#[test]
 fn after_a_quit_the_running_lecture_and_the_rest_are_there_and_nothing_runs() {
     let dir = TempFolder::new("queue-reopen");
     let queue = list_of(&dir, &["one", "two"]);
@@ -352,7 +385,7 @@ fn a_list_that_cannot_be_saved_says_so_and_never_loses_a_lecture() {
     // A file in the folder's place: nothing can be saved there.
     std::fs::rename(&folder, &aside).unwrap();
     std::fs::write(&folder, "x").unwrap();
-    for refused in [queue.add(lecture("three")), queue.remove(2)] {
+    for refused in [queue.add(lecture("three")).map(drop), queue.remove(2)] {
         let reason = refused.unwrap_err();
         assert!(reason.starts_with("the list of lectures could not be saved"));
         assert!(!reason.contains("SECRET"));

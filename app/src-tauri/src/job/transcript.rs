@@ -41,7 +41,8 @@ pub struct Transcript {
     /// Its id in History, when it was made, which export and Show in Finder name it by.
     pub history_id: u64,
     /// Why History may not find a new transcript after the output folder changes: its folder
-    /// could not be remembered. The files are saved either way.
+    /// could not be remembered. The files are saved either way. The list tells it with the warnings.
+    #[serde(skip)]
     pub history_error: Option<String>,
     /// What did not work after the files were saved, in words for the window: the recording
     /// could not be kept, or the work folder could not be emptied. The transcript is saved

@@ -22,9 +22,10 @@ impl Link {
         &self.0
     }
 
-    /// The link up to its path: without the query and the fragment, which can hold a token.
+    /// The link up to its first `?`, `#` or `;`: without the query, the fragment and a path
+    /// parameter such as `;jsessionid=...`, which can hold a token.
     pub fn page(&self) -> &str {
-        self.0.split(['?', '#']).next().unwrap_or_default()
+        self.0.split(['?', '#', ';']).next().unwrap_or_default()
     }
 }
 
@@ -100,11 +101,13 @@ pub mod tests {
     }
 
     #[test]
-    fn a_links_page_has_neither_its_query_nor_its_fragment() {
+    fn a_links_page_has_no_query_fragment_or_path_parameter() {
         for link in [
             "https://a.ch/1",
             "https://a.ch/1?t=S#x",
             "https://a.ch/1#t=S?",
+            "https://a.ch/1;jsessionid=S?t=S",
+            "https://a.ch/1;jsessionid=S/more",
         ] {
             let lecture = Lecture::new(link, "en".into(), true).unwrap();
             assert_eq!(lecture.link.page(), "https://a.ch/1");

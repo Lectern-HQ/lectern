@@ -80,13 +80,16 @@ export function answerQueue(first: QueueView = queueView()) {
   list.show(first);
   const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
     watch_queue: () => change({}),
-    add_to_queue: ({ link, language, teacherAllows }) =>
+    add_to_queue: ({ link, language, teacherAllows }) => {
+      const starts = !view.running && view.waiting.length === 0;
       change({
         waiting: [
           ...view.waiting,
           { id: nextId++, link: String(link), language: language as LanguageCode, teacherAllows: teacherAllows === true },
         ],
-      }),
+      });
+      return starts;
+    },
     start_queue: start,
     remove_from_queue: ({ id }) =>
       change({

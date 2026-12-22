@@ -51,7 +51,7 @@ The interface never runs programs or reads files ([decision 2](decisions/0002-to
 
 ## Several lectures, one after another
 
-The list is the one way to transcribe: a single lecture is a list of one. `queue/` keeps the lectures and transcribes them in the order they were added, each through `run_lecture` in `commands/job.rs`. The window calls `add_to_queue(link, language, teacherAllows)`, `start_queue()`, `stop_lecture(id)`, `remove_from_queue(id)` and `clear_queue()`, and draws the one state `watch_queue` sends it each time anything changes; `cancel_job()` stops the whole list.
+The list is the one way to transcribe: a single lecture is a list of one. `queue/` keeps the lectures and transcribes them in the order they were added, each through `run_lecture` in `commands/job.rs`. The window calls `add_to_queue(link, language, teacherAllows)`, which answers whether to start the list for it, `start_queue()`, `stop_lecture(id)`, `remove_from_queue(id)` and `clear_queue()`, and draws the one state `watch_queue` sends it each time anything changes; `cancel_job()` stops the whole list.
 
 - **One slot:** the list holds the one job slot from its first lecture to its last, so no model download or update runs meanwhile, the computer stays awake, and a quit asks first.
 - **Per lecture:** whether a plan covers it, the settings and the folders are read when it starts, and it is counted once its transcript is saved.

@@ -104,13 +104,15 @@ impl Queue {
         self.change(|_| ());
     }
 
-    /// Adds `lecture` at the end, once it is saved. A list that runs goes on to it.
-    pub fn add(&self, lecture: Lecture) -> Result<(), String> {
+    /// Adds `lecture` at the end, once it is saved. True if the list is to be started for it:
+    /// one that runs goes on to it, and one that waits for the user goes on only when they say so.
+    pub fn add(&self, lecture: Lecture) -> Result<bool, String> {
         self.change(|state| {
+            let starts = !state.view.running && state.view.waiting.is_empty();
             let added = state.numbered(lecture);
             let waiting = state.view.waiting.iter().cloned();
             let all = waiting.chain(std::iter::once(added)).collect();
-            state.replace(all)
+            state.replace(all).map(|()| starts)
         })
     }
 
@@ -124,7 +126,8 @@ impl Queue {
             let first = state.view.waiting.first().map(|entry| entry.id);
             state.replace(state.without(id))?;
             state.view.did_not_work.retain(|s| s.entry.id != id);
-            if first == Some(id) {
+            // Not while it runs: it stops for that reason once it ends.
+            if first == Some(id) && !state.view.running {
                 // The list paused on that lecture; the next one is tried afresh.
                 state.view.paused_by = None;
             }
@@ -194,9 +197,8 @@ impl Queue {
         self.change(|state| {
             state.idle();
             let waits = !state.view.waiting.is_empty();
-            if waits && failure.is_some() {
-                state.view.paused_by = failure;
-            }
+            let why = failure.or(state.view.paused_by.take());
+            state.view.paused_by = why.filter(|_| waits);
             state.view.running = waits && state.view.paused_by.is_none();
             state.view.running
         })

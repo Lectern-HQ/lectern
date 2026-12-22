@@ -206,7 +206,6 @@ export function transcriptOf(row: HistoryRow): Transcript {
     duration: row.duration,
     folder: "~/Documents/Lectern Transcripts",
     historyId: row.id,
-    historyError: null,
     warnings: [],
   };
 }
@@ -234,7 +233,6 @@ export const TRANSCRIPT: Transcript = {
   duration: 6300,
   folder: "~/Documents/Lectern Transcripts",
   historyId: 7,
-  historyError: null,
   warnings: [],
 };
 

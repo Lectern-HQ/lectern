@@ -92,6 +92,27 @@ describe("adding a lecture while another runs", () => {
   });
 });
 
+describe("adding a lecture just as the list pauses", () => {
+  it.each(["before", "after"])("does not try the paused lecture again when it paused %s the add", async (order) => {
+    await openRunning(1);
+    await pasteAnother();
+    allow();
+    const add = fake.handlers.get("add_to_queue")!;
+    const pause = () => list.pause({ kind: "insideLoginExpired" });
+    fake.handlers.set("add_to_queue", (args) => {
+      if (order === "before") pause();
+      const starts = add(args);
+      if (order === "after") pause();
+      return starts;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    // The page is about the problem, with no field once the add was answered.
+    await waitFor(() => expect(screen.queryByLabelText("Another lecture link")).toBeNull());
+    expect(screen.getByRole("heading", { name: "Your login has expired" })).toBeTruthy();
+    expect(calls("start_queue")).toHaveLength(1);
+  });
+});
+
 describe("the list while it runs", () => {
   it("goes on after a lecture that did not work, and says why in one line", async () => {
     await openRunning(3);

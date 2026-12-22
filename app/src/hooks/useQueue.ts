@@ -46,25 +46,22 @@ export interface Lectures {
   stopAll: () => void;
 }
 
-/** The list Rust sends, set only when it changed, with its `latest` for work that waited, and the
- *  running job that comes with it. */
+/** The list Rust sends, set only when it changed, and the running job that comes with it. */
 function useSentQueue(onRunning: () => void) {
   const [queue, setQueue] = useState(EMPTY_QUEUE);
   const [live] = useState(createLiveJob);
   const last = useRef("");
-  const latest = useRef<LectureQueue>(EMPTY_QUEUE);
   const take = ({ current, ...list }: QueueView) => {
     const text = JSON.stringify(list);
     if (text !== last.current) {
       last.current = text;
-      latest.current = list;
       setQueue(list);
       if (list.running) onRunning();
     }
     live.send(current);
   };
   useWatch(() => watchQueue(take));
-  return { queue, live, latest };
+  return { queue, live };
 }
 
 /** Runs changes to the list; `problem` says why Rust refused the last one. */
@@ -81,23 +78,20 @@ function useChanges() {
 export function useQueue(): Lectures {
   const [starting, setStarting] = useState(false);
   const { problem, change } = useChanges();
-  const { queue, live, latest } = useSentQueue(() => setStarting(false));
+  const { queue, live } = useSentQueue(() => setStarting(false));
   const once = useOnce();
   const go = () => {
     setStarting(true);
     change(startQueue().finally(() => setStarting(false)));
   };
   const add: Lectures["add"] = async (link, language, teacherAllows) => {
-    // As it is now, not as it was drawn: a login may have come in between. A list that waits for
-    // the user goes on only when they say so.
-    const { running, waiting } = latest.current;
-    const starts = running || waiting.length === 0;
-    setStarting(starts);
+    // Only so that a first lecture is not drawn as one that waits: Rust says if the list starts.
+    setStarting(queue.running || queue.waiting.length === 0);
+    let starts = false;
     try {
-      await addToQueue(link, language, teacherAllows);
-    } catch (reason) {
-      setStarting(false);
-      throw reason;
+      starts = await addToQueue(link, language, teacherAllows);
+    } finally {
+      if (!starts) setStarting(false);
     }
     if (starts) go();
   };

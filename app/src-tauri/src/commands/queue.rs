@@ -22,16 +22,17 @@ pub fn watch_queue(queue: State<'_, Queue>, on_queue: Channel<QueueView>) {
 }
 
 /// Adds the lecture at `link`, transcribed in `language`, at the end of the list, and saves
-/// it. Starts nothing; a list that runs goes on to it. Refuses, with the reason and never the
-/// link, a link or language a job would refuse, a lecture without the user's word that the
-/// teacher allows it, and one that could not be saved.
+/// it. Starts nothing itself: true if the window is to call `start_queue` for it, which it is not
+/// while the list runs or waits for the user. Refuses, with the reason and never the link, a link
+/// or language a job would refuse, a lecture without the user's word that the teacher allows it,
+/// and one that could not be saved.
 #[tauri::command(async)]
 pub fn add_to_queue(
     queue: State<'_, Queue>,
     link: String,
     language: String,
     teacher_allows: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     queue.add(Lecture::new(&link, language, teacher_allows)?)
 }
 
@@ -91,9 +92,15 @@ fn transcribe<R: Runtime>(app: &AppHandle<R>, turn: &Turn) -> Result<Transcript,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::queue::tests::{drive, opened};
-    use crate::system::process::Cancel;
+    use crate::commands::job::tests::StandIn;
+    use crate::history::tests::saved;
+    use crate::licence::key::tests::FROM_SERVICE_SEMESTER;
+    use crate::licence::renewal::Renewals;
+    use crate::links::{Links, tests::arrive_for_tests};
+    use crate::queue::tests::opened;
     use crate::testing::TempFolder;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tauri::async_runtime::block_on;
 
     /// A usable link no job here ever opens.
@@ -109,10 +116,10 @@ mod tests {
 
     /// The last state sent on the returned channel.
     fn last_sent() -> (
-        std::sync::Arc<parking_lot::Mutex<serde_json::Value>>,
+        Arc<parking_lot::Mutex<serde_json::Value>>,
         Channel<QueueView>,
     ) {
-        let last = std::sync::Arc::new(parking_lot::Mutex::new(serde_json::Value::Null));
+        let last = Arc::new(parking_lot::Mutex::new(serde_json::Value::Null));
         let sink = last.clone();
         let channel = Channel::new(move |body| {
             if let tauri::ipc::InvokeResponseBody::Json(json) = body {
@@ -121,6 +128,117 @@ mod tests {
             Ok(())
         });
         (last, channel)
+    }
+
+    /// Runs `start_queue` on this thread until it ends.
+    fn start(app: &tauri::App<tauri::test::MockRuntime>) {
+        block_on(start_queue(app.handle().clone()));
+    }
+
+    /// Adds the lecture `name` to the list.
+    fn add(queue: &Queue, name: &str) {
+        let link = format!("https://no-such-site.invalid/{name}?token=SECRET");
+        let lecture = Lecture::new(&link, "en".into(), true).unwrap();
+        queue.add(lecture).unwrap();
+    }
+
+    /// How many free lectures are left in `app`, as the window is told.
+    fn free_left(app: &tauri::App<tauri::test::MockRuntime>) -> serde_json::Value {
+        let handle = app.handle();
+        let shown = licence::view(handle, &Renewals::default(), licence::now(handle));
+        serde_json::to_value(shown).unwrap()["freeLeft"].clone()
+    }
+
+    #[test]
+    fn one_start_does_the_whole_list_in_one_slot_until_nothing_covers_the_next_lecture() {
+        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
+        let dir = TempFolder::new("queue-start");
+        let app = app(&dir);
+        let queue = app.state::<Queue>();
+        let (last, channel) = last_sent();
+        watch_queue(queue.clone(), channel);
+        let made = saved(&dir, 1, "Algebra");
+        app.manage(StandIn(Box::new(move |_, on_saved| {
+            on_saved();
+            Ok(made.clone())
+        })));
+        add(&queue, "one");
+        add(&queue, "two");
+        // The key a link opened is asked about each time the job slot is freed, which is before
+        // the list ends: two more lectures are added then.
+        let (late, freed) = (queue.inner().clone(), Arc::new(AtomicUsize::new(0)));
+        let times = freed.clone();
+        let asked = Channel::new(move |_| {
+            if times.fetch_add(1, Ordering::Relaxed) == 0 {
+                add(&late, "three");
+                add(&late, "four");
+            }
+            Ok(())
+        });
+        app.manage(Links::default());
+        let key = format!("lectern://activate?key={FROM_SERVICE_SEMESTER}");
+        arrive_for_tests(app.handle(), &key.parse().unwrap());
+        app.state::<Links>().watch(asked, true);
+        start(&app);
+        let ended = last.lock().clone();
+        let done = ended["done"].as_array().unwrap();
+        let pages: Vec<&str> = done.iter().map(|d| d["page"].as_str().unwrap()).collect();
+        let page = |name: &str| format!("https://no-such-site.invalid/{name}");
+        assert_eq!(pages, ["one", "two", "three"].map(page));
+        assert_eq!(free_left(&app), 0, "each is counted once");
+        assert_eq!(
+            ended["pausedBy"]["kind"], "noPlan",
+            "nor is the fourth free"
+        );
+        assert_eq!(ended["waiting"].as_array().unwrap().len(), 1);
+        assert_eq!(ended["running"], false);
+        let slots = freed.load(Ordering::Relaxed);
+        assert_eq!(slots, 2, "one slot for the first two, one for those added");
+    }
+
+    #[test]
+    fn a_count_that_failed_as_the_transcript_was_saved_is_made_up_for_once() {
+        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
+        let dir = TempFolder::new("queue-count");
+        let app = app(&dir);
+        let queue = app.state::<Queue>();
+        let (last, channel) = last_sent();
+        watch_queue(queue.clone(), channel);
+        let made = saved(&dir, 1, "Algebra");
+        app.manage(StandIn(Box::new(move |_, on_saved| {
+            crate::settings::tests::while_saves_fail(on_saved);
+            Ok(made.clone())
+        })));
+        add(&queue, "one");
+        assert_eq!(free_left(&app), 3);
+        start(&app);
+        assert_eq!(free_left(&app), 2);
+        assert_eq!(last.lock()["done"][0]["warnings"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_stopped_lecture_says_its_files_are_deleted_once_the_work_folder_is_emptied() {
+        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
+        let dir = TempFolder::new("queue-stopped");
+        let app = app(&dir);
+        let queue = app.state::<Queue>();
+        let (last, channel) = last_sent();
+        watch_queue(queue.clone(), channel);
+        let recording = Places::of(app.handle()).unwrap().work.join("media.mp4");
+        let (list, left) = (queue.inner().clone(), recording.clone());
+        app.manage(StandIn(Box::new(move |_, _| {
+            std::fs::write(&recording, "x").unwrap();
+            list.stop(1);
+            Err(JobFailure::other("yt-dlp stopped"))
+        })));
+        add(&queue, "one");
+        start(&app);
+        assert_eq!(
+            last.lock()["didNotWork"][0]["failure"],
+            serde_json::json!({"kind": "cancelled", "filesDeleted": true})
+        );
+        assert!(!left.exists());
+        assert_eq!(free_left(&app), 3, "a stopped lecture is not counted");
     }
 
     #[test]
@@ -132,10 +250,7 @@ mod tests {
         let (last, channel) = last_sent();
         watch_queue(queue.clone(), channel);
         add_to_queue(queue.clone(), LINK.into(), "en".into(), true).unwrap();
-        // On this thread, whose settings file the test app reads.
-        drive(&queue, &Cancel::default(), |turn| {
-            transcribe(app.handle(), turn)
-        });
+        start(&app);
         let sent = last.lock().clone();
         assert_eq!(sent["pausedBy"]["kind"], "noPlan");
         assert_eq!(sent["waiting"][0]["link"], LINK);
@@ -148,25 +263,20 @@ mod tests {
     }
 
     #[test]
-    fn a_lecture_runs_as_a_single_job_does_with_its_job_shown_in_the_list() {
+    fn a_lecture_waits_while_another_copy_of_the_app_uses_the_work_folder() {
         let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
-        let dir = TempFolder::new("queue-one-path");
+        let dir = TempFolder::new("queue-held");
         let app = app(&dir);
         let queue = app.state::<Queue>();
+        let (last, channel) = last_sent();
+        watch_queue(queue.clone(), channel);
         add_to_queue(queue.clone(), LINK.into(), "en".into(), true).unwrap();
-        // Another copy of the app holds the work folder, so the job ends before it reads a
-        // browser or runs a tool.
+        // So the job ends before it reads a browser or runs a tool.
         let work = Places::of(app.handle()).unwrap().work;
         let _held = crate::system::work_lock::try_hold(&work).unwrap().unwrap();
-        let mut ended = None;
-        drive(&queue, &Cancel::default(), |turn| {
-            let result = transcribe(app.handle(), turn);
-            ended = result.as_ref().err().cloned();
-            result
-        });
-        let Some(JobFailure::Other { detail, .. }) = ended else {
-            panic!("the job was refused");
-        };
+        start(&app);
+        let sent = last.lock().clone();
+        let detail = sent["pausedBy"]["detail"].as_str().unwrap();
         assert!(detail.starts_with("another copy of Lectern"), "{detail}");
         let site = crate::settings::last_site(app.handle());
         assert_eq!(site.as_deref(), Some("no-such-site.invalid"));
@@ -191,11 +301,6 @@ mod tests {
         assert_eq!(last.lock()["waiting"], serde_json::json!([]));
     }
 
-    /// Runs `start_queue` on this thread until it ends.
-    fn start(app: &tauri::App<tauri::test::MockRuntime>) {
-        block_on(start_queue(app.handle().clone()));
-    }
-
     #[test]
     fn a_list_that_cannot_start_as_another_job_runs_says_so_and_can_go_on_after() {
         let dir = TempFolder::new("queue-slot");
@@ -215,26 +320,6 @@ mod tests {
         start(&app);
         assert_eq!(last.lock()["running"], false, "an empty list ends at once");
         assert!(jobs.begin().is_ok(), "the slot is free again");
-    }
-
-    #[test]
-    fn the_list_holds_the_job_slot_from_its_first_lecture_to_its_last() {
-        let dir = TempFolder::new("queue-holds");
-        let app = app(&dir);
-        let (jobs, queue) = (app.state::<Jobs>(), app.state::<Queue>());
-        let (list, handle) = (queue.inner().clone(), app.handle().clone());
-        for name in ["one", "two"] {
-            add_to_queue(queue.clone(), format!("{LINK}{name}"), "en".into(), true).unwrap();
-        }
-        let tries = block_on(exclusive(app.handle(), &jobs, move |_, cancel| {
-            let mut tries = Vec::new();
-            drive(&list, &cancel, |_| {
-                tries.push(handle.state::<Jobs>().begin().is_err());
-                Err(JobFailure::UnsupportedSite)
-            });
-            Ok(tries)
-        }));
-        assert_eq!(tries.unwrap(), [true, true]);
     }
 
     #[test]

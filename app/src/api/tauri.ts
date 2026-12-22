@@ -163,8 +163,6 @@ export interface Transcript {
   folder: string;
   /** Its id in the list of lectures, when it was made, which export and Show in Finder name it by. */
   historyId: number;
-  /** Why the home page may not list a new transcript after the output folder changes, or null. Its files are saved either way. */
-  historyError: string | null;
   /** What did not work after the files were saved, such as keeping the recording. The transcript is saved either way. */
   warnings: string[];
 }
@@ -388,11 +386,11 @@ export function watchQueue(onQueue: (queue: QueueView) => void): Promise<void> {
   return invokeStreaming<void, QueueView>("watch_queue", {}, "onQueue", onQueue);
 }
 
-/** Adds a lecture at the end of the list and saves it. Starts nothing, but a list that runs goes
- *  on to it. Wait for each add before the next one: the order they arrive in is the order they
- *  run in. Rejects with the reason: an unusable link, no permission from the teacher, or a
- *  list that could not be saved. */
-export function addToQueue(link: string, language: LanguageCode, teacherAllows: boolean): Promise<void> {
+/** Adds a lecture at the end of the list and saves it. Starts nothing: resolves to whether to call
+ *  `startQueue` for it, which is not while the list runs or waits for the user. Wait for each add
+ *  before the next one: the order they arrive in is the order they run in. Rejects with the
+ *  reason: an unusable link, no permission from the teacher, or a list that could not be saved. */
+export function addToQueue(link: string, language: LanguageCode, teacherAllows: boolean): Promise<boolean> {
   return invoke("add_to_queue", { link, language, teacherAllows });
 }
 
