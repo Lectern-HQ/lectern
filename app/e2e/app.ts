@@ -15,7 +15,7 @@ export const WINDOW = { width: 960, height: 640 };
 /** The smallest the window can be made. */
 export const SMALLEST = { width: 720, height: 520 };
 
-/** The browser chosen on the first run, the only one installed. */
+/** `browsers`: Dia chosen, Safari installed too. */
 export const DIA_CHOSEN = {
   chosen: "dia",
   browsers: [

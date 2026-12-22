@@ -114,7 +114,7 @@ pub async fn choose_browser<R: Runtime>(
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserChoice {
-    /// The id of the browser the user chose, or none on the first run.
+    /// The id of the browser the user chose, or none when none was ever chosen.
     chosen: Option<String>,
     /// The installed browsers and the best guess.
     #[serde(flatten)]
