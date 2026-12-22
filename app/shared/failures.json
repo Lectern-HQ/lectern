@@ -171,7 +171,7 @@
   {
     "kind": "processorTooOld",
     "title": "This computer cannot transcribe",
-    "body": "Its processor is too old to run the speech model. You can still read the transcripts you have.",
+    "body": "Its processor is too old to run the speech model.",
     "step": "Processor too old",
     "error": true,
     "buttons": [

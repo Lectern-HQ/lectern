@@ -197,6 +197,8 @@ export interface ModelStatus {
   totalBytes: number;
   /** Free space on the disk that holds the models, or null when the system does not say. */
   freeBytes: number | null;
+  /** Why missing models are not downloaded on this computer, which could not run them, or null. */
+  refusal: JobFailure | null;
 }
 
 /** How far a download is (the speech models or an update), in bytes. */

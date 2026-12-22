@@ -2,7 +2,17 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { GENERAL, MODELS_BEGUN, MODELS_INSTALLED, MODELS_NEW, NOT_A_LINK, USABLE_LINK } from "./answers";
+import {
+  GENERAL,
+  MODELS_BEGUN,
+  MODELS_INSTALLED,
+  MODELS_MISSING,
+  MODELS_NEW,
+  NOT_A_LINK,
+  OLD_PROCESSOR,
+  onOldProcessor,
+  USABLE_LINK,
+} from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
 import { allow, pasteLink, pressTranscribe } from "./navigate";
 
@@ -87,6 +97,42 @@ describe("the first run", () => {
     cleanup();
     fake.handlers.set("model_status", () => MODELS_INSTALLED);
     fake.handlers.set("browser_login", () => Promise.reject(new Error("disk")));
+    render(<App />);
+    expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
+  });
+});
+
+describe("a computer that cannot transcribe", () => {
+  /** Checks that the window says so at once, and offers nothing. */
+  async function expectRefused() {
+    const alert = await screen.findByRole("alert");
+    expect(screen.getByRole("heading", { name: OLD_PROCESSOR.title })).toBeTruthy();
+    expect(alert.textContent).toBe(OLD_PROCESSOR.title + OLD_PROCESSOR.body);
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  }
+
+  it.each([
+    ["someone new", MODELS_NEW],
+    ["someone whose download was interrupted", MODELS_BEGUN],
+    ["someone whose model is gone", MODELS_MISSING],
+  ])("says so to %s and starts no download", async (_, status) => {
+    fake.handlers.set("model_status", () => onOldProcessor(status));
+    render(<App />);
+    await expectRefused();
+    expect(calls("install_models")).toEqual([]);
+  });
+
+  it("offers no other try when Rust refuses the download itself", async () => {
+    render(<App />);
+    const go = await screen.findByRole("button", { name: "Continue" });
+    fake.handlers.set("model_status", () => Promise.reject(new Error("disk")));
+    fake.handlers.set("install_models", () => Promise.reject({ kind: "processorTooOld" }));
+    fireEvent.click(go);
+    await expectRefused();
+  });
+
+  it("still opens the home page when the model is there", async () => {
+    fake.handlers.set("model_status", () => onOldProcessor(MODELS_INSTALLED));
     render(<App />);
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });

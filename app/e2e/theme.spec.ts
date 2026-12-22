@@ -3,7 +3,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { LINK, MODELS_BEGUN, MODELS_NEW, NOT_A_LINK, WILL_LOG_IN } from "../tests/answers";
+import { LINK, MODELS_BEGUN, MODELS_NEW, NOT_A_LINK, onOldProcessor, WILL_LOG_IN } from "../tests/answers";
 import { answer, askToTranscribe, expectNothingCutOff, openApp, openPage, sendState, startTranscribing, transcribe } from "./app";
 
 /** The least contrast for text (WCAG AA for text under 18.66px bold or 24px). */
@@ -92,7 +92,11 @@ for (const scheme of ["light", "dark"] as const) {
       });
     }
 
-    for (const [name, model_status] of [["welcome", MODELS_NEW], ["paused download", MODELS_BEGUN]] as const) {
+    for (const [name, model_status] of [
+      ["welcome", MODELS_NEW],
+      ["paused download", MODELS_BEGUN],
+      ["refused download", onOldProcessor(MODELS_NEW)],
+    ] as const) {
       test(`draws the ${name} with readable text`, async ({ page }) => {
         await openApp(page, { model_status });
         await expect(page.getByRole("heading")).toBeVisible();

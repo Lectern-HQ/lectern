@@ -45,6 +45,7 @@ export const MODELS_INSTALLED: ModelStatus = {
   partBytes: 0,
   totalBytes: 1_624_000_000,
   freeBytes: null,
+  refusal: null,
 };
 
 /** `model_status` when the speech models are gone from a computer Lectern was used on, with
@@ -56,6 +57,7 @@ export const MODELS_MISSING: ModelStatus = {
   partBytes: 0,
   totalBytes: 1_625_000_000,
   freeBytes: 50_000_000_000,
+  refusal: null,
 };
 
 /** `model_status` for someone who never used Lectern: the first run. */
@@ -63,6 +65,17 @@ export const MODELS_NEW: ModelStatus = { ...MODELS_MISSING, welcome: true };
 
 /** `model_status` after a download that stopped at 640 MB. */
 export const MODELS_BEGUN: ModelStatus = { ...MODELS_MISSING, downloadBytes: 985_000_000, partBytes: 640_000_000 };
+
+/** `status`, asked on a computer whose processor cannot run the speech model. */
+export function onOldProcessor(status: ModelStatus): ModelStatus {
+  return { ...status, refusal: { kind: "processorTooOld" } };
+}
+
+/** What Lectern says on that computer, as a job does. */
+export const OLD_PROCESSOR = {
+  title: "This computer cannot transcribe",
+  body: "Its processor is too old to run the speech model.",
+};
 
 /** Where Windows saves transcripts, shown whole as Rust sends it there. */
 export const WINDOWS_FOLDER = "C:\\Users\\Camille Dupont-Rousseau\\Documents\\Lectern Transcripts";

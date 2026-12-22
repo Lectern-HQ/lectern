@@ -21,6 +21,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - When a copy of a transcript cannot be saved, Lectern says if the disk is full, and says that one of its files was moved or deleted before asking where to save.
 - You log in to your lecture site once in a window inside Lectern, on Mac and Windows. Lectern no longer looks at your browser, unless you turn on "Use a browser's login instead" in Settings.
 - The first run is two screens: a welcome, then the speech model's download, which starts with Continue and opens the home page when it is done. It no longer asks for a browser nor explains what macOS will ask.
+- A computer whose processor is too old to transcribe is told so when Lectern opens, before the speech model's download (about 1.6 GB) instead of after it.
 - When the speech model's download was interrupted, Lectern opens on it paused, with how much is there. After a damaged download it no longer says that it goes on where it stopped.
 - After your browser's login expired, logging in inside Lectern now works at once.
 - When your licence key cannot be removed, Settings says why. Before, nothing happened.
