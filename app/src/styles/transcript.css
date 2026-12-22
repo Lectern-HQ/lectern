@@ -1,15 +1,30 @@
 /* The transcript page. */
 
-.transcript { display: flex; flex-direction: column; gap: 10px; }
-.transcript-head { display: flex; flex-direction: column; gap: 6px; }
-.chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.transcript-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.transcript-search { width: 240px; }
-.transcript-search:has(.search-count) { width: 340px; }
-.search-count { white-space: nowrap; font-size: var(--fs-note); color: var(--text2); }
-.tr { display: grid; grid-template-columns: 76px 1fr; gap: 20px; padding: 10px 0; }
-.ts { padding-top: 5px; font-size: var(--fs-note); color: var(--text2); }
-.tr p { margin: 0; font-size: var(--fs-reading); line-height: 1.65; text-wrap: pretty; }
-.brk { padding: 12px 0; font-size: var(--fs-note); color: var(--text2); }
+/* The header stays while the text scrolls: the search moves the page from match to match, and
+   its field must not leave with the top. */
+.app:has(> .main-reading) > .head { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+.head-actions:has(> .transcript-search) { flex: 1; min-width: 0; justify-content: flex-end; }
+.search-open { font-weight: 500; }
+.copy-all { min-width: 92px; }
+
+/* As wide whatever it says, so the text being typed never moves. */
+.transcript-search { flex: 0 1 338px; min-width: 0; }
+.transcript-search > .field { gap: 2px; }
+.transcript-search input { margin-left: 8px; }
+.search-count { padding: 0 6px; white-space: nowrap; font-size: var(--fs-note); color: var(--text2); }
+
+.transcript-about { margin: 6px 0 0; color: var(--text2); text-wrap: pretty; }
+.passages { display: flex; flex-direction: column; gap: 20px; margin-top: 28px; }
+.tr { display: flex; gap: 20px; }
+.ts { flex: none; width: 56px; padding-top: 4px; font-size: var(--fs-note); font-variant-numeric: tabular-nums; color: var(--text2); }
+.tr p { min-width: 0; margin: 0; font-size: var(--fs-reading); line-height: 1.65; text-wrap: pretty; overflow-wrap: break-word; }
+.brk { display: flex; align-items: center; gap: 14px; margin: 6px 0; font-size: var(--fs-note); color: var(--text2); }
+.brk::before, .brk::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.no-speech { margin: 0; color: var(--text2); }
 mark.hit { padding: 2px 0; border-radius: 3px; background: var(--hl); color: inherit; }
 mark.hit.cur { outline: 2px solid var(--text); }
+
+@media (max-width: 800px) {
+  /* Room for the way back and a count in the thousands. */
+  .transcript-search .ib { width: 28px; }
+}

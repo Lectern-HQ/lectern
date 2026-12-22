@@ -197,7 +197,7 @@ impl JobFailure {
 }
 
 /// Whether a file error means the disk is full.
-fn is_disk_full(error: &std::io::Error) -> bool {
+pub fn is_disk_full(error: &std::io::Error) -> bool {
     error.kind() == std::io::ErrorKind::StorageFull || process::says_disk_full(&error.to_string())
 }
 
