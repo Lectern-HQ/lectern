@@ -2,8 +2,11 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { NO_PLAN, plan, TOO_MANY_MACS } from "../tests/answers";
-import { answer, expectCall, expectNothingCutOff, goBack, openApp, openPage, refuse } from "./app";
+import { ACTIVATION_OFFLINE, NO_PLAN, NOT_VALID, plan, TOO_MANY_MACS } from "../tests/answers";
+import { answer, expectCall, expectNothingCutOff, goBack, hold, openApp, openPage, refuse } from "./app";
+
+/** How much of the window's height a title bar can take from the page. */
+const TITLE_BAR = 32;
 
 /** Opens the Plans page from Settings; returns the key field. */
 async function openPlans(page: Page) {
@@ -38,4 +41,37 @@ test("keeps a refused key in the field, and shows the plan in Settings once one 
   await expect(page.getByText("Bought with sam@example.com")).toBeInViewport();
   await goBack(page);
   await expect(page.getByLabel("Lecture link")).toBeVisible();
+});
+
+for (const [what, refusal] of [
+  ["is not valid", NOT_VALID],
+  ["is active on 3 computers already", TOO_MANY_MACS],
+  ["cannot be activated offline", ACTIVATION_OFFLINE],
+]) {
+  test(`shows the whole reason when a key ${what}, with the field ready for another`, async ({ page }) => {
+    const { width, height } = page.viewportSize()!;
+    await page.setViewportSize({ width, height: height - TITLE_BAR });
+    const field = await openPlans(page);
+    await refuse(page, "activate_licence", refusal);
+    await field.fill("bad.key");
+    await page.getByRole("button", { name: "Activate" }).press("Enter");
+    const message = page.getByRole("alert");
+    await expect(message).toContainText(refusal);
+    await expect(message).toBeInViewport({ ratio: 1 });
+    await expect(field).toBeInViewport({ ratio: 1 });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleDescription(await message.innerText());
+  });
+}
+
+test("shows the whole line while a key is checked, and when there is none to check", async ({ page }) => {
+  const field = await openPlans(page);
+  await field.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Paste your key first.");
+  await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await hold(page, "activate_licence");
+  await field.fill("good.key");
+  await field.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Checking your key…");
+  await expect(page.getByRole("status")).toBeInViewport({ ratio: 1 });
 });

@@ -1,9 +1,9 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { refusalLine } from "../job/licence";
 import { Button } from "./Button";
 import { Loading } from "./Loading";
-import { TextField } from "./TextField";
+import { focusInput, TextField } from "./TextField";
 
 /** Props of {@link KeyEntry}. */
 interface Props {
@@ -14,39 +14,51 @@ interface Props {
 }
 
 /** A licence key field with Activate. While Rust checks, a short line says so; a refused key
- *  stays in the field with what to do next. */
+ *  stays in the field, which takes the focus, with what to do next. The line under the field
+ *  scrolls into view, since the window's edge may hide it. */
 export function KeyEntry({ label, onActivate }: Props) {
   const [text, setText] = useState("");
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
   const id = useId();
+  useEffect(() => {
+    // jsdom has no scrollIntoView.
+    if (checking || problem) form.current?.scrollIntoView?.({ block: "nearest" });
+  }, [checking, problem]);
+  const refuse = (words: string) => {
+    setProblem(words);
+    focusInput(form.current);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!text.trim()) {
-      setProblem("Paste your key first.");
-      form.current?.querySelector("input")?.focus();
-      return;
-    }
+    if (!text.trim()) return refuse("Paste your key first.");
     setChecking(true);
     setProblem(undefined);
     void onActivate(text).then((refused) => {
       setChecking(false);
-      setProblem(refused && refusalLine(refused));
+      if (refused !== undefined) refuse(refusalLine(refused));
     });
   };
   return (
     <form className="key-entry" onSubmit={submit} ref={form}>
       <label htmlFor={id}>{label}</label>
       <div className="key-row">
-        <TextField id={id} className="key-field" value={text} onChange={setText} state={problem ? "bad" : undefined} />
+        <TextField
+          id={id}
+          className="key-field"
+          value={text}
+          onChange={setText}
+          state={problem ? "bad" : undefined}
+          aria-describedby={problem && `${id}-error`}
+        />
         <Button type="submit" disabled={checking}>
           Activate
         </Button>
       </div>
       {checking && <Loading>Checking your key…</Loading>}
       {problem && (
-        <p className="problem" role="alert">
+        <p className="problem" id={`${id}-error`} role="alert">
           {problem}
         </p>
       )}

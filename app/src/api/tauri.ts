@@ -570,7 +570,7 @@ export interface MacRow {
 
 /** The Macs the saved key is active on (`MacsView` in `licence/macs.rs`). */
 export interface MacsView {
-  /** The Macs, newest first. */
+  /** This Mac, then the others, newest first. */
   macs: MacRow[];
   /** How many Macs one key works on. */
   macsPerKey: number;
