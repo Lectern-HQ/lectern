@@ -14,6 +14,8 @@ interface Props {
   strong?: ReactNode;
   /** The explanation. */
   children?: ReactNode;
+  /** The bold line under the explanation: what to choose next. */
+  advice?: ReactNode;
   /** Its `Button`s, the main one first. */
   actions?: ReactNode;
   /** Whether it is a problem, which screen readers say at once. */
@@ -22,13 +24,14 @@ interface Props {
 
 /** The top of the home page while it is about one lecture: its link, the title, what goes on or
  *  went wrong, and what to do. */
-export function StatusTop({ link, title, share, strong, children, actions, alert }: Props) {
+export function StatusTop({ link, title, share, strong, children, advice, actions, alert }: Props) {
   return (
     <section className="status-top" role={alert ? "alert" : undefined}>
       {link && <p className="status-link">{link}</p>}
       {share === undefined ? <h1 className="page-title">{title}</h1> : <HighlightTitle title={title} share={share} />}
       {strong && <p className="status-strong">{strong}</p>}
       {children && <p>{children}</p>}
+      {advice && <p className="status-strong">{advice}</p>}
       {actions && <div className="actions">{actions}</div>}
     </section>
   );

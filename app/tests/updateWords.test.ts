@@ -26,9 +26,7 @@ describe("a failed update install (#340)", () => {
 
   it("says a copy that cannot check updates cannot update itself, with the download and no Retry", () => {
     const view = updateView(failedWith("cannotVerify"), "0.5.0");
-    expect(view.body).toContain("This copy of Lectern cannot update itself.");
-    expect(view.body).toContain("download the latest version from lecternstudy.com");
-    expect(view.body).not.toContain("internet");
+    expect(view.body).toBe("This copy of Lectern cannot update itself. Lectern keeps working with the version you have.");
     expect(view.action).toBeUndefined();
     expect(view.download).toBe(true);
   });

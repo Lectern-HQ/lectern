@@ -207,7 +207,6 @@ mod tests {
         let logins = block_on(site_logins(handle.clone())).unwrap();
         assert_eq!(logins.site.as_deref(), Some("no-such-site.invalid"));
         assert!(logins.logged_in.is_empty());
-        block_on(super::super::in_app_login::login_before(handle.clone())).unwrap();
         block_on(use_browser_login(handle.clone(), false)).unwrap();
         assert_eq!(browsers_touched(), before);
 

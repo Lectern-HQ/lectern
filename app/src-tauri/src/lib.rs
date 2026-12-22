@@ -94,7 +94,6 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::history::delete_history,
         commands::in_app_login::log_in_inside,
         commands::in_app_login::sign_out_inside,
-        commands::in_app_login::login_before,
         commands::models::model_status,
         commands::models::install_models,
         commands::quit::watch_quit,

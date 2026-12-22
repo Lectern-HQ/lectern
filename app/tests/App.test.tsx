@@ -6,7 +6,7 @@ import type { JobView } from "../src/job/view";
 import { LINK, MODELS_INSTALLED, USABLE_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 import { doneView, viewAt } from "./jobViews";
-import { goHome } from "./navigate";
+import { allow, goHome, pasteLink, pressTranscribe } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -46,10 +46,10 @@ function send(view: JobView) {
 
 async function startTranscribing() {
   render(<App />);
-  fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
-  fireEvent.change(screen.getByLabelText("Transcript language"), { target: { value: "fr" } });
-  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-  fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+  await pasteLink();
+  fireEvent.change(screen.getByLabelText("Spoken language"), { target: { value: "fr" } });
+  allow();
+  pressTranscribe();
   await screen.findByRole("heading", { name: "Transcribing your lecture" });
 }
 
@@ -156,57 +156,6 @@ describe("transcribing a lecture", () => {
     loggedIn = true;
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
     expect(invoke).toHaveBeenCalledWith("start_job", expect.objectContaining({ link: LINK, language: "fr" }));
-  });
-
-  it("logs in inside the app from the login line, then says so with Sign out", async () => {
-    let signedIn = false;
-    fake.handlers.set("check_link", () => ({ ...USABLE_LINK, inside: signedIn ? "signedIn" : "offer" }));
-    fake.handlers.set("log_in_inside", () => (signedIn = true));
-    fake.handlers.set("sign_out_inside", () => {
-      signedIn = false;
-    });
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
-    expect(await screen.findByText("Log in to mediaserver.unige.ch inside Lectern")).toBeTruthy();
-    expect(screen.queryByText(/Using your Dia login/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" }));
-    expect(await screen.findByText("Signed in to mediaserver.unige.ch in Lectern")).toBeTruthy();
-    expect(invoke).toHaveBeenCalledWith("log_in_inside", { link: LINK });
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByText("Log in to mediaserver.unige.ch inside Lectern")).toBeTruthy();
-    expect(invoke).toHaveBeenCalledWith("sign_out_inside");
-  });
-
-  it("Transcribe opens the login window first and starts the job once logged in", async () => {
-    let loggedIn = false;
-    fake.handlers.set("check_link", () => ({ ...USABLE_LINK, inside: "offer" }));
-    fake.handlers.set("log_in_inside", () => loggedIn);
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
-    await screen.findByText("Log in to mediaserver.unige.ch inside Lectern");
-    const transcribe = async () => {
-      fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-      await act(async () => fireEvent.click(screen.getByRole("button", { name: "It is allowed" })));
-    };
-    await transcribe();
-    expect(invoke).toHaveBeenCalledWith("log_in_inside", { link: LINK });
-    expect(invoke).not.toHaveBeenCalledWith("start_job", expect.anything());
-    loggedIn = true;
-    await screen.findByText("Log in to mediaserver.unige.ch inside Lectern");
-    await transcribe();
-    await screen.findByRole("heading", { name: "Transcribing your lecture" });
-  });
-
-  it("keeps the offer when the login window cannot open", async () => {
-    fake.handlers.set("check_link", () => ({ ...USABLE_LINK, inside: "offer" }));
-    fake.handlers.set("log_in_inside", () => {
-      throw new Error("the app's window is closed");
-    });
-    render(<App />);
-    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
-    await screen.findByText("Log in to mediaserver.unige.ch inside Lectern");
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
-    expect(await screen.findByText("Log in to mediaserver.unige.ch inside Lectern")).toBeTruthy();
   });
 
   it("keeps the failure when the login window cannot open", async () => {

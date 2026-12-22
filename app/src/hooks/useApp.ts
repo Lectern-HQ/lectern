@@ -1,4 +1,5 @@
 import { useBrowsers } from "./useBrowsers";
+import { useDraft } from "./useDraft";
 import { useFirstRun } from "./useFirstRun";
 import { useGeneralSettings } from "./useGeneralSettings";
 import { useJob } from "./useJob";
@@ -26,6 +27,7 @@ export function useApp() {
   const updates = useUpdate();
   const licence = useLicence();
   const views = useView();
+  const draft = useDraft();
   const link = useLicenceLink(licence, views.home);
   const firstRun = useFirstRun(choice);
   const quitting = useQuitWhileWorking(jobs.state, models.setup);
@@ -38,5 +40,5 @@ export function useApp() {
     void models.check();
     licence.refresh();
   };
-  return { stage, jobs, models, choice, choose, settings, updates, licence, views, link, firstRun, quitting, leaveJob };
+  return { stage, jobs, models, choice, choose, settings, updates, licence, views, draft, link, firstRun, quitting, leaveJob };
 }

@@ -68,6 +68,9 @@ export const PLANS: readonly PlanInfo[] = shared.plans.map((plan) => ({
 /** Where buyers write about a payment or a key. */
 export const SUPPORT_EMAIL: string = shared.support;
 
+/** How many computers one key works on. */
+export const COMPUTERS_PER_KEY: number = shared.licence.macsPerKey;
+
 /** What the prices include, as the website says it. */
 export const VAT_NOTE: string = shared.vatNote;
 

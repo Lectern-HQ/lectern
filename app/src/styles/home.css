@@ -1,10 +1,28 @@
-/* The home page: the link form, and the notices above it. */
+/* The home page: the notice, the link form and the steps before a job. */
 
-.transcribe { display: flex; flex-direction: column; gap: 14px; }
-.link-group { display: flex; flex-direction: column; gap: 8px; }
-.link-how { margin: 0; }
-.link-status { margin: 0; align-items: flex-start; }
-.link-status > .ic { margin-top: 3px; }
-.hero-row { display: flex; align-items: center; gap: 12px; }
-.login-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.login-row .login-line { flex: 1; }
+.home-notice > .notice { margin-bottom: 28px; }
+
+/* The link and what is said about it */
+.link-field { margin-top: 16px; }
+.link-status { margin-top: 14px; }
+.link-status p { margin: 0; }
+.link-status .link-good { display: flex; align-items: flex-start; gap: 8px; }
+.link-good > .ic { margin-top: 2px; }
+.link-sign-out { font-weight: 600; }
+
+/* What the job needs once the link is fine */
+.teacher { margin-top: 18px; }
+.go { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.go-language { display: flex; align-items: center; gap: 12px; }
+.go-free { display: flex; gap: 8px; margin: 12px 0 0; color: var(--text2); font-size: var(--fs-note); }
+
+/* A step before the job */
+.step-other { margin: 14px 0 0; font-size: var(--fs-note); }
+.step-other .lnk { color: var(--text2); }
+.step-problem { margin-top: 14px; }
+
+/* Before the first transcript */
+.first-steps { display: flex; flex-direction: column; gap: 12px; margin: 32px 0 0; padding: 0; list-style: none; counter-reset: step; font-size: var(--fs-field); }
+.first-steps > li { display: flex; gap: 14px; counter-increment: step; }
+.first-steps > li::before { content: counter(step); width: 16px; color: var(--text2); font-weight: 600; }
+.first-note { margin: 32px 0 0; color: var(--text2); }

@@ -13,7 +13,7 @@ test("changes the browser through Rust and still shows it after going back and f
   await panel.getByRole("radio", { name: /^Safari/ }).check();
   await expectCall(page, "choose_browser", { id: "safari" });
   await goBack(page);
-  await expect(page.getByText("Using your Safari login")).toBeVisible();
+  await expect(page.getByLabel("Lecture link")).toBeVisible();
   await openPage(page, "Settings");
   await page.getByRole("tab", { name: "Browser" }).click();
   await expect(page.getByRole("radio", { name: /^Safari/ })).toBeChecked();

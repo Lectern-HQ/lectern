@@ -6,7 +6,7 @@
 import type { LicenceNotice, LicenceView, LinkKey, MacRow, MacsView, PlanView } from "../api/tauri";
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
-import { planName, SUPPORT_EMAIL } from "./plans";
+import { COMPUTERS_PER_KEY, planName, SUPPORT_EMAIL } from "./plans";
 import { onWindows } from "./platform";
 import { formatDay } from "./units";
 
@@ -28,11 +28,11 @@ export function keychainHint(): string {
   return onWindows() ? "Press Try again." : "Press Try again, then choose Always Allow when your Mac asks.";
 }
 
-/** What the window says when Rust could not read the licence's record, where the free lectures are counted. */
-function noKeychain(): Words {
+/** What the home page says when Rust could not read the licence's record, where the free lectures are counted. */
+export function keychainWords(): Words {
   return {
     title: `${APP_NAME} needs access to ${vaultName()}`,
-    body: `${APP_NAME} keeps your licence and your free lectures in ${vaultName()}. ${keychainHint()}`,
+    body: `It counts your free lectures there. ${keychainHint()}`,
   };
 }
 
@@ -47,6 +47,12 @@ export function freeLine(licence: LicenceView): string | null {
   return `${licence.freeLeft} of ${licence.freeTotal} free lectures left`;
 }
 
+/** `Your first 3 lectures are free.`, while that is still true for this user. */
+export function freeWelcome(licence: LicenceView): string | null {
+  const untouched = !hasActivePlan(licence) && !licence.keychainUnreadable && licence.freeLeft === licence.freeTotal;
+  return untouched ? `Your first ${licence.freeTotal} lectures are free.` : null;
+}
+
 /** Where the free lectures stand, as Settings and the Plans screen say it. */
 export function freeSummary(licence: LicenceView): string {
   if (licence.keychainUnreadable) return `${APP_NAME} needs access to ${vaultName()} to count your free lectures.`;
@@ -57,7 +63,9 @@ export function freeSummary(licence: LicenceView): string {
 /** The sentences under the free lectures in Settings: what comes after them, or how to give
  *  access to the licence's record that counts them. */
 export function freeNote(licence: LicenceView): string {
-  if (licence.keychainUnreadable) return noKeychain().body;
+  if (licence.keychainUnreadable) {
+    return `${APP_NAME} keeps your licence and your free lectures in ${vaultName()}. ${keychainHint()}`;
+  }
   return `After the free lectures, ${APP_NAME} needs a plan. Your transcripts stay yours.`;
 }
 
@@ -101,7 +109,7 @@ export function activePlanWords(plan: PlanView, notice: LicenceNotice | null): W
  *  when Rust refused the job: the licence's record could not be read, the plan ended, or the free
  *  lectures are used. */
 export function needsPlanWords(licence: LicenceView): Words {
-  if (licence.keychainUnreadable) return noKeychain();
+  if (licence.keychainUnreadable) return keychainWords();
   const plan = licence.plan;
   if (!plan?.ended) {
     // The same words as the notice for Rust's noPlan, from the shared list.
@@ -141,7 +149,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         notice: {
           title: "Your plan could not be renewed",
-          body: `Your ${name} plan stays active until ${day}. The licence service could not renew it. Write to ${SUPPORT_EMAIL} and we will put it right.`,
+          body: `Your ${name} plan stays active until ${day}. Write to ${SUPPORT_EMAIL} and we will put it right.`,
         },
         line: `Could not be renewed. Write to ${SUPPORT_EMAIL}. Valid until ${day}.`,
         plan: `${APP_NAME} could not renew your plan. It keeps working until the end date. Write to ${SUPPORT_EMAIL} and we will put it right.`,
@@ -149,8 +157,8 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
     case "connectToRenew":
       return {
         notice: {
-          title: `Connect to the internet once before ${day}`,
-          body: `${APP_NAME} renews your ${name} plan quietly, and it needs to go online once to do that. Until then everything works as usual.`,
+          title: `Go online once before ${day}`,
+          body: `${APP_NAME} renews your ${name} plan quietly, and needs the internet once to do it. Until then everything works as usual.`,
         },
         line: null,
         plan: null,
@@ -159,7 +167,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         notice: {
           title: "This computer is not counted for your key",
-          body: `Your key is already active on all the computers it covers. ${APP_NAME} keeps working here. To count this computer, free one on Your computers in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this computer.`,
+          body: `Your key is already active on ${COMPUTERS_PER_KEY} computers. ${APP_NAME} keeps working here. To count this one, remove another under Your computers in Settings, then quit ${APP_NAME} and open it again.`,
         },
         line: null,
         plan: null,
@@ -168,7 +176,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         notice: {
           title: "Your key has been revoked",
-          body: `${APP_NAME} could not activate it on this computer because the licence was revoked. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
+          body: `${APP_NAME} could not activate it on this computer. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
         },
         line: null,
         plan: null,

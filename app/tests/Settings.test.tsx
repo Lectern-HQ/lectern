@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { BrowserChoice, GeneralSettings } from "../src/api/tauri";
 import { APP_VERSION } from "../src/job/messages";
-import { GENERAL, MODELS_INSTALLED, NOT_A_LINK } from "./answers";
+import { GENERAL, MODELS_INSTALLED, USABLE_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
 import * as navigate from "./navigate";
 
@@ -30,7 +30,7 @@ beforeEach(() => {
   fake.handlers.clear();
   fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
-  fake.handlers.set("check_link", () => NOT_A_LINK);
+  fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("browsers", () => choice);
   fake.handlers.set("choose_browser", (args) => (choice = { ...choice, chosen: args.id as string }));
   fake.handlers.set("general_settings", () => general);
@@ -104,13 +104,15 @@ describe("Settings", () => {
     expect(invoke).toHaveBeenCalledWith("choose_language", { code: "fr" });
     await waitFor(() => expect(picker.value).toBe("fr"));
     navigate.goHome();
-    expect((screen.getByLabelText("Transcript language") as HTMLSelectElement).value).toBe("fr");
+    await navigate.pasteLink();
+    expect((screen.getByLabelText("Spoken language") as HTMLSelectElement).value).toBe("fr");
   });
 
   it("starts the Transcribe screen with the language saved before", async () => {
     general = { ...general, language: "de" };
     render(<App />);
-    expect(((await screen.findByLabelText("Transcript language")) as HTMLSelectElement).value).toBe("de");
+    await navigate.pasteLink();
+    expect((screen.getByLabelText("Spoken language") as HTMLSelectElement).value).toBe("de");
   });
 
   it("shows the output folder and that settings stay on the computer", async () => {
@@ -238,12 +240,6 @@ describe("Settings", () => {
       "The licence service does not keep the key or your email.",
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
-  });
-
-  it("is reached from the main screen's Change, next to the chosen browser's login", async () => {
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
   });
 

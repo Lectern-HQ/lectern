@@ -10,7 +10,7 @@ describe("where the licence's record is kept, as each system words it", () => {
   it("names the Keychain and the Mac's question on macOS", () => {
     expect(needsPlanWords(NO_KEYCHAIN)).toEqual({
       title: "Lectern needs access to the Keychain",
-      body: "Lectern keeps your licence and your free lectures in the Keychain. Press Try again, then choose Always Allow when your Mac asks.",
+      body: "It counts your free lectures there. Press Try again, then choose Always Allow when your Mac asks.",
     });
     expect(freeCount(NO_KEYCHAIN)).toBe("Needs Keychain access");
   });
@@ -19,7 +19,7 @@ describe("where the licence's record is kept, as each system words it", () => {
     setPlatform("windows");
     expect(needsPlanWords(NO_KEYCHAIN)).toEqual({
       title: "Lectern needs access to Windows Credential Manager",
-      body: "Lectern keeps your licence and your free lectures in Windows Credential Manager. Press Try again.",
+      body: "It counts your free lectures there. Press Try again.",
     });
     expect(freeSummary(NO_KEYCHAIN)).toBe("Lectern needs access to Windows Credential Manager to count your free lectures.");
     expect(freeCount(NO_KEYCHAIN)).toBe("Needs Credential Manager access");

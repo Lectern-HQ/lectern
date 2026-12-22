@@ -12,7 +12,7 @@ const LINK_KEY = { id: 1, plan: "yearly", email: "sam@example.com", replaces: fa
 test("asks before activating a key from a link, drops it on Cancel and activates it on Activate", async ({ page }) => {
   await openApp(page);
   await expectCall(page, "watch_licence_links", { onLink: CHANNEL });
-  await openPage(page, "History");
+  await openPage(page, "Settings");
   await sendLink(page, LINK_KEY);
   const dialog = page.getByRole("alertdialog", { name: "Activate this licence?" });
   await expect(dialog).toContainText("with a Yearly licence for sam@example.com.");
@@ -33,7 +33,7 @@ test("asks before activating a key from a link, drops it on Cancel and activates
   await expect(notice).toContainText("Your Yearly plan for sam@example.com is active on this computer.");
   await expect(page.getByLabel("Lecture link")).toBeVisible();
   await expectNothingCutOff(page);
-  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await notice.getByRole("button", { name: "OK" }).click();
   await expect(notice).toHaveCount(0);
 });
 

@@ -1,16 +1,218 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+
 import type { HistoryRow } from "../api/tauri";
-import { RecentList } from "../components/RecentList";
+import { Button } from "../components/Button";
+import { Dialog } from "../components/Dialog";
+import { IconButton } from "../components/IconButton";
+import { LectureList } from "../components/LectureList";
+import { Loading } from "../components/Loading";
+import type { MenuItem } from "../components/Menu";
+import { TextField } from "../components/TextField";
+import { Toast } from "../components/Toast";
 import type { AppState } from "../hooks/useApp";
+import type { Draft } from "../hooks/useDraft";
+import { useHistory, type History } from "../hooks/useHistory";
+import { EXPORTS } from "../job/exports";
+import { LONG_LIST } from "../job/lectures";
+import { showInFolderLabel } from "../job/platform";
+import { matches } from "../job/search";
 
 /** Props of {@link LecturesArea}. */
 interface Props {
   /** The app's state. */
   app: AppState;
-  /** Every lecture, newest first, as `useLoaded` has them. */
-  rows: HistoryRow[] | null | undefined;
+  /** Shown instead of the list while there are no lectures. */
+  empty?: ReactNode;
 }
 
-/** The user's lectures on the home page. */
-export function LecturesArea({ app: { views }, rows }: Props) {
-  return <RecentList rows={rows} onRead={views.openTranscript} onSeeAll={views.openHistory} />;
+/** The user's lectures on the home page, read from Rust each time it shows: under the link
+ *  form, or under anything else the page is about. */
+export function LecturesArea({ app, empty }: Props) {
+  const history = useHistory(app.views.openTranscript);
+  const { rows } = history;
+  if (rows === undefined) return <LecturesLoading />;
+  if (rows === null) return <LecturesUnreadable folder={app.settings.general?.outputFolder} onRetry={history.reload} />;
+  return (
+    <>
+      {rows.length === 0 ? empty : <Lectures rows={rows} history={history} draft={app.draft} />}
+      <Toast note={history.notice} />
+    </>
+  );
+}
+
+/** Props of {@link Lectures}. */
+interface LecturesProps {
+  /** The lectures, at least one, newest first. */
+  rows: HistoryRow[];
+  /** What the user can do with one. */
+  history: History;
+  /** Holds the search. */
+  draft: Draft;
+}
+
+/** The lectures with their search. Deleting one asks first, then the focus goes to the
+ *  heading, as the line it was on is gone. */
+function Lectures({ rows, history, draft }: LecturesProps) {
+  const [deleting, setDeleting] = useState<HistoryRow>();
+  const heading = useFocusWhenRowGoes(rows);
+  const { query = "" } = draft;
+  const shown = rows.filter((row) => matches(row.title, query));
+  const long = rows.length >= LONG_LIST;
+  return (
+    <section className={long ? "lectures lectures-long" : "lectures"} aria-labelledby="lectures-title">
+      <div className="lectures-head">
+        <h2 id="lectures-title" ref={heading} tabIndex={-1}>
+          Your lectures{long && <span className="lectures-count"> {rows.length}</span>}
+        </h2>
+        <LectureSearch query={draft.query} onChange={draft.setQuery} />
+      </div>
+      {history.problem && (
+        <p className="problem lectures-problem" role="alert">
+          {history.problem}
+        </p>
+      )}
+      <LectureList rows={shown} months={long && !query.trim()} onOpen={history.open} menuOf={(row) => menuOf(row, history, setDeleting)} />
+      <p className="lectures-none" role="status">
+        {shown.length === 0 && `No lecture is called “${query.trim()}”. This searches titles, not the text inside.`}
+      </p>
+      {deleting && <DeleteQuestion row={deleting} onDelete={history.remove} onClose={() => setDeleting(undefined)} />}
+    </section>
+  );
+}
+
+/** A ref for the heading, which takes the focus when a line of `rows` goes with the focus on it. */
+function useFocusWhenRowGoes(rows: HistoryRow[]): RefObject<HTMLHeadingElement | null> {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const before = useRef(rows.length);
+  useEffect(() => {
+    if (rows.length < before.current && document.activeElement === document.body) heading.current?.focus();
+    before.current = rows.length;
+  }, [rows]);
+  return heading;
+}
+
+/** The lines of `row`'s menu; `onDelete` asks before deleting. */
+function menuOf(row: HistoryRow, history: History, onDelete: (row: HistoryRow) => void): MenuItem[] {
+  const { id } = row;
+  return [
+    { label: "Open", onSelect: () => history.open(id) },
+    { label: "Copy text", onSelect: () => history.copy(id) },
+    ...EXPORTS.map(({ format, name }) => ({
+      label: `Save a copy as ${name.toLowerCase().replace("plain ", "")}`,
+      onSelect: () => history.exportAs(id, format),
+    })),
+    { label: showInFolderLabel(), onSelect: () => history.show(id) },
+    { label: "Delete", danger: true, onSelect: () => onDelete(row) },
+  ];
+}
+
+/** Props of {@link LectureSearch}. */
+interface SearchProps {
+  /** What is searched; undefined while the search is closed. */
+  query: string | undefined;
+  /** Changes the search, or closes it with undefined. */
+  onChange: (query: string | undefined) => void;
+}
+
+/** The magnifier, and the field it opens. Escape or the cross closes the field, and the focus
+ *  goes back to the magnifier. */
+function LectureSearch({ query, onChange }: SearchProps) {
+  const [used, setUsed] = useState(false);
+  const show = (next: string | undefined) => {
+    setUsed(true);
+    onChange(next);
+  };
+  if (query === undefined) {
+    return <IconButton icon="search" label="Search your lectures" autoFocus={used} onClick={() => show("")} />;
+  }
+  return (
+    <TextField
+      size="search"
+      className="lectures-search"
+      aria-label="Search your lectures"
+      autoFocus={used}
+      value={query}
+      onChange={onChange}
+      onKeyDown={(event) => event.key === "Escape" && show(undefined)}
+    >
+      <IconButton icon="close" label="Close search" small onClick={() => show(undefined)} />
+    </TextField>
+  );
+}
+
+/** Props of {@link DeleteQuestion}. */
+interface DeleteProps {
+  /** The lecture to delete. */
+  row: HistoryRow;
+  /** Deletes it. */
+  onDelete: (id: number) => void;
+  /** Closes the question. */
+  onClose: () => void;
+}
+
+/** Asks before a transcript's files are deleted. */
+function DeleteQuestion({ row, onDelete, onClose }: DeleteProps) {
+  const remove = () => {
+    onDelete(row.id);
+    onClose();
+  };
+  return (
+    <Dialog
+      title="Delete this transcript?"
+      actions={[
+        { label: "Cancel", onClick: onClose },
+        { label: "Delete", tone: "danger", onClick: remove },
+      ]}
+      onClose={onClose}
+    >
+      {`The text and subtitle files of ${row.title} are deleted from this computer. A kept recording stays.`}
+    </Dialog>
+  );
+}
+
+/** How many grey lines stand in for the lectures while they load. */
+const PLACEHOLDERS = 4;
+
+/** Grey lines where the lectures will be, and words saying they are being read. */
+function LecturesLoading() {
+  return (
+    <section className="lectures">
+      <div className="lectures-head">
+        <h2>Your lectures</h2>
+      </div>
+      <div className="lectures-rows" aria-hidden="true">
+        {Array.from({ length: PLACEHOLDERS }, (_, i) => (
+          <div className="lecture-skeleton" key={i}>
+            <span />
+            <span />
+          </div>
+        ))}
+      </div>
+      <Loading>Loading your lectures…</Loading>
+    </section>
+  );
+}
+
+/** Props of {@link LecturesUnreadable}. */
+interface UnreadableProps {
+  /** Where transcripts are saved (`~/Documents/...`), once known. */
+  folder?: string;
+  /** Reads the list again. */
+  onRetry: () => void;
+}
+
+/** Why the lectures are missing, with a way to read them again. */
+function LecturesUnreadable({ folder, onRetry }: UnreadableProps) {
+  const place = folder ? `folder ${folder.replace(/^~\//, "")}` : "folder for your transcripts";
+  return (
+    <section className="lectures">
+      <div className="lectures-head">
+        <h2>Your lectures</h2>
+      </div>
+      <p className="lectures-unreadable" role="alert">
+        Lectern could not read your list of transcripts. Check that the {place} still exists, then try again.
+      </p>
+      <Button onClick={onRetry}>Try again</Button>
+    </section>
+  );
 }

@@ -5,10 +5,12 @@
 
 import type {
   BrowserChoice,
+  BrowserLogin,
   GeneralSettings,
   HistoryRow,
   LicenceView,
   LinkCheck,
+  LoginCase,
   MacsView,
   ModelStatus,
   PlanView,
@@ -18,17 +20,22 @@ import type {
 /** A lecture's link, as the user pastes it. */
 export const LINK = "https://mediaserver.unige.ch/play/311754";
 
-/** `check_link` for a link Dia is logged in to. */
-export const USABLE_LINK: LinkCheck = {
-  kind: "usable",
-  host: "mediaserver.unige.ch",
-  browser: "Dia",
-  unreadable: [],
-  needsAccess: [],
-};
+/** `check_link` for a link whose site the user is signed in to inside the app, so a job starts at once. */
+export const USABLE_LINK: LinkCheck = { kind: "usable", host: "mediaserver.unige.ch", login: { kind: "signedIn" } };
 
-/** `check_link` for a link no browser is logged in to. */
-export const NO_LOGIN_LINK: LinkCheck = { ...USABLE_LINK, browser: null };
+/** `check_link` for a link whose login case is `login`. */
+export function linkWith(login: LoginCase): LinkCheck {
+  return { kind: "usable", host: "mediaserver.unige.ch", login };
+}
+
+/** `check_link` before the first login inside the app. */
+export const WILL_LOG_IN = linkWith({ kind: "willLogIn" });
+
+/** `check_link` while Chrome's login is read and macOS may ask for its key. */
+export const ASKS_FOR_KEY = linkWith({ kind: "browserFound", browser: "Google Chrome", asksForKey: true });
+
+/** `browser_login` by default: no browser is read, and nothing to say about it. */
+export const NO_BROWSER_LOGIN: BrowserLogin = { on: false, choice: null, noticeDue: false };
 
 /** `check_link` for text that is no web address. */
 export const NOT_A_LINK: LinkCheck = { kind: "unusable", problem: { kind: "notALink" } };
@@ -144,6 +151,18 @@ export const HISTORY_ROWS: HistoryRow[] = [
   { id: 2, title: "Macroeconomics II, Lecture 7", language: "en", date: "2026-10-13", duration: 6300 },
   { id: 1, title: "Droit des obligations, cours 5", language: "fr", date: "2026-10-02", duration: 7320 },
 ];
+
+/** `history_rows`: `count` lectures, newest first, a few each week back from 22 December 2026. */
+export function manyLectures(count: number): HistoryRow[] {
+  const newest = Date.UTC(2026, 11, 22);
+  return Array.from({ length: count }, (_, i) => ({
+    id: count - i,
+    title: `Macroeconomics II, lecture ${count - i}`,
+    language: "en",
+    date: new Date(newest - i * 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    duration: 5520,
+  }));
+}
 
 /** The transcript Rust sends back for `row`, one paragraph long. */
 export function transcriptOf(row: HistoryRow): Transcript {

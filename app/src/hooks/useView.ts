@@ -4,12 +4,11 @@ import type { Transcript } from "../api/tauri";
 import type { SettingsTab } from "../screens/settings/props";
 
 /** The pages of the window once it is set up. */
-export type View = "home" | "history" | "transcript" | "settings" | "privacy" | "plans";
+export type View = "home" | "transcript" | "settings" | "privacy" | "plans";
 
 /** How the way back to each page is named in the header. */
 const LABELS: Readonly<Record<View, string>> = {
   home: "Lectures",
-  history: "History",
   transcript: "Transcript",
   settings: "Settings",
   privacy: "Privacy",
@@ -32,8 +31,6 @@ export interface ViewState {
   back: () => void;
   /** Shows the home page. */
   home: () => void;
-  /** Shows the History page. */
-  openHistory: () => void;
   /** Shows `transcript`. */
   openTranscript: (transcript: Transcript) => void;
   /** Shows Settings on its first tab. */
@@ -73,7 +70,6 @@ export function useView(): ViewState {
     backLabel: LABELS[trail[trail.length - 2] ?? "home"],
     back: () => setTrail((now) => (now.length > 1 ? now.slice(0, -1) : now)),
     home: () => open("home"),
-    openHistory: () => open("history"),
     openTranscript: (next) => {
       setTranscript(next);
       open("transcript");

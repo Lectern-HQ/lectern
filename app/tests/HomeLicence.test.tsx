@@ -2,11 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { ALL_FREE_LEFT, FREE_USED, LINK, NO_KEYCHAIN, plan, PLAN_ENDED } from "./answers";
+import { ALL_FREE_LEFT, FREE_USED, NO_KEYCHAIN, plan, PLAN_ENDED } from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
 import { doneView } from "./jobViews";
 import { answerLicence, rust } from "./licenceFake";
-import { goHome, press } from "./navigate";
+import { allow, goHome, pasteLink, press, pressTranscribe } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -30,7 +30,7 @@ describe("the home page and the licence", () => {
   /** Opens the main screen with the link pasted. */
   async function withLink() {
     render(<App />);
-    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
+    await pasteLink();
     return screen.getByRole("main");
   }
 
@@ -62,32 +62,42 @@ describe("the home page and the licence", () => {
     rust.licence = FREE_USED;
     const main = await withLink();
     await within(main).findByText(/0 of 3 free lectures left/);
-    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
+    allow();
+    pressTranscribe();
     expect(within(main).getByText("Your 3 free lectures are used")).toBeTruthy();
     expect(within(main).getByText(KEEPS_TRANSCRIPTS("pick"))).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "It is allowed" })).toBeNull();
-    expect((within(main).getByLabelText("Lecture link") as HTMLInputElement).value).toBe(LINK);
+    expect(within(main).getByText("mediaserver.unige.ch/play/311754")).toBeTruthy();
+    expect(document.activeElement).toBe(within(main).getByRole("button", { name: "See plans" }));
+    expect(calls("start_job")).toEqual([]);
     fireEvent.click(within(main).getByRole("button", { name: "I have a key" }));
     expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
   });
 
-  it("says when the plan ended, and the panel goes when the link changes", async () => {
+  it("says when the plan ended, and Paste another link leads back to an empty field", async () => {
     rust.licence = PLAN_ENDED;
     const main = await withLink();
     await within(main).findByText(/0 of 3 free lectures left/);
-    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
+    allow();
+    pressTranscribe();
     expect(within(main).getByText("Your plan ended on 19 March 2027")).toBeTruthy();
     expect(within(main).getByText(KEEPS_TRANSCRIPTS("renew or buy"))).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: `${LINK}/2` } });
+    fireEvent.click(within(main).getByRole("button", { name: "Paste another link" }));
+    const field = screen.getByLabelText("Lecture link") as HTMLInputElement;
+    expect(field.value).toBe("");
+    expect(document.activeElement).toBe(field);
     expect(screen.queryByText("Your plan ended on 19 March 2027")).toBeNull();
   });
 
   it("says Lectern needs the Keychain, not that the free lectures are used, and asks again on Try again", async () => {
     rust.licence = { ...rust.licence, ...NO_KEYCHAIN };
     const main = await withLink();
-    const transcribe = await within(main).findByRole("button", { name: "Transcribe" });
+    await waitFor(() =>
+      expect(within(main).getByRole("button", { name: "Transcribe" }).hasAttribute("disabled")).toBe(true),
+    );
     expect(within(main).queryByText(/free lectures left/)).toBeNull();
-    fireEvent.click(transcribe);
+    allow();
+    fireEvent.submit(within(main).getByLabelText("Lecture link"));
+    expect(calls("start_job")).toEqual([]);
     expect(within(main).queryByText(/free lectures are used/)).toBeNull();
     expect(within(main).getByText("Lectern needs access to the Keychain")).toBeTruthy();
     expect(within(main).getByText(/choose Always Allow/)).toBeTruthy();
@@ -104,9 +114,9 @@ describe("the home page and the licence", () => {
       rust.licence = PLAN_ENDED;
       throw { kind: "noPlan" };
     });
-    const main = await withLink();
-    fireEvent.click(await within(main).findByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    await withLink();
+    allow();
+    pressTranscribe();
     expect(await screen.findByText("Your plan ended on 19 March 2027")).toBeTruthy();
     expect(screen.queryByText(/free lectures are used/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
@@ -118,9 +128,9 @@ describe("the home page and the licence", () => {
       rust.licence = { ...rust.licence, ...NO_KEYCHAIN };
       throw { kind: "noPlan" };
     });
-    const main = await withLink();
-    fireEvent.click(await within(main).findByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    await withLink();
+    allow();
+    pressTranscribe();
     expect(await screen.findByText("Lectern needs access to the Keychain")).toBeTruthy();
     await waitFor(() => expect(calls("licence_status")).toHaveLength(2));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -133,27 +143,20 @@ describe("the home page and the licence", () => {
       fake.handlers.delete("licence_status");
       throw { kind: "noPlan" };
     });
-    const main = await withLink();
-    fireEvent.click(await within(main).findByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    await withLink();
+    allow();
+    pressTranscribe();
     expect(await screen.findByText("No plan covers this lecture")).toBeTruthy();
   });
 
-  it("asks the teacher question as before while a lecture may be transcribed", async () => {
-    const main = await withLink();
-    await within(main).findByText("2 of 3 free lectures left");
-    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
-    expect(screen.getByRole("button", { name: "It is allowed" })).toBeTruthy();
-  });
-
-  it("shows a plan that was not renewed, with Manage plan, until dismissed", async () => {
+  it("shows a plan that was not renewed, with Manage your plan, until dismissed", async () => {
     rust.licence = { ...rust.licence, plan: plan(), notice: "notRenewed" };
     const main = await withLink();
     expect(await within(main).findByText("Your plan was not renewed")).toBeTruthy();
     expect(within(main).getByText(/Your Yearly plan stays active until 19 March 2027/)).toBeTruthy();
-    fireEvent.click(within(main).getByRole("button", { name: "Manage plan" }));
+    fireEvent.click(within(main).getByRole("button", { name: "Manage your plan" }));
     expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
-    fireEvent.click(within(main).getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(within(main).getByRole("button", { name: "OK" }));
     expect(within(main).queryByText("Your plan was not renewed")).toBeNull();
   });
 
@@ -163,23 +166,24 @@ describe("the home page and the licence", () => {
     expect(await within(main).findByText("Your plan could not be renewed")).toBeTruthy();
     expect(within(main).getByText(/stays active until 19 March 2027\..*support@lecternstudy\.com/)).toBeTruthy();
     expect(within(main).queryByText(/cancelled, or a payment failed/)).toBeNull();
-    expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
+    expect(within(main).queryByRole("button", { name: "Manage your plan" })).toBeNull();
   });
 
   it("asks to go online once when renewing could not reach the licence service", async () => {
     rust.licence = { ...rust.licence, plan: plan(), notice: "connectToRenew" };
     const main = await withLink();
-    expect(await within(main).findByText("Connect to the internet once before 19 March 2027")).toBeTruthy();
-    expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
+    expect(await within(main).findByText("Go online once before 19 March 2027")).toBeTruthy();
+    expect(within(main).queryByRole("button", { name: "Manage your plan" })).toBeNull();
   });
 
   it("says how to free a Mac when the key could not be activated at start because it is on all its Macs", async () => {
     rust.licence = { ...rust.licence, plan: plan({ plan: "semester" }), notice: "tooManyMacs" };
     const main = await withLink();
     expect(await within(main).findByText("This computer is not counted for your key")).toBeTruthy();
-    expect(within(main).getByText(/free one on Your computers in Settings, Licence, or on the website/)).toBeTruthy();
-    expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
-    fireEvent.click(within(main).getByRole("button", { name: "Dismiss" }));
+    expect(within(main).getByText(/already active on 3 computers.*remove another under Your computers in Settings/)).toBeTruthy();
+    expect(within(main).queryByRole("button", { name: "Manage your plan" })).toBeNull();
+    expect(within(main).getByRole("button", { name: "Open Settings" })).toBeTruthy();
+    fireEvent.click(within(main).getByRole("button", { name: "OK" }));
     expect(within(main).queryByText("This computer is not counted for your key")).toBeNull();
   });
 
@@ -195,8 +199,8 @@ describe("the home page and the licence", () => {
     fake.handlers.set("start_job", () => new Promise((resolve) => (finish = resolve)));
     const main = await withLink();
     await within(main).findByText("2 of 3 free lectures left");
-    fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    allow();
+    pressTranscribe();
     act(() => fake.sendState(doneView()));
     rust.licence = { ...rust.licence, freeLeft: 1 };
     await act(async () =>
@@ -205,6 +209,7 @@ describe("the home page and the licence", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
     goHome();
+    await pasteLink();
     expect(await screen.findByText("1 of 3 free lectures left")).toBeTruthy();
   });
 

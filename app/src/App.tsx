@@ -6,7 +6,6 @@ import { QuitDialog } from "./components/QuitDialog";
 import { useApp, type AppState } from "./hooks/useApp";
 import type { View } from "./hooks/useView";
 import { FirstRunArea } from "./screens/FirstRunArea";
-import { HistoryArea } from "./screens/HistoryArea";
 import { HomeArea } from "./screens/HomeArea";
 import { PlansArea } from "./screens/PlansArea";
 import { PrivacyArea } from "./screens/PrivacyArea";
@@ -16,7 +15,6 @@ import { TranscriptArea } from "./screens/TranscriptArea";
 /** The area that draws each page. */
 const AREAS: Readonly<Record<View, ComponentType<{ app: AppState }>>> = {
   home: HomeArea,
-  history: HistoryArea,
   transcript: TranscriptArea,
   settings: SettingsArea,
   privacy: PrivacyArea,

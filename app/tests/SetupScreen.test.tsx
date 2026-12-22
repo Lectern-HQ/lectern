@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { failureMessage } from "../src/job/failures";
-import { MODELS_INSTALLED, MODELS_MISSING, NOT_A_LINK } from "./answers";
+import { MODELS_INSTALLED, MODELS_MISSING, NOT_A_LINK, USABLE_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
+import { allow, pasteLink, pressTranscribe } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -129,18 +130,12 @@ describe("the speech model download", () => {
 
   it("shows the download again when a job finds the model missing", async () => {
     status = { installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null as unknown as number };
-    fake.handlers.set("check_link", () => ({
-      kind: "usable",
-      host: "a.ch",
-      browser: "Dia",
-      unreadable: [],
-      needsAccess: [],
-    }));
+    fake.handlers.set("check_link", () => USABLE_LINK);
     fake.handlers.set("start_job", () => Promise.reject({ kind: "modelMissing" }));
     render(<App />);
-    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: "https://a.ch/play/1" } });
-    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    await pasteLink();
+    allow();
+    pressTranscribe();
     const missing = await screen.findByRole("alert");
     expect(missing.textContent).toContain("Download it again to keep transcribing.");
     status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: null as unknown as number };

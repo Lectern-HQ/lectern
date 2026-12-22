@@ -1,7 +1,7 @@
 /** The Rust side of the licence, shared by the tests of the home page and of Settings and Plans. */
 
 import type { LicenceView } from "../src/api/tauri";
-import { MODELS_INSTALLED, NO_PLAN, plan, TWO_MACS, USABLE_LINK } from "./answers";
+import { HISTORY_ROWS, MODELS_INSTALLED, NO_PLAN, plan, TWO_MACS, USABLE_LINK } from "./answers";
 import { fake } from "./fakeTauri";
 
 /** What the fake Rust side says about the licence; a test changes it before or while it runs. */
@@ -14,6 +14,7 @@ export function answerLicence() {
   fake.handlers.clear();
   fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
+  fake.handlers.set("history_rows", () => HISTORY_ROWS);
   fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("licence_status", () => rust.licence);
   fake.handlers.set("renew_licence", () => rust.licence);

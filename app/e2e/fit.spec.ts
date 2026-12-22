@@ -1,9 +1,9 @@
-/** Text that must be read whole: History's titles and Settings' output folder, at both
+/** Text that must be read whole: the lectures' titles and Settings' output folder, at both
  *  window sizes. `expectNothingCutOff` leaves these to this file. */
 
 import { expect, test, type Locator } from "@playwright/test";
 
-import { openApp, openPage } from "./app";
+import { openApp } from "./app";
 import { openSettings } from "./settings";
 
 /** The width each of `texts` needs and the width it has, for those cut short. */
@@ -13,9 +13,8 @@ function cutShort(texts: Locator) {
   );
 }
 
-test("shows each title in History whole", async ({ page }) => {
+test("shows each usual lecture title whole", async ({ page }) => {
   await openApp(page);
-  await openPage(page, "History");
   const titles = page.getByRole("listitem").getByRole("button", { name: /^(Macroeconomics|Droit)/ });
   await expect(titles).toHaveCount(2);
   expect(await cutShort(titles)).toEqual([]);

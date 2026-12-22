@@ -45,17 +45,8 @@ export type LoginCase =
 export interface LoginStatus {
   /** The lecture's site, for example `mediaserver.unige.ch`. */
   host: string;
-  /** Which case it is. Rust always sends it; optional only until every screen reads it. */
-  login?: LoginCase;
-  /** The browser whose login a job would read, or null when none is. */
-  browser: string | null;
-  /** The chosen browser, if it could not be checked, apart from the reason below. */
-  unreadable: string[];
-  /** The chosen browser, if the app can check it only with Full Disk Access. */
-  needsAccess: string[];
-  /** Where a job uses the login made inside the app, whether it is still to be made (`offer`)
-   *  or made (`signedIn`); absent where a browser is read. */
-  inside?: "offer" | "signedIn";
+  /** Which case it is. */
+  login: LoginCase;
 }
 
 /**
@@ -184,7 +175,7 @@ export interface Transcript {
   warnings: string[];
 }
 
-/** One transcript made before, as the History screen lists it (`Row` in `history.rs`). No path. */
+/** One transcript made before, as the home page lists it (`Row` in `history.rs`). No path. */
 export interface HistoryRow {
   /** Its id, to open or delete it. */
   id: number;
@@ -269,17 +260,6 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
  */
 export function logInInside(link: string): Promise<boolean> {
   return invoke<boolean>("log_in_inside", { link });
-}
-
-/** How the login made inside the app stands before any link is pasted, where no browser is read. */
-export interface InsideBefore {
-  /** The last lecture site when the app holds a login for it, else null. */
-  signedIn: string | null;
-}
-
-/** How the login inside stands before a link; null where a browser's login is read. */
-export function loginBefore(): Promise<InsideBefore | null> {
-  return invoke<InsideBefore | null>("login_before");
 }
 
 /** Forgets every login made inside the app. */

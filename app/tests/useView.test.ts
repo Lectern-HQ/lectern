@@ -40,11 +40,10 @@ describe("useView", () => {
     expect([now().view, now().backLabel]).toEqual(["plans", "Lectures"]);
   });
 
-  it("opens a transcript from the list it was picked in, and goes home from anywhere", () => {
+  it("opens a transcript from the home page, and goes home from anywhere", () => {
     const { now, go } = start();
-    go((v) => v.openHistory());
     go((v) => v.openTranscript(TRANSCRIPT));
-    expect([now().view, now().transcript, now().backLabel]).toEqual(["transcript", TRANSCRIPT, "History"]);
+    expect([now().view, now().transcript, now().backLabel]).toEqual(["transcript", TRANSCRIPT, "Lectures"]);
     go((v) => v.home());
     expect(now().view).toBe("home");
   });

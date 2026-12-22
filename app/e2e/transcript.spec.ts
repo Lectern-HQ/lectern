@@ -11,7 +11,7 @@ test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 /** Opens the newest transcript from Recent on the main screen. */
 async function openTranscript(page: Page) {
   await openApp(page, { export_transcript: "~/Downloads/a.srt", show_transcript: null });
-  await page.getByRole("region", { name: "Recent" }).getByRole("button", { name: /Macroeconomics II/ }).click();
+  await page.getByRole("button", { name: "Macroeconomics II, Lecture 7", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Macroeconomics II, Lecture 7" })).toBeVisible();
 }
 
