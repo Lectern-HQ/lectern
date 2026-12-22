@@ -35,7 +35,7 @@ test("goes back to an empty link with Back to start", async ({ page }) => {
 
 for (const [how, close] of [
   ["Escape", (page: Page) => page.keyboard.press("Escape")],
-  ["the close button", (page: Page) => page.getByRole("button", { name: "Close" }).click()],
+  ["Cancel", (page: Page) => page.getByRole("button", { name: "Cancel" }).click()],
 ] as const) {
   test(`cancels with ${how}: nothing starts, nothing is recorded, focus goes back`, async ({ page }) => {
     await openApp(page);

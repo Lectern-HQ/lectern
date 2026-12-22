@@ -1,7 +1,8 @@
 import type { LicenceView } from "../api/tauri";
 import { needsPlanWords } from "../job/licence";
-import { Banner } from "./Banner";
+import { Button } from "./Button";
 import { TryAgain } from "./TryAgain";
+import { Notice } from "./Notice";
 
 /** Props of {@link NeedsPlan}. */
 interface Props {
@@ -22,21 +23,21 @@ interface Props {
  *  read, with Try again. The link stays in its field and the transcripts stay listed. */
 export function NeedsPlan({ licence, onSeePlans, onEnterKey, onTryAgain, busy }: Props) {
   const words = needsPlanWords(licence);
+  const actions = (
+    <>
+      {licence.keychainUnreadable ? (
+        <TryAgain onClick={onTryAgain} busy={busy} primary />
+      ) : (
+        <Button tone="primary" onClick={onSeePlans}>
+          See plans
+        </Button>
+      )}
+      <Button onClick={onEnterKey}>I have a key</Button>
+    </>
+  );
   return (
-    <Banner tone="warn" icon="lock" title={words.title}>
+    <Notice title={words.title} actions={actions} alert>
       {words.body}
-      <div className="banner-actions">
-        {licence.keychainUnreadable ? (
-          <TryAgain onClick={onTryAgain} busy={busy} primary />
-        ) : (
-          <button className="btn btn-primary btn-sm" type="button" onClick={onSeePlans}>
-            See plans
-          </button>
-        )}
-        <button className="btn btn-sm" type="button" onClick={onEnterKey}>
-          I have a key
-        </button>
-      </div>
-    </Banner>
+    </Notice>
   );
 }

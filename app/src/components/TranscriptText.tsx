@@ -16,7 +16,7 @@ interface Props {
 export function TranscriptText({ passages, query, current }: Props) {
   let seen = 0;
   return (
-    <div className="reading">
+    <div>
       {passages.map((passage, i) => {
         if (passage.kind === "break") {
           return (

@@ -1,15 +1,16 @@
 import { useState } from "react";
 
 import type { HistoryRow } from "../api/tauri";
-import { Banner } from "../components/Banner";
-import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Button } from "../components/Button";
+import { Dialog } from "../components/Dialog";
 import { HistoryList } from "../components/HistoryList";
-import { SearchBox } from "../components/SearchBox";
+import { Loading } from "../components/Loading";
+import { Notice } from "../components/Notice";
 import { StatusLine } from "../components/StatusLine";
+import { TextField } from "../components/TextField";
 import { Toast } from "../components/Toast";
 import type { History } from "../hooks/useHistory";
 import { matches } from "../job/search";
-import { TranscriptScreen } from "./TranscriptScreen";
 
 /** Props of {@link HistoryScreen}. */
 interface Props {
@@ -20,37 +21,49 @@ interface Props {
 /** How many rows stand in for the list while it loads. */
 const PLACEHOLDER_ROWS = 5;
 
-/** The History screen: past transcripts to search, open, copy, export and delete, or the
- *  open transcript. Deleting asks first. */
+/** The History screen: past transcripts to search, open, copy, export and delete. Deleting
+ *  asks first. */
 export function HistoryScreen({ history }: Props) {
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<HistoryRow>();
-  const { rows, reading, problem, notice } = history;
-  if (reading) return <TranscriptScreen transcript={reading} backLabel="Back to History" onBack={history.close} />;
+  const { rows, problem, notice } = history;
   return (
-    <section className="history screen-col">
+    <section className="history">
       <div className="between history-head">
-        <h1 className="t-title">History</h1>
+        <h1 className="page-title">History</h1>
         {rows !== null && rows?.length !== 0 && (
-          <SearchBox label="Search transcripts" className="history-search" query={query} onQuery={setQuery} />
+          <TextField
+            size="search"
+            className="history-search"
+            aria-label="Search transcripts"
+            placeholder="Search transcripts"
+            value={query}
+            onChange={setQuery}
+          />
         )}
       </div>
       <StatusLine text={problem} />
       <HistoryBody history={history} query={query} onDelete={setDeleting} />
       {deleting && (
-        <ConfirmDialog
+        <Dialog
           title="Delete this transcript?"
-          body={`The text and subtitle files of “${deleting.title}” are deleted from this computer. A kept recording stays.`}
-          confirmLabel="Delete"
-          keepLabel="Cancel"
-          onConfirm={() => {
-            history.remove(deleting.id);
-            setDeleting(undefined);
-          }}
-          onKeep={() => setDeleting(undefined)}
-        />
+          actions={[
+            { label: "Cancel", onClick: () => setDeleting(undefined) },
+            {
+              label: "Delete",
+              tone: "danger",
+              onClick: () => {
+                history.remove(deleting.id);
+                setDeleting(undefined);
+              },
+            },
+          ]}
+          onClose={() => setDeleting(undefined)}
+        >
+          {`The text and subtitle files of “${deleting.title}” are deleted from this computer. A kept recording stays.`}
+        </Dialog>
       )}
-      <Toast notice={notice} />
+      <Toast note={notice} />
     </section>
   );
 }
@@ -98,25 +111,22 @@ function HistoryLoading() {
           <span />
         </div>
       ))}
-      <div className="quiet-line">
-        <span className="spin spin-sm" />
-        <span>Loading your transcripts…</span>
-      </div>
+      <Loading>Loading your transcripts…</Loading>
     </div>
   );
 }
 
 /** Why the list is missing, with a way to read it again. */
 function HistoryUnreadable({ onRetry }: { onRetry: () => void }) {
+  const retry = (
+    <Button tone="primary" onClick={onRetry}>
+      Retry
+    </Button>
+  );
   return (
-    <Banner tone="warn" icon="warning" title="History could not be read">
+    <Notice title="History could not be read" actions={retry} alert>
       Lectern could not read the list of your transcripts. Check that the output folder still exists, then try again.
-      <div className="banner-actions">
-        <button className="btn btn-sm btn-primary" type="button" onClick={onRetry}>
-          Retry
-        </button>
-      </div>
-    </Banner>
+    </Notice>
   );
 }
 

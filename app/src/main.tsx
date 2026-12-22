@@ -9,7 +9,13 @@ import "./styles/fonts.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/components.css";
-import "./styles/screens.css";
+import "./styles/legacy.css";
+import "./styles/home.css";
+import "./styles/lectures.css";
+import "./styles/job.css";
+import "./styles/transcript.css";
+import "./styles/settings.css";
+import "./styles/firstRun.css";
 
 /** The element in index.html that React draws into. */
 const root = document.getElementById("root");

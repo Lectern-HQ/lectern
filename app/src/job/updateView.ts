@@ -4,7 +4,7 @@ import { APP_NAME, APP_VERSION } from "./messages";
 import { onWindows } from "./platform";
 import { formatDay } from "./units";
 
-/** What the update banner and the Settings card say about a published version. */
+/** What the update notice and the Settings card say about a published version. */
 export interface UpdateView {
   /** `warn` once an install failed, `info` otherwise. */
   tone: "info" | "warn";

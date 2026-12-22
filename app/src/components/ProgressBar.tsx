@@ -1,3 +1,6 @@
+import { percentOf } from "../job/units";
+import { progressProps } from "./progressProps";
+
 /** Props of {@link ProgressBar}. */
 interface Props {
   /** How much is done, from 0 to 1. */
@@ -10,17 +13,9 @@ interface Props {
 
 /** A progress bar, announced to screen readers as a percentage. */
 export function ProgressBar({ share, label, className }: Props) {
-  const percent = Math.round(Math.min(Math.max(share, 0), 1) * 100);
   return (
-    <div
-      className={className ? `bar ${className}` : "bar"}
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      aria-label={label}
-    >
-      <i style={{ width: `${percent}%` }} />
+    <div className={className ? `bar ${className}` : "bar"} {...progressProps(share, label)}>
+      <i style={{ width: `${percentOf(share)}%` }} />
     </div>
   );
 }

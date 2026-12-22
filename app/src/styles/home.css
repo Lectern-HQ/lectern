@@ -1,0 +1,10 @@
+/* The home page: the link form, and the notices above it. */
+
+.transcribe { display: flex; flex-direction: column; gap: 14px; }
+.link-group { display: flex; flex-direction: column; gap: 8px; }
+.link-how { margin: 0; }
+.link-status { margin: 0; align-items: flex-start; }
+.link-status > .ic { margin-top: 3px; }
+.hero-row { display: flex; align-items: center; gap: 12px; }
+.login-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.login-row .login-line { flex: 1; }

@@ -27,7 +27,7 @@ npx playwright test --project 720x520        # one window size
 npx playwright test --headed                 # watch it in a window
 ```
 
-Playwright starts its own Vite server on port 1425, so it works while `npm run tauri dev` uses 1420. It uses its Chromium headless shell. If Playwright says the browser is missing, run `npx playwright install chromium-headless-shell` once. A failed test leaves what it saw in `app/test-results/` (ignored by git).
+Playwright starts its own Vite server on port 1425, so it works while `npm run tauri dev` uses 1420. To test two copies of the repository at the same time, give one another port: `E2E_PORT=1431 npm run e2e`. It uses its Chromium headless shell. If Playwright says the browser is missing, run `npx playwright install chromium-headless-shell` once. A failed test leaves what it saw in `app/test-results/` (ignored by git).
 
 ### How the Rust side is faked
 

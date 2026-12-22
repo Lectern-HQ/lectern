@@ -3,7 +3,7 @@
 
 import { expect, test, type Locator } from "@playwright/test";
 
-import { openApp, sidebar } from "./app";
+import { openApp, openPage } from "./app";
 import { openSettings } from "./settings";
 
 /** The width each of `texts` needs and the width it has, for those cut short. */
@@ -15,7 +15,7 @@ function cutShort(texts: Locator) {
 
 test("shows each title in History whole", async ({ page }) => {
   await openApp(page);
-  await sidebar(page, "History").click();
+  await openPage(page, "History");
   const titles = page.getByRole("listitem").getByRole("button", { name: /^(Macroeconomics|Droit)/ });
   await expect(titles).toHaveCount(2);
   expect(await cutShort(titles)).toEqual([]);

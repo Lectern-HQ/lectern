@@ -67,9 +67,17 @@ export async function openApp(page: Page, answers: Record<string, unknown> = {},
   await page.goto("/e2e/index.html");
 }
 
-/** The sidebar's entry `name`: Transcribe, History, Plans or Settings. */
-export function sidebar(page: Page, name: string) {
-  return page.getByRole("navigation", { name: "Main" }).getByRole("button", { name });
+/** Opens History or Settings from the home page's header, or Plans from Settings' Licence tab. */
+export async function openPage(page: Page, name: "History" | "Settings" | "Plans") {
+  if (name !== "Plans") return page.getByRole("banner").getByRole("button", { name }).click();
+  await openPage(page, "Settings");
+  await page.getByRole("tab", { name: "Licence" }).click();
+  await page.getByRole("button", { name: /^See (your plan|plans)$/ }).click();
+}
+
+/** Goes back from a page with the header's button, which names the page it leads to. */
+export function goBack(page: Page, to = "Lectures") {
+  return page.getByRole("banner").getByRole("button", { name: to }).click();
 }
 
 /** Pastes the lecture link on the main screen, presses Transcribe and allows the download,
@@ -153,11 +161,8 @@ export async function expectCall(page: Page, command: string, args: unknown = {}
   await expect.poll(async () => (await calls(page, command)).at(-1)).toEqual(args);
 }
 
-/** What may hold more than it shows sideways: a field, whose text scrolls as it is typed,
- *  and the welcome's drawing of a transcript, cut off at its edge on purpose. History's
- *  titles and Settings' output folder are cut at 720 x 520, a bug that `fit.spec.ts`
- *  tracks on its own, so that it does not hide every other check on those screens. */
-const MAY_CLIP = "input, textarea, select, .welcome .plane, .row-title, .settings-folder";
+/** What may hold more than it shows sideways: a field, whose text scrolls as it is typed. */
+const MAY_CLIP = "input, textarea, select";
 
 /**
  * Fails if the window scrolls, if any element reaches past the window's sides, or if any

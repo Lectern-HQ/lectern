@@ -1,9 +1,6 @@
-import { useState } from "react";
-
 import { BrowserTab } from "./settings/BrowserTab";
 import { GeneralTab } from "./settings/GeneralTab";
 import { LicenceTab } from "./settings/LicenceTab";
-import { PrivacyTab } from "./settings/PrivacyTab";
 import type { SettingsProps, SettingsTab } from "./settings/props";
 
 /** The tabs, in order. */
@@ -11,15 +8,14 @@ const TABS: readonly { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
   { id: "browser", label: "Browser" },
   { id: "licence", label: "Licence" },
-  { id: "privacy", label: "Privacy" },
 ];
 
 /** Settings, in tabs. It shows what Rust sends and sends every change to Rust. */
 export function SettingsScreen(props: SettingsProps) {
-  const [tab, setTab] = useState<SettingsTab>(props.initialTab ?? "general");
+  const { tab } = props;
   return (
     <section className="settings">
-      <h1 className="t-title">Settings</h1>
+      <h1 className="page-title">Settings</h1>
       <div className="tabs" role="tablist" aria-label="Settings sections">
         {TABS.map((t) => (
           <button
@@ -28,7 +24,7 @@ export function SettingsScreen(props: SettingsProps) {
             role="tab"
             key={t.id}
             aria-selected={t.id === tab}
-            onClick={() => setTab(t.id)}
+            onClick={() => props.onTab(t.id)}
           >
             {t.label}
           </button>
@@ -38,7 +34,6 @@ export function SettingsScreen(props: SettingsProps) {
         {tab === "general" && <GeneralTab {...props} />}
         {tab === "browser" && <BrowserTab choice={props.choice} onChoose={props.onChooseBrowser} />}
         {tab === "licence" && <LicenceTab licence={props.licence} onSeePlans={props.onSeePlans} />}
-        {tab === "privacy" && <PrivacyTab choice={props.choice} />}
       </div>
     </section>
   );

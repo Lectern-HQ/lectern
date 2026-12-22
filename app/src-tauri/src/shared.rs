@@ -213,7 +213,7 @@ mod tests {
     struct Failure {
         /// The kind, as `JobFailure` is tagged in JSON.
         kind: String,
-        /// The banner's first line.
+        /// The notice's first line.
         title: String,
         /// The explanation.
         body: String,

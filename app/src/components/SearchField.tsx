@@ -1,5 +1,5 @@
-import { Icon } from "./Icons";
-import { SearchBox } from "./SearchBox";
+import { IconButton } from "./IconButton";
+import { TextField } from "./TextField";
 
 /** Props of {@link SearchField}. */
 interface Props {
@@ -19,28 +19,26 @@ interface Props {
  *  the next match, Shift+Enter to the one before. */
 export function SearchField({ query, onQuery, current, total, onStep }: Props) {
   return (
-    <SearchBox
-      label="Search in transcript"
+    <TextField
+      size="search"
       className="transcript-search"
-      query={query}
-      onQuery={onQuery}
+      aria-label="Search in transcript"
+      placeholder="Search in transcript"
+      value={query}
+      onChange={onQuery}
       onKeyDown={(e) => {
         if (e.key === "Enter") onStep(e.shiftKey ? -1 : 1);
       }}
     >
       {query.trim() && (
         <>
-          <span className="t-cap search-count" aria-live="polite">
+          <span className="search-count" aria-live="polite">
             {total ? `${current + 1} of ${total}` : "No match"}
           </span>
-          <button className="ib ib-sm" type="button" aria-label="Previous match" onClick={() => onStep(-1)}>
-            <Icon name="chevronUp" small />
-          </button>
-          <button className="ib ib-sm" type="button" aria-label="Next match" onClick={() => onStep(1)}>
-            <Icon name="chevron" small />
-          </button>
+          <IconButton icon="chevronUp" label="Previous match" small onClick={() => onStep(-1)} />
+          <IconButton icon="chevron" label="Next match" small onClick={() => onStep(1)} />
         </>
       )}
-    </SearchBox>
+    </TextField>
   );
 }

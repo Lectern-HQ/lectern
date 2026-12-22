@@ -5,6 +5,10 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 ## [Unreleased]
 
 ### Changed
+- A simpler look, in light and dark: one typeface (Figtree, OFL, shipped with the app like the two it replaces), a header with a way back on each page instead of the sidebar, and the same buttons, fields, notices, menus and questions everywhere. The app is about 300 kB smaller for it.
+- Privacy is a page of its own, opened from Settings, General. Plans opens from Settings, Licence and wherever a plan is needed; History opens from the header of the home page.
+- While Lectern works on a lecture, its link is shown with the page's path, never with what follows the `?`, which can hold a private token.
+- The question "Does your teacher allow downloads?" closes with Cancel or Escape instead of a close button.
 - You log in to your lecture site once in a window inside Lectern, on Mac and Windows. Lectern no longer looks at your browser, unless you turn on "Use a browser's login instead" in Settings.
 - After your browser's login expired, logging in inside Lectern now works at once.
 - Failures say in fewer words what happened and what to do.

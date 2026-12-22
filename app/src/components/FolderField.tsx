@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { APP_NAME } from "../job/messages";
-import { Icon } from "./Icons";
+import { Button } from "./Button";
+import { SettingRow } from "./SettingRow";
 
 /** Props of {@link FolderField}. */
 interface Props {
@@ -19,20 +20,15 @@ export function FolderField({ folder, onChange }: Props) {
     void onChange().then((problem) => setRefused(problem !== undefined));
   };
   return (
-    <div>
-      <span className="label">Output folder</span>
-      <div className="settings-folder-row">
-        <div className="field code settings-folder">{folder}</div>
-        <button className="btn" type="button" onClick={change}>
-          Change
-        </button>
-      </div>
+    <>
+      <SettingRow label="Output folder" note={folder}>
+        <Button onClick={change}>Change</Button>
+      </SettingRow>
       {refused && (
-        <p className="quiet-line settings-problem" role="alert">
-          <Icon name="warning" small />
+        <p className="problem" role="alert">
           {APP_NAME} cannot use that folder. Choose a folder you can write to.
         </p>
       )}
-    </div>
+    </>
   );
 }

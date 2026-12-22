@@ -1,6 +1,7 @@
 import type { BrowserOption } from "../api/tauri";
-import { Banner } from "../components/Banner";
+import { Button } from "../components/Button";
 import { Icon } from "../components/Icons";
+import { Notice } from "../components/Notice";
 import { NumberedSteps } from "../components/NumberedSteps";
 import { OpenAccessSettings } from "../components/OpenAccessSettings";
 import { StepCount } from "../components/StepCount";
@@ -22,31 +23,23 @@ interface Props {
 export function AccessScreen({ browser, onContinue, onBack }: Props) {
   const { name, keychain, fullDiskAccess } = browser;
   return (
-    <main className="page access-page">
-      <div className="access">
-        <div className="col access-text">
-          <StepCount step="access" />
-          {fullDiskAccess && <FullDiskAccessText browser={name} />}
-          {keychain && <KeychainText browser={name} />}
-          <div className="foot">
-            <button className="btn btn-quiet" type="button" onClick={onBack}>
-              Back
-            </button>
-            <div className="foot-actions">
-              {fullDiskAccess && (
-                <button className="btn" type="button" onClick={onBack}>
-                  Choose another browser
-                </button>
-              )}
-              <button className="btn btn-primary foot-next-sm" type="button" autoFocus onClick={onContinue}>
-                Continue
-              </button>
-            </div>
-          </div>
+    <div className="col">
+      <StepCount step="access" />
+      {fullDiskAccess && <FullDiskAccessText browser={name} />}
+      {keychain && <KeychainText browser={name} />}
+      <div className="foot">
+        <Button tone="quiet" onClick={onBack}>
+          Back
+        </Button>
+        <div className="foot-actions">
+          {fullDiskAccess && <Button onClick={onBack}>Choose another browser</Button>}
+          <Button tone="primary" autoFocus onClick={onContinue}>
+            Continue
+          </Button>
         </div>
-        {keychain && <KeychainDrawing />}
       </div>
-    </main>
+      {keychain && <KeychainDrawing />}
+    </div>
   );
 }
 
@@ -54,7 +47,7 @@ export function AccessScreen({ browser, onContinue, onBack }: Props) {
 function KeychainText({ browser }: { browser: string }) {
   return (
     <>
-      <h1 className="t-title page-title">macOS will ask for permission</h1>
+      <h1 className="page-title">macOS will ask for permission</h1>
       <NumberedSteps
         steps={[
           `When you first transcribe, macOS asks whether ${APP_NAME} may use the key ${browser} keeps for your logins.`,
@@ -72,10 +65,8 @@ function KeychainText({ browser }: { browser: string }) {
 function FullDiskAccessText({ browser }: { browser: string }) {
   return (
     <>
-      <h1 className="t-title page-title">{`${browser} needs Full Disk Access`}</h1>
-      <Banner tone="info" icon="info" title="What this allows">
-        {FULL_DISK_ACCESS_ALLOWS}
-      </Banner>
+      <h1 className="page-title">{`${browser} needs Full Disk Access`}</h1>
+      <Notice title="What this allows">{FULL_DISK_ACCESS_ALLOWS}</Notice>
       <NumberedSteps
         steps={[
           <>

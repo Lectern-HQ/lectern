@@ -1,3 +1,5 @@
+import { Button } from "./Button";
+
 /** Props of {@link TryAgain}. */
 interface Props {
   /** Has Rust read the licence again, or run the refused job again. */
@@ -12,14 +14,8 @@ interface Props {
  *  the Keychain's questions never pile up. */
 export function TryAgain({ onClick, busy = false, primary = false }: Props) {
   return (
-    <button
-      className={primary ? "btn btn-primary btn-sm" : "btn btn-sm"}
-      type="button"
-      onClick={onClick}
-      disabled={busy}
-      aria-busy={busy}
-    >
+    <Button tone={primary ? "primary" : "outline"} onClick={onClick} disabled={busy} aria-busy={busy}>
       Try again
-    </button>
+    </Button>
   );
 }

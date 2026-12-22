@@ -1,6 +1,7 @@
 import type { Transcript } from "../api/tauri";
 import { APP_NAME } from "../job/messages";
 import { AwakeNote } from "./AwakeNote";
+import { Button } from "./Button";
 import { Icon } from "./Icons";
 
 /** Props of {@link ProgressFooter}. */
@@ -18,11 +19,11 @@ interface Props {
 }
 
 /** The progress screen's foot: while running, the awake note and Stop; after, what was
- *  kept and the ways on. Retry is in the failure's banner. */
+ *  kept and the ways on. Retry is in the failure's notice. */
 export function ProgressFooter({ running, transcript, onCancel, onDone, onOpen }: Props) {
   return (
     <footer className="between screen-foot">
-      <div className="t-small text2 foot-notes">
+      <div className="t-small text2">
         {running ? (
           <AwakeNote activity="transcribes" />
         ) : (
@@ -35,18 +36,18 @@ export function ProgressFooter({ running, transcript, onCancel, onDone, onOpen }
         )}
       </div>
       {running ? (
-        <button className="btn btn-danger" type="button" onClick={onCancel}>
+        <Button tone="danger" onClick={onCancel}>
           Stop
-        </button>
+        </Button>
       ) : (
         <div className="foot-actions">
-          <button className="btn" type="button" onClick={onDone}>
+          <Button onClick={onDone}>
             {transcript ? "Transcribe another lecture" : "Back to start"}
-          </button>
+          </Button>
           {transcript && (
-            <button className="btn btn-primary" type="button" onClick={onOpen}>
+            <Button tone="primary" onClick={onOpen}>
               Open transcript
-            </button>
+            </Button>
           )}
         </div>
       )}

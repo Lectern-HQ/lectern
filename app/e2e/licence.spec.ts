@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, KEY_REVOKED, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED, TOO_MANY_MACS, TWO_MACS } from "../tests/answers";
-import { answer, CHANNEL, expectCall, expectNothingCutOff, finish, hold, openApp, refuse, sendAsking, sidebar } from "./app";
+import { answer, CHANNEL, expectCall, expectNothingCutOff, finish, hold, openApp, openPage, refuse, sendAsking } from "./app";
 import { openSettings } from "./settings";
 
 /** Opens Settings on the Licence tab, with Rust's licence `licence`; returns the tab. */
@@ -76,7 +76,7 @@ test("shows a Semester plan by its name, renewing like the others, with a manage
 test("says while Rust renews, then that the plan was not renewed", async ({ page }) => {
   await openApp(page, { licence_status: { ...NO_PLAN, plan: plan() } });
   await hold(page, "renew_licence");
-  await sidebar(page, "Settings").click();
+  await openPage(page, "Settings");
   await page.getByRole("tab", { name: "Licence" }).click();
   const panel = page.getByRole("tabpanel", { name: "Licence" });
   await expectCall(page, "renew_licence", { onAsking: CHANNEL });

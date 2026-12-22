@@ -1,5 +1,5 @@
 import { phrase } from "../job/messages";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { Dialog } from "./Dialog";
 
 /** Props of {@link QuitDialog}. */
 interface Props {
@@ -20,13 +20,15 @@ const TEXT = {
 /** Asks before quitting while work runs. Keeping on has the focus. */
 export function QuitDialog({ work, onQuit, onKeep }: Props) {
   return (
-    <ConfirmDialog
+    <Dialog
       title={TEXT[work].title}
-      body={TEXT[work].body}
-      confirmLabel="Quit"
-      keepLabel="Keep going"
-      onConfirm={onQuit}
-      onKeep={onKeep}
-    />
+      actions={[
+        { label: "Keep going", onClick: onKeep },
+        { label: "Quit", tone: "danger", onClick: onQuit },
+      ]}
+      onClose={onKeep}
+    >
+      {TEXT[work].body}
+    </Dialog>
   );
 }

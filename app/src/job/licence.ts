@@ -12,7 +12,7 @@ import { formatDay } from "./units";
 
 /** A title and the sentences under it. */
 export interface Words {
-  /** The first line: a banner's title in bold, or the line under a plan's name on Plans. */
+  /** The first line: a notice's title in bold, or the line under a plan's name on Plans. */
   title: string;
   /** What it means and what to do. */
   body: string;
@@ -104,7 +104,7 @@ export function needsPlanWords(licence: LicenceView): Words {
   if (licence.keychainUnreadable) return noKeychain();
   const plan = licence.plan;
   if (!plan?.ended) {
-    // The same words as the banner for Rust's noPlan, from the shared list.
+    // The same words as the notice for Rust's noPlan, from the shared list.
     return { title: `Your ${licence.freeTotal} free lectures are used`, body: failureMessage({ kind: "noPlan" }).body };
   }
   return {
@@ -117,7 +117,7 @@ export function needsPlanWords(licence: LicenceView): Words {
  *  on Your plan. A null line or plan keeps the words for a plan that renews. */
 interface NoticeSays {
   /** The main screen's notice. */
-  banner: Words;
+  notice: Words;
   /** The line under the plan's name in Settings. */
   line: string | null;
   /** The sentence under the end date on Your plan. */
@@ -130,7 +130,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
   switch (notice) {
     case "notRenewed":
       return {
-        banner: {
+        notice: {
           title: "Your plan was not renewed",
           body: `Your ${name} plan stays active until ${day}. It was cancelled, or a payment failed. Questions about a payment? Write to ${SUPPORT_EMAIL}.`,
         },
@@ -139,7 +139,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       };
     case "needsSupport":
       return {
-        banner: {
+        notice: {
           title: "Your plan could not be renewed",
           body: `Your ${name} plan stays active until ${day}. The licence service could not renew it. Write to ${SUPPORT_EMAIL} and we will put it right.`,
         },
@@ -148,7 +148,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       };
     case "connectToRenew":
       return {
-        banner: {
+        notice: {
           title: `Connect to the internet once before ${day}`,
           body: `${APP_NAME} renews your ${name} plan quietly, and it needs to go online once to do that. Until then everything works as usual.`,
         },
@@ -157,7 +157,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       };
     case "tooManyMacs":
       return {
-        banner: {
+        notice: {
           title: "This computer is not counted for your key",
           body: `Your key is already active on all the computers it covers. ${APP_NAME} keeps working here. To count this computer, free one on Your computers in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this computer.`,
         },
@@ -166,7 +166,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       };
     case "revoked":
       return {
-        banner: {
+        notice: {
           title: "Your key has been revoked",
           body: `${APP_NAME} could not activate it on this computer because the licence was revoked. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
         },
@@ -181,7 +181,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
 export function noticeWords(licence: LicenceView): Words | null {
   const plan = licence.plan;
   if (!licence.notice || !plan) return null;
-  return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).banner;
+  return noticeSays(licence.notice, plan, formatDay(plan.expires, true)).notice;
 }
 
 /** `Your computers (2 of 3)`, the heading of the key's computers in Settings, once Rust sent them. */

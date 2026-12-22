@@ -3,7 +3,8 @@ import { useState, type ReactNode } from "react";
 import type { PlanView } from "../api/tauri";
 import { APP_NAME } from "../job/messages";
 import { planName } from "../job/plans";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { Button } from "./Button";
+import { Dialog } from "./Dialog";
 
 /** Props of {@link PlanSummary}. */
 interface Props {
@@ -29,10 +30,10 @@ export function PlanSummary({ plan, line, onManage, onRemove, children }: Props)
         <h2 className="settings-h">{planName(plan.plan)} plan</h2>
         <span className={plan.ended ? "chip" : "chip chip-accent"}>{plan.ended ? "Ended" : "Active"}</span>
       </div>
-      <p className="t-small text2 plan-line">{line}</p>
+      <p className="t-small text2">{line}</p>
       {!plan.ended && (
-        <p className="t-small plan-line">
-          <span className="text3">Email</span> {plan.email}
+        <p className="t-small">
+          <span className="text2">Email</span> {plan.email}
         </p>
       )}
       {onManage && (
@@ -42,22 +43,28 @@ export function PlanSummary({ plan, line, onManage, onRemove, children }: Props)
       )}
       {children}
       <div>
-        <button className="btn btn-sm btn-quiet" type="button" onClick={() => setAsking(true)}>
+        <Button tone="quiet" onClick={() => setAsking(true)}>
           Remove key
-        </button>
+        </Button>
       </div>
       {asking && (
-        <ConfirmDialog
+        <Dialog
           title="Remove this key?"
-          body={`${APP_NAME} goes back to the free lectures and this computer is freed, so the key can be used on another. Your transcripts stay. You can enter the key again later.`}
-          confirmLabel="Remove key"
-          keepLabel="Keep key"
-          onConfirm={() => {
-            setAsking(false);
-            onRemove();
-          }}
-          onKeep={() => setAsking(false)}
-        />
+          actions={[
+            { label: "Keep key", onClick: () => setAsking(false) },
+            {
+              label: "Remove key",
+              tone: "danger",
+              onClick: () => {
+                setAsking(false);
+                onRemove();
+              },
+            },
+          ]}
+          onClose={() => setAsking(false)}
+        >
+          {`${APP_NAME} goes back to the free lectures and this computer is freed, so the key can be used on another. Your transcripts stay. You can enter the key again later.`}
+        </Dialog>
       )}
     </section>
   );

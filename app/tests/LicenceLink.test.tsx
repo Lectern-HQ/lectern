@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import type { LicenceView, LinkKey } from "../src/api/tauri";
 import { MODELS_INSTALLED, NO_PLAN, plan, TOO_MANY_MACS, USABLE_LINK } from "./answers";
-import { fake, invoke } from "./fakeTauri";
+import { calls, fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -34,11 +34,6 @@ afterEach(() => {
   cleanup();
   invoke.mockClear();
 });
-
-/** The calls made to Rust under `command`, with their arguments. */
-function calls(command: string) {
-  return invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
-}
 
 /** Opens the app and sends `key` once the window listens for links, as Rust does. */
 async function openWithLink(key = LINK_KEY) {
@@ -72,8 +67,8 @@ describe("a key from a lectern:// link", () => {
     const dialog = await openWithLink();
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
-    const banner = await screen.findByText("Licence activated");
-    const status = banner.closest<HTMLElement>("[role=status]")!;
+    const notice = await screen.findByText("Licence activated");
+    const status = notice.closest<HTMLElement>("[role=status]")!;
     expect(status.textContent).toContain("Your Semester plan for elodie@example.com is active on this computer.");
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
     expect(calls("renew_licence").length).toBeGreaterThan(1);

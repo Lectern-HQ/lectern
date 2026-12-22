@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 
 import { exportTranscript, showTranscript, type ExportFormat } from "../api/tauri";
-import { TOAST_MS, type Notice } from "../components/Toast";
+import { TOAST_MS, type ToastNote } from "../components/Toast";
 import { sentence } from "../job/messages";
 
 /** What the transcript view can do with the transcript, and the toast saying how it went. */
 export interface TranscriptActions {
   /** The last action's result, for the toast. */
-  notice?: Notice;
+  notice?: ToastNote;
   /** Copies `text` (the `.txt` as Rust sent it). */
   copy: (text: string) => void;
   /** Has Rust export transcript `id` as `format`. */
@@ -19,7 +19,7 @@ export interface TranscriptActions {
 /** Copy, export and Show in Finder; export and Finder are done by Rust. Each result's notice
  *  is cleared after {@link TOAST_MS}, so it is not shown again when its screen comes back. */
 export function useTranscriptActions(): TranscriptActions {
-  const [notice, setNotice] = useState<Notice>();
+  const [notice, setNotice] = useState<ToastNote>();
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(undefined), TOAST_MS);

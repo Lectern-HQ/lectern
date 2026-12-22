@@ -9,7 +9,7 @@ export function OverallProgress({ job }: { job: Job }) {
   const { minutes, timed } = timeLeftOf(job);
   const left = minutes !== undefined ? timeLeft(minutes) : timed ? MEASURING_TIME_LEFT : undefined;
   return (
-    <div className="overall">
+    <div>
       <ProgressBar share={share} label="Overall progress" />
       <div className="between overall-line">
         <span className="t-small strong">{Math.round(share * 100)}%</span>

@@ -1,0 +1,28 @@
+/** The ways through the window's pages that several interface tests take. */
+
+import { fireEvent, screen } from "@testing-library/react";
+
+/** Opens Settings from the home page's header, on `tab`; returns the tab's panel. */
+export async function openSettings(tab = "General"): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("tab", { name: tab }));
+  return screen.getByRole("tabpanel", { name: tab });
+}
+
+/** Goes back to the home page with the header's button. */
+export function goHome() {
+  fireEvent.click(screen.getByRole("button", { name: "Lectures" }));
+}
+
+/** Opens the Privacy page from Settings, on any of its tabs; returns the page. */
+export function openPrivacy(): HTMLElement {
+  fireEvent.click(screen.getByRole("tab", { name: "General" }));
+  fireEvent.click(screen.getByRole("button", { name: "Read" }));
+  return screen.getByRole("main");
+}
+
+/** Focuses `button` as a click would, then clicks it. */
+export function press(button: HTMLElement) {
+  button.focus();
+  fireEvent.click(button);
+}

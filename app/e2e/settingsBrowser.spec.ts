@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { DIA_CHOSEN, expectCall, expectNothingCutOff, sidebar } from "./app";
+import { DIA_CHOSEN, expectCall, expectNothingCutOff, goBack, openPage } from "./app";
 import { openSettings } from "./settings";
 
 test("changes the browser through Rust and still shows it after going back and forth", async ({ page }) => {
@@ -12,9 +12,9 @@ test("changes the browser through Rust and still shows it after going back and f
   await expectNothingCutOff(page);
   await panel.getByRole("radio", { name: /^Safari/ }).check();
   await expectCall(page, "choose_browser", { id: "safari" });
-  await sidebar(page, "Transcribe").click();
+  await goBack(page);
   await expect(page.getByText("Using your Safari login")).toBeVisible();
-  await sidebar(page, "Settings").click();
+  await openPage(page, "Settings");
   await page.getByRole("tab", { name: "Browser" }).click();
   await expect(page.getByRole("radio", { name: /^Safari/ })).toBeChecked();
 });

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { UpdateBanner } from "../src/components/UpdateBanner";
+import { UpdateNotice } from "../src/components/UpdateNotice";
 import { useUpdate } from "../src/hooks/useUpdate";
 import { fake, invoke } from "./fakeTauri";
 
@@ -10,9 +10,9 @@ vi.mock("@tauri-apps/api/core", async () => {
   return { invoke: tauri.invoke, Channel: tauri.FakeChannel };
 });
 
-/** The banner with updates from the fake Rust side, as the main screen shows it. */
+/** The notice with updates from the fake Rust side, as the main screen shows it. */
 function Area() {
-  return <UpdateBanner updates={useUpdate()} />;
+  return <UpdateNotice updates={useUpdate()} />;
 }
 
 let failInstall: (reason: unknown) => void;
@@ -34,22 +34,21 @@ afterEach(() => {
   invoke.mockClear();
 });
 
-describe("the update banner", () => {
+describe("the update notice", () => {
   it("offers a published version, installs it with its progress, and offers Retry when it failed", async () => {
     render(<Area />);
     expect(await screen.findByText("Lectern 0.2.0 is available")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Install and restart" }));
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());
     act(() => fake.sendProgress({ done: 12e6, total: 40e6, minutesLeft: null }));
-    expect(screen.getByText("Downloading Lectern 0.2.0")).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "Update download" }).getAttribute("aria-valuenow")).toBe("30");
+    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("aria-valuenow")).toBe("30");
     await act(async () => failInstall({ kind: "updateFailed", problem: "offline" }));
     expect(screen.getByRole("alert").textContent).toContain("Lectern 0.2.0 could not be installed");
     expect(screen.getByText(/Check your internet connection.*Lectern keeps working with the version you have\./)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Download from lecternstudy.com" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(invoke).toHaveBeenCalledTimes(3);
-    expect(screen.getByRole("progressbar", { name: "Update download" }).getAttribute("aria-valuenow")).toBe("0");
+    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("aria-valuenow")).toBe("0");
   });
 
   it("says a copy that cannot check the update cannot update itself, and opens the download page", async () => {

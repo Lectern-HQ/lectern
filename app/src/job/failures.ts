@@ -96,7 +96,7 @@ export type JobFailure =
 interface FailureText {
   /** The failure's kind. */
   readonly kind: string;
-  /** The banner's first line, with `{field}` filled as in the body. */
+  /** The notice's first line, with `{field}` filled as in the body. */
   readonly title: string;
   /**
    * The explanation, with `{field}` filled from the failure. A part in `[...]` is left out
@@ -139,15 +139,15 @@ export interface FailureButton {
 /** A way out of a failure besides Retry: another browser, or logging in inside the app. */
 export type FailureAction = "chooseBrowser" | "logInInside";
 
-/** The buttons {@link FailureMessage.actions} names, for the banner that still draws those. */
-const BANNER_ACTIONS: Partial<Record<FailureButtonAction, FailureAction>> = {
+/** The buttons {@link FailureMessage.actions} names, for the notice that still draws those. */
+const NOTICE_ACTIONS: Partial<Record<FailureButtonAction, FailureAction>> = {
   logIn: "logInInside",
   useAnotherBrowser: "chooseBrowser",
 };
 
 /** What the window shows for a failure. */
 export interface FailureMessage {
-  /** The banner's first line. */
+  /** The notice's first line. */
   title: string;
   /** The explanation, as full sentences. */
   body: string;
@@ -194,7 +194,7 @@ export function failureMessage(failure: JobFailure): FailureMessage {
     retry: buttons.some(({ action }) => action === "tryAgain"),
     error: text.error ?? false,
     step: text.step,
-    actions: buttons.flatMap(({ action }) => BANNER_ACTIONS[action] ?? []),
+    actions: buttons.flatMap(({ action }) => NOTICE_ACTIONS[action] ?? []),
   };
 }
 

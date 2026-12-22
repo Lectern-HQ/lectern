@@ -1,6 +1,7 @@
 import type { LinkCheck, LinkProblem } from "../api/tauri";
 import { sentence } from "../job/messages";
 import { Icon, type IconName } from "./Icons";
+import { Loading } from "./Loading";
 
 /** An example of a lecture link, shown before the first transcript. */
 const EXAMPLE_LINK = "https://mediaserver.unige.ch/play/311754";
@@ -19,20 +20,12 @@ interface Props {
  *  before the first transcript. */
 export function LinkStatus({ link, check, example }: Props) {
   if (!link) return example ? <p className="t-cap link-status">Example: {EXAMPLE_LINK}</p> : null;
-  if (check === undefined) {
-    return (
-      <p className="quiet-line link-status">
-        <span className="spin spin-sm" aria-hidden="true" />
-        Checking the link…
-      </p>
-    );
-  }
+  if (check === undefined) return <Loading>Checking the link…</Loading>;
   if (check === null) return null;
-  if (check.kind === "usable") return <Line icon="check" tone="ok" text="The link looks fine." />;
+  if (check.kind === "usable") return <Line icon="check" text="The link looks fine." />;
   return (
     <Line
       icon="warning"
-      tone="warn"
       text={`${problemWords(check.problem)} Paste the address from the top bar of your browser.`}
       alert
     />
@@ -44,13 +37,11 @@ function problemWords(problem: LinkProblem): string {
   return problem.kind === "notALink" ? "This is not a link." : sentence(problem.reason);
 }
 
-/** One status line with its colored icon; an alert for problems. */
-function Line({ icon, tone, text, alert }: { icon: IconName; tone: string; text: string; alert?: boolean }) {
+/** One status line with its icon; an alert for problems. */
+function Line({ icon, text, alert }: { icon: IconName; text: string; alert?: boolean }) {
   return (
     <p className="quiet-line link-status" role={alert ? "alert" : undefined}>
-      <span className={`link-status-icon tone-${tone}`}>
-        <Icon name={icon} small />
-      </span>
+      <Icon name={icon} small />
       {text}
     </p>
   );
