@@ -4,7 +4,7 @@ import type { Updates } from "../../hooks/useUpdate";
 import type { LanguageCode } from "../../job/languages";
 
 /** The Settings tabs. Word lists come with #18. */
-export type SettingsTab = "general" | "browser" | "licence" | "privacy";
+export type SettingsTab = "general" | "browser" | "licence";
 
 /** What the Settings screen and its General tab are given: Rust's settings, and the calls that change them. */
 export interface SettingsProps {
@@ -28,6 +28,8 @@ export interface SettingsProps {
   licence: Licence;
   /** Shows the Plans screen. */
   onSeePlans: () => void;
+  /** Shows what Lectern reads and sends. */
+  onReadPrivacy: () => void;
   /** The tab shown first: General, unless the user came to change the browser or enter a key. */
   initialTab?: SettingsTab;
 }

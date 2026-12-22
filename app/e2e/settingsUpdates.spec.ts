@@ -28,10 +28,10 @@ test("names the version, shows the check while it runs, and says what it found",
   await expect(card.getByRole("button", { name: "Download from lecternstudy.com" })).toHaveCount(0);
   await answer(page, "check_update", { kind: "available", version: "9.0.0" });
   await card.getByRole("button", { name: "Retry" }).click();
-  await expect(card.getByText(/Lectern 9\.0\.0 is available\./)).toBeVisible();
+  await expect(card.getByText("Lectern 9.0.0 is available")).toBeVisible();
   await card.getByRole("button", { name: "Install and restart" }).click();
   await expectCall(page, "install_update", { onProgress: CHANNEL });
-  await expect(card.getByRole("progressbar", { name: "Update download" })).toBeVisible();
+  await expect(card.getByRole("progressbar", { name: /^Downloading Lectern/ })).toBeVisible();
 });
 
 test("has no Updates card while updates are not set up", async ({ page }) => {

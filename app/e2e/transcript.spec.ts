@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { TRANSCRIPT } from "../tests/answers";
-import { answer, expectCall, expectNothingCutOff, openApp, refuse } from "./app";
+import { answer, expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -22,7 +22,7 @@ test("shows the title, the day, the language, the length and the text with its t
   await expect(page.getByText("0:38:41")).toBeVisible();
   await expect(page.getByRole("separator")).toHaveText("Break skipped, 17 min");
   await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Back" }).click();
+  await goBack(page);
   await expect(page.getByLabel("Lecture link")).toBeVisible();
 });
 

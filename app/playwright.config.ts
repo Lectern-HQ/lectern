@@ -2,8 +2,12 @@ import { defineConfig } from "@playwright/test";
 
 import { SMALLEST, WINDOW } from "./e2e/app";
 
-/** Where the end-to-end tests' Vite server listens: not 1420, which `tauri dev` uses. */
-const PORT = 1425;
+/** Node's, whose types the project does not install. */
+declare const process: { env: Record<string, string | undefined> };
+
+/** Where the end-to-end tests' Vite server listens: not 1420, which `tauri dev` uses.
+ *  `E2E_PORT` gives another, for two copies of the repository tested at the same time. */
+const PORT = Number(process.env.E2E_PORT ?? 1425);
 
 /**
  * The end-to-end tests (`e2e/*.spec.ts`): the interface in headless Chromium, served by

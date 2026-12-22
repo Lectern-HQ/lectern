@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { FIRST_RUN } from "../tests/answers";
-import { expectNothingCutOff, openApp, sendState, sidebar, startTranscribing } from "./app";
+import { expectNothingCutOff, openApp, openPage, sendState, startTranscribing } from "./app";
 
 /** The least contrast for text (WCAG AA for text under 18.66px bold or 24px). */
 const MIN_CONTRAST = 4.5;
@@ -17,9 +17,9 @@ const SCREENS: [name: string, open: (page: Page) => Promise<unknown>][] = [
     await sendState(page, "download", "running", { kind: "progress", done: 233e6, total: 466e6 });
   }],
   ["Transcript", (page) => page.getByRole("region", { name: "Recent" }).getByRole("button", { name: /Macroeconomics II/ }).click()],
-  ["History", (page) => sidebar(page, "History").click()],
-  ["Plans", (page) => sidebar(page, "Plans").click()],
-  ["Settings", (page) => sidebar(page, "Settings").click()],
+  ["History", (page) => openPage(page, "History")],
+  ["Plans", (page) => openPage(page, "Plans")],
+  ["Settings", (page) => openPage(page, "Settings")],
 ];
 
 /** The text on screen whose contrast with its background is under `min`, as `ratio: text`. */

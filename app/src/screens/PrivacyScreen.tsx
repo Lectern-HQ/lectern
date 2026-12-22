@@ -1,23 +1,22 @@
-import type { BrowserChoice } from "../../api/tauri";
-import { chosenBrowser } from "../../job/browsers";
-import { APP_NAME } from "../../job/messages";
-import { onWindows } from "../../job/platform";
-import { SavedHere } from "./SavedHere";
+import type { BrowserChoice } from "../api/tauri";
+import { chosenBrowser } from "../job/browsers";
+import { APP_NAME } from "../job/messages";
+import { onWindows } from "../job/platform";
+import { SavedHere } from "./settings/SavedHere";
 
-/** Props of {@link PrivacyTab}. */
+/** Props of {@link PrivacyScreen}. */
 interface Props {
   /** The chosen browser and the installed ones. */
   choice: BrowserChoice | null;
 }
 
 /** What Lectern reads, keeps and sends, as the app does today. */
-export function PrivacyTab({ choice }: Props) {
+export function PrivacyScreen({ choice }: Props) {
   return (
-    <div className="settings-privacy">
-      <div className="privacy-row">
-        <PrivacyList title={`What ${APP_NAME} reads and keeps`} items={readsAndKeeps(choice)} />
-        <PrivacyList title={`What ${APP_NAME} sends`} items={SENDS} />
-      </div>
+    <div className="settings">
+      <h1 className="page-title">Privacy</h1>
+      <PrivacyList title={`What ${APP_NAME} reads and keeps`} items={readsAndKeeps(choice)} />
+      <PrivacyList title={`What ${APP_NAME} sends`} items={SENDS} />
       <SavedHere />
     </div>
   );
@@ -67,7 +66,7 @@ function licenceRecordLine(): string {
   return `How many free lectures you used, the latest date it saw and a random id for this computer, kept ${kept}.`;
 }
 
-/** One titled list on the Privacy tab. */
+/** One titled list on the Privacy page. */
 function PrivacyList({ title, items }: { title: string; items: readonly string[] }) {
   return (
     <section className="card privacy-list">

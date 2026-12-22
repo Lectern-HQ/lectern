@@ -1,4 +1,5 @@
 import type { LicenceView, PlanPage, PlanView } from "../api/tauri";
+import { Button } from "../components/Button";
 import { Icon } from "../components/Icons";
 import { TryAgain } from "../components/TryAgain";
 import { YourPlan } from "../components/YourPlan";
@@ -27,7 +28,7 @@ function activePlan(licence: LicenceView | null | undefined): PlanView | null {
 
 /** While a plan is active, that plan and the way to manage it, with nothing to buy. Without
  *  one, or once it ended, the three plans, each with Buy, which opens the payment page in the
- *  browser: payment never happens in the app. The sidebar leads here, so there is no Back. */
+ *  browser: payment never happens in the app.  */
 export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshing }: Props) {
   const title = useFocusOnAccess<HTMLHeadingElement>(licence?.keychainUnreadable);
   const keychain = licence?.keychainUnreadable;
@@ -43,9 +44,9 @@ export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshin
     );
   }
   return (
-    <section className="plans screen-col" aria-labelledby="plans-title">
+    <section className="plans" aria-labelledby="plans-title">
       <div>
-        <h1 className="t-display plans-title" id="plans-title" ref={title} tabIndex={-1}>
+        <h1 className="page-title" id="plans-title" ref={title} tabIndex={-1}>
           Choose a plan
         </h1>
         <p className="t-small text2 plans-sub">
@@ -93,7 +94,7 @@ interface PlanCardProps {
 
 /** One plan, as the design draws it: its name, its price over how often it is paid, a line
  *  about it, and Buy, which leaves the app for the browser. The same markup is a card, or a
- *  row with the short note and a small Buy at the smallest window sizes (screens.css). */
+ *  row with the short note and a small Buy at the smallest window sizes (settings.css). */
 function PlanCard({ plan, onBuy }: PlanCardProps) {
   return (
     <li className={plan.badge ? "card plan-card plan-card-best" : "card plan-card"}>
@@ -108,12 +109,12 @@ function PlanCard({ plan, onBuy }: PlanCardProps) {
       </div>
       <p className="t-small text2 plan-note">{plan.note}</p>
       {onBuy && (
-        <button className={plan.badge ? "btn btn-primary plan-buy" : "btn plan-buy"} type="button" onClick={onBuy}>
+        <Button tone={plan.badge ? "primary" : "outline"} className="plan-buy" onClick={onBuy}>
           <span>
             Buy <span className="plan-buy-name">{plan.name.toLowerCase()}</span>
           </span>
           <Icon name="open" small />
-        </button>
+        </Button>
       )}
     </li>
   );

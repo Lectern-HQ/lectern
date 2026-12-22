@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { FREE_LIMIT, MACS_OFFLINE, MODELS_INSTALLED, NO_PLAN, ONE_MAC, plan, TWO_MACS } from "./answers";
-import { fake, invoke } from "./fakeTauri";
+import { calls, fake, invoke } from "./fakeTauri";
+import { openSettings } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -29,17 +30,10 @@ afterEach(() => {
   invoke.mockClear();
 });
 
-/** The calls made to Rust under `command`, with their arguments. */
-function calls(command: string) {
-  return invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
-}
-
 /** Opens Settings' Licence tab and returns its Your Macs card once Rust listed the Macs. */
 async function openYourMacs() {
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
-  const panel = screen.getByRole("tabpanel", { name: "Licence" });
+  const panel = await openSettings("Licence");
   return within(panel).getByRole("region", { name: "Your computers" });
 }
 
@@ -119,8 +113,7 @@ describe("Settings, Licence, Your Macs", () => {
     fake.handlers.set("licence_status", () => NO_PLAN);
     fake.handlers.set("renew_licence", () => NO_PLAN);
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
+    await openSettings("Licence");
     await screen.findByText("2 of 3 left");
     expect(screen.queryByRole("region", { name: "Your computers" })).toBeNull();
     expect(calls("licence_macs")).toEqual([]);

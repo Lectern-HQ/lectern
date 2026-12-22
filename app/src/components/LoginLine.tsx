@@ -25,9 +25,7 @@ export function LoginLine({ status, browser, before, onLogIn, onSignOut }: Props
   if (status.browser) return <UsingLogin browser={status.browser} />;
   return (
     <>
-      <span className="tone-warn">
-        <Icon name="warning" small />
-      </span>
+      <Icon name="warning" small />
       <span>No login for {status.host}</span>
     </>
   );
@@ -70,9 +68,7 @@ function InsideLine({ status, onLogIn, onSignOut }: Props & { status: LoginStatu
   if (status.inside === "signedIn") return <SignedIn host={host} onSignOut={onSignOut} />;
   return (
     <>
-      <span className="tone-warn">
-        <Icon name="warning" small />
-      </span>
+      <Icon name="warning" small />
       <span>{phrase("logInInsideLine", { host })}</span>
       <button className="lnk" type="button" onClick={onLogIn}>
         {phrase("logInInside")}

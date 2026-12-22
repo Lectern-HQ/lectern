@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 
 import { GENERAL, LINK, MODELS_MISSING, TRANSCRIPT, WINDOWS_FIRST_RUN, WINDOWS_FOLDER } from "../tests/answers";
 import { calls, expectCall, expectNothingCutOff, fail, finish, openApp, sendDone, startTranscribing } from "./app";
-import { openSettings } from "./settings";
+import { openPrivacy, openSettings } from "./settings";
 
 /** Rust's answer to `platform` on Windows. */
 const WINDOWS = { platform: "windows" };
@@ -74,8 +74,8 @@ test("says to close an open browser and try again, or log in inside Lectern", as
   await expect(page.getByText("Close Microsoft Edge first")).toBeVisible();
 });
 
-test("names no Keychain on the Privacy tab", async ({ page }) => {
-  const panel = await openSettings(page, "Privacy", WINDOWS);
+test("names no Keychain on the Privacy page", async ({ page }) => {
+  const panel = await openPrivacy(page, WINDOWS);
   await expect(panel.getByText(/a random id for this computer, kept in Windows Credential Manager for your account\./)).toBeVisible();
   await expect(panel.getByText(/Keychain/)).toHaveCount(0);
   await expectNothingCutOff(page);

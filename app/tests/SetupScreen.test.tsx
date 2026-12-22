@@ -48,8 +48,8 @@ describe("the speech model download", () => {
   it("says the model is missing outside the first run, with its size and the free space", async () => {
     render(<App />);
     await screen.findByRole("heading", { name: "The speech model is missing" });
-    const banner = screen.getByRole("alert");
-    expect(banner.textContent).toBe(
+    const notice = screen.getByRole("alert");
+    expect(notice.textContent).toBe(
       `${failureMessage({ kind: "modelMissing" }).title}The speech model is not installed yet. Download it to keep transcribing.`,
     );
     const sizes = screen.getByRole("region", { name: "Speech model" });
@@ -117,7 +117,6 @@ describe("the speech model download", () => {
     await act(async () => fail({ kind: "modelDownloadFailed", detail: "the connection timed out" }));
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("The speech model could not be downloaded");
-    expect(alert.className).toContain("banner-warn");
     expect(alert.textContent).toContain(
       "Check your internet connection, then retry. What happened: the connection timed out.",
     );
@@ -144,8 +143,6 @@ describe("the speech model download", () => {
     fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     const missing = await screen.findByRole("alert");
     expect(missing.textContent).toContain("Go back to the start to download it.");
-    // Not retried, but fixable in the app (download the model), so a warning.
-    expect(missing.className).toContain("banner-warn");
     status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: null as unknown as number };
     fireEvent.click(screen.getByRole("button", { name: "Back to start" }));
     await screen.findByRole("heading", { name: "The speech model is missing" });

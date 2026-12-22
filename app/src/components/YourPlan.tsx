@@ -1,6 +1,7 @@
 import type { LicenceNotice, PlanView } from "../api/tauri";
 import { activePlanWords } from "../job/licence";
 import { planName, SUPPORT_EMAIL, VAT_NOTE } from "../job/plans";
+import { Button } from "./Button";
 import { Icon } from "./Icons";
 
 /** Props of {@link YourPlan}. */
@@ -21,9 +22,9 @@ interface Props {
 export function YourPlan({ plan, notice, onManage, onOpenLicence }: Props) {
   const words = activePlanWords(plan, notice);
   return (
-    <section className="plans screen-col your-plan-screen" aria-labelledby="your-plan-title">
+    <section className="plans" aria-labelledby="your-plan-title">
       <div>
-        <h1 className="t-display plans-title" id="your-plan-title">
+        <h1 className="page-title" id="your-plan-title">
           Your plan
         </h1>
         <p className="t-small text2 plans-sub">Your transcripts stay yours, with or without a plan.</p>
@@ -36,10 +37,10 @@ export function YourPlan({ plan, notice, onManage, onOpenLicence }: Props) {
         <p className="t-lead">{words.title}</p>
         <p className="t-small text2 your-plan-body">{words.body}</p>
         <div className="your-plan-manage">
-          <button className="btn btn-primary" type="button" onClick={onManage}>
+          <Button tone="primary" onClick={onManage}>
             Manage your plan
             <Icon name="open" small />
-          </button>
+          </Button>
           <span className="t-small text2">Opens your billing page on Stripe in your browser.</span>
         </div>
       </div>

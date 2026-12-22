@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 
 import { GENERAL } from "../tests/answers";
-import { expectCall, expectNothingCutOff, openApp, refuse, sidebar } from "./app";
+import { expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app";
 import { openSettings } from "./settings";
 
 test("saves the default language, which the Transcribe screen then starts with", async ({ page }) => {
@@ -15,7 +15,7 @@ test("saves the default language, which the Transcribe screen then starts with",
   await picker.selectOption("fr");
   await expectCall(page, "choose_language", { code: "fr" });
   await expect(picker).toHaveValue("fr");
-  await sidebar(page, "Transcribe").click();
+  await goBack(page);
   await expect(page.getByLabel("Transcript language")).toHaveValue("fr");
 });
 
@@ -43,7 +43,7 @@ test("keeps the downloaded recording only once the user turns it on", async ({ p
   const toggle = panel.getByRole("switch", { name: /Keep the downloaded media/ });
   await expect(toggle).not.toBeChecked();
   await expect(panel.getByText(/^Off\. Lectern deletes the video and audio/)).toBeVisible();
-  await panel.getByText(/^Keep the downloaded media/).click();
+  await toggle.click();
   await expectCall(page, "choose_keep_media", { keep: true });
   await expect(toggle).toBeChecked();
   await expect(panel.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeVisible();

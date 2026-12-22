@@ -19,9 +19,11 @@ function opened(id: number): Transcript {
 
 const writeText = vi.fn(async () => undefined);
 
+const onRead = vi.fn<(transcript: Transcript) => void>();
+
 /** The screen with History from the fake Rust side, as the app shows it. */
 function Area() {
-  return <HistoryScreen history={useHistory()} />;
+  return <HistoryScreen history={useHistory(onRead)} />;
 }
 
 beforeEach(() => {
@@ -71,13 +73,11 @@ describe("the History screen", () => {
     expect(screen.queryByText("Title")).toBeNull();
   });
 
-  it("opens a transcript from Rust and goes back to the list", async () => {
+  it("opens a transcript from Rust", async () => {
     render(<Area />);
     fireEvent.click(await screen.findByRole("button", { name: "Open Droit des obligations, cours 5" }));
-    expect(await screen.findByRole("heading", { name: "Droit des obligations, cours 5" })).toBeTruthy();
+    await waitFor(() => expect(onRead).toHaveBeenCalledWith(opened(1)));
     expect(invoke).toHaveBeenCalledWith("open_history", { id: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "Back to History" }));
-    expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
   });
 
   it("copies a row's text, and exports that row's own file by its id", async () => {
@@ -92,7 +92,7 @@ describe("the History screen", () => {
     expect(invoke).toHaveBeenLastCalledWith("export_transcript", { format: "srt", id: 2 });
   });
 
-  it("does not show an old copy's toast again after a transcript was open", async () => {
+  it("takes the toast away after a while", async () => {
     render(<Area />);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -100,10 +100,6 @@ describe("the History screen", () => {
       expect(await screen.findByText("Copied the whole transcript.")).toBeTruthy();
       await act(async () => {});
       act(() => vi.advanceTimersByTime(4000));
-      expect(screen.queryByRole("status")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Open Droit des obligations, cours 5" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Back to History" }));
-      expect(await screen.findByRole("heading", { name: "History" })).toBeTruthy();
       expect(screen.queryByRole("status")).toBeNull();
     } finally {
       vi.useRealTimers();

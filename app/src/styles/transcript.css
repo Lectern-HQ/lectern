@@ -1,0 +1,15 @@
+/* The transcript page. */
+
+.transcript { display: flex; flex-direction: column; gap: 10px; }
+.transcript-head { display: flex; flex-direction: column; gap: 6px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.transcript-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.transcript-search { width: 240px; }
+.transcript-search:has(.search-count) { width: 340px; }
+.search-count { white-space: nowrap; font-size: var(--fs-note); color: var(--text2); }
+.tr { display: grid; grid-template-columns: 76px 1fr; gap: 20px; padding: 10px 0; }
+.ts { padding-top: 5px; font-size: var(--fs-note); color: var(--text2); }
+.tr p { margin: 0; font-size: var(--fs-reading); line-height: 1.65; text-wrap: pretty; }
+.brk { padding: 12px 0; font-size: var(--fs-note); color: var(--text2); }
+mark.hit { padding: 2px 0; border-radius: 3px; background: var(--hl); color: inherit; }
+mark.hit.cur { outline: 2px solid var(--text); }

@@ -1,8 +1,9 @@
 import { AwakeNote } from "../components/AwakeNote";
-import { Banner } from "../components/Banner";
+import { Button } from "../components/Button";
 import { DownloadProgress } from "../components/DownloadProgress";
-import { FailureBanner } from "../components/FailureBanner";
+import { FailureNotice } from "../components/FailureNotice";
 import { Icon } from "../components/Icons";
+import { Notice } from "../components/Notice";
 import { StepCount } from "../components/StepCount";
 import { formatBytes, timeLeft } from "../job/units";
 import { modelLanguages } from "../job/languages";
@@ -14,7 +15,7 @@ import { computerName } from "../job/platform";
 /** The download's state, while the models are missing or just installed. */
 type Setup = Extract<ModelSetup, { phase: "needed" | "downloading" | "done" }>;
 
-/** The title for a missing model, as the failure banner says it, from the shared list. */
+/** The title for a missing model, as the failure notice says it, from the shared list. */
 const MISSING_TITLE = failureMessage({ kind: "modelMissing" }).title;
 
 /** Props of {@link SetupScreen}. */
@@ -38,37 +39,35 @@ interface Props {
 export function SetupScreen(props: Props) {
   const { setup, firstRun = false } = props;
   return (
-    <main className="page setup">
-      <div className="col">
-        {firstRun && <StepCount step="model" />}
-        <header>
-          <h1 className="t-title page-title">{firstRun ? "Download the speech model" : MISSING_TITLE}</h1>
-          <p className="t-small text2 setup-sub">
-            {APP_NAME} transcribes on your computer with a speech model. It is downloaded once, and your lectures never
-            leave your computer.
-          </p>
-        </header>
-        <SetupBanner setup={setup} firstRun={firstRun} />
-        <ModelCard setup={setup} />
-        {setup.phase === "downloading" && (
-          <div className="t-small text2">
-            <AwakeNote activity="downloads" />
-          </div>
-        )}
-        <SetupFoot {...props} />
-      </div>
-    </main>
+    <div className="col">
+      {firstRun && <StepCount step="model" />}
+      <header>
+        <h1 className="page-title">{firstRun ? "Download the speech model" : MISSING_TITLE}</h1>
+        <p className="t-small text2 setup-sub">
+          {APP_NAME} transcribes on your computer with a speech model. It is downloaded once, and your lectures never
+          leave your computer.
+        </p>
+      </header>
+      <SetupNotice setup={setup} firstRun={firstRun} />
+      <ModelCard setup={setup} />
+      {setup.phase === "downloading" && (
+        <div className="t-small text2">
+          <AwakeNote activity="downloads" />
+        </div>
+      )}
+      <SetupFoot {...props} />
+    </div>
   );
 }
 
 /** Why the last download stopped, or, outside the first run, that the model is missing. */
-function SetupBanner({ setup, firstRun }: { setup: Setup; firstRun: boolean }) {
-  if (setup.failure) return <FailureBanner failure={setup.failure} />;
+function SetupNotice({ setup, firstRun }: { setup: Setup; firstRun: boolean }) {
+  if (setup.failure) return <FailureNotice failure={setup.failure} />;
   if (firstRun || setup.progress) return null;
   return (
-    <Banner tone="warn" icon="warning" title={MISSING_TITLE}>
+    <Notice title={MISSING_TITLE} alert>
       The speech model is not installed yet. Download it to keep transcribing.
-    </Banner>
+    </Notice>
   );
 }
 
@@ -142,13 +141,13 @@ function SetupFoot({ setup, firstRun, onDownload, onPause, onBack, onContinue }:
   if (setup.phase === "downloading") {
     return (
       <footer className="foot">
-        <button className="btn" type="button" onClick={onPause}>
+        <Button onClick={onPause}>
           <Icon name="pause" small />
           Pause
-        </button>
-        <button className="btn btn-primary foot-next-sm" type="button" disabled>
+        </Button>
+        <Button tone="primary" disabled>
           Continue
-        </button>
+        </Button>
       </footer>
     );
   }
@@ -156,9 +155,9 @@ function SetupFoot({ setup, firstRun, onDownload, onPause, onBack, onContinue }:
   return (
     <footer className="foot">
       {back ? (
-        <button className="btn btn-quiet" type="button" onClick={onBack}>
+        <Button tone="quiet" onClick={onBack}>
           Back
-        </button>
+        </Button>
       ) : (
         <span />
       )}
@@ -171,22 +170,22 @@ function SetupFoot({ setup, firstRun, onDownload, onPause, onBack, onContinue }:
 function NextButton({ setup, onDownload, onContinue }: Pick<Props, "setup" | "onDownload" | "onContinue">) {
   if (setup.phase === "done") {
     return (
-      <button className="btn btn-primary foot-next-sm" type="button" onClick={onContinue}>
+      <Button tone="primary" onClick={onContinue}>
         Continue
-      </button>
+      </Button>
     );
   }
   if (setup.failure) {
     return (
-      <button className="btn btn-primary" type="button" onClick={onDownload}>
+      <Button tone="primary" onClick={onDownload}>
         Retry
-      </button>
+      </Button>
     );
   }
   return (
-    <button className="btn btn-primary" type="button" onClick={onDownload}>
+    <Button tone="primary" onClick={onDownload}>
       <Icon name="download" small />
       {setup.progress ? "Resume download" : "Download"}
-    </button>
+    </Button>
   );
 }

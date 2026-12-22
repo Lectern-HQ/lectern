@@ -4,14 +4,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { HISTORY_ROWS, transcriptOf } from "../tests/answers";
-import { answer, expectCall, expectNothingCutOff, finish, hold, openApp, refuse, sidebar } from "./app";
+import { answer, expectCall, expectNothingCutOff, finish, goBack, hold, openApp, openPage, refuse } from "./app";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
-/** Opens History from the sidebar, with Rust's other answers as given. */
+/** Opens History from the home page's header, with Rust's other answers as given. */
 async function openHistory(page: Page, answers: Record<string, unknown> = {}) {
   await openApp(page, { open_history: transcriptOf(HISTORY_ROWS[1]), export_transcript: "~/Downloads/a.srt", ...answers });
-  await sidebar(page, "History").click();
+  await openPage(page, "History");
   await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
 }
 
@@ -25,8 +25,7 @@ test("lists past transcripts with their date and length, and each icon's tooltip
   await expect(first.getByText("1h 45min")).toBeVisible();
   const titles = await first.locator("button[title]").evaluateAll((icons) => icons.map((icon) => icon.getAttribute("title")));
   expect(titles).toEqual(["Open", "Copy", "Download", "Delete"]);
-  await expect(sidebar(page, "History")).toHaveAttribute("aria-current", "page");
-  await expectNothingCutOff(page);
+    await expectNothingCutOff(page);
 });
 
 test("finds a transcript by its title and says when none matches", async ({ page }) => {
@@ -46,7 +45,7 @@ test("opens a transcript through Rust and goes back to the list", async ({ page 
   await expectCall(page, "open_history", { id: 1 });
   await expect(page.getByRole("heading", { name: "Droit des obligations, cours 5" })).toBeVisible();
   await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Back to History" }).click();
+  await goBack(page, "History");
   await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
 });
 
@@ -95,13 +94,13 @@ test("shows the empty state", async ({ page }) => {
 test("says while it loads, and when Rust could not read History, with Retry", async ({ page }) => {
   await openApp(page);
   await hold(page, "history_rows");
-  await sidebar(page, "History").click();
+  await openPage(page, "History");
   await expect(page.getByText("Loading your transcripts…")).toBeVisible();
   await finish(page, "history_rows", HISTORY_ROWS);
   await expect(page.getByRole("button", { name: "Macroeconomics II, Lecture 7", exact: true })).toBeVisible();
   await refuse(page, "history_rows", "History could not be read: bad");
-  await sidebar(page, "Transcribe").click();
-  await sidebar(page, "History").click();
+  await goBack(page);
+  await openPage(page, "History");
   await expect(page.getByText("History could not be read")).toBeVisible();
   await expectNothingCutOff(page);
   await answer(page, "history_rows", HISTORY_ROWS);

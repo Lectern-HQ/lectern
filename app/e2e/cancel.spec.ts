@@ -18,9 +18,9 @@ test("asks before stopping, keeps going, then stops through Rust and says so", a
   await expectCall(page, "cancel_job");
   await sendState(page, "transcribe", "cancelled");
   await fail(page, "start_job", { kind: "cancelled" });
-  const banner = page.getByRole("status");
-  await expect(banner.getByText("Transcription cancelled")).toBeVisible();
-  await expect(banner.getByText("You stopped the transcription.")).toBeVisible();
+  const notice = page.getByRole("status");
+  await expect(notice.getByText("Transcription cancelled")).toBeVisible();
+  await expect(notice.getByText("You stopped the transcription.")).toBeVisible();
   await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);

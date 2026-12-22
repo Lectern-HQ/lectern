@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import type { LicenceView } from "../api/tauri";
+import { Button } from "../components/Button";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { LinkField } from "../components/LinkField";
 import { LinkStatus } from "../components/LinkStatus";
@@ -10,7 +11,7 @@ import { useLinkCheck, type LinkCheckState } from "../hooks/useLinkCheck";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
 import { freeLine } from "../job/licence";
 import { LoginArea } from "./LinkLogin";
-import { NotAllowedBanner, TeacherQuestion } from "./TeacherQuestion";
+import { NotAllowedNotice, TeacherQuestion } from "./TeacherQuestion";
 
 /** Props of {@link TranscribeScreen}. */
 interface Props {
@@ -24,8 +25,8 @@ interface Props {
   onChangeBrowser?: () => void;
   /** Whether nothing was transcribed yet, so an example link is shown. */
   firstVisit?: boolean;
-  /** Shown above the link, such as the update banner. */
-  banner?: ReactNode;
+  /** Shown above the link, such as the update notice. */
+  notices?: ReactNode;
   /** Shown under the controls, such as the Recent list. */
   children?: ReactNode;
   /** The licence as Rust has it: the free lectures line, and whether Transcribe may start a job. */
@@ -72,9 +73,9 @@ export function TranscribeScreen(props: Props) {
   };
 
   return (
-    <form className="transcribe screen-col" onSubmit={submit}>
-      {props.banner}
-      {refused === link && link && <NotAllowedBanner onBack={() => setText("")} />}
+    <form className="transcribe" onSubmit={submit}>
+      {props.notices}
+      {refused === link && link && <NotAllowedNotice onBack={() => setText("")} />}
       <LinkField value={text} onChange={setText} inputRef={linkRef} />
       {refused !== link && <LinkStatus link={link} check={check} example={props.firstVisit} />}
       {needsPlan ? (
@@ -134,9 +135,9 @@ function TranscribeRow({ language, onLanguage, blocked, licence, onSeePlans }: T
         )}
       </div>
       <LanguagePicker value={language} onChange={onLanguage} />
-      <button className="btn btn-primary btn-lg" type="submit" disabled={blocked}>
+      <Button tone="primary" large type="submit" disabled={blocked}>
         Transcribe
-      </button>
+      </Button>
     </div>
   );
 }

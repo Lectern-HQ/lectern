@@ -1,0 +1,59 @@
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { useView } from "../src/hooks/useView";
+import { TRANSCRIPT } from "./answers";
+
+afterEach(cleanup);
+
+/** The hook, with `go` to call it and settle. */
+function start() {
+  const { result } = renderHook(() => useView());
+  return { now: () => result.current, go: (step: (view: ReturnType<typeof useView>) => void) => act(() => step(result.current)) };
+}
+
+describe("useView", () => {
+  it("starts on the home page, where back does nothing", () => {
+    const { now, go } = start();
+    go((v) => v.back());
+    expect(now().view).toBe("home");
+  });
+
+  it("goes back to where the user came from, and names it", () => {
+    const { now, go } = start();
+    go((v) => v.openSettings());
+    go((v) => v.openPrivacy());
+    expect([now().view, now().backLabel]).toEqual(["privacy", "Settings"]);
+    go((v) => v.back());
+    expect([now().view, now().backLabel]).toEqual(["settings", "Lectures"]);
+    go((v) => v.back());
+    go((v) => v.openPlans());
+    expect([now().view, now().backLabel]).toEqual(["plans", "Lectures"]);
+  });
+
+  it("does not pile up pages that lead to each other", () => {
+    const { now, go } = start();
+    go((v) => v.openPlans());
+    go((v) => v.openLicenceSettings());
+    expect([now().view, now().settingsTab, now().backLabel]).toEqual(["settings", "licence", "Plans"]);
+    go((v) => v.openPlans());
+    expect([now().view, now().backLabel]).toEqual(["plans", "Lectures"]);
+  });
+
+  it("opens a transcript from the list it was picked in, and goes home from anywhere", () => {
+    const { now, go } = start();
+    go((v) => v.openHistory());
+    go((v) => v.openTranscript(TRANSCRIPT));
+    expect([now().view, now().transcript, now().backLabel]).toEqual(["transcript", TRANSCRIPT, "History"]);
+    go((v) => v.home());
+    expect(now().view).toBe("home");
+  });
+
+  it("opens Settings on the tab asked for", () => {
+    const { now, go } = start();
+    go((v) => v.openBrowserSettings());
+    expect(now().settingsTab).toBe("browser");
+    go((v) => v.openSettings());
+    expect(now().settingsTab).toBe("general");
+  });
+});

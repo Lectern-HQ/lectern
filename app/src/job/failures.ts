@@ -93,7 +93,7 @@ export type JobFailure =
 interface FailureText {
   /** The failure's kind. */
   readonly kind: string;
-  /** The banner's first line, with `{field}` filled as in the body. */
+  /** The notice's first line, with `{field}` filled as in the body. */
   readonly title: string;
   /**
    * The explanation, with `{field}` filled from the failure. A part in `[...]` is left out
@@ -102,7 +102,7 @@ interface FailureText {
   readonly body: string;
   /** The failed step's short reason, for example "Login expired". */
   readonly step?: string;
-  /** The ways out the banner offers next to Retry, in order, if any. */
+  /** The ways out the notice offers next to Retry, in order, if any. */
   readonly actions?: readonly string[];
   /** Words used for a field the failure leaves empty, for example "your browser". */
   readonly defaults?: Readonly<Record<string, string>>;
@@ -117,7 +117,7 @@ export type FailureAction = "chooseBrowser" | "logInInside";
 
 /** What the window shows for a failure. */
 export interface FailureMessage {
-  /** The banner's first line. */
+  /** The notice's first line. */
   title: string;
   /** The explanation, as full sentences. */
   body: string;

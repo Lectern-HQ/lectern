@@ -6,6 +6,7 @@ import type { BrowserChoice, GeneralSettings } from "../src/api/tauri";
 import { APP_VERSION } from "../src/job/messages";
 import { GENERAL, MODELS_INSTALLED, NOT_A_LINK } from "./answers";
 import { fake, invoke } from "./fakeTauri";
+import * as navigate from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -43,11 +44,9 @@ afterEach(() => {
 });
 
 /** Opens the app on Settings, on `tab` if given. */
-async function openSettings(tab?: string) {
+function openSettings(tab?: string) {
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
-  if (tab) fireEvent.click(screen.getByRole("tab", { name: tab }));
+  return navigate.openSettings(tab);
 }
 
 function radio(name: string) {
@@ -61,9 +60,8 @@ describe("Settings", () => {
     fireEvent.click(radio("Arc"));
     expect(invoke).toHaveBeenCalledWith("choose_browser", { id: "arc" });
     await waitFor(() => expect(radio("Arc").checked).toBe(true));
-    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Browser" }));
+    navigate.goHome();
+    await navigate.openSettings("Browser");
     expect(radio("Arc").checked).toBe(true);
   });
 
@@ -105,7 +103,7 @@ describe("Settings", () => {
     fireEvent.change(picker, { target: { value: "fr" } });
     expect(invoke).toHaveBeenCalledWith("choose_language", { code: "fr" });
     await waitFor(() => expect(picker.value).toBe("fr"));
-    fireEvent.click(screen.getByRole("button", { name: "Transcribe" }));
+    navigate.goHome();
     expect((screen.getByLabelText("Transcript language") as HTMLSelectElement).value).toBe("fr");
   });
 
@@ -151,12 +149,12 @@ describe("Settings", () => {
 
   it("keeps the downloaded media only once the user turns it on", async () => {
     await openSettings();
-    const toggle = screen.getByRole("switch", { name: /Keep the downloaded media/ }) as HTMLInputElement;
-    expect(toggle.checked).toBe(false);
+    const toggle = screen.getByRole("switch", { name: /Keep the downloaded media/ });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText(/^Off\. Lectern deletes the video and audio/)).toBeTruthy();
     fireEvent.click(toggle);
     expect(invoke).toHaveBeenCalledWith("choose_keep_media", { keep: true });
-    await waitFor(() => expect(toggle.checked).toBe(true));
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
     expect(screen.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeTruthy();
   });
 
@@ -172,7 +170,7 @@ describe("Settings", () => {
     fails = true;
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByText(/^Could not sign out: .*window is closed/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    navigate.openPrivacy();
     expect(screen.getByText(/the login you make inside Lectern, for the lecture's site only/)).toBeTruthy();
   });
 
@@ -192,8 +190,7 @@ describe("Settings", () => {
     expect(chrome).toContain("You log in to your lecture site inside Lectern");
     expect(chrome).not.toContain("Login found");
     expect(radio("Firefox").closest("label")?.textContent).toContain("No login for mediaserver.unige.ch");
-    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
-    const panel = screen.getByRole("tabpanel", { name: "Privacy" });
+    const panel = navigate.openPrivacy();
     expect(within(panel).queryByText(/from Google Chrome/)).toBeNull();
     expect(within(panel).getByText(/the login you make inside Lectern, for the lecture's site only/)).toBeTruthy();
   });
@@ -205,8 +202,9 @@ describe("Settings", () => {
     expect((screen.getByLabelText("Default transcript language") as HTMLSelectElement).value).toBe("en");
   });
 
-  it("says on the Privacy tab all that is read, kept and sent", async () => {
-    await openSettings("Privacy");
+  it("says on the Privacy page all that is read, kept and sent", async () => {
+    await openSettings();
+    navigate.openPrivacy();
     const linesUnder = (title: string) => {
       const card = screen.getByRole("heading", { name: title }).closest("section") as HTMLElement;
       return within(card).getAllByRole("listitem").map((line) => line.textContent);
@@ -239,8 +237,8 @@ describe("Settings", () => {
       "The licence service keeps the licence id, the random ids and the dates, to count your computers.",
       "The licence service does not keep the key or your email.",
     ]);
-    fireEvent.click(screen.getByRole("tab", { name: "General" }));
-    expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
   });
 
   it("is reached from the main screen's Change, next to the chosen browser's login", async () => {
@@ -282,13 +280,13 @@ describe("Settings", () => {
     expect(within(card).queryByRole("button", { name: "Download from lecternstudy.com" })).toBeNull();
     answer = () => ({ kind: "available", version: "9.0.0" });
     fireEvent.click(within(card).getByRole("button", { name: "Retry" }));
-    expect(await within(card).findByText(/Lectern 9\.0\.0 is available\./)).toBeTruthy();
+    expect(await within(card).findByText("Lectern 9.0.0 is available")).toBeTruthy();
     expect(within(card).getByText(`Lectern ${APP_VERSION}`)).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Check again" })).toBeTruthy();
     fake.handlers.set("install_update", () => new Promise(() => undefined));
     fireEvent.click(within(card).getByRole("button", { name: "Install and restart" }));
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());
-    expect(within(card).getByRole("progressbar", { name: "Update download" })).toBeTruthy();
+    expect(within(card).getByRole("progressbar", { name: "Downloading Lectern 9.0.0" })).toBeTruthy();
   });
 
   it("shows the installed speech model with its size", async () => {
@@ -302,7 +300,7 @@ describe("Settings", () => {
     fake.handlers.delete("browsers");
     await openSettings("Browser");
     expect(screen.getByText(/found no browser it can read/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
+    navigate.openPrivacy();
     expect(screen.getByText(/from your browser, into a private file/)).toBeTruthy();
   });
 });

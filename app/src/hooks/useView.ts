@@ -1,41 +1,84 @@
 import { useState } from "react";
 
-import type { View } from "../components/AppShell";
+import type { Transcript } from "../api/tauri";
 import type { SettingsTab } from "../screens/settings/props";
 
-/** Which screen the window shows, and the Settings tab shown first. */
+/** The pages of the window once it is set up. */
+export type View = "home" | "history" | "transcript" | "settings" | "privacy" | "plans";
+
+/** How the way back to each page is named in the header. */
+const LABELS: Readonly<Record<View, string>> = {
+  home: "Lectures",
+  history: "History",
+  transcript: "Transcript",
+  settings: "Settings",
+  privacy: "Privacy",
+  plans: "Plans",
+};
+
+/** Which page the window shows, and the ways to the others. */
 export interface ViewState {
-  /** The screen shown. */
+  /** The page shown. */
   view: View;
   /** The tab Settings opens on. */
   settingsTab: SettingsTab;
-  /** Shows `view`; Settings opens on its first tab. */
-  navigate: (view: View) => void;
+  /** The transcript the transcript page shows. */
+  transcript?: Transcript;
+  /** The page `back` leads to, as the header names it. */
+  backLabel: string;
+  /** Goes back to the page the user came from. */
+  back: () => void;
+  /** Shows the home page. */
+  home: () => void;
+  /** Shows the History page. */
+  openHistory: () => void;
+  /** Shows `transcript`. */
+  openTranscript: (transcript: Transcript) => void;
+  /** Shows Settings on its first tab. */
+  openSettings: () => void;
   /** Shows Settings on its Browser tab, to choose another browser. */
   openBrowserSettings: () => void;
   /** Shows Settings on its Licence tab, to enter a key. */
   openLicenceSettings: () => void;
-  /** Shows the Plans screen, as its sidebar entry does. */
+  /** Shows what Lectern reads and sends. */
+  openPrivacy: () => void;
+  /** Shows the plans. */
   openPlans: () => void;
 }
 
-/** The screen shown, from the sidebar or from a screen that sends the user to a setting. */
+/** `trail` once `view` shows: cut back to it if the user came through it, so two pages that
+ *  lead to each other never pile up, else with it at the end. */
+function goTo(trail: readonly View[], view: View): readonly View[] {
+  const at = trail.indexOf(view);
+  return at < 0 ? [...trail, view] : trail.slice(0, at + 1);
+}
+
+/** The page shown and the pages the user came through, from the home page on. */
 export function useView(): ViewState {
-  const [view, setView] = useState<View>("transcribe");
+  const [trail, setTrail] = useState<readonly View[]>(["home"]);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [transcript, setTranscript] = useState<Transcript>();
+  const open = (view: View) => setTrail((now) => goTo(now, view));
   const settings = (tab: SettingsTab) => {
     setSettingsTab(tab);
-    setView("settings");
+    open("settings");
   };
   return {
-    view,
+    view: trail[trail.length - 1],
     settingsTab,
-    navigate: (next) => {
-      setSettingsTab("general");
-      setView(next);
+    transcript,
+    backLabel: LABELS[trail[trail.length - 2] ?? "home"],
+    back: () => setTrail((now) => (now.length > 1 ? now.slice(0, -1) : now)),
+    home: () => open("home"),
+    openHistory: () => open("history"),
+    openTranscript: (next) => {
+      setTranscript(next);
+      open("transcript");
     },
+    openSettings: () => settings("general"),
     openBrowserSettings: () => settings("browser"),
     openLicenceSettings: () => settings("licence"),
-    openPlans: () => setView("plans"),
+    openPrivacy: () => open("privacy"),
+    openPlans: () => open("plans"),
   };
 }

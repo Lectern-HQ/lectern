@@ -1,5 +1,5 @@
 /** The notices on the main screen near the end of a plan or when this Mac
- *  could not be activated at start, and the update banner with its install. */
+ *  could not be activated at start, and the update notice with its install. */
 
 import { expect, test } from "@playwright/test";
 
@@ -45,7 +45,7 @@ test("offers a new version, installs it with its progress, and offers Retry when
   await expectCall(page, "install_update", { onProgress: CHANNEL });
   await sendProgress(page, { done: 12e6, total: 40e6, minutesLeft: null });
   await expect(page.getByText("Downloading Lectern 0.9.0")).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: "Update download" })).toHaveAttribute("aria-valuenow", "30");
+  await expect(page.getByRole("progressbar", { name: /^Downloading Lectern/ })).toHaveAttribute("aria-valuenow", "30");
   await fail(page, "install_update", { kind: "updateFailed", problem: "offline" });
   await expect(page.getByRole("alert")).toContainText("Lectern 0.9.0 could not be installed");
   await expectNothingCutOff(page);
@@ -75,7 +75,7 @@ test("stops the update download with Cancel and offers the version again", async
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("shows no banner when the app is up to date or the check failed", async ({ page }) => {
+test("shows no notice when the app is up to date or the check failed", async ({ page }) => {
   await openApp(page, {}, { check_update: "offline" });
   await expect(page.getByLabel("Lecture link")).toBeVisible();
   await expect(page.getByText(/is available/)).toHaveCount(0);

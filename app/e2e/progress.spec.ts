@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 
 import type { Measure } from "../src/job/view";
 import { TRANSCRIPT } from "../tests/answers";
-import { expectNothingCutOff, finish, openApp, sendDone, sendState, startTranscribing } from "./app";
+import { expectNothingCutOff, finish, goBack, openApp, sendDone, sendState, startTranscribing } from "./app";
 
 /** Each step as Rust sends it while it runs, and the line the window shows for it. */
 const LINES: [step: string, measure: Measure | undefined, line: string][] = [
@@ -40,7 +40,7 @@ test("shows each step and its line from the start to Done, then the transcript",
   await page.getByRole("button", { name: "Open transcript" }).click();
   await expect(page.getByRole("heading", { name: "Macroeconomics II, Lecture 7" })).toBeVisible();
   await expect(page.getByText("The key addition is the exchange rate.")).toBeVisible();
-  await page.getByRole("button", { name: "Transcribe another lecture" }).click();
+  await goBack(page);
   await expect(page.getByLabel("Lecture link")).toHaveValue("");
 });
 

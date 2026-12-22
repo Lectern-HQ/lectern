@@ -4,12 +4,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { ALL_FREE_LEFT, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED } from "../tests/answers";
-import { answer, calls, expectCall, expectNothingCutOff, openApp, sidebar } from "./app";
+import { answer, calls, expectCall, expectNothingCutOff, openApp, openPage } from "./app";
 
-/** Opens the Plans screen from the sidebar, with Rust's licence `licence`. */
+/** Opens the Plans screen from Settings' Licence tab, with Rust's licence `licence`. */
 async function openPlans(page: Page, licence = NO_PLAN) {
   await openApp(page, { licence_status: licence, open_plan_page: null });
-  await sidebar(page, "Plans").click();
+  await openPage(page, "Plans");
 }
 
 /** The left and top of each plan's box, in order. */

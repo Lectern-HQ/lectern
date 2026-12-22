@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { LicenceView, PlanView } from "../../api/tauri";
+import { Button } from "../../components/Button";
 import { KeyEntry } from "../../components/KeyEntry";
 import { PlanSummary } from "../../components/PlanSummary";
 import type { Licence } from "../../hooks/useLicence";
@@ -41,7 +42,7 @@ function NoKey({ view, licence, onSeePlans }: Props & { view: LicenceView }) {
         </div>
         <p className="t-cap">{freeNote(view)}</p>
         {view.keychainUnreadable && (
-          <div className="banner-actions">
+          <div className="actions">
             <TryAgain onClick={licence.refresh} busy={licence.refreshing} />
           </div>
         )}
@@ -63,14 +64,19 @@ function WithKey({ view, plan, licence, onSeePlans }: Props & { view: LicenceVie
         onManage={plan.ended ? undefined : () => licence.open("manage")}
         onRemove={() => void licence.remove()}
       >
+        {!plan.ended && (
+          <button className="lnk plan-manage" type="button" onClick={onSeePlans}>
+            See your plan
+          </button>
+        )}
         {plan.ended && (
-          <div className="banner-actions">
-            <button className="btn btn-primary btn-sm" type="button" onClick={onSeePlans}>
+          <div className="actions">
+            <Button tone="primary" onClick={onSeePlans}>
               See plans
-            </button>
-            <button className="btn btn-sm" type="button" onClick={() => setEntering(true)}>
+            </Button>
+            <Button onClick={() => setEntering(true)}>
               Enter a new key
-            </button>
+            </Button>
           </div>
         )}
       </PlanSummary>

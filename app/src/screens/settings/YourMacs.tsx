@@ -1,7 +1,9 @@
 import { useState } from "react";
 
 import type { MacRow, MacsView } from "../../api/tauri";
-import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { Button } from "../../components/Button";
+import { Dialog } from "../../components/Dialog";
+import { Loading } from "../../components/Loading";
 import { useMacs } from "../../hooks/useMacs";
 import { freeMacBody, freesLine, macLine, macsTitle } from "../../job/licence";
 
@@ -14,33 +16,35 @@ export function YourMacs() {
     <section className="card your-macs" aria-label="Your computers" aria-busy={busy}>
       <div className="between">
         <h2 className="settings-h">{macsTitle(macs)}</h2>
-        <button className="btn btn-sm btn-quiet" type="button" onClick={refresh} disabled={busy}>
+        <Button tone="quiet" onClick={refresh} disabled={busy}>
           Refresh
-        </button>
+        </Button>
       </div>
-      {!macs && busy && (
-        <p className="t-cap quiet-line" role="status">
-          <span className="spin spin-sm" aria-hidden="true" /> Loading your computers
-        </p>
-      )}
+      {!macs && busy && <Loading>Loading your computers</Loading>}
       {macs && <MacList macs={macs} busy={busy} onFree={setFreeing} />}
       {error && (
-        <p className="t-cap tone-err" role="alert">
+        <p className="problem" role="alert">
           {error}
         </p>
       )}
       {freeing && (
-        <ConfirmDialog
+        <Dialog
           title="Free this computer?"
-          body={freeMacBody(freeing)}
-          confirmLabel="Free computer"
-          keepLabel="Keep it"
-          onConfirm={() => {
-            setFreeing(null);
-            free(freeing.machineId);
-          }}
-          onKeep={() => setFreeing(null)}
-        />
+          actions={[
+            { label: "Keep it", onClick: () => setFreeing(null) },
+            {
+              label: "Free computer",
+              tone: "danger",
+              onClick: () => {
+                setFreeing(null);
+                free(freeing.machineId);
+              },
+            },
+          ]}
+          onClose={() => setFreeing(null)}
+        >
+          {freeMacBody(freeing)}
+        </Dialog>
       )}
     </section>
   );
@@ -66,9 +70,9 @@ function MacList({ macs, busy, onFree }: ListProps) {
           <li className="mac-row" key={mac.machineId}>
             <span className="t-small">{macLine(mac)}</span>
             {!mac.thisMac && (
-              <button className="btn btn-sm" type="button" disabled={busy || macs.freesLeft === 0} onClick={() => onFree(mac)}>
+              <Button disabled={busy || macs.freesLeft === 0} onClick={() => onFree(mac)}>
                 Free
-              </button>
+              </Button>
             )}
           </li>
         ))}

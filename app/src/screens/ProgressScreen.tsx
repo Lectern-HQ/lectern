@@ -1,14 +1,15 @@
 import { useState, type ReactNode } from "react";
 
 import type { Transcript } from "../api/tauri";
-import { Banner } from "../components/Banner";
-import { ConfirmDialog } from "../components/ConfirmDialog";
-import { FailureBanner } from "../components/FailureBanner";
+import { Dialog } from "../components/Dialog";
+import { FailureNotice } from "../components/FailureNotice";
+import { Notice } from "../components/Notice";
 import { OverallProgress } from "../components/OverallProgress";
 import { ProgressFooter } from "../components/ProgressFooter";
-import { SavedBanner } from "../components/SavedBanner";
+import { SavedNotice } from "../components/SavedNotice";
 import { StepList } from "../components/StepList";
 import { failureMessage, withFailureReason, type FailureAction } from "../job/failures";
+import { shownLink } from "../job/link";
 import type { Job } from "../job/model";
 import { phrase } from "../job/messages";
 
@@ -28,7 +29,7 @@ interface Props {
   onFailureAction: (action: FailureAction) => void;
   /** Called when the user opens the finished transcript. */
   onOpen: () => void;
-  /** Shown in place of the failure banner when Rust refused the job for want of a plan, once
+  /** Shown in place of the failure notice when Rust refused the job for want of a plan, once
    *  the licence says why; the shared words are shown until then. */
   needsPlan?: ReactNode;
 }
@@ -44,10 +45,10 @@ export function ProgressScreen(props: Props) {
   const failure = isCancelled(job) ? undefined : job.failure;
 
   return (
-    <div className="progress screen-col">
+    <div className="progress">
       <header>
-        <h1 className="t-title">{heading(job, transcript)}</h1>
-        <div className="t-small text2 code screen-sub">{siteOf(job.source)}</div>
+        <h1 className="page-title">{heading(job, transcript)}</h1>
+        <div className="t-small text2 code screen-sub">{shownLink(job.source)}</div>
       </header>
 
       {running && job.steps.some((step) => step.state === "running") && <OverallProgress job={job} />}
@@ -56,9 +57,9 @@ export function ProgressScreen(props: Props) {
 
       {failure?.kind === "noPlan" && needsPlan
         ? needsPlan
-        : failure && <FailureBanner failure={failure} onRetry={onRetry} onAction={onFailureAction} />}
-      {isCancelled(job) && <CancelledBanner />}
-      {transcript && <SavedBanner transcript={transcript} />}
+        : failure && <FailureNotice failure={failure} onRetry={onRetry} onAction={onFailureAction} />}
+      {isCancelled(job) && <CancelledNotice />}
+      {transcript && <SavedNotice transcript={transcript} />}
 
       <ProgressFooter
         running={running}
@@ -69,29 +70,16 @@ export function ProgressScreen(props: Props) {
       />
 
       {confirming && running && (
-        <ConfirmDialog
-          title="Stop this transcription?"
-          body={phrase("stopDiscards")}
-          confirmLabel="Stop and discard"
-          keepLabel="Keep going"
-          onConfirm={() => {
+        <StopQuestion
+          onKeep={() => setConfirming(false)}
+          onStop={() => {
             setConfirming(false);
             onCancel();
           }}
-          onKeep={() => setConfirming(false)}
         />
       )}
     </div>
   );
-}
-
-/** The lecture's site, as the design shows it under the title; the source itself if it is not a link. */
-function siteOf(source: string): string {
-  try {
-    return new URL(source).host;
-  } catch {
-    return source;
-  }
 }
 
 /** Whether the user stopped the job, whichever of Rust's two answers said so first. */
@@ -101,20 +89,32 @@ function isCancelled(job: Job): boolean {
 
 /** What the design shows after the user stopped the job: a result, not a problem, so it has
  *  no Retry. Its words are the cancelled failure's in `app/shared/failures.json`. */
-function CancelledBanner() {
+function CancelledNotice() {
   const { title, body } = failureMessage({ kind: "cancelled" });
-  return (
-    <Banner tone="info" icon="info" title={title}>
-      {body}
-    </Banner>
-  );
+  return <Notice title={title}>{body}</Notice>;
 }
 
 /** The screen's title for the job's state. After a failure it stays, as in the design: the
- *  banner says what happened. */
+ *  notice says what happened. */
 function heading(job: Job, transcript: Transcript | undefined): string {
   if (transcript) return "Your transcript is ready";
-  // The same words as the cancelled banner's title, from the shared list.
+  // The same words as the cancelled notice's title, from the shared list.
   if (isCancelled(job)) return failureMessage({ kind: "cancelled" }).title;
   return "Transcribing your lecture";
+}
+
+/** Asks before stopping the job, which discards what is done. */
+function StopQuestion({ onKeep, onStop }: { onKeep: () => void; onStop: () => void }) {
+  return (
+    <Dialog
+      title="Stop this transcription?"
+      actions={[
+        { label: "Keep going", onClick: onKeep },
+        { label: "Stop and discard", tone: "danger", onClick: onStop },
+      ]}
+      onClose={onKeep}
+    >
+      {phrase("stopDiscards")}
+    </Dialog>
+  );
 }

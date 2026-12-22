@@ -1,5 +1,8 @@
+import { Button } from "../../components/Button";
 import { DownloadLatest } from "../../components/DownloadLatest";
-import { UpdateInstall } from "../../components/UpdateInstall";
+import { Loading } from "../../components/Loading";
+import { Notice } from "../../components/Notice";
+import { UpdateActions, UpdateTitle } from "../../components/UpdateParts";
 import type { Updates } from "../../hooks/useUpdate";
 import { checkedLine, checkLabel, checkMessage, checkProblem, offersDownload, updateView } from "../../job/updateView";
 
@@ -12,16 +15,13 @@ export function UpdatesCard({ updates }: { updates: Updates }) {
   return (
     <section className="card settings-card" aria-label="Updates">
       <h2 className="settings-h">Updates</h2>
-      <div className="quiet-line" role="status">
-        {status === undefined && <span className="spin spin-sm" aria-hidden="true" />}
-        <span>{checkMessage(status)}</span>
-      </div>
+      {status === undefined ? <Loading>{checkMessage(status)}</Loading> : <p role="status">{checkMessage(status)}</p>}
       {status?.kind === "upToDate" && checkedAt && <p className="t-cap">{checkedLine(checkedAt, new Date())}</p>}
       {status?.kind === "available" && <AvailableVersion updates={updates} version={status.version} />}
       <div>
-        <button className="btn btn-sm" type="button" onClick={check} disabled={status === undefined}>
+        <Button onClick={check} disabled={status === undefined}>
           {checkLabel(status)}
-        </button>
+        </Button>
       </div>
       {offersDownload(checkProblem(status)) && (
         <div>
@@ -33,13 +33,16 @@ export function UpdatesCard({ updates }: { updates: Updates }) {
   );
 }
 
-/** The published version, as the update banner words it: available, downloading, or failed. */
+/** The published version, as the update notice words it: available, downloading, or failed. */
 function AvailableVersion({ updates, version }: { updates: Updates; version: string }) {
   const view = updateView(updates, version);
   return (
-    <div className="t-cap" role={view.tone === "warn" ? "alert" : undefined}>
-      <span className="strong">{view.title}.</span> {view.body}
-      <UpdateInstall view={view} onInstall={updates.install} onCancel={updates.cancel} />
-    </div>
+    <Notice
+      title={<UpdateTitle view={view} />}
+      actions={<UpdateActions view={view} onInstall={updates.install} onCancel={updates.cancel} />}
+      alert={view.tone === "warn"}
+    >
+      {view.body}
+    </Notice>
   );
 }

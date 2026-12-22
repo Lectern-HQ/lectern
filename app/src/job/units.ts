@@ -90,3 +90,8 @@ export const MEASURING_TIME_LEFT = "Working out the time left";
 export function timeLeft(minutes: number): string {
   return `About ${minutes} min left`;
 }
+
+/** `share` (0 to 1) as a whole percentage, never under 0 or over 100. */
+export function percentOf(share: number): number {
+  return Math.round(Math.min(Math.max(share, 0), 1) * 100);
+}

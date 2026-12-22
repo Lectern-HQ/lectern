@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { signOutInside } from "../../api/tauri";
+import { Button } from "../../components/Button";
 import { StatusLine } from "../../components/StatusLine";
 import { APP_NAME } from "../../job/messages";
 
@@ -17,10 +18,10 @@ export function SignOutCard() {
     <section className="card settings-card" aria-label="Logins inside the app">
       <h2 className="settings-h">Logins inside {APP_NAME}</h2>
       <p className="t-cap">The lecture sites you logged in to inside {APP_NAME}, kept on this computer only.</p>
-      <div className="banner-actions">
-        <button className="btn btn-sm" type="button" onClick={signOut}>
+      <div className="actions">
+        <Button onClick={signOut}>
           Sign out
-        </button>
+        </Button>
       </div>
       <StatusLine text={status} />
     </section>

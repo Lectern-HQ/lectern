@@ -1,5 +1,5 @@
 import { LANGUAGES, type LanguageCode } from "../job/languages";
-import { Icon } from "./Icons";
+import { Select } from "./Select";
 
 /** Props of {@link LanguagePicker}. */
 interface Props {
@@ -11,23 +11,10 @@ interface Props {
   label?: string;
 }
 
+/** The languages offered, as the picker lists them. */
+const OPTIONS = LANGUAGES.map(({ code, label }) => ({ value: code, label }));
+
 /** The picker for a transcript language. */
 export function LanguagePicker({ value, onChange, label = "Transcript language" }: Props) {
-  return (
-    <label className="field field-lg language-picker">
-      <select
-        className="bare"
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value as LanguageCode)}
-      >
-        {LANGUAGES.map((l) => (
-          <option key={l.code} value={l.code}>
-            {l.label}
-          </option>
-        ))}
-      </select>
-      <Icon name="chevron" small />
-    </label>
-  );
+  return <Select label={label} options={OPTIONS} value={value} onChange={onChange} />;
 }

@@ -1,6 +1,9 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { refusalLine } from "../job/licence";
+import { Button } from "./Button";
+import { Loading } from "./Loading";
+import { TextField } from "./TextField";
 
 /** Props of {@link KeyEntry}. */
 interface Props {
@@ -34,12 +37,10 @@ export function KeyEntry({ label, onActivate, onSeePlans }: Props) {
         {label}
       </label>
       <div className="key-row">
-        <div className={problem ? "field is-error key-field" : "field key-field"}>
-          <input className="bare code" id={id} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
-        </div>
-        <button className="btn btn-primary" type="submit" disabled={checking || !text.trim()}>
+        <TextField id={id} className="key-field" value={text} onChange={setText} state={problem ? "bad" : undefined} />
+        <Button tone="primary" type="submit" disabled={checking || !text.trim()}>
           Activate
-        </button>
+        </Button>
       </div>
       <KeyLine checking={checking} problem={problem} onSeePlans={onSeePlans} />
     </form>
@@ -48,17 +49,10 @@ export function KeyEntry({ label, onActivate, onSeePlans }: Props) {
 
 /** The line under the key field: checking, why the key was refused, or where a key comes from. */
 function KeyLine({ checking, problem, onSeePlans }: Pick<Props, "onSeePlans"> & { checking: boolean; problem?: string }) {
-  if (checking) {
-    return (
-      <p className="t-cap quiet-line key-line" role="status">
-        <span className="spin spin-sm" aria-hidden="true" />
-        Checking your key…
-      </p>
-    );
-  }
+  if (checking) return <Loading>Checking your key…</Loading>;
   if (problem) {
     return (
-      <p className="t-cap key-line tone-err" role="alert">
+      <p className="problem key-line" role="alert">
         {refusalLine(problem)}
       </p>
     );

@@ -2,7 +2,8 @@ import type { ExportFormat, HistoryRow } from "../api/tauri";
 import { languageName } from "../job/languages";
 import { formatDay, formatDuration } from "../job/units";
 import { ExportMenu } from "./ExportMenu";
-import { Icon, type IconName } from "./Icons";
+import { IconButton } from "./IconButton";
+import type { IconName } from "./Icons";
 
 /** Props of {@link HistoryList}. */
 interface Props {
@@ -42,8 +43,9 @@ export function HistoryList({ rows, onOpen, onCopy, onExport, onDelete }: Props)
               <RowAction verb="Open" icon="open" row={row} onClick={() => onOpen(row.id)} />
               <RowAction verb="Copy" icon="copy" row={row} onClick={() => onCopy(row.id)} />
               <ExportMenu
-                iconLabel={`Export ${row.title}`}
-                iconTitle="Download"
+                button={(props) => (
+                  <IconButton {...props} icon="download" label={`Export ${row.title}`} title="Download" small />
+                )}
                 onExport={(format) => onExport(row.id, format)}
               />
               <RowAction verb="Delete" icon="trash" row={row} onClick={() => onDelete(row)} />
@@ -70,9 +72,5 @@ interface RowActionProps {
 /** An icon button of a row, named `Open Macroeconomics II` for screen readers and with
  *  `Open` as its tooltip. */
 function RowAction({ verb, icon, row, onClick }: RowActionProps) {
-  return (
-    <button className="ib" type="button" aria-label={`${verb} ${row.title}`} title={verb} onClick={onClick}>
-      <Icon name={icon} small />
-    </button>
-  );
+  return <IconButton icon={icon} label={`${verb} ${row.title}`} title={verb} small onClick={onClick} />;
 }

@@ -18,7 +18,7 @@ beforeEach(() => {
   writeText.mockReset();
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   onBack = vi.fn<() => void>();
-  render(<TranscriptScreen transcript={TRANSCRIPT} onBack={onBack} />);
+  render(<TranscriptScreen transcript={TRANSCRIPT} back={{ label: "Lectures", onBack }} />);
 });
 
 afterEach(() => {
@@ -38,7 +38,7 @@ describe("the transcript view", () => {
     expect(screen.getByText("0:38:41")).toBeTruthy();
     expect(screen.getByRole("separator").textContent).toBe("Break skipped, 17 min");
     expect(screen.getByText("Break skipped, 17 min", { selector: ".chip" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lectures" }));
     expect(onBack).toHaveBeenCalled();
   });
 

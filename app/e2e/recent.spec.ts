@@ -2,7 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { expectCall, expectNothingCutOff, openApp, refuse } from "./app";
+import { expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app";
 
 test("says where the link comes from and that transcripts will appear under Recent", async ({ page }) => {
   await openApp(page, { history_rows: [] });
@@ -21,7 +21,7 @@ test("lists the latest transcripts, opens one through Rust and goes back", async
   await recent.getByRole("button", { name: /Droit des obligations/ }).click();
   await expectCall(page, "open_history", { id: 1 });
   await expect(page.getByRole("heading", { name: "Macroeconomics II, Lecture 7" })).toBeVisible();
-  await page.getByRole("button", { name: "Back" }).click();
+  await goBack(page);
   await expect(page.getByLabel("Lecture link")).toBeVisible();
 });
 
