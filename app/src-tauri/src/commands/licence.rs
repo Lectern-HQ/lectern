@@ -89,8 +89,8 @@ pub async fn remove_licence<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView
     current(&app).await
 }
 
-/// The Macs the saved key is active on, newest first, with this Mac marked and the frees
-/// left this year. Sends the saved key itself, which proves the purchase, to the licence
+/// The Macs the saved key is active on, this Mac first and marked, then newest first, and the
+/// frees left this year. Sends the saved key itself, which proves the purchase, to the licence
 /// service. Refuses with the words to show when there is no key or no answer.
 #[tauri::command]
 pub async fn licence_macs<R: Runtime>(app: AppHandle<R>) -> Result<MacsView, String> {

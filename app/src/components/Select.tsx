@@ -20,10 +20,12 @@ interface Props {
   onChange: (value: string) => void;
 }
 
-/** The system's own picker with the design's look. */
+/** The system's own picker with the design's look. `data-chosen` lets a style fit its width to
+ *  the chosen words. */
 export function Select({ label, options, value, onChange }: Props) {
+  const chosen = options.find((option) => option.value === value);
   return (
-    <span className="select">
+    <span className="select" data-chosen={chosen?.label}>
       <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => (
           <option key={option.value} value={option.value}>

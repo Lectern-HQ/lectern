@@ -117,6 +117,9 @@ export const NO_PLAN: LicenceView = {
   notice: null,
 };
 
+/** What Rust says when the key entered does not check out. */
+export const NOT_VALID = "This key is not valid. Check that you copied all of it, then try again.";
+
 /** What Rust says when the key entered is already active on 3 other Macs. */
 export const TOO_MANY_MACS =
   "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings, then try again.";

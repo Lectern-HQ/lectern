@@ -204,10 +204,13 @@ describe("Plans", () => {
   it("refuses a key that does not check out, then shows the plan of one that does in Settings", async () => {
     const page = await openPlans();
     const field = enterKey(page, "bad.key");
-    expect((await within(page).findByRole("alert")).textContent).toBe(
+    const message = await within(page).findByRole("alert");
+    expect(message.textContent).toBe(
       "This key is not valid. Check that you copied all of it, then try again. Paid and still stuck? Write to support@lecternstudy.com.",
     );
     expect([field.value, field.getAttribute("aria-invalid")]).toEqual(["bad.key", "true"]);
+    expect(field.getAttribute("aria-describedby")).toBe(message.id);
+    expect(document.activeElement).toBe(field);
     enterKey(page, "good.key");
     const group = await screen.findByRole("region", { name: "Plan" });
     expect(within(group).getByText("Bought with sam@example.com")).toBeTruthy();
@@ -238,6 +241,7 @@ describe("Plans", () => {
     const page = await openPlans();
     enterKey(page, "good.key");
     expect(within(page).getByRole("status").textContent).toBe("Checking your key…");
+    expect(within(page).getByLabelText("Already bought? Paste your key").hasAttribute("aria-describedby")).toBe(false);
     expect(within(page).getByRole("button", { name: "Activate" }).hasAttribute("disabled")).toBe(true);
   });
 

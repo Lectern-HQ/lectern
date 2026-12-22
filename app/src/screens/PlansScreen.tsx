@@ -22,7 +22,7 @@ export function PlansScreen({ onBuy, onActivate }: Props) {
           <PlanRow key={plan.id} plan={plan} onBuy={() => onBuy(plan.id)} />
         ))}
       </ul>
-      <p className="plans-terms">You pay in your browser. Plans renew until you stop them. {VAT_NOTE}</p>
+      <p className="plans-terms">{`You pay in your browser. Plans renew until you stop them. ${VAT_NOTE}`}</p>
       <KeyEntry label="Already bought? Paste your key" onActivate={onActivate} />
     </>
   );
