@@ -234,11 +234,13 @@ pub fn run(
 }
 
 /// The command that starts `program`: in its work folder, with only the allowed settings
-/// ([`super::tool_env`]), as the leader of its own process group, at the lower priority. The one place a tool is started.
+/// ([`super::tool_env`]), as the leader of its own process group, at the lower priority,
+/// with no console window. The one place a tool is started.
 fn command(program: Program) -> Command {
     let mut command = Command::new(program.path);
     super::tool_env::isolate(&mut command, program.work_dir);
     own_group(&mut command);
+    no_window(&mut command);
     super::priority::lower(&mut command);
     command
 }
@@ -297,6 +299,32 @@ fn own_group(command: &mut Command) -> &mut Command {
 /// Windows support comes with the Windows build; until then Cancel stops only the tool.
 #[cfg(not(unix))]
 fn own_group(command: &mut Command) -> &mut Command {
+    command
+}
+
+/// Windows' `CREATE_NO_WINDOW` process creation flag. `windows-sys` has it only behind its
+/// `Win32_System_Threading` feature, which Lectern does not enable.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// The process creation flags every tool starts with on Windows: no console window.
+/// Lectern has no console for a tool to share, so Windows would open one for each tool.
+#[cfg(windows)]
+fn creation_flags() -> u32 {
+    CREATE_NO_WINDOW
+}
+
+/// Makes `command` start its program with no console window. Its output is still read
+/// through the pipes.
+#[cfg(windows)]
+fn no_window(command: &mut Command) -> &mut Command {
+    use std::os::windows::process::CommandExt;
+    command.creation_flags(creation_flags())
+}
+
+/// Only Windows opens a console window for a tool.
+#[cfg(not(windows))]
+fn no_window(command: &mut Command) -> &mut Command {
     command
 }
 
@@ -397,6 +425,12 @@ pub fn mentions_any(text: &str, phrases: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn tools_start_with_no_console_window_on_windows() {
+        assert_eq!(creation_flags() & 0x0800_0000, 0x0800_0000);
+    }
 
     #[test]
     fn link_queries_are_cut_up_to_the_next_space_or_quote() {

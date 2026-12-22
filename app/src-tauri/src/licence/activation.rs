@@ -67,7 +67,7 @@ impl Activation {
 /// What the window says for a key already on [`macs_per_key`] other Macs, and how to free one.
 fn too_many_macs() -> String {
     format!(
-        "This key is already active on {} Macs. To use it here, open Lectern on one \
+        "This key is already active on {} computers. To use it here, open Lectern on one \
          of them and remove the key in Settings > Licence, then try again.",
         macs_per_key()
     )
@@ -229,7 +229,9 @@ pub(crate) mod tests {
     fn every_refusal_has_words_and_an_active_key_none() {
         assert_eq!(Activation::Active.refusal(), None);
         let says = |a: Activation| a.refusal().unwrap();
-        assert!(says(Activation::TooManyMacs).starts_with("This key is already active on 3 Macs."));
+        assert!(
+            says(Activation::TooManyMacs).starts_with("This key is already active on 3 computers.")
+        );
         assert!(says(Activation::TooManyMacs).contains("remove the key in Settings > Licence"));
         assert!(says(Activation::Revoked).contains("revoked"));
         assert_eq!(says(Activation::Invalid), NOT_VALID);

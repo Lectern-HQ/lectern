@@ -20,8 +20,6 @@ export interface SettingsProps {
   onChooseFolder: () => Promise<string | undefined>;
   /** Asks Rust to save whether the downloaded recording is kept. */
   onKeepMedia: (keep: boolean) => void;
-  /** Asks Rust to save whether a dropped cookies.txt is deleted after use. */
-  onDeleteDropped: (remove: boolean) => void;
   /** The app's updates, checked again from the General tab. */
   updates: Updates;
   /** The speech model's size in bytes, once Rust has said. */

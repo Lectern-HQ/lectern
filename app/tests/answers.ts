@@ -5,7 +5,6 @@
 
 import type {
   BrowserChoice,
-  DroppedCookies,
   GeneralSettings,
   HistoryRow,
   LicenceView,
@@ -49,13 +48,27 @@ export const MODELS_MISSING: ModelStatus = {
 export const FIRST_RUN: BrowserChoice = {
   chosen: null,
   browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true },
-    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false },
+    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
+    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
+    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true, inside: false },
+    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
   ],
   guess: "safari",
 };
+
+/** `browsers` on a first run on Windows: no browser asks for anything, Edge the best guess. */
+export const WINDOWS_FIRST_RUN: BrowserChoice = {
+  chosen: null,
+  browsers: [
+    { id: "edge", name: "Microsoft Edge", keychain: false, fullDiskAccess: false, inside: true },
+    { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false, inside: true },
+    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
+  ],
+  guess: "edge",
+};
+
+/** Where Windows saves transcripts, shown whole as Rust sends it there. */
+export const WINDOWS_FOLDER = "C:\\Users\\Camille Dupont-Rousseau\\Documents\\Lectern Transcripts";
 
 /** `browsers` when Lectern finds no browser it can read. */
 export const NO_BROWSERS: BrowserChoice = { chosen: null, browsers: [], guess: null };
@@ -65,7 +78,6 @@ export const GENERAL: GeneralSettings = {
   language: null,
   outputFolder: "~/Documents/Lectern Transcripts",
   keepMedia: false,
-  deleteDropped: null,
 };
 
 /** `licence_status` without a key, 2 of the 3 free lectures left. */
@@ -80,7 +92,7 @@ export const NO_PLAN: LicenceView = {
 
 /** What Rust says when the key entered is already active on 3 other Macs. */
 export const TOO_MANY_MACS =
-  "This key is already active on 3 Macs. To use it here, open Lectern on one of them and remove the key in Settings > Licence, then try again.";
+  "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings > Licence, then try again.";
 
 /** What Rust says when the key entered was revoked. */
 export const KEY_REVOKED = "This key has been revoked, so it cannot be activated.";
@@ -119,10 +131,10 @@ export const ONE_MAC: MacsView = { ...TWO_MACS, macs: TWO_MACS.macs.slice(0, 1),
 
 /** What Rust says when the key freed as many Macs as it may this year. */
 export const FREE_LIMIT =
-  "This key has freed as many Macs as it may this year. You can free another on 6 November 2027. Removing the key on that Mac frees it without counting.";
+  "This key has freed as many computers as it may this year. You can free another on 6 November 2027. Removing the key on that computer frees it without counting.";
 
 /** What Rust says when the licence service could not be reached for the key's Macs. */
-export const MACS_OFFLINE = "Your Macs could not be loaded without the internet. Check your connection, then try again.";
+export const MACS_OFFLINE = "Your computers could not be loaded without the internet. Check your connection, then try again.";
 
 /** `licence_status` after a Yearly plan ended on 19 March 2027, with the free lectures used. */
 export const PLAN_ENDED: LicenceView = { ...FREE_USED, plan: plan({ ended: true }) };
@@ -180,5 +192,3 @@ export const TRANSCRIPT: Transcript = {
   warnings: [],
 };
 
-/** `dropped_cookies` for a cookies.txt with two cookies for the lecture's site. */
-export const DROPPED: DroppedCookies = { fileName: "cookies.txt", host: "mediaserver.unige.ch", count: 2 };

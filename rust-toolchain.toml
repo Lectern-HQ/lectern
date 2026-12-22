@@ -1,0 +1,6 @@
+# The Rust release CI builds with (rustup reads this file; Homebrew's cargo ignores it), with
+# both macOS targets for the universal app (.github/workflows/macos-universal.yml).
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]

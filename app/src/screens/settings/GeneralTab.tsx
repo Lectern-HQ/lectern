@@ -6,11 +6,12 @@ import { DEFAULT_LANGUAGE } from "../../job/languages";
 import { APP_NAME } from "../../job/messages";
 import type { SettingsProps } from "./props";
 import { SavedHere } from "./SavedHere";
+import { SignOutCard } from "./SignOutCard";
 import { SpeechModelCard } from "./SpeechModelCard";
 import { UpdatesCard } from "./UpdatesCard";
 
 /** The default language, where transcripts go and what is kept after a job; beside them,
- *  updates and the speech model. */
+ *  updates, the speech model and signing out of the logins made inside the app. */
 export function GeneralTab(props: SettingsProps) {
   const { general } = props;
   return (
@@ -33,18 +34,11 @@ export function GeneralTab(props: SettingsProps) {
             note={keepMediaNote(general)}
           />
         )}
-        {general && (
-          <Switch
-            on={general.deleteDropped === true}
-            onChange={props.onDeleteDropped}
-            label="Delete a dropped cookies.txt after use"
-            note={deleteDroppedNote(general)}
-          />
-        )}
       </div>
       <div className="settings-side settings-cards">
         <UpdatesCard updates={props.updates} />
         <SpeechModelCard bytes={props.modelBytes} />
+        <SignOutCard />
         <SavedHere />
       </div>
     </div>
@@ -56,12 +50,4 @@ function keepMediaNote(general: GeneralSettings): string {
   return general.keepMedia
     ? `On. ${APP_NAME} keeps the recording next to the transcript, with the same name.`
     : `Off. ${APP_NAME} deletes the video and audio after it saves the transcript.`;
-}
-
-/** What deleting a dropped cookies.txt means, as it is set now, or that Lectern will ask. */
-function deleteDroppedNote(general: GeneralSettings): string {
-  if (general.deleteDropped === null) return `${APP_NAME} asks the first time you drop one.`;
-  return general.deleteDropped
-    ? `On. ${APP_NAME} deletes it permanently once the lecture is downloaded.`
-    : `Off. ${APP_NAME} leaves the file where it is.`;
 }

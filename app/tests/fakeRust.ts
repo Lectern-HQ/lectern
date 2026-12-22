@@ -4,7 +4,7 @@
  * test send what Rust sends on the command's channels. Holds no test library.
  */
 
-import type { DropEvent, LinkKey, ModelProgress } from "../src/api/tauri";
+import type { LinkKey, ModelProgress } from "../src/api/tauri";
 import type { JobView } from "../src/job/view";
 
 /** Answers one command, given its arguments. */
@@ -22,7 +22,6 @@ export const fake = {
   sendState: (_view: JobView) => {},
   sendProgress: (_progress: ModelProgress) => {},
   sendQuitRequest: () => {},
-  sendDrop: (_event: DropEvent) => {},
   sendAsking: () => {},
   sendLink: (_key: LinkKey) => {},
 };
@@ -33,8 +32,6 @@ export async function answer(command: string, args: Record<string, unknown> = {}
   if (channel) fake.sendState = (view) => channel.onmessage(view);
   const progress = args.onProgress as Listener<ModelProgress> | undefined;
   if (progress) fake.sendProgress = (p) => progress.onmessage(p);
-  const drop = args.onDrop as Listener<DropEvent> | undefined;
-  if (drop) fake.sendDrop = (event) => drop.onmessage(event);
   const quit = args.onRequest as Listener<null> | undefined;
   if (quit) fake.sendQuitRequest = () => quit.onmessage(null);
   const asking = args.onAsking as Listener<null> | undefined;

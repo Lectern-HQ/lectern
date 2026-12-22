@@ -9,6 +9,7 @@ import { modelLanguages } from "../job/languages";
 import type { ModelSetup } from "../hooks/useModels";
 import { failureMessage } from "../job/failures";
 import { APP_NAME } from "../job/messages";
+import { computerName } from "../job/platform";
 
 /** The download's state, while the models are missing or just installed. */
 type Setup = Extract<ModelSetup, { phase: "needed" | "downloading" | "done" }>;
@@ -103,7 +104,7 @@ function ModelCard({ setup }: { setup: Setup }) {
         )}
         <div>
           <dt className="t-cap">Saved on</dt>
-          <dd className="strong">This Mac only</dd>
+          <dd className="strong">This {computerName()} only</dd>
         </div>
       </dl>
     </section>

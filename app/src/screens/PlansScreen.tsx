@@ -3,7 +3,7 @@ import { Icon } from "../components/Icons";
 import { TryAgain } from "../components/TryAgain";
 import { YourPlan } from "../components/YourPlan";
 import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
-import { freeSummary, hasActivePlan, KEYCHAIN_HINT } from "../job/licence";
+import { freeSummary, hasActivePlan, keychainHint } from "../job/licence";
 import { PLANS, VAT_NOTE, type PlanInfo } from "../job/plans";
 
 /** Props of {@link PlansScreen}. */
@@ -50,7 +50,7 @@ export function PlansScreen({ licence, onOpen, onEnterKey, onTryAgain, refreshin
         </h1>
         <p className="t-small text2 plans-sub">
           {licence ? `${freeSummary(licence)} ` : ""}
-          {keychain ? `${KEYCHAIN_HINT} ` : ""}Pick the plan that fits how you study. Your transcripts stay yours.
+          {keychain ? `${keychainHint()} ` : ""}Pick the plan that fits how you study. Your transcripts stay yours.
         </p>
         {keychain && <TryAgain onClick={onTryAgain} busy={refreshing} />}
       </div>

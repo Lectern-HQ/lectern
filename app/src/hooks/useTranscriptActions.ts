@@ -12,7 +12,7 @@ export interface TranscriptActions {
   copy: (text: string) => void;
   /** Has Rust export transcript `id` as `format`. */
   exportAs: (format: ExportFormat, id: number) => void;
-  /** Has Rust show transcript `id` in the Finder. */
+  /** Has Rust show transcript `id` in the Finder, or Explorer on Windows. */
   show: (id: number) => void;
 }
 

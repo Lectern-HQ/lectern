@@ -29,12 +29,11 @@ const FREE_LIMIT: &str = "free_limit";
 /// The rate limiter's error, whatever the route.
 const TOO_MANY_REQUESTS: &str = "too_many_requests";
 /// What the window says when no key is saved.
-const NO_KEY: &str = "No key is saved on this Mac.";
+const NO_KEY: &str = "No key is saved on this computer.";
 /// What the window says when the licence service could not be reached.
-const OFFLINE: &str =
-    "Your Macs could not be loaded without the internet. Check your connection, then try again.";
+const OFFLINE: &str = "Your computers could not be loaded without the internet. Check your connection, then try again.";
 /// What the window says for a revoked key.
-const REVOKED_SAYS: &str = "This key has been revoked, so it has no Macs to show.";
+const REVOKED_SAYS: &str = "This key has been revoked, so it has no computers to show.";
 /// What the window says when the service did not take the key as one of its own.
 const INVALID_SAYS: &str =
     "The licence service did not accept this key. Paste your newest key, then try again.";
@@ -42,12 +41,13 @@ const INVALID_SAYS: &str =
 const RATE_LIMITED: &str = "Too many tries just now. Try again in a minute.";
 /// What the window says when the service answered, but busy or broken.
 const BUSY: &str = "The licence service could not answer just now. Try again in a few minutes.";
-/// What the window says when it was asked to free this Mac.
-const THIS_MAC: &str = "To free this Mac, remove the key above. That does not count as a free.";
+/// What the window says when it was asked to free this computer.
+const THIS_MAC: &str =
+    "To free this computer, remove the key above. That does not count as a free.";
 /// What the window says once the key freed as many Macs as it may this year.
-const FREE_LIMIT_SAYS: &str = "This key has freed as many Macs as it may this year.";
+const FREE_LIMIT_SAYS: &str = "This key has freed as many computers as it may this year.";
 /// The way out past the cap, after the day a free is possible again.
-const REMOVE_INSTEAD: &str = "Removing the key on that Mac frees it without counting.";
+const REMOVE_INSTEAD: &str = "Removing the key on that computer frees it without counting.";
 
 /// The saved key and this Mac's machine id: what listing and freeing need from this Mac.
 pub struct Holder {
@@ -403,8 +403,8 @@ mod tests {
         let says = Refused::FreeLimit(time_of(NOV_6)).says();
         assert_eq!(
             says,
-            "This key has freed as many Macs as it may this year. You can free another on \
-             6 November 2026. Removing the key on that Mac frees it without counting."
+            "This key has freed as many computers as it may this year. You can free another on \
+             6 November 2026. Removing the key on that computer frees it without counting."
         );
         assert!(
             !Refused::FreeLimit(None)

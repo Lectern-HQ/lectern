@@ -15,6 +15,7 @@ use crate::system::install::InstallError;
 use crate::system::models::ModelsMissing;
 use crate::system::process::{self, ToolError};
 use crate::system::tools::ToolNotFound;
+use crate::updates::UpdateProblem;
 
 /// Why a job stopped, tagged by `kind` in JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -50,6 +51,12 @@ pub enum JobFailure {
         /// The browser logged in to the site.
         browser: String,
     },
+    /// Lectern logs in inside instead of reading the browser, and the user has not logged
+    /// in to the site inside Lectern yet (`in_app_login`).
+    NotLoggedInInside {
+        /// The browser it replaces; none when no browser's login could be used.
+        browser: Option<String>,
+    },
     /// The user said no to the Keychain dialog.
     KeychainDenied {
         /// The browser whose key was asked for.
@@ -61,18 +68,8 @@ pub enum JobFailure {
         /// The browser whose login has expired.
         browser: String,
     },
-    /// The site refused the login from the dropped `cookies.txt`: it has expired.
-    CookiesFileExpired,
-    /// The dropped `cookies.txt` has no cookie for the lecture's site.
-    NotInCookiesFile {
-        /// The lecture's site.
-        host: String,
-    },
-    /// The dropped `cookies.txt` cannot be used (too big, unreadable, not Netscape).
-    CookiesFileUnusable {
-        /// Why, never its content.
-        detail: String,
-    },
+    /// The site refused the login made inside Lectern: it has expired.
+    InsideLoginExpired,
     /// yt-dlp cannot read the lecture's site.
     UnsupportedSite,
     /// The recording is protected against downloading.
@@ -104,6 +101,8 @@ pub enum JobFailure {
         /// The program's file name, for example `ffmpeg`.
         tool: String,
     },
+    /// The processor is too old to run the speech model (an x86_64 one without AVX2).
+    ProcessorTooOld,
     /// The speech model is not installed yet (the first run downloads it).
     ModelMissing,
     /// The speech model could not be downloaded; what was downloaded is kept for Retry.
@@ -113,6 +112,11 @@ pub enum JobFailure {
     },
     /// No plan covers the lecture and the free lectures are used.
     NoPlan,
+    /// The app's update could not be checked or installed (`updates::UpdateProblem`).
+    UpdateFailed {
+        /// Why, as the window words it.
+        problem: UpdateProblem,
+    },
     /// The user pressed Cancel.
     Cancelled,
     /// Anything else, in words from the step that failed. Never holds cookie values or
@@ -139,9 +143,7 @@ impl JobFailure {
                     browser: browser.clone(),
                 }
             }
-            (DownloadError::SessionExpired, LoginSource::CookiesFile) => {
-                JobFailure::CookiesFileExpired
-            }
+            (DownloadError::SessionExpired, LoginSource::Inside) => JobFailure::InsideLoginExpired,
             (DownloadError::UnsupportedSite, _) => JobFailure::UnsupportedSite,
             (DownloadError::ProtectedStream, _) => JobFailure::ProtectedStream,
             (DownloadError::UnsupportedStream, _) => JobFailure::UnsupportedStream,
@@ -190,8 +192,9 @@ impl From<SessionError> for JobFailure {
                 Refusal::AppBound => JobFailure::AppBound { browser },
                 Refusal::KeychainDenied => JobFailure::KeychainDenied { browser },
             },
-            SessionError::CookiesFile(detail) => JobFailure::CookiesFileUnusable { detail },
-            SessionError::NotInCookiesFile { host } => JobFailure::NotInCookiesFile { host },
+            SessionError::NotLoggedInInside { browser } => {
+                JobFailure::NotLoggedInInside { browser }
+            }
             other => JobFailure::other(other),
         }
     }
@@ -226,6 +229,7 @@ impl From<TranscribeError> for JobFailure {
     fn from(error: TranscribeError) -> Self {
         match error {
             TranscribeError::Tool(e) => e.into(),
+            TranscribeError::ProcessorTooOld => JobFailure::ProcessorTooOld,
             other => JobFailure::other(other),
         }
     }
@@ -296,21 +300,14 @@ mod tests {
         );
         assert_eq!(refused(Refusal::BrowserOpen)["kind"], "browserOpen");
         assert_eq!(refused(Refusal::AppBound)["kind"], "appBound");
-        assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
-            serde_json::to_value(JobFailure::from(SessionError::NotInCookiesFile {
-                host: "a.ch".into()
+            serde_json::to_value(JobFailure::from(SessionError::NotLoggedInInside {
+                browser: Some("Dia".into())
             }))
             .unwrap(),
-            json!({"kind": "notInCookiesFile", "host": "a.ch"})
+            json!({"kind": "notLoggedInInside", "browser": "Dia"})
         );
-        assert_eq!(
-            serde_json::to_value(JobFailure::from(SessionError::CookiesFile(
-                "too big".into()
-            )))
-            .unwrap(),
-            json!({"kind": "cookiesFileUnusable", "detail": "too big"})
-        );
+        assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
             serde_json::to_value(JobFailure::other("x")).unwrap(),
             json!({"kind": "other", "detail": "x"})
@@ -326,8 +323,8 @@ mod tests {
         let arc = LoginSource::Browser("Arc".into());
         let of = |e| JobFailure::of_download(e, &arc);
         assert_eq!(
-            JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::CookiesFile),
-            JobFailure::CookiesFileExpired
+            JobFailure::of_download(DownloadError::SessionExpired, &LoginSource::Inside),
+            JobFailure::InsideLoginExpired
         );
         assert_eq!(
             of(DownloadError::SessionExpired),
@@ -395,6 +392,10 @@ mod tests {
             JobFailure::DiskFull
         );
         assert_eq!(
+            serde_json::to_value(JobFailure::from(TranscribeError::ProcessorTooOld)).unwrap(),
+            json!({"kind": "processorTooOld"})
+        );
+        assert_eq!(
             JobFailure::from(TranscribeError::Output("x".into())),
             JobFailure::other("the transcription could not be read: x")
         );
@@ -447,12 +448,12 @@ mod tests {
         let folder = Path::new("/out");
         let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
         assert_eq!(JobFailure::of_saving(full, folder), JobFailure::DiskFull);
-        let os_full = std::io::Error::from_raw_os_error(28);
-        assert_eq!(
-            JobFailure::of_saving(os_full, folder),
-            JobFailure::DiskFull,
-            "ENOSPC on macOS and Linux"
-        );
+        // ENOSPC on macOS and Linux; ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL on Windows.
+        let codes: &[i32] = if cfg!(windows) { &[112, 39] } else { &[28] };
+        for &code in codes {
+            let os_full = std::io::Error::from_raw_os_error(code);
+            assert_eq!(JobFailure::of_saving(os_full, folder), JobFailure::DiskFull);
+        }
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         let JobFailure::Other { detail } = JobFailure::of_saving(denied, folder) else {
             panic!("a refused write is not a full disk");

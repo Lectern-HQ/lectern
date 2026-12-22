@@ -58,8 +58,9 @@ describe("the main screen", () => {
   it("shows the chosen browser's login before a link, with Change to Settings", async () => {
     fake.handlers.set("check_link", () => ({ kind: "usable", host: "a.ch", browser: "Arc", unreadable: [], needsAccess: [] }));
     const onChange = vi.fn();
+    fake.handlers.set("login_before", () => null);
     render(<TranscribeScreen onTranscribe={() => {}} browser="Dia" onChangeBrowser={onChange} />);
-    expect(screen.getByText("Using your Dia login")).toBeTruthy();
+    expect(await screen.findByText("Using your Dia login")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(onChange).toHaveBeenCalled();
     type("https://a.ch/play/1");
@@ -98,7 +99,36 @@ describe("the main screen", () => {
     type("https://a.ch/1");
     type("https://a.ch/12");
     await act(() => vi.advanceTimersByTimeAsync(500));
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke.mock.calls.filter(([command]) => command === "check_link")).toHaveLength(1);
+  });
+
+  it("on Windows, never names a Chromium browser's login before a link: the login is made inside", async () => {
+    fake.handlers.set("login_before", () => ({ signedIn: null }));
+    fake.handlers.set("check_link", () => {
+      throw new Error("failed");
+    });
+    render(<TranscribeScreen onTranscribe={() => {}} browser="Google Chrome" onChangeBrowser={() => {}} />);
+    expect(await screen.findByText("You'll log in to your lecture site inside Lectern")).toBeTruthy();
+    expect(screen.queryByText(/Using your/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
+    type("https://a.ch/1");
+    expect(screen.queryByText(/Using your/)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(screen.getByText("You'll log in to your lecture site inside Lectern")).toBeTruthy();
+  });
+
+  it("on Windows, says the app is signed in to the last site before a link, with Sign out", async () => {
+    let signedIn: string | null = "mediaserver.unige.ch";
+    fake.handlers.set("login_before", () => ({ signedIn }));
+    fake.handlers.set("sign_out_inside", () => {
+      signedIn = null;
+    });
+    render(<TranscribeScreen onTranscribe={() => {}} browser="Microsoft Edge" />);
+    expect(await screen.findByText("Signed in to mediaserver.unige.ch in Lectern")).toBeTruthy();
+    expect(screen.queryByText(/Using your/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText("You'll log in to your lecture site inside Lectern")).toBeTruthy();
+    expect(invoke).toHaveBeenCalledWith("sign_out_inside");
   });
 
   it("transcribes in the chosen language, English by default", () => {

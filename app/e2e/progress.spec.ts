@@ -50,6 +50,7 @@ test("shows the whole job's progress, and how long is left once Rust can tell", 
   await sendState(page, "transcribe", "running", { kind: "progress", done: 0.62, total: 1 });
   await expect(page.getByRole("progressbar", { name: "Overall progress" })).toBeVisible();
   await expect(page.getByText(/min left/)).toHaveCount(0);
+  await expect(page.getByText("Working out the time left")).toBeVisible();
   await sendState(page, "transcribe", "running", { kind: "progress", done: 0.62, total: 1, minutesLeft: 2 });
   await expect(page.getByText("About 2 min left")).toBeVisible();
 });

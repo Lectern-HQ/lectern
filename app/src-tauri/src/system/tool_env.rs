@@ -6,6 +6,7 @@
 //! for yt-dlp, `FFREPORT` for ffmpeg, the `DYLD_*` ones for any program), and there are
 //! too many to remove one by one. So nothing is passed on unless it is listed here.
 
+#[cfg(any(unix, test))]
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
@@ -13,15 +14,18 @@ use std::process::Command;
 /// The folders a tool may start other programs from: the system's own, never the `PATH`
 /// the app was given, so a program with the same name in another folder is never picked
 /// up (yt-dlp looks there for helpers such as `rtmpdump` and `deno`).
+#[cfg(any(unix, test))]
 pub const TOOL_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
 /// An empty file no one but the system can change, as yt-dlp's OpenSSL settings file.
 /// Without one, OpenSSL reads a settings file from a fixed folder outside the app, which
 /// can name libraries for it to load.
+#[cfg(any(unix, test))]
 const EMPTY_FILE: &str = "/dev/null";
 
 /// An empty folder no one but the system can change, as the folder yt-dlp's OpenSSL loads
 /// its modules and engines from.
+#[cfg(any(unix, test))]
 const EMPTY_FOLDER: &str = "/var/empty";
 
 /// The settings a tool started in `work_dir` gets, with `lang`, the app's own `LANG`, if
@@ -33,6 +37,7 @@ const EMPTY_FOLDER: &str = "/var/empty";
 ///   goes there, and is deleted with the job's other files.
 /// - `OPENSSL_CONF`, `OPENSSL_MODULES` and `OPENSSL_ENGINES`: empty, so yt-dlp's OpenSSL
 ///   reads nothing from outside the app. Only yt-dlp uses OpenSSL; the others ignore them.
+#[cfg(any(unix, test))]
 pub fn allowed(work_dir: &Path, lang: Option<OsString>) -> Vec<(&'static str, OsString)> {
     let mut settings = vec![
         ("PATH", OsString::from(TOOL_PATH)),

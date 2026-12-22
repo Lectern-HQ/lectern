@@ -221,7 +221,7 @@ mod tests {
         let app = crate::settings::tests::app();
         let handle = app.handle().clone();
         let said = block_on(licence_macs(handle.clone())).unwrap_err();
-        assert_eq!(said, "No key is saved on this Mac.");
+        assert_eq!(said, "No key is saved on this computer.");
         assert_eq!(block_on(free_mac(handle, "m".into())).unwrap_err(), said);
     }
 

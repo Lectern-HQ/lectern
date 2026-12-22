@@ -10,8 +10,9 @@ use std::path::Path;
 
 use super::own_dir::{self, OwnDir};
 
-/// Creates `dir` (and its parents) readable only by the user. A link already at `dir` is
-/// refused, as is a folder of another account: neither is the app's private folder.
+/// Creates `dir` (and its parents) readable only by the user, and makes it so again if it
+/// was there already, as each start and each job do. A link already at `dir` is refused,
+/// as is a folder of another account: neither is the app's private folder.
 pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
@@ -26,7 +27,7 @@ pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     if !own_dir::is_own_real_dir(&meta, own_dir::current_user()) {
         return Err(own_dir::not_own_folder());
     }
-    Ok(())
+    OwnDir::make_private(dir)
 }
 
 /// Makes `dir` an empty private folder: what is in it is deleted, a missing one is
@@ -48,12 +49,17 @@ pub fn empty(dir: &Path) -> io::Result<()> {
 }
 
 /// Keeps the computer from sleeping while it is alive. On macOS this runs the system's
-/// `caffeinate`, tied to this app's process so the hold also ends if the app crashes.
-/// Other systems: nothing yet (Windows comes with #21).
+/// `caffeinate`, tied to this app's process so the hold also ends if the app crashes. On
+/// Windows it asks the system with `SetThreadExecutionState`, which Windows ends with the
+/// process too. Other systems: nothing.
 pub struct KeepAwake {
     /// The running `caffeinate`, if it could be started.
     #[cfg(target_os = "macos")]
     child: Option<std::process::Child>,
+    /// Windows keeps the request per thread, so the guard must be dropped on the thread
+    /// that started it: this makes it impossible to send to another one.
+    #[cfg(windows)]
+    _this_thread: std::marker::PhantomData<*const ()>,
 }
 
 impl KeepAwake {
@@ -71,21 +77,23 @@ impl KeepAwake {
                 .ok();
             Self { child }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            windows::hold();
+            Self {
+                _this_thread: std::marker::PhantomData,
+            }
+        }
+        #[cfg(not(any(target_os = "macos", windows)))]
         Self {}
     }
 
     /// Whether the computer is being kept awake.
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     pub fn is_active(&mut self) -> bool {
-        #[cfg(target_os = "macos")]
-        {
-            self.child
-                .as_mut()
-                .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
-        }
-        #[cfg(not(target_os = "macos"))]
-        false
+        self.child
+            .as_mut()
+            .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
 }
 
@@ -97,6 +105,29 @@ impl Drop for KeepAwake {
             let _ = child.kill();
             let _ = child.wait();
         }
+        #[cfg(windows)]
+        windows::release();
+    }
+}
+
+/// The Windows calls that keep the computer awake for the thread that makes them.
+#[cfg(windows)]
+mod windows {
+    use windows_sys::Win32::System::Power::{
+        ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+    };
+
+    /// Asks Windows not to sleep until [`release`] on this thread. If it refuses, the job
+    /// still runs; the computer may just sleep.
+    pub fn hold() {
+        // SAFETY: a system call with flags only; it reads and keeps no memory of ours.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+    }
+
+    /// Lets Windows sleep again, ending this thread's request from [`hold`].
+    pub fn release() {
+        // SAFETY: as in `hold`.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
     }
 }
 
@@ -116,6 +147,18 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o700);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reset_makes_a_folder_opened_up_since_private_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempFolder::new("work-reopened");
+        let work = dir.join("work");
+        std::fs::create_dir(&work).unwrap();
+        std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o755)).unwrap();
+        reset(&work).unwrap();
+        assert!(is_private_folder(&work));
     }
 
     #[test]
@@ -236,5 +279,21 @@ mod tests {
             .unwrap()
             .success();
         assert!(!still_there, "caffeinate ended with the guard");
+    }
+
+    /// Windows returns the thread's state before each call; each probe sets what is
+    /// expected, so it changes nothing.
+    #[cfg(windows)]
+    #[test]
+    fn windows_is_kept_awake_until_the_guard_is_dropped() {
+        use windows_sys::Win32::System::Power::{
+            ES_CONTINUOUS, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+        };
+        let awake = KeepAwake::start();
+        let held = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+        assert_ne!(held & ES_SYSTEM_REQUIRED, 0, "awake while the guard lives");
+        drop(awake);
+        let after = unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        assert_eq!(after & ES_SYSTEM_REQUIRED, 0, "free to sleep once dropped");
     }
 }

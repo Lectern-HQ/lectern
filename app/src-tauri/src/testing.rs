@@ -39,6 +39,7 @@ impl Drop for TempFolder {
 
 /// A stand-in for a real tool: a shell script in its own folder, which is also its work
 /// folder.
+#[cfg(unix)]
 pub(crate) struct FakeTool {
     /// The tool's folder.
     folder: TempFolder,
@@ -46,6 +47,7 @@ pub(crate) struct FakeTool {
     path: PathBuf,
 }
 
+#[cfg(unix)]
 impl FakeTool {
     /// A tool that runs `script` with `/bin/sh`.
     pub(crate) fn new(name: &str, script: &str) -> Self {

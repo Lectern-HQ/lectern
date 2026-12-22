@@ -112,7 +112,7 @@ describe("Settings, Licence", () => {
     expect(calls("open_plan_page")).toEqual([{ page: "manage" }]);
     fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
     const dialog = screen.getByRole("alertdialog", { name: "Remove this key?" });
-    expect(dialog.textContent).toContain("this Mac is freed, so the key can be used on another");
+    expect(dialog.textContent).toContain("this computer is freed, so the key can be used on another");
     fireEvent.click(within(dialog).getByRole("button", { name: "Keep key" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Remove key" }));
@@ -528,11 +528,11 @@ describe("Main screen", () => {
   it("says how to free a Mac when the key could not be activated at start because it is on all its Macs", async () => {
     licence = { ...licence, plan: plan({ plan: "semester" }), notice: "tooManyMacs" };
     const main = await withLink();
-    expect(await within(main).findByText("This Mac is not counted for your key")).toBeTruthy();
-    expect(within(main).getByText(/free one on Your Macs in Settings, Licence, or on the website/)).toBeTruthy();
+    expect(await within(main).findByText("This computer is not counted for your key")).toBeTruthy();
+    expect(within(main).getByText(/free one on Your computers in Settings, Licence, or on the website/)).toBeTruthy();
     expect(within(main).queryByRole("button", { name: "Manage plan" })).toBeNull();
     fireEvent.click(within(main).getByRole("button", { name: "Dismiss" }));
-    expect(within(main).queryByText("This Mac is not counted for your key")).toBeNull();
+    expect(within(main).queryByText("This computer is not counted for your key")).toBeNull();
   });
 
   it("says to write to support when the key could not be activated at start because it was revoked", async () => {

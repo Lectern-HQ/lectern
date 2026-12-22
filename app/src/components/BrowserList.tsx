@@ -1,5 +1,5 @@
 import type { BrowserOption } from "../api/tauri";
-import { APP_NAME } from "../job/messages";
+import { APP_NAME, phrase } from "../job/messages";
 import { Icon } from "./Icons";
 
 /** Props of {@link BrowserList}. */
@@ -37,7 +37,7 @@ export function BrowserList({ legend, browsers, picked, onPick, guess, noteFor }
             />
             <span className="bi-name">
               {browser.name}
-              {noteFor?.(browser.id) && <span className="t-cap bi-note">{noteFor(browser.id)}</span>}
+              {note(browser, noteFor) && <span className="t-cap bi-note">{note(browser, noteFor)}</span>}
             </span>
             {browser.id === guess && <span className="chip chip-accent">Best guess</span>}
           </label>
@@ -61,4 +61,10 @@ function NoBrowser() {
       </div>
     </div>
   );
+}
+
+/** The line under `browser`: that the user logs in inside the app where Rust says so, which
+ *  no browser login then changes, else what `noteFor` says. */
+function note(browser: BrowserOption, noteFor: Props["noteFor"]): string | undefined {
+  return browser.inside ? phrase("insideNote") : noteFor?.(browser.id);
 }

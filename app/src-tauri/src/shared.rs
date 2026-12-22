@@ -56,6 +56,21 @@ pub fn export_formats() -> impl Iterator<Item = &'static str> {
     EXPORTS.iter().map(|e| e.format.as_str())
 }
 
+/// The file extensions a downloaded recording may have, parsed once from the file built
+/// into the app: the kinds the bundled ffmpeg reads, and the only ones a kept recording
+/// is given, so a site can never name a file that would run when opened.
+static RECORDINGS: LazyLock<Vec<String>> = LazyLock::new(|| {
+    built_in::parse(
+        include_str!("../../shared/recordings.json"),
+        "app/shared/recordings.json",
+    )
+});
+
+/// Whether a downloaded recording may have the extension `extension` (any case).
+pub fn is_recording_extension(extension: &str) -> bool {
+    RECORDINGS.iter().any(|e| e.eq_ignore_ascii_case(extension))
+}
+
 /// `app/shared/words.json`: phrases said in more than one place, only those Rust writes.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,6 +100,8 @@ pub fn break_skipped(minutes: u32) -> String {
 struct Plans {
     /// The page where a buyer manages or cancels a plan.
     manage: String,
+    /// The website's download section, for a copy that cannot update itself.
+    download: String,
     /// The limits the licence service and the website share.
     licence: Limits,
     /// The plans, each with its payment page.
@@ -120,10 +137,13 @@ static PLANS: LazyLock<Plans> = LazyLock::new(|| {
     )
 });
 
-/// The page `page` names: a plan's id (its payment page) or `manage`, if it is one.
+/// The page `page` names: a plan's id (its payment page), `manage`, or `download` (the
+/// website's download section), if it is one.
 pub fn plan_page(page: &str) -> Option<&'static str> {
-    if page == "manage" {
-        return Some(&PLANS.manage);
+    match page {
+        "manage" => return Some(&PLANS.manage),
+        "download" => return Some(&PLANS.download),
+        _ => {}
     }
     PLANS
         .plans
@@ -169,6 +189,8 @@ mod tests {
             assert!(ok, "{page}: {link}");
         }
         assert_eq!(super::plan_page("weekly"), None);
+        let download = super::plan_page("download").unwrap();
+        assert_eq!(download, "https://lecternstudy.com/#download");
     }
 
     #[test]
@@ -271,19 +293,16 @@ mod tests {
             JobFailure::AppBound {
                 browser: String::new(),
             },
+            JobFailure::NotLoggedInInside {
+                browser: Some(String::new()),
+            },
             JobFailure::KeychainDenied {
                 browser: String::new(),
             },
             JobFailure::SessionExpired {
                 browser: String::new(),
             },
-            JobFailure::CookiesFileExpired,
-            JobFailure::NotInCookiesFile {
-                host: String::new(),
-            },
-            JobFailure::CookiesFileUnusable {
-                detail: String::new(),
-            },
+            JobFailure::InsideLoginExpired,
             JobFailure::UnsupportedSite,
             JobFailure::ProtectedStream,
             JobFailure::UnsupportedStream,
@@ -297,11 +316,15 @@ mod tests {
             JobFailure::ToolMissing {
                 tool: String::new(),
             },
+            JobFailure::ProcessorTooOld,
             JobFailure::ModelMissing,
             JobFailure::ModelDownloadFailed {
                 detail: String::new(),
             },
             JobFailure::NoPlan,
+            JobFailure::UpdateFailed {
+                problem: crate::updates::UpdateProblem::Other,
+            },
             JobFailure::Cancelled,
             JobFailure::other(""),
         ]
@@ -329,11 +352,10 @@ mod tests {
                 | JobFailure::NeedsAccess { .. }
                 | JobFailure::BrowserOpen { .. }
                 | JobFailure::AppBound { .. }
+                | JobFailure::NotLoggedInInside { .. }
                 | JobFailure::KeychainDenied { .. }
                 | JobFailure::SessionExpired { .. }
-                | JobFailure::CookiesFileExpired
-                | JobFailure::NotInCookiesFile { .. }
-                | JobFailure::CookiesFileUnusable { .. }
+                | JobFailure::InsideLoginExpired
                 | JobFailure::UnsupportedSite
                 | JobFailure::ProtectedStream
                 | JobFailure::UnsupportedStream
@@ -342,9 +364,11 @@ mod tests {
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::ToolMissing { .. }
+                | JobFailure::ProcessorTooOld
                 | JobFailure::ModelMissing
                 | JobFailure::ModelDownloadFailed { .. }
                 | JobFailure::NoPlan
+                | JobFailure::UpdateFailed { .. }
                 | JobFailure::Cancelled
                 | JobFailure::Other { .. } => {}
             }

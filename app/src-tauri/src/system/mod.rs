@@ -5,6 +5,7 @@
 //! signature.
 
 pub mod built_in;
+pub mod cores;
 pub mod fetch;
 pub mod hashed;
 pub mod http;

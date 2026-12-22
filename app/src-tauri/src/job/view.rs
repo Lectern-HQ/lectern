@@ -92,14 +92,20 @@ pub enum Measure {
         /// The break's length in minutes.
         minutes: Option<u32>,
     },
-    /// The login step reads the login of `browser` for `host`, or the dropped `cookies.txt`
-    /// when `browser` is `None`. Only the site's name, never the link or a cookie.
+    /// The login step reads the login of `browser` for `host`, or the login made inside
+    /// Lectern when `inside`. Only the site's name, never the link or a cookie.
     Login {
-        /// The browser's name, for example `Dia`; `None` for a dropped `cookies.txt`.
+        /// The browser's name, for example `Dia`; `None` for the login made inside Lectern.
         browser: Option<String>,
         /// The lecture's site, for example `mediaserver.unige.ch`.
         host: String,
+        /// Whether the login was made inside Lectern; sent only when it was.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        inside: bool,
     },
+    /// The transcription has started but reports no share yet: whisper.cpp loads the model
+    /// and finds the speech in the whole recording first, which can take minutes.
+    FindingSpeech,
     /// The download waits for `browser` to save a new login, for up to `seconds`.
     WaitingForLogin {
         /// The browser's name, for example `Arc`.

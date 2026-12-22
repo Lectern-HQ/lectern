@@ -36,8 +36,14 @@ const REPLACED: &str =
     "A newer key was used on this computer, so this one no longer works. Paste your newest key.";
 /// What the window says when a key cannot be checked against the newest one taken, because
 /// the Keychain could not be read.
+#[cfg(not(windows))]
 pub(crate) const KEYCHAIN_LOCKED: &str = "Lectern could not read its record in your Keychain, so the key \
      cannot be checked. Allow Lectern to use it when macOS asks, then try again.";
+/// What the window says when a key cannot be checked, because Windows Credential Manager,
+/// where Windows keeps the licence's record, could not be read.
+#[cfg(windows)]
+pub(crate) const KEYCHAIN_LOCKED: &str = "Lectern could not read its record in Windows Credential \
+     Manager, so the key cannot be checked. Try again.";
 
 /// Held while the saved key is changed, so a renewal that was still asking never writes
 /// over a key removed or replaced in the meantime.
@@ -45,13 +51,18 @@ static KEY_CHANGING: Mutex<()> = Mutex::new(());
 
 /// The public key the licence service signs with: `licence-key.public.txt`, 32 bytes in
 /// standard base64, the same file as in the licence service's repository.
-#[cfg(not(test))]
-fn public_key() -> Vec<u8> {
+fn built_in_public_key() -> Vec<u8> {
     use base64::Engine;
     let text = include_str!("../../licence-key.public.txt").trim();
     base64::engine::general_purpose::STANDARD
         .decode(text)
         .expect("licence-key.public.txt is base64, checked by a test")
+}
+
+/// The key keys are checked against: the built-in one (the tests use their own).
+#[cfg(not(test))]
+fn public_key() -> Vec<u8> {
+    built_in_public_key()
 }
 
 /// The tests' public key, so tests can make keys; the real one is checked by a test below.
@@ -447,12 +458,22 @@ mod tests {
 
     #[test]
     fn the_built_in_public_key_is_32_bytes_of_base64() {
+        assert_eq!(built_in_public_key().len(), 32);
+    }
+
+    /// A shipped app that took the tests' key, or the contract's throwaway one, would read
+    /// keys anyone can sign.
+    #[test]
+    fn the_built_in_public_key_is_not_a_test_key() {
         use base64::Engine;
-        let text = include_str!("../../licence-key.public.txt").trim();
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(text)
+        let contract: serde_json::Value =
+            serde_json::from_str(include_str!("contract.json")).unwrap();
+        let throwaway = base64::engine::general_purpose::STANDARD
+            .decode(contract["publicKey"].as_str().unwrap())
             .unwrap();
-        assert_eq!(bytes.len(), 32);
+        let shipped = built_in_public_key();
+        assert_ne!(shipped, key::tests::public_key());
+        assert_ne!(shipped, throwaway);
     }
 
     #[test]

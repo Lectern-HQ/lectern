@@ -2,6 +2,7 @@
 //! not have to find it. The window names the pane by command; it never passes a link.
 
 /// System Settings on Privacy & Security, Full Disk Access.
+#[cfg(any(test, target_os = "macos"))]
 const FULL_DISK_ACCESS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
 

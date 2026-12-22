@@ -69,6 +69,31 @@ describe("the teacher's permission", () => {
     expect(onTranscribe).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["Escape", () => fireEvent.keyDown(document, { key: "Escape" })],
+    ["the close button", () => fireEvent.click(screen.getByRole("button", { name: "Close" }))],
+  ])("cancels with %s: nothing starts, nothing is recorded, focus goes back", (_, close) => {
+    fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: LINK } });
+    const transcribe = screen.getByRole("button", { name: "Transcribe" }) as HTMLButtonElement;
+    transcribe.focus(); // jsdom's click does not move the focus
+    ask();
+    expect(document.activeElement).not.toBe(transcribe);
+    close();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onTranscribe).not.toHaveBeenCalled();
+    expect(screen.queryByText("Downloads are turned off for this lecture")).toBeNull();
+    expect(transcribe.disabled).toBe(false);
+    expect(document.activeElement).toBe(transcribe);
+    fireEvent.click(transcribe);
+    expect(screen.getByRole("alertdialog", { name: "Does your teacher allow downloads?" })).toBeTruthy();
+  });
+
+  it("ignores other keys", () => {
+    ask();
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+  });
+
   it("goes back to an empty link with Back to start", () => {
     ask();
     fireEvent.click(screen.getByRole("button", { name: "It is not allowed" }));

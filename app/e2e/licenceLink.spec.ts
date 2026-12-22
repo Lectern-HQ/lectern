@@ -26,11 +26,11 @@ test("asks before activating a key from a link, drops it on Cancel and activates
   const active = { ...NO_PLAN, plan: plan() };
   for (const command of ["activate_link", "licence_status", "renew_licence"]) await answer(page, command, active);
   await sendLink(page, { ...LINK_KEY, id: 2, replaces: true });
-  await expect(dialog).toContainText("It replaces the key saved on this Mac.");
+  await expect(dialog).toContainText("It replaces the key saved on this computer.");
   await dialog.getByRole("button", { name: "Activate" }).click();
   await expectCall(page, "activate_link", { id: 2 });
   const banner = page.getByRole("status").filter({ hasText: "Licence activated" });
-  await expect(banner).toContainText("Your Yearly plan for sam@example.com is active on this Mac.");
+  await expect(banner).toContainText("Your Yearly plan for sam@example.com is active on this computer.");
   await expect(page.getByLabel("Lecture link")).toBeVisible();
   await expectNothingCutOff(page);
   await banner.getByRole("button", { name: "Dismiss" }).click();

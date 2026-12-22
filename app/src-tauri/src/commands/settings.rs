@@ -20,7 +20,6 @@ fn current<R: Runtime>(app: &AppHandle<R>) -> Result<GeneralSettings, String> {
         language: settings::default_language(app),
         output_folder: places::output_shown(app)?,
         keep_media: settings::keep_media(app),
-        delete_dropped: settings::delete_dropped(app),
     })
 }
 
@@ -43,17 +42,6 @@ pub fn choose_keep_media<R: Runtime>(
     keep: bool,
 ) -> Result<GeneralSettings, String> {
     settings::choose_keep_media(&app, keep)?;
-    current(&app)
-}
-
-/// Saves whether a dropped `cookies.txt` is deleted for good after use, and returns the
-/// settings as they now stand.
-#[tauri::command]
-pub fn choose_delete_dropped<R: Runtime>(
-    app: AppHandle<R>,
-    delete: bool,
-) -> Result<GeneralSettings, String> {
-    settings::choose_delete_dropped(&app, delete)?;
     current(&app)
 }
 
@@ -95,8 +83,6 @@ pub struct GeneralSettings {
     output_folder: String,
     /// Whether the downloaded recording is kept next to the transcript.
     keep_media: bool,
-    /// Whether a dropped `cookies.txt` is deleted after use; none until the user answered.
-    delete_dropped: Option<bool>,
 }
 
 #[cfg(test)]

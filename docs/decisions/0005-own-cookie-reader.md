@@ -1,6 +1,6 @@
 # 5. Our own cookie reader instead of `rookie`
 
-Status: accepted, 2026-10-13.
+Status: accepted, 2026-10-13. Windows (lectern-cookie-reader 0.4.0, 2026-10-16) is the exception to the Apple Security framework below: the key is read from the browser's `Local State` file and unprotected with DPAPI for the current user, which shows no dialog.
 
 ## Context
 
@@ -18,4 +18,4 @@ Lectern has its own small Rust library, `lectern-cookie-reader`, published as op
 
 - The macOS permission belongs to Lectern's own signed app.
 - We maintain the browser table ourselves (folders and Keychain names, checked against yt-dlp's table).
-- If a browser changes its format, the library refuses instead of returning wrong values, and the `cookies.txt` drop-in remains the fallback.
+- If a browser changes its format, the library refuses instead of returning wrong values, and the login made inside Lectern is the fallback ([decision 12](0012-sign-in-window-instead-of-cookies-txt.md); until then, a dropped `cookies.txt`).

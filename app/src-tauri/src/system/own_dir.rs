@@ -50,6 +50,14 @@ impl OwnDir {
         Self::open_folder(dir).map(Some)
     }
 
+    /// Makes the real folder `dir`, of the user's own, readable only by the user, through
+    /// the handle it is opened with, so a link put in its place is never followed. A link
+    /// or another account's folder is refused. Other systems: nothing yet (Windows comes
+    /// with #21).
+    pub fn make_private(dir: &Path) -> io::Result<()> {
+        Self::open_folder(dir)?.make_private_impl()
+    }
+
     /// The names of what is inside, with what each is.
     pub fn entries(&self) -> io::Result<Vec<(OsString, Kind)>> {
         self.entries_impl()
@@ -137,6 +145,11 @@ mod unix {
             Ok(Self { handle })
         }
 
+        /// See [`OwnDir::make_private`].
+        pub(super) fn make_private_impl(&self) -> io::Result<()> {
+            Ok(rustix::fs::fchmod(&self.handle, Mode::RWXU)?)
+        }
+
         /// See [`OwnDir::entries`].
         pub(super) fn entries_impl(&self) -> io::Result<Vec<(OsString, Kind)>> {
             entries_of(self.handle.as_fd())
@@ -202,6 +215,11 @@ mod other {
             Ok(Self {
                 path: dir.to_path_buf(),
             })
+        }
+
+        /// See [`OwnDir::make_private`]: nothing yet.
+        pub(super) fn make_private_impl(&self) -> io::Result<()> {
+            Ok(())
         }
 
         /// See [`OwnDir::entries`].

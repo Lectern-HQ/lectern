@@ -21,14 +21,17 @@ test("shows why a step failed and what to do, and retries the same job", async (
   await expect(page.getByRole("heading", { name: "Transcribing your lecture" })).toBeVisible();
 });
 
-test("leads to a cookies.txt from a browser that cannot be read", async ({ page }) => {
-  await openApp(page);
+test("on a Mac, logs in inside Lectern when the Keychain was refused, then runs the job again", async ({ page }) => {
+  await openApp(page, { log_in_inside: true });
   await startTranscribing(page);
   await sendState(page, "login", "failed");
-  await fail(page, "start_job", { kind: "appBound", browser: "Google Chrome" });
-  await page.getByRole("button", { name: "Log in with a cookies.txt instead" }).click();
-  await expect(page.getByLabel("Lecture link")).toHaveValue(LINK);
-  await expect(page.getByRole("switch", { name: /cookies\.txt/ })).toBeChecked();
+  await fail(page, "start_job", { kind: "keychainDenied", browser: "Dia" });
+  await expect(page.getByText(/choose Allow in the dialog, or log in to the site inside Lectern\./)).toBeVisible();
+  await expect(page.getByText(/cookies\.txt/)).toHaveCount(0);
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Log in inside Lectern" }).click();
+  await expectCall(page, "log_in_inside", { link: LINK });
+  await expect.poll(async () => (await calls(page, "start_job")).length).toBe(2);
 });
 
 test("leads to System Settings or another browser when Full Disk Access is needed", async ({ page }) => {
@@ -48,6 +51,18 @@ test("offers no Retry when trying again cannot help, only Back to start", async 
   await fail(page, "start_job", { kind: "protectedStream" });
   await expect(page.getByText("This recording is protected")).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to start" }).click();
+  await expect(page.getByLabel("Lecture link")).toBeVisible();
+});
+
+test("says a processor too old for the speech model plainly, with no Retry", async ({ page }) => {
+  await openApp(page);
+  await startTranscribing(page);
+  await fail(page, "start_job", { kind: "processorTooOld" });
+  await expect(page.getByText("This computer cannot transcribe")).toBeVisible();
+  await expect(page.getByText("This computer's processor is too old to run Lectern's speech model.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Back to start" }).click();
   await expect(page.getByLabel("Lecture link")).toBeVisible();
 });

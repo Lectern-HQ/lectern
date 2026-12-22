@@ -61,7 +61,7 @@ describe("a key from a lectern:// link", () => {
 
   it("says when it replaces the saved key, and a newer link replaces the question", async () => {
     const dialog = await openWithLink({ ...LINK_KEY, replaces: true });
-    expect(dialog.textContent).toContain("It replaces the key saved on this Mac.");
+    expect(dialog.textContent).toContain("It replaces the key saved on this computer.");
     act(() => fake.sendLink({ ...LINK_KEY, id: 2, email: "sam@example.com" }));
     expect(dialog.textContent).toContain("for sam@example.com.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
@@ -74,7 +74,7 @@ describe("a key from a lectern:// link", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
     const banner = await screen.findByText("Licence activated");
     const status = banner.closest<HTMLElement>("[role=status]")!;
-    expect(status.textContent).toContain("Your Semester plan for elodie@example.com is active on this Mac.");
+    expect(status.textContent).toContain("Your Semester plan for elodie@example.com is active on this computer.");
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
     expect(calls("renew_licence").length).toBeGreaterThan(1);
     fireEvent.click(within(status).getByRole("button", { name: "Dismiss" }));

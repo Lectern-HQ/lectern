@@ -7,14 +7,14 @@ use std::time::Duration;
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
-use tauri_plugin_updater::{Update, UpdaterBuilder, UpdaterExt};
+use tauri_plugin_updater::{Error, Update, UpdaterBuilder, UpdaterExt};
 
 use super::exclusive;
 use crate::job::JobFailure;
 use crate::jobs::Jobs;
 use crate::system::install::{Progress, Reporter};
 use crate::system::process::Cancel;
-use crate::updates::{self, UpdateStatus};
+use crate::updates::{self, UpdateFailure, UpdateProblem, UpdateStatus};
 
 /// A feed check that has not ended after this long has failed.
 const FEED_TIME_LIMIT: Duration = if cfg!(test) {
@@ -44,8 +44,8 @@ enum UpdateError {
     Cancelled,
     /// The archive is larger than [`MAX_ARCHIVE_BYTES`].
     TooLarge,
-    /// The plugin's own error (network, time limit, signature), in words.
-    Failed(String),
+    /// The plugin's own error (network, time limit, signature), with its problem.
+    Failed(UpdateFailure),
 }
 
 impl std::fmt::Display for UpdateError {
@@ -57,7 +57,7 @@ impl std::fmt::Display for UpdateError {
                 "the update is larger than {} MB",
                 MAX_ARCHIVE_BYTES / 1_000_000
             ),
-            UpdateError::Failed(why) => write!(f, "{why}"),
+            UpdateError::Failed(why) => write!(f, "{}", why.detail),
         }
     }
 }
@@ -66,23 +66,36 @@ impl From<UpdateError> for JobFailure {
     fn from(error: UpdateError) -> Self {
         match error {
             UpdateError::Cancelled => JobFailure::Cancelled,
-            other => JobFailure::other(format!("the update could not be installed: {other}")),
+            UpdateError::Failed(failure) => failure.into(),
+            UpdateError::TooLarge => UpdateFailure::new(UpdateProblem::Other, error).into(),
         }
     }
 }
 
-/// Whether a newer version is published. Asks nothing online while updates are not set up.
-#[tauri::command]
-pub async fn check_update<R: Runtime>(app: AppHandle<R>) -> Result<UpdateStatus, String> {
-    if !updates::is_set_up(app.config().plugins.0.get("updater")) {
-        return Ok(UpdateStatus::NotSetUp);
+impl From<UpdateFailure> for JobFailure {
+    fn from(failure: UpdateFailure) -> Self {
+        JobFailure::UpdateFailed {
+            problem: failure.logged(),
+        }
     }
-    Ok(match newer(&app).await? {
-        Some(update) => UpdateStatus::Available {
+}
+
+/// Whether a newer version is published, or why the check failed (its detail is logged).
+/// Asks nothing online while updates are not set up.
+#[tauri::command]
+pub async fn check_update<R: Runtime>(app: AppHandle<R>) -> UpdateStatus {
+    if !updates::is_set_up(app.config().plugins.0.get("updater")) {
+        return UpdateStatus::NotSetUp;
+    }
+    match newer(&app).await {
+        Ok(Some(update)) => UpdateStatus::Available {
             version: update.version,
         },
-        None => UpdateStatus::UpToDate,
-    })
+        Ok(None) => UpdateStatus::UpToDate,
+        Err(failure) => UpdateStatus::Failed {
+            problem: failure.logged(),
+        },
+    }
 }
 
 /// Downloads the newer version, checks its signature, installs it and restarts the app,
@@ -98,12 +111,10 @@ pub async fn install_update<R: Runtime>(
     on_progress: Channel<Progress>,
 ) -> Result<(), JobFailure> {
     #[cfg(target_os = "macos")]
-    let installed =
-        updates::bundle::Installed::running(&app.config().identifier).map_err(JobFailure::other)?;
+    let installed = updates::bundle::Installed::running(&app.config().identifier)?;
     let update = newer(&app)
-        .await
-        .map_err(JobFailure::other)?
-        .ok_or_else(|| JobFailure::other("no newer version is available"))?;
+        .await?
+        .ok_or_else(|| UpdateFailure::new(UpdateProblem::Other, "no newer version is available"))?;
     exclusive(&app, &jobs, move |_, cancel| {
         let send = |p| drop(on_progress.send(p));
         let archive = tauri::async_runtime::block_on(download(&update, &cancel, send))?;
@@ -114,22 +125,26 @@ pub async fn install_update<R: Runtime>(
         #[cfg(target_os = "macos")]
         let placed = installed.install(&archive);
         #[cfg(not(target_os = "macos"))]
-        let placed = update.install(archive).map_err(|e| e.to_string());
-        placed.map_err(|e| JobFailure::other(format!("the update could not be installed: {e}")))
+        let placed = update.install(archive).map_err(UpdateFailure::from);
+        placed.map_err(JobFailure::from)
     })
     .await?;
     app.restart()
 }
 
 /// The newer version the feed publishes, if any.
-async fn newer<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update>, String> {
-    let updater = limited(app.updater_builder())
-        .build()
-        .map_err(|e| format!("updates are not available: {e}"))?;
-    updater
-        .check()
-        .await
-        .map_err(|e| format!("the update check failed: {e}"))
+async fn newer<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update>, UpdateFailure> {
+    let updater = limited(app.updater_builder()).build()?;
+    found(updater.check().await)
+}
+
+/// What a check found: a feed with no entry for this system (Windows before its first
+/// release) has no update for it, which is not a failure (#340).
+fn found(checked: Result<Option<Update>, Error>) -> Result<Option<Update>, UpdateFailure> {
+    match checked {
+        Err(Error::TargetNotFound(_) | Error::TargetsNotFound(_)) => Ok(None),
+        other => other.map_err(UpdateFailure::from),
+    }
 }
 
 /// `builder` with the time limits: in total for the feed, and for connecting and for each
@@ -172,7 +187,7 @@ async fn download(
     };
     let limited = async {
         tokio::select! {
-            archive = fetch => archive.map_err(|e| UpdateError::Failed(e.to_string())),
+            archive = fetch => archive.map_err(|e| UpdateError::Failed(e.into())),
             () = refused => Err(UpdateError::TooLarge),
         }
     };
@@ -191,7 +206,6 @@ mod tests {
     use serde_json::json;
     use std::time::Instant;
     use tauri::test::MockRuntime;
-    use tauri_plugin_updater::Error;
 
     // A stand-in archive signed with a throwaway key (`tauri signer sign`), once with
     // `--app-version 99.0.0` and once without a version. Only the public key is kept.
@@ -208,17 +222,17 @@ mod tests {
     fn nothing_is_asked_online_while_updates_are_not_set_up() {
         let app = crate::settings::tests::app();
         let status = tauri::async_runtime::block_on(check_update(app.handle().clone()));
-        assert_eq!(status, Ok(UpdateStatus::NotSetUp));
+        assert_eq!(status, UpdateStatus::NotSetUp);
     }
 
     /// An app with the shipped updater settings, except that it trusts the test key and reads
     /// its feed over plain http from `feed`.
-    fn app_reading(feed: &Server) -> tauri::App<MockRuntime> {
+    fn app_reading(feed: &str) -> tauri::App<MockRuntime> {
         let shipped: serde_json::Value =
             serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         let mut updater = shipped["plugins"]["updater"].clone();
         updater["pubkey"] = json!(TEST_KEY.trim());
-        updater["endpoints"] = json!([feed.url()]);
+        updater["endpoints"] = json!([feed]);
         updater["dangerousInsecureTransportProtocol"] = json!(true);
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
         context
@@ -245,14 +259,30 @@ mod tests {
     /// Checks `feed` with the app's time limits, as `newer` does; returns the app too, which
     /// the update belongs to.
     fn check(feed: &Server) -> (tauri::App<MockRuntime>, Result<Option<Update>, Error>) {
+        check_as(&feed.url(), "test")
+    }
+
+    /// Checks the feed at `feed` for the system `target`, as [`check`] does.
+    fn check_as(
+        feed: &str,
+        target: &str,
+    ) -> (tauri::App<MockRuntime>, Result<Option<Update>, Error>) {
         let app = app_reading(feed);
         let checked = tauri::async_runtime::block_on(async {
-            limited(app.updater_builder().target("test"))
+            limited(app.updater_builder().target(target))
                 .build()?
                 .check()
                 .await
         });
         (app, checked)
+    }
+
+    /// The problem the window shows when checking the feed at `feed` fails.
+    fn check_problem(feed: &str) -> UpdateProblem {
+        let Err(failure) = found(check_as(feed, "test").1) else {
+            panic!("the check of {feed} succeeded")
+        };
+        failure.problem
     }
 
     /// The update a feed offers for the test archive signed for `99.0.0`, served by `archive`.
@@ -290,7 +320,7 @@ mod tests {
         let start = Instant::now();
         let stalled = feed_for("99.0.0", SIGNED_FOR_99, &archive, Behaviour::StallAfter(0));
         let (_app, checked) = check(&stalled);
-        assert!(checked.is_err());
+        assert!(matches!(found(checked), Err(f) if f.problem == UpdateProblem::Offline));
         assert!(
             start.elapsed() < FEED_TIME_LIMIT * 3,
             "{:?}",
@@ -303,7 +333,10 @@ mod tests {
         let archive = Server::new(ARCHIVE.to_vec(), Behaviour::StallAfter(4));
         let (_app, update) = offered_from(&archive);
         let (result, took) = timed_download(&update, &Cancel::default());
-        assert!(matches!(result, Err(UpdateError::Failed(_))), "{result:?}");
+        let Err(UpdateError::Failed(failure)) = result else {
+            panic!("{result:?}")
+        };
+        assert_eq!(failure.problem, UpdateProblem::Offline, "{failure:?}");
         assert!(took < IDLE_LIMIT * 3, "{took:?}");
     }
 
@@ -314,6 +347,12 @@ mod tests {
         let (result, _) = timed_download(&update, &Cancel::default());
         assert_eq!(result, Err(UpdateError::TooLarge));
         assert!(UpdateError::TooLarge.to_string().contains("larger than"));
+        assert_eq!(
+            JobFailure::from(UpdateError::TooLarge),
+            JobFailure::UpdateFailed {
+                problem: UpdateProblem::Other
+            }
+        );
         let (_app, update) = offered_from(&Server::serving(ARCHIVE.to_vec()));
         assert_eq!(
             timed_download(&update, &Cancel::default()).0,
@@ -354,5 +393,44 @@ mod tests {
             download_offered("99.0.0", SIGNED_WITHOUT_VERSION),
             Err(Error::MissingSignedVersion)
         ));
+        let refused = UpdateError::Failed(
+            download_offered("100.0.0", SIGNED_FOR_99)
+                .unwrap_err()
+                .into(),
+        );
+        assert_eq!(
+            JobFailure::from(refused),
+            JobFailure::UpdateFailed {
+                problem: UpdateProblem::CannotVerify
+            }
+        );
+    }
+
+    /// The live feed lists only `darwin-aarch64` until Windows has a release: Windows then
+    /// has no update, and no failure either.
+    #[test]
+    fn a_feed_without_this_system_has_no_update_for_it() {
+        let archive = Server::serving(ARCHIVE.to_vec());
+        let feed = feed_for("99.0.0", SIGNED_FOR_99, &archive, Behaviour::Normal);
+        let (_app, checked) = check_as(&feed.url(), "windows-x86_64");
+        assert!(matches!(found(checked), Ok(None)));
+        // Without a chosen target, the plugin names every target it looked for.
+        let targets = Error::TargetsNotFound(vec!["windows-x86_64-nsis".into()]);
+        assert!(matches!(found(Err(targets)), Ok(None)));
+    }
+
+    #[test]
+    fn only_a_server_that_cannot_be_reached_is_a_connection_problem() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = closed.local_addr().unwrap();
+        drop(closed);
+        assert_eq!(
+            check_problem(&format!("http://{address}/latest.json")),
+            UpdateProblem::Offline
+        );
+        let broken = Server::new(Vec::new(), Behaviour::Status(500));
+        assert_eq!(check_problem(&broken.url()), UpdateProblem::Other);
+        let not_a_feed = Server::serving(b"<html>Log in to the wifi</html>".to_vec());
+        assert_eq!(check_problem(&not_a_feed.url()), UpdateProblem::Other);
     }
 }

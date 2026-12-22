@@ -5,13 +5,13 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useMacs } from "../../hooks/useMacs";
 import { freeMacBody, freesLine, macLine, macsTitle } from "../../job/licence";
 
-/** The Macs the saved key is active on, as the licence service lists them, with Free on each
- *  other Mac (asked first) and Refresh. Rust marks this Mac, which Remove key frees instead. */
+/** The computers the saved key is active on, as the licence service lists them, with Free on
+ *  each other computer (asked first) and Refresh. Rust marks this computer, which Remove key frees. */
 export function YourMacs() {
   const { macs, error, busy, refresh, free } = useMacs();
   const [freeing, setFreeing] = useState<MacRow | null>(null);
   return (
-    <section className="card your-macs" aria-label="Your Macs" aria-busy={busy}>
+    <section className="card your-macs" aria-label="Your computers" aria-busy={busy}>
       <div className="between">
         <h2 className="settings-h">{macsTitle(macs)}</h2>
         <button className="btn btn-sm btn-quiet" type="button" onClick={refresh} disabled={busy}>
@@ -20,7 +20,7 @@ export function YourMacs() {
       </div>
       {!macs && busy && (
         <p className="t-cap quiet-line" role="status">
-          <span className="spin spin-sm" aria-hidden="true" /> Loading your Macs
+          <span className="spin spin-sm" aria-hidden="true" /> Loading your computers
         </p>
       )}
       {macs && <MacList macs={macs} busy={busy} onFree={setFreeing} />}
@@ -31,9 +31,9 @@ export function YourMacs() {
       )}
       {freeing && (
         <ConfirmDialog
-          title="Free this Mac?"
+          title="Free this computer?"
           body={freeMacBody(freeing)}
-          confirmLabel="Free Mac"
+          confirmLabel="Free computer"
           keepLabel="Keep it"
           onConfirm={() => {
             setFreeing(null);
@@ -48,16 +48,16 @@ export function YourMacs() {
 
 /** Props of {@link MacList}. */
 interface ListProps {
-  /** The Macs as Rust sent them. */
+  /** The computers as Rust sent them. */
   macs: MacsView;
   /** Whether Rust is asking the licence service: Free is off until it answers, and while no
    *  frees are left. */
   busy: boolean;
-  /** Asks to free one other Mac. */
+  /** Asks to free one other computer. */
   onFree: (mac: MacRow) => void;
 }
 
-/** One row per Mac, newest first, then how many frees are left this year. */
+/** One row per computer, newest first, then how many frees are left this year. */
 function MacList({ macs, busy, onFree }: ListProps) {
   return (
     <>

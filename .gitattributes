@@ -1,0 +1,2 @@
+# Patches for the tools built from source are applied as committed, so keep their line endings.
+*.patch -text

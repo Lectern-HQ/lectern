@@ -2188,7 +2188,7 @@ dependencies = [
 
 [[package]]
 name = "lectern"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2214,13 +2214,14 @@ dependencies = [
  "tauri-plugin-store",
  "tauri-plugin-updater",
  "tokio",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
 [[package]]
 name = "lectern-cookie-reader"
-version = "0.5.1"
-source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?tag=v0.5.1#12b9ea0e64597f0510688d8a6986fa73c93cd7af"
+version = "0.5.2"
+source = "git+https://github.com/Lectern-HQ/lectern-cookie-reader?rev=d7fd324b81dd53e06ae24acce5bfa3f416754a5e#d7fd324b81dd53e06ae24acce5bfa3f416754a5e"
 dependencies = [
  "aes",
  "aes-gcm",

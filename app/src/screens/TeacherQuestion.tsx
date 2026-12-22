@@ -8,13 +8,15 @@ interface Props {
   onAllowed: () => void;
   /** Called when the user says they are not: nothing is downloaded. */
   onRefused: () => void;
+  /** Called on Escape or the close button: no answer is recorded and nothing starts. */
+  onClose: () => void;
 }
 
 /**
  * Before each download: does the teacher allow it? {@link APP_NAME} cannot check yet
  * (docs/decisions/0010-teacher-download-permission.md), so it asks.
  */
-export function TeacherQuestion({ onAllowed, onRefused }: Props) {
+export function TeacherQuestion({ onAllowed, onRefused, onClose }: Props) {
   return (
     <ConfirmDialog
       title="Does your teacher allow downloads?"
@@ -24,6 +26,7 @@ export function TeacherQuestion({ onAllowed, onRefused }: Props) {
       keepLabel="It is not allowed"
       onConfirm={onAllowed}
       onKeep={onRefused}
+      onClose={onClose}
     />
   );
 }

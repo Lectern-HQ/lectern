@@ -1,10 +1,10 @@
-/** Settings, General: the default language, the output folder, keeping the recording and
- *  deleting a dropped cookies.txt, each saved through Rust. */
+/** Settings, General: the default language, the output folder and keeping the recording,
+ *  each saved through Rust. */
 
 import { expect, test } from "@playwright/test";
 
 import { GENERAL } from "../tests/answers";
-import { answer, expectCall, expectNothingCutOff, openApp, refuse, sidebar } from "./app";
+import { expectCall, expectNothingCutOff, openApp, refuse, sidebar } from "./app";
 import { openSettings } from "./settings";
 
 test("saves the default language, which the Transcribe screen then starts with", async ({ page }) => {
@@ -47,18 +47,6 @@ test("keeps the downloaded recording only once the user turns it on", async ({ p
   await expectCall(page, "choose_keep_media", { keep: true });
   await expect(toggle).toBeChecked();
   await expect(panel.getByText(/^On\. Lectern keeps the recording next to the transcript/)).toBeVisible();
-});
-
-test("asks before deleting a dropped cookies.txt until the user chooses", async ({ page }) => {
-  const panel = await openSettings(page, "General", { choose_delete_dropped: { ...GENERAL, deleteDropped: true } });
-  await expect(panel.getByText("Lectern asks the first time you drop one.")).toBeVisible();
-  await panel.getByText(/^Delete a dropped cookies\.txt/).click();
-  await expectCall(page, "choose_delete_dropped", { delete: true });
-  await expect(panel.getByText(/^On\. Lectern deletes it permanently/)).toBeVisible();
-  await answer(page, "choose_delete_dropped", { ...GENERAL, deleteDropped: false });
-  await panel.getByText(/^Delete a dropped cookies\.txt/).click();
-  await expectCall(page, "choose_delete_dropped", { delete: false });
-  await expect(panel.getByText(/^Off\. Lectern leaves the file where it is\./)).toBeVisible();
 });
 
 test("has no output folder line when Rust could not give the settings", async ({ page }) => {

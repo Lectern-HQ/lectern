@@ -39,9 +39,9 @@ describe("the job state from Rust", () => {
     const browser = { kind: "login", browser: "Dia", host: "mediaserver.unige.ch" } as const;
     expect(stepOf(viewAt("login", "running", browser), "login")?.detail).toBe("Dia, mediaserver.unige.ch");
     expect(stepOf(viewAt("login", "done", browser), "login")?.detail).toBe("Dia, mediaserver.unige.ch");
-    const file = { kind: "login", browser: null, host: "mediaserver.unige.ch" } as const;
-    expect(stepOf(viewAt("login", "running", file), "login")?.detail).toBe("Checking the cookies.txt…");
-    expect(stepOf(viewAt("login", "done", file), "login")?.detail).toBe("cookies.txt, mediaserver.unige.ch");
+    const inside = { kind: "login", browser: null, host: "mediaserver.unige.ch", inside: true } as const;
+    expect(stepOf(viewAt("login", "running", inside), "login")?.detail).toBe("Lectern login, mediaserver.unige.ch");
+    expect(stepOf(viewAt("login", "done", inside), "login")?.detail).toBe("Lectern login, mediaserver.unige.ch");
   });
 
   it("says what a finished step counted and how long it took", () => {
@@ -65,6 +65,17 @@ describe("the job state from Rust", () => {
       state: "running",
       detail: "Waiting for Arc to save your new login (up to about 35 s)",
     });
+  });
+
+  it("says the transcription is finding speech until its first percent, with no bar", () => {
+    const finding = viewAt("transcribe", "running", { kind: "findingSpeech" });
+    expect(stepOf(finding, "transcribe")).toEqual({ id: "transcribe", state: "running", detail: "Finding speech" });
+    const stopped = viewAt("transcribe", "cancelled", { kind: "findingSpeech" });
+    expect(stepOf(stopped, "transcribe")?.detail).toBe("Finding speech");
+    const noSpeech = viewAt("transcribe", "done", { kind: "findingSpeech" });
+    expect(stepOf(noSpeech, "transcribe")).toEqual({ id: "transcribe", state: "done" });
+    const failed = viewAt("transcribe", "failed", { kind: "findingSpeech" });
+    expect(stepOf(failed, "transcribe")).toEqual({ id: "transcribe", state: "failed" });
   });
 
   it("shows the downloaded size when the total is unknown, and clamps the bar", () => {

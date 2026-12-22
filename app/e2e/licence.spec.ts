@@ -56,7 +56,7 @@ test("says a Yearly plan renews, opens the manage page and removes the key after
   await expectCall(page, "open_plan_page", { page: "manage" });
   await panel.getByRole("button", { name: "Remove key" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Remove this key?" });
-  await expect(dialog).toContainText("this Mac is freed, so the key can be used on another");
+  await expect(dialog).toContainText("this computer is freed, so the key can be used on another");
   await expectNothingCutOff(page);
   await dialog.getByRole("button", { name: "Keep key" }).click();
   await expect(dialog).toHaveCount(0);

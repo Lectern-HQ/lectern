@@ -1,6 +1,6 @@
 # 4. No login inside the app
 
-Status: accepted, 2026-10-07.
+Status: accepted, 2026-10-07. Partly replaced by [decision 11](0011-log-in-inside-when-the-browser-keeps-its-login.md), 2026-12-03, for Chromium browsers on Windows, and by [decision 12](0012-sign-in-window-instead-of-cookies-txt.md), 2026-12-03, wherever the browser's login cannot be read; the `cookies.txt` drop-in below was removed then.
 
 ## Context
 

@@ -1,4 +1,5 @@
 import type { UpdateView } from "../job/updateView";
+import { DownloadLatest } from "./DownloadLatest";
 import { ProgressBar } from "./ProgressBar";
 
 /** What `UpdateInstall` shows and does. */
@@ -11,7 +12,8 @@ interface UpdateInstallProps {
   onCancel: () => void;
 }
 
-/** Under an update's message: the download's bar and Cancel while installing, else its button. */
+/** Under an update's message: the download's bar and Cancel while installing, else its button
+ *  and the website's download when the view offers them. */
 export function UpdateInstall({ view, onInstall, onCancel }: UpdateInstallProps) {
   if (view.share !== undefined)
     return (
@@ -26,9 +28,12 @@ export function UpdateInstall({ view, onInstall, onCancel }: UpdateInstallProps)
     );
   return (
     <div className="banner-actions">
-      <button className="btn btn-primary btn-sm" type="button" onClick={onInstall}>
-        {view.action}
-      </button>
+      {view.action && (
+        <button className="btn btn-primary btn-sm" type="button" onClick={onInstall}>
+          {view.action}
+        </button>
+      )}
+      {view.download && <DownloadLatest />}
     </div>
   );
 }

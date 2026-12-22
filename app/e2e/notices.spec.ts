@@ -32,8 +32,8 @@ test("asks to go online once when renewing could not reach the licence service",
 test("says how to free a Mac when the saved key could not be activated at start", async ({ page }) => {
   await openApp(page, { licence_status: { ...NO_PLAN, plan: plan({ plan: "semester" }), notice: "tooManyMacs" } });
   const main = page.getByRole("main");
-  await expect(main.getByText("This Mac is not counted for your key")).toBeVisible();
-  await expect(main.getByText(/free one on Your Macs in Settings, Licence/)).toBeVisible();
+  await expect(main.getByText("This computer is not counted for your key")).toBeVisible();
+  await expect(main.getByText(/free one on Your computers in Settings, Licence/)).toBeVisible();
   await expectNothingCutOff(page);
 });
 
@@ -46,11 +46,22 @@ test("offers a new version, installs it with its progress, and offers Retry when
   await sendProgress(page, { done: 12e6, total: 40e6, minutesLeft: null });
   await expect(page.getByText("Downloading Lectern 0.9.0")).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "Update download" })).toHaveAttribute("aria-valuenow", "30");
-  await fail(page, "install_update", { kind: "other", detail: "the update could not be installed: signature" });
+  await fail(page, "install_update", { kind: "updateFailed", problem: "offline" });
   await expect(page.getByRole("alert")).toContainText("Lectern 0.9.0 could not be installed");
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Retry" }).click();
   await expect.poll(async () => (await calls(page, "install_update")).length).toBe(2);
+});
+
+test("says a copy that cannot check an update cannot update itself, with the download page", async ({ page }) => {
+  await openApp(page, { check_update: { kind: "available", version: "0.9.0" } });
+  await page.getByRole("button", { name: "Install and restart" }).click();
+  await fail(page, "install_update", { kind: "updateFailed", problem: "cannotVerify" });
+  await expect(page.getByRole("alert")).toContainText("This copy of Lectern cannot update itself.");
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Download from lecternstudy.com" }).click();
+  await expectCall(page, "open_plan_page", { page: "download" });
 });
 
 test("stops the update download with Cancel and offers the version again", async ({ page }) => {

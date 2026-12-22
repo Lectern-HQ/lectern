@@ -1,6 +1,7 @@
+import { DownloadLatest } from "../../components/DownloadLatest";
 import { UpdateInstall } from "../../components/UpdateInstall";
 import type { Updates } from "../../hooks/useUpdate";
-import { checkedLine, checkLabel, checkMessage, updateView } from "../../job/updateView";
+import { checkedLine, checkLabel, checkMessage, checkProblem, offersDownload, updateView } from "../../job/updateView";
 
 /** This version, checking for a newer one by hand, and what the last check found: checking,
  *  up to date, a newer version, or failed. Nothing while updates are not set up, since then
@@ -22,6 +23,11 @@ export function UpdatesCard({ updates }: { updates: Updates }) {
           {checkLabel(status)}
         </button>
       </div>
+      {offersDownload(checkProblem(status)) && (
+        <div>
+          <DownloadLatest />
+        </div>
+      )}
       <p className="t-cap">Checking sends nothing that identifies you.</p>
     </section>
   );

@@ -108,8 +108,8 @@ struct PreparedAudio {
     silences: Vec<Silence>,
 }
 
-/// Runs every step of a job. The language is checked first, so a wrong one never costs a
-/// download. Each cookie file the session gives is deleted as soon as its download has
+/// Runs every step of a job. The language and the processor are checked first, so neither
+/// ever costs a download. Each cookie file the session gives is deleted as soon as its download has
 /// ended, whatever the result.
 pub fn run<L, F>(
     request: &Request,
@@ -128,6 +128,7 @@ where
         cancel,
     };
     transcribe::check_language(request.language)?;
+    transcribe::check_processor()?;
     let login = log_in(&job, &mut session, events)?;
     let downloaded = download(&job, &mut session, login, events)?;
     let wav = prepare_audio(&job, &downloaded.file, events)?;
@@ -227,7 +228,7 @@ where
 
 /// The download step. If the site says a browser's session has expired, the browser may
 /// not have saved a login made just now: waits for a new one and downloads once more with
-/// it. A dropped `cookies.txt` never changes, so its expiry is reported at once.
+/// it. A login made inside Lectern is not polled: its expiry is reported at once.
 fn download<L, F>(
     job: &Context,
     session: &mut Session<L>,
@@ -344,8 +345,9 @@ fn transcribe<F: Sink>(
     events: &mut Events<F>,
 ) -> Result<Vec<Segment>, JobFailure> {
     events.started(StepId::Transcribe);
+    events.finding_speech();
     let mut progress = events.clone();
-    let time_left = TimeLeft::start();
+    let mut time_left = TimeLeft::default();
     let heard = Audio {
         wav: &audio.wav,
         silences: &audio.silences,
@@ -416,9 +418,7 @@ fn keep_recording(
 
 #[cfg(test)]
 mod tests {
-    use super::view::JobState;
     use super::*;
-    use crate::licence::{self, Cover, renewal::Renewals};
     use crate::steps::transcribe::TranscribeError;
     use crate::system::models::Models;
     use parking_lot::Mutex;
@@ -510,6 +510,7 @@ mod tests {
 
     /// A login from Arc whose cookie file's path is added to `paths`, to check that it was
     /// deleted.
+    #[cfg(unix)]
     fn remembered_login(paths: &mut Vec<PathBuf>) -> Result<SiteLogin, SessionError> {
         let cookies = CookieFile::create(&[]).unwrap();
         paths.push(cookies.path().to_owned());
@@ -530,6 +531,7 @@ mod tests {
 
     /// A login whose cookie is `old` for the first `old_reads` reads, then `new`. Each
     /// cookie file's path is added to `paths`, to check that it was deleted.
+    #[cfg(unix)]
     fn login_saved_late(
         paths: &mut Vec<PathBuf>,
         old_reads: usize,
@@ -614,7 +616,9 @@ mod tests {
 
     #[cfg(unix)]
     mod with_fake_tools {
+        use super::super::view::JobState;
         use super::*;
+        use crate::licence::{self, Cover, renewal::Renewals};
         use crate::testing::{FakeTool, TempFolder};
 
         /// Fake yt-dlp, ffmpeg and whisper.cpp that work in `work`, named after `test` so
@@ -718,7 +722,7 @@ mod tests {
         }
 
         #[test]
-        fn a_recording_named_like_the_transcripts_own_file_is_a_warning_and_still_counted() {
+        fn a_recording_named_like_the_transcripts_own_file_is_refused_and_not_counted() {
             let work = TempFolder::new("job-clash");
             let (_fakes, tools) = fake_tools_leaving("job-clash", &work, "media.json");
             let out = work.join("out");
@@ -727,18 +731,9 @@ mod tests {
                 ..request(&work, &out)
             };
             let (result, calls) = run_counting(asked, &tools);
-            let transcript = result.unwrap();
-            assert_eq!(calls, [true]);
-            assert_eq!(transcript.media, None);
-            assert_eq!(transcript.warnings.len(), 1);
-            assert!(transcript.warnings[0].starts_with("The recording could not be kept: "));
-            let files = &transcript.files;
-            assert_eq!(save::read(files).unwrap().0, transcript.segments);
-            let about = save::about(&files.json).unwrap();
-            assert_eq!(
-                about.media, None,
-                "History does not name a missing recording"
-            );
+            assert_eq!(result.unwrap_err(), JobFailure::UnsupportedStream);
+            assert!(calls.is_empty());
+            assert!(!out.join("2026-10-14 Macro (1).json").exists());
         }
 
         #[test]
@@ -837,6 +832,7 @@ mod tests {
                     "silence:break",
                     "silence:done",
                     "transcribe:running",
+                    "transcribe:findingSpeech",
                     "transcribe:progress",
                     "transcribe:done",
                     "save:running",
@@ -963,10 +959,10 @@ mod tests {
         }
 
         #[test]
-        fn an_expired_cookies_txt_is_reported_at_once_without_waiting() {
-            let work = TempFolder::new("job-txt-expired");
+        fn an_expired_login_made_inside_is_reported_at_once_without_waiting() {
+            let work = TempFolder::new("job-inside-expired");
             let count = work.join("runs");
-            let yt_dlp = expired_yt_dlp("job-ytdlp-txt", &count);
+            let yt_dlp = expired_yt_dlp("job-ytdlp-inside", &count);
             let mut tools = unused_tools();
             tools.yt_dlp = yt_dlp.path();
             let mut reads = 0;
@@ -979,7 +975,7 @@ mod tests {
                     login: |_: &str, _: Reading| {
                         reads += 1;
                         let mut login = crate::testing::login_with("old");
-                        login.source = LoginSource::CookiesFile;
+                        login.source = LoginSource::Inside;
                         Ok(login)
                     },
                     poll: Duration::from_secs(30),
@@ -988,7 +984,7 @@ mod tests {
                 &mut Sent::default().events(),
             )
             .unwrap_err();
-            assert_eq!(err, JobFailure::CookiesFileExpired);
+            assert_eq!(err, JobFailure::InsideLoginExpired);
             assert_eq!(reads, 1);
             assert_eq!(runs(&count), 1);
             assert!(started.elapsed() < Duration::from_secs(10));

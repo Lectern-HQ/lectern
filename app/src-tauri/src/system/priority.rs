@@ -4,6 +4,7 @@
 use std::process::Command;
 
 /// The priority every tool runs at, as a Unix nice value: 0 is normal, 19 the lowest.
+#[cfg(unix)]
 pub const TOOL_NICE: i32 = 10;
 
 /// Makes `command` start its program at [`TOOL_NICE`], or lower if Lectern itself already

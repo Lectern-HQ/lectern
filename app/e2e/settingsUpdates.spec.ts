@@ -2,7 +2,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { CHANNEL, answer, expectCall, expectNothingCutOff, fail, hold } from "./app";
+import { CHANNEL, answer, expectCall, expectNothingCutOff, finish, hold } from "./app";
 import { openSettings } from "./settings";
 
 test("shows the installed speech model with its size", async ({ page }) => {
@@ -23,8 +23,9 @@ test("names the version, shows the check while it runs, and says what it found",
   await card.getByRole("button", { name: "Check for updates" }).click();
   await expect(card.getByRole("status")).toHaveText("Checking for updates...");
   await expect(card.getByRole("button", { name: "Check for updates" })).toBeDisabled();
-  await fail(page, "check_update", "offline");
+  await finish(page, "check_update", { kind: "failed", problem: "offline" });
   await expect(card.getByText("Lectern could not check for updates. Check your internet connection, then try again.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Download from lecternstudy.com" })).toHaveCount(0);
   await answer(page, "check_update", { kind: "available", version: "9.0.0" });
   await card.getByRole("button", { name: "Retry" }).click();
   await expect(card.getByText(/Lectern 9\.0\.0 is available\./)).toBeVisible();

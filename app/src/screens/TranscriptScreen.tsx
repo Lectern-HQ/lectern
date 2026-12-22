@@ -8,6 +8,7 @@ import { Toast } from "../components/Toast";
 import { TranscriptHeader } from "../components/TranscriptHeader";
 import { TranscriptText } from "../components/TranscriptText";
 import { useTranscriptActions } from "../hooks/useTranscriptActions";
+import { showInFolderLabel } from "../job/platform";
 import { countMatches } from "../job/search";
 
 /** Props of {@link TranscriptScreen}. */
@@ -53,7 +54,7 @@ export function TranscriptScreen({ transcript, ready, backLabel = "Back", onBack
         <ExportMenu onExport={(format) => exportAs(format, transcript.historyId)} />
         <button className="btn" type="button" onClick={() => show(transcript.historyId)}>
           <Icon name="folder" small />
-          Show in Finder
+          {showInFolderLabel()}
         </button>
       </div>
       <div className="transcript-body" ref={textRef}>
