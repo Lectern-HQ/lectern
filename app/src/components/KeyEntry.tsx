@@ -11,12 +11,14 @@ interface Props {
   label: string;
   /** Has Rust check and save the key; resolves to Rust's words if it refused it. */
   onActivate: (key: string) => Promise<string | undefined>;
+  /** Whether the page opened to show this field: it scrolls into view. */
+  arrive: boolean;
 }
 
 /** A licence key field with Activate. While Rust checks, a short line says so; a refused key
  *  stays in the field, which takes the focus, with what to do next. The line under the field
  *  scrolls into view, since the window's edge may hide it. */
-export function KeyEntry({ label, onActivate }: Props) {
+export function KeyEntry({ label, onActivate, arrive }: Props) {
   const [text, setText] = useState("");
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -24,8 +26,8 @@ export function KeyEntry({ label, onActivate }: Props) {
   const id = useId();
   useEffect(() => {
     // jsdom has no scrollIntoView.
-    if (checking || problem) form.current?.scrollIntoView?.({ block: "nearest" });
-  }, [checking, problem]);
+    if (arrive || checking || problem) form.current?.scrollIntoView?.({ block: "nearest" });
+  }, [arrive, checking, problem]);
   const refuse = (words: string) => {
     setProblem(words);
     focusInput(form.current);

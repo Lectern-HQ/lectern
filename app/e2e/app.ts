@@ -4,10 +4,10 @@
 
 import { expect, type Page } from "@playwright/test";
 
-import type { LinkKey, ModelProgress } from "../src/api/tauri";
-import type { StepState } from "../src/job/model";
+import type { DoneLecture, LinkKey, ModelProgress } from "../src/api/tauri";
+import type { JobFailure } from "../src/job/failures";
 import type { Measure } from "../src/job/view";
-import { BROWSER_LOGIN_OFF, GENERAL, HISTORY_ROWS, LINK, MODELS_INSTALLED, NO_PLAN, TRANSCRIPT, USABLE_LINK } from "../tests/answers";
+import { BROWSER_LOGIN_OFF, GENERAL, HISTORY_ROWS, LINK, MODELS_INSTALLED, NO_PLAN, TRANSCRIPT, queued, USABLE_LINK } from "../tests/answers";
 
 /** The window as it opens (`tauri.conf.json`). */
 export const WINDOW = { width: 960, height: 640 };
@@ -31,19 +31,19 @@ const READY: Record<string, unknown> = {
   watch_licence_links: null,
   cancel_link: null,
   quit_app: null,
-  cancel_job: null,
 };
 
 /** What a channel argument becomes in the calls Rust gets: `__CHANNEL__:` and its id. */
 export const CHANNEL = expect.stringMatching(/^__CHANNEL__:\d+$/);
 
 /** The commands that run until the test ends them, unless a test answers them itself. */
-const HELD = ["start_job", "install_models", "install_update"];
+const HELD = ["install_models", "install_update"];
 
 /**
  * Opens the app, with Rust answering as `READY` does except for `answers`, and refusing the
  * commands in `refusals` with their reason. `renew_licence` answers as `licence_status`
- * unless given, as Rust does when nothing is due.
+ * unless given, as Rust does when nothing is due. The list of lectures starts empty but for
+ * what `watch_queue` gives, and its commands change it (`tests/fakeQueue.ts`).
  */
 export async function openApp(page: Page, answers: Record<string, unknown> = {}, refusals: Record<string, unknown> = {}) {
   const all = { ...READY, ...answers };
@@ -82,11 +82,24 @@ export async function askToTranscribe(page: Page, link = LINK) {
   await transcribe(page).click();
 }
 
-/** Does `askToTranscribe`, then waits for the progress screen. */
+/** Stops the lecture that runs. */
+export const stop = (page: Page) => page.getByRole("main").getByRole("button", { name: "Stop", exact: true });
+
+/** Does `askToTranscribe`, then waits until the lecture runs. */
 export async function startTranscribing(page: Page, link = LINK) {
   await askToTranscribe(page, link);
-  await expect(page.getByRole("heading", { name: "Transcribing your lecture" })).toBeVisible();
+  await expect(stop(page)).toBeVisible();
 }
+
+/** Opens the app on `waiting` lectures a quit left, and goes on with them. */
+export async function openList(page: Page, waiting: number, answers: Record<string, unknown> = {}) {
+  await openApp(page, { watch_queue: { waiting: lectures(waiting), reopened: true }, ...answers });
+  await page.getByRole("button", { name: "Go on" }).click();
+  await expect(stop(page)).toBeVisible();
+}
+
+/** `count` waiting lectures, from number 1 on. */
+export const lectures = (count: number) => Array.from({ length: count }, (_, i) => queued(i + 1));
 
 /** Has Rust answer `command` with `value` from now on. */
 export function answer(page: Page, command: string, value: unknown) {
@@ -116,18 +129,25 @@ export function fail(page: Page, command: string, reason: unknown) {
   return page.evaluate(([name, given]) => window.e2e.fail(name, given), [command, reason] as const);
 }
 
-/** Sends the job's state, as Rust does after each change: every step before `step` done,
- *  `step` in `state` with `measure` (`viewAt` in `tests/jobViews.ts`). */
-export function sendState(page: Page, step: string, state: StepState = "running", measure?: Measure) {
-  return page.evaluate(
-    ([id, at, given]) => window.e2e.fake.sendState(window.e2e.views.viewAt(id, at, given)),
-    [step, state, measure] as const,
-  );
+/** Sends the running lecture's job, as Rust does after each change: every step before `step`
+ *  done, and `step` with `measure` (`viewAt` in `tests/jobViews.ts`). */
+export function sendJob(page: Page, step: string, measure?: Measure) {
+  return page.evaluate(([id, given]) => window.e2e.list.sendJob(window.e2e.viewAt(id, given)), [step, measure] as const);
 }
 
-/** Sends the state of a job whose every step is done. */
-export function sendDone(page: Page) {
-  return page.evaluate(() => window.e2e.fake.sendState(window.e2e.views.doneView()));
+/** Has the running lecture done, with `made` in its transcript; the next one starts. */
+export function finishLecture(page: Page, made: Partial<DoneLecture> = {}) {
+  return page.evaluate((given) => window.e2e.list.finish(given), made);
+}
+
+/** Has the running lecture skipped for a problem of its own; the next one starts. */
+export function skipLecture(page: Page, failure: JobFailure) {
+  return page.evaluate((given) => window.e2e.list.skip(given), failure);
+}
+
+/** Has the list stop before its first lecture for a problem all of them would have. */
+export function pauseList(page: Page, failure: JobFailure) {
+  return page.evaluate((given) => window.e2e.list.pause(given), failure);
 }
 
 /** Sends how far a download is (the speech model or an update), as Rust does while it runs. */

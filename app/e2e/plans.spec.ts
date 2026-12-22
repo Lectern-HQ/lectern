@@ -15,6 +15,23 @@ async function openPlans(page: Page) {
   return page.getByLabel("Already bought? Paste your key");
 }
 
+/** The room kept between the key field and the window's bottom edge, in pixels. */
+const ROOM_BELOW = 28;
+
+test("opens at the key field from Add licence key, and at the plans from See plans", async ({ page }) => {
+  const field = await openPlans(page);
+  await expect(field).toBeInViewport({ ratio: 1 });
+  const activate = page.getByRole("button", { name: "Activate" });
+  await expect(activate).toBeInViewport({ ratio: 1 });
+  const { y, height } = (await activate.boundingBox())!;
+  // The page scrolls by whole pixels, and its boxes do not end on one.
+  expect(Math.round(page.viewportSize()!.height - y - height)).toBeGreaterThanOrEqual(ROOM_BELOW);
+  await goBack(page, "Settings");
+  await page.getByRole("button", { name: "See plans" }).click();
+  await expect(page.getByRole("heading", { name: "Choose a plan" })).toBeInViewport({ ratio: 1 });
+  expect(await page.locator(".app").evaluate((app) => app.scrollTop)).toBe(0);
+});
+
 test("offers three plans, each Buy opening its page through Rust", async ({ page }) => {
   await openPlans(page);
   await expect(page.getByRole("listitem")).toHaveCount(3);

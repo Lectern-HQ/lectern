@@ -26,7 +26,7 @@ const AREAS: Readonly<Record<View, ComponentType<{ app: AppState }>>> = {
  *  pages can show. */
 export function App() {
   const app = useApp();
-  const { stage, views, link, quitting } = app;
+  const { stage, lectures, views, link, quitting } = app;
   const { asking, work, quit, keep } = quitting;
   const Area = AREAS[views.view];
   return (
@@ -35,7 +35,7 @@ export function App() {
       {stage === "firstRun" && <FirstRunArea app={app} />}
       {stage === "ready" && <Area app={app} />}
       {stage === "ready" && <LinkQuestion link={link} />}
-      {asking && work && <QuitDialog work={work} onQuit={quit} onKeep={keep} />}
+      {asking && work && <QuitDialog work={work} lectures={Math.max(1, lectures.queue.waiting.length)} onQuit={quit} onKeep={keep} />}
     </>
   );
 }

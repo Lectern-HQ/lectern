@@ -1,19 +1,13 @@
-/* The job on the home page: its steps, its progress and how it ended. */
+/* The list of lectures on the home page: those that wait and those that did not work. */
 
-.progress { display: flex; flex-direction: column; gap: 16px; }
-.screen-sub { margin-top: 2px; }
-.overall-line { margin-top: 6px; }
-.screen-foot { align-items: flex-end; }
-.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
-.step { display: grid; grid-template-columns: 26px 1fr auto; gap: 14px; align-items: center; padding: 9px 0; }
-.step-icon { display: grid; place-items: center; }
-.step-text { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-.step-name { font-weight: 500; }
-.step-run .step-name, .step-fail .step-name { font-weight: 600; }
-.step-note { font-size: var(--fs-note); color: var(--text2); }
-.step-state { font-size: var(--fs-note); font-weight: 600; color: var(--text2); text-align: right; min-width: 64px; }
-.step-bar { margin-top: 8px; }
-.si { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; }
-.si-wait { border: 2px dashed var(--edge); }
-.si-done { background: var(--on); color: var(--on-ink); }
-.si-fail { color: var(--bad); }
+.home-status { outline: none; }
+.status-top:has(.hl) p { max-width: none; }
+.queue { margin-top: 32px; }
+.queue > h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
+.queue-rows { margin: 4px -8px 0 0; padding: 0; list-style: none; }
+.queue-row { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.queue-rows:has(.queue-skipped) { margin-top: 0; }
+.queue-skipped { min-height: 60px; }
+.queue-text { flex: 1; min-width: 0; }
+.queue-link { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-why { color: var(--bad); font-size: var(--fs-note); text-wrap: pretty; }

@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import type { LicenceView } from "../api/tauri";
 import { needsPlanWords } from "../job/licence";
 import { Button } from "./Button";
-import { Notice } from "./Notice";
 import { StatusTop } from "./StatusTop";
 import { TryAgain } from "./TryAgain";
 
@@ -11,8 +10,8 @@ import { TryAgain } from "./TryAgain";
 interface Props {
   /** The licence as Rust has it. */
   licence: LicenceView;
-  /** The lecture's link, as `shownLink` gives it, where this is the top of the home page. */
-  link?: string;
+  /** The lecture's link, as `shownLink` gives it. */
+  link: string;
   /** Shows the Plans screen. */
   onSeePlans?: () => void;
   /** Goes to Settings, to enter a key. */
@@ -21,12 +20,14 @@ interface Props {
   onTryAgain?: () => void;
   /** Another button, after these. */
   other?: ReactNode;
+  /** Whether it is under a list of lectures. */
+  under?: boolean;
 }
 
-/** In place of the link form, or of a job Rust refused, when no plan covers the lecture: the
- *  free lectures are used, the plan ended, or, for a job, the Keychain that counts them could
+/** In place of the link form, or for a lecture Rust refused, when no plan covers it: the
+ *  free lectures are used, the plan ended, or, for a refused one, the Keychain that counts them could
  *  not be read, with Try again. */
-export function NeedsPlan({ licence, link, onSeePlans, onEnterKey, onTryAgain, other }: Props) {
+export function NeedsPlan({ licence, link, onSeePlans, onEnterKey, onTryAgain, other, under }: Props) {
   const words = needsPlanWords(licence);
   const actions = (
     <>
@@ -41,16 +42,9 @@ export function NeedsPlan({ licence, link, onSeePlans, onEnterKey, onTryAgain, o
       {other}
     </>
   );
-  if (link !== undefined) {
-    return (
-      <StatusTop link={link} title={words.title} actions={actions}>
-        {words.body}
-      </StatusTop>
-    );
-  }
   return (
-    <Notice title={words.title} actions={actions} alert>
+    <StatusTop link={link} title={words.title} actions={actions} under={under}>
       {words.body}
-    </Notice>
+    </StatusTop>
   );
 }

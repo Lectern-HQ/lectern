@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import type { HistoryRow } from "../src/api/tauri";
 import { GENERAL, HISTORY_ROWS, manyLectures, MODELS_INSTALLED, transcriptOf } from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
-import { goHome } from "./navigate";
+import { goHome, openSettings } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -72,7 +72,7 @@ describe("the lectures on the home page", () => {
       "October 2026",
       "September 2026",
     ]);
-    expect(within(within(list).getByRole("list", { name: "December 2026" })).getByText("22 Dec")).toBeTruthy();
+    expect(within(within(list).getByRole("list", { name: "December 2026" })).getByText("Today")).toBeTruthy();
   });
 
   it("opens a transcript through Rust and goes back", async () => {
@@ -151,6 +151,40 @@ describe("the lectures on the home page", () => {
   });
 });
 
+describe("back from a transcript", () => {
+  /** Opens Droit's transcript from the list. */
+  async function readDroit() {
+    await openHome();
+    fireEvent.click(screen.getByRole("button", { name: DROIT }));
+    await screen.findByRole("heading", { name: DROIT });
+  }
+
+  it("has the focus on the lecture that was opened, and only then", async () => {
+    await readDroit();
+    goHome();
+    const line = await screen.findByRole("button", { name: DROIT });
+    expect(document.activeElement).toBe(line);
+    await openSettings();
+    goHome();
+    await screen.findByRole("button", { name: DROIT });
+    expect(document.activeElement).toBe(screen.getByLabelText("Lecture link"));
+  });
+
+  it("leaves the focus where the user put it while the lectures load", async () => {
+    let send: (rows: HistoryRow[]) => void = () => undefined;
+    await readDroit();
+    fake.handlers.set("history_rows", () => new Promise<HistoryRow[]>((resolve) => (send = resolve)));
+    goHome();
+    const field = screen.getByLabelText("Lecture link");
+    expect(document.activeElement).not.toBe(field);
+    field.focus();
+    await waitFor(() => expect(calls("history_rows")).toHaveLength(2));
+    await act(async () => send(HISTORY_ROWS));
+    await screen.findByRole("button", { name: DROIT });
+    expect(document.activeElement).toBe(field);
+  });
+});
+
 describe("the search in the lectures", () => {
   it("finds titles, says when none matches, and closes with Escape or the cross", async () => {
     await openHome();
@@ -183,7 +217,7 @@ describe("the search in the lectures", () => {
     await screen.findByRole("heading", { name: "Macroeconomics II, lecture 52" });
     goHome();
     expect(((await screen.findByRole("searchbox")) as HTMLInputElement).value).toBe("lecture 5");
-    expect(document.activeElement).toBe(screen.getByLabelText("Lecture link"));
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
   });
 });
 

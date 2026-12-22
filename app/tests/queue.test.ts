@@ -19,6 +19,7 @@ vi.mock("@tauri-apps/api/core", async () => {
 /** A list paused on its one lecture, after another was skipped, as Rust sends it. */
 const PAUSED: QueueView = {
   running: false,
+  reopened: false,
   waiting: [{ id: 2, link: "https://a.ch/2", language: "fr", teacherAllows: true }],
   current: null,
   pausedBy: { kind: "noPlan" },

@@ -1,34 +1,31 @@
 import { phrase } from "../job/messages";
+import { quitWords } from "../job/queue";
 import { Dialog } from "./Dialog";
 
 /** Props of {@link QuitDialog}. */
 interface Props {
-  /** What runs: a transcription, or the speech model download. */
+  /** What runs: the list of lectures, or the speech model download. */
   work: "transcription" | "download";
+  /** How many lectures are not done, the running one included. */
+  lectures: number;
   /** Called when the user quits anyway. */
   onQuit: () => void;
   /** Called when the user keeps working. */
   onKeep: () => void;
 }
 
-/** What each kind of work loses on quit, said before quitting. */
-const TEXT = {
-  transcription: { title: "Stop the transcription and quit?", body: phrase("stopDiscards") },
-  download: { title: "Stop the download and quit?", body: phrase("keepsDownload") },
-} as const;
-
-/** Asks before quitting while work runs. Keeping on has the focus. */
-export function QuitDialog({ work, onQuit, onKeep }: Props) {
+/** Asks before quitting while work runs, and says what is lost. Keeping on has the focus. */
+export function QuitDialog({ work, lectures, onQuit, onKeep }: Props) {
   return (
     <Dialog
-      title={TEXT[work].title}
+      title={work === "download" ? "Stop the download and quit?" : "Stop the transcription and quit?"}
       actions={[
         { label: "Keep going", onClick: onKeep },
         { label: "Quit", tone: "danger", onClick: onQuit },
       ]}
       onClose={onKeep}
     >
-      {TEXT[work].body}
+      {work === "download" ? phrase("keepsDownload") : quitWords(lectures)}
     </Dialog>
   );
 }

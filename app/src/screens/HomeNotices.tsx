@@ -9,6 +9,7 @@ import type { AppState } from "../hooks/useApp";
 import type { LoginBrowser } from "../hooks/useLoginBrowser";
 import { needsVault } from "../job/licence";
 import { APP_NAME, sentence } from "../job/messages";
+import type { Top } from "../job/queue";
 
 /** Props of {@link HomeNotices}. */
 interface Props {
@@ -18,17 +19,23 @@ interface Props {
   browser: LoginBrowser;
   /** Called once the user chose which login applies. */
   onLoginChanged: () => void;
+  /** What the top of the home page is about. */
+  top: Top;
 }
 
 /** The one notice above the link: the first of these that has something to say. The one that
- *  keeps lectures from being transcribed comes first, then what the user just did. */
-export function HomeNotices({ app, browser, onLoginChanged }: Props) {
+ *  keeps lectures from being transcribed comes first, then what the user just did. While the page
+ *  is about lectures, the rest can wait. */
+export function HomeNotices({ app, browser, onLoginChanged, top }: Props) {
   const { licence, link, updates, views } = app;
-  if (needsVault(licence.licence)) {
+  // The top already says why no plan covers the lecture.
+  const saidAbove = top.kind === "problem" && top.failure.kind === "noPlan";
+  if (needsVault(licence.licence) && !saidAbove) {
     return <KeychainNotice licence={licence} onEnterKey={views.openLicenceSettings} />;
   }
   if (link.outcome) return <LinkOutcomeNotice link={link} />;
   if (updates.progress || updates.problem) return <UpdateNotice updates={updates} />;
+  if (top.kind !== "form") return null;
   if (browser.login?.noticeDue) {
     return <LoginNotice browser={browser} onChanged={onLoginChanged} onChooseBrowser={views.openBrowserSettings} />;
   }

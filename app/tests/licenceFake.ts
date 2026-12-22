@@ -2,6 +2,7 @@
 
 import type { LicenceView } from "../src/api/tauri";
 import { HISTORY_ROWS, MODELS_INSTALLED, NO_PLAN, NOT_VALID, plan, TWO_MACS, USABLE_LINK } from "./answers";
+import { answerQueue } from "./fakeQueue";
 import { fake } from "./fakeTauri";
 
 /** What the fake Rust side says about the licence; a test changes it before or while it runs. */
@@ -12,6 +13,7 @@ export const rust: { licence: LicenceView } = { licence: NO_PLAN };
 export function answerLicence() {
   rust.licence = NO_PLAN;
   fake.handlers.clear();
+  answerQueue();
   fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("history_rows", () => HISTORY_ROWS);

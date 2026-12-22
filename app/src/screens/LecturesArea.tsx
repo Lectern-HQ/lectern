@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 
 import type { HistoryRow } from "../api/tauri";
 import { Button } from "../components/Button";
@@ -11,10 +11,13 @@ import { TextField } from "../components/TextField";
 import { Toast } from "../components/Toast";
 import type { AppState } from "../hooks/useApp";
 import type { Draft } from "../hooks/useDraft";
+import { useFocusWhenRowGoes } from "../hooks/useFocusWhenRowGoes";
 import { useHistory, type History } from "../hooks/useHistory";
+import { placeOf, useReturnTo, type ListPlace } from "../hooks/useListPlace";
 import { EXPORTS } from "../job/exports";
 import { LONG_LIST } from "../job/lectures";
 import { showInFolderLabel } from "../job/platform";
+import { isAll, newTranscripts, shownFolder } from "../job/queue";
 import { matches } from "../job/search";
 
 /** Props of {@link LecturesArea}. */
@@ -28,11 +31,22 @@ interface Props {
 /** The user's lectures on the home page, read from Rust each time it shows: under the link
  *  form, or under anything else the page is about. */
 export function LecturesArea({ app, empty }: Props) {
-  const history = useHistory(app.views.openTranscript);
-  const { rows } = history;
-  const focus = useFocusWhenRowGoes(rows);
+  const { views, lectures, draft, settings } = app;
+  const { queue } = lectures;
+  const history = useHistory(
+    (transcript) => views.openTranscript(transcript, placeOf(transcript.historyId)),
+    (id) => isAll(queue, id) && lectures.clear(),
+  );
+  const { rows, refresh } = history;
+  const focus = useFocusWhenRowGoes<HTMLDivElement & HTMLHeadingElement>(rows?.length ?? 0);
+  // Read when the page opened; a lecture done since is not in it yet.
+  const made = useRef(queue.done.length);
+  useEffect(() => {
+    if (queue.done.length > made.current) refresh();
+    made.current = queue.done.length;
+  }, [queue.done.length, refresh]);
   if (rows === undefined) return <LecturesLoading />;
-  if (rows === null) return <LecturesUnreadable folder={app.settings.general?.outputFolder} onRetry={history.reload} />;
+  if (rows === null) return <LecturesUnreadable folder={settings.general?.outputFolder} onRetry={history.reload} />;
   return (
     <>
       {rows.length === 0 ? (
@@ -40,7 +54,7 @@ export function LecturesArea({ app, empty }: Props) {
           {empty}
         </div>
       ) : (
-        <Lectures rows={rows} history={history} draft={app.draft} heading={focus} />
+        <Lectures rows={rows} fresh={newTranscripts(queue)} history={history} draft={draft} place={views.place} heading={focus} />
       )}
       <Toast note={history.notice} />
     </>
@@ -51,17 +65,22 @@ export function LecturesArea({ app, empty }: Props) {
 interface LecturesProps {
   /** The lectures, at least one, newest first. */
   rows: HistoryRow[];
+  /** The ids of those the list of lectures has just made. */
+  fresh: ReadonlySet<number>;
   /** What the user can do with one. */
   history: History;
   /** Holds the search. */
   draft: Draft;
+  /** Where the user left the list to read a lecture. */
+  place?: ListPlace;
   /** Takes the focus when a line goes. */
   heading: Ref<HTMLHeadingElement>;
 }
 
 /** The lectures with their search. Deleting one asks first, then the focus goes to the
  *  heading, as the line it was on is gone. */
-function Lectures({ rows, history, draft, heading }: LecturesProps) {
+function Lectures({ rows, fresh, history, draft, place, heading }: LecturesProps) {
+  useReturnTo(place);
   const [deleting, setDeleting] = useState<HistoryRow>();
   const { query = "" } = draft;
   const shown = rows.filter((row) => matches(row.title, query));
@@ -79,26 +98,19 @@ function Lectures({ rows, history, draft, heading }: LecturesProps) {
           {history.problem}
         </p>
       )}
-      <LectureList rows={shown} months={long && !query.trim()} onOpen={history.open} menuOf={(row) => menuOf(row, history, setDeleting)} />
+      <LectureList
+        rows={shown}
+        fresh={fresh}
+        months={long && !query.trim()}
+        onOpen={history.open}
+        menuOf={(row) => menuOf(row, history, setDeleting)}
+      />
       <p className="lectures-none" role="status">
         {shown.length === 0 && `No lecture is called “${query.trim()}”. This searches titles, not the text inside.`}
       </p>
       {deleting && <DeleteQuestion row={deleting} onDelete={history.remove} onClose={() => setDeleting(undefined)} />}
     </section>
   );
-}
-
-/** A ref for the heading, or for what replaces the last line: it takes the focus when a line of
- *  `rows` goes with the focus on it. */
-function useFocusWhenRowGoes(rows: HistoryRow[] | null | undefined): RefObject<HTMLDivElement & HTMLHeadingElement | null> {
-  const target = useRef<HTMLDivElement & HTMLHeadingElement>(null);
-  const count = rows?.length ?? 0;
-  const before = useRef(count);
-  useEffect(() => {
-    if (count < before.current && document.activeElement === document.body) target.current?.focus();
-    before.current = count;
-  }, [count]);
-  return target;
 }
 
 /** The lines of `row`'s menu; `onDelete` asks before deleting. */
@@ -213,7 +225,7 @@ interface UnreadableProps {
 
 /** Why the lectures are missing, with a way to read them again. */
 function LecturesUnreadable({ folder, onRetry }: UnreadableProps) {
-  const place = folder ? `folder ${folder.replace(/^~\//, "")}` : "folder for your transcripts";
+  const place = folder ? `folder ${shownFolder(folder)}` : "folder for your transcripts";
   return (
     <section className="lectures">
       <h2>Your lectures</h2>

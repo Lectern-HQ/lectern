@@ -25,6 +25,33 @@ describe("search in the transcript", () => {
   });
 });
 
+describe("search without accents", () => {
+  /** The same word stored with each accent as a character of its own. */
+  const apart = "Genève".normalize("NFD");
+
+  it("finds a word with or without its accents, typed or stored either way", () => {
+    for (const text of ["Genève", apart, "Geneve"]) {
+      for (const query of ["geneve", "Genève", "GENÈVE", apart]) expect(matches(text, query)).toBe(true);
+    }
+    expect(matches("Genève", "genova")).toBe(false);
+    expect(countMatches("Été, ete, ÉTÉ", "été")).toBe(3);
+  });
+
+  it("marks the letters as they are written, with the accents that belong to them", () => {
+    expect(splitMatches("À Genève, déjà", "geneve")).toEqual(["À ", "Genève", ", déjà"]);
+    expect(splitMatches(`À ${apart}, déjà`, "gene")).toEqual(["À ", apart.slice(0, 5), "ve, déjà"]);
+    expect(splitMatches("Ngữ pháp", "ngu")).toEqual(["", "Ngữ", " pháp"]);
+  });
+
+  it("keeps apart what is no accent on a letter", () => {
+    expect(matches("a ≠ b", "≠")).toBe(true);
+    expect(matches("a = b", "≠")).toBe(false);
+    expect(matches("がく", "が")).toBe(true);
+    expect(matches("한국", "한")).toBe(true);
+    expect(splitMatches("abc", "\u0301")).toEqual(["abc"]);
+  });
+});
+
 describe("the transcript's length and day", () => {
   it("write the length and the day as the design does", () => {
     expect(formatDuration(6300)).toBe("1h 45min");

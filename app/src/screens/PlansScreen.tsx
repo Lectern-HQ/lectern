@@ -9,10 +9,12 @@ interface Props {
   onBuy: (plan: PlanId) => void;
   /** Has Rust check and save a key; resolves to Rust's words if it refused it. */
   onActivate: (key: string) => Promise<string | undefined>;
+  /** Whether the page opens at the key field. */
+  atKey: boolean;
 }
 
 /** The three plans, each with Buy, and the field for the key the user gets after paying. */
-export function PlansScreen({ onBuy, onActivate }: Props) {
+export function PlansScreen({ onBuy, onActivate, atKey }: Props) {
   return (
     <>
       <h1 className="page-title">Choose a plan</h1>
@@ -23,7 +25,7 @@ export function PlansScreen({ onBuy, onActivate }: Props) {
         ))}
       </ul>
       <p className="plans-terms">{`You pay in your browser. Plans renew until you stop them. ${VAT_NOTE}`}</p>
-      <KeyEntry label="Already bought? Paste your key" onActivate={onActivate} />
+      <KeyEntry label="Already bought? Paste your key" onActivate={onActivate} arrive={atKey} />
     </>
   );
 }

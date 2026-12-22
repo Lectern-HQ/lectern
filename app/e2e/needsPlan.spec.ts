@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { ALL_FREE_LEFT, FREE_USED, LINK, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED } from "../tests/answers";
-import { answer, calls, expectNothingCutOff, fail, openApp, refuse, teacher, transcribe } from "./app";
+import { answer, calls, expectNothingCutOff, openApp, pauseList, refuse, teacher, transcribe } from "./app";
 
 /** The main screen with the link pasted and Rust's licence `licence`; returns the main area. */
 async function withLink(page: Page, licence = NO_PLAN) {
@@ -36,7 +36,7 @@ test("shows the way to a plan instead of a job when the free lectures are used",
   await expect(main.getByText("Your 3 free lectures are used")).toBeVisible();
   await expect(main.getByText("mediaserver.unige.ch/play/311754")).toBeVisible();
   await expect(main.getByRole("button", { name: "See plans" })).toBeFocused();
-  expect(await calls(page, "start_job")).toEqual([]);
+  expect(await calls(page, "add_to_queue")).toEqual([]);
   await expectNothingCutOff(page);
   await main.getByRole("button", { name: "I have a key" }).click();
   await expect(page.getByRole("heading", { name: "Plan", exact: true })).toBeFocused();
@@ -67,7 +67,7 @@ test("gives the real reason when Rust refuses a job: the plan ended", async ({ p
   await withLink(page, { ...NO_PLAN, plan: plan() });
   await answer(page, "licence_status", PLAN_ENDED);
   await transcribe(page).click();
-  await fail(page, "start_job", { kind: "noPlan" });
+  await pauseList(page, { kind: "noPlan" });
   await expect(page.getByText("Your plan ended on 19 March 2027")).toBeVisible();
   await expect(page.getByText(/free lectures are used/)).toHaveCount(0);
 });
@@ -76,7 +76,7 @@ test("says no plan covers the lecture when the licence cannot be read again", as
   await withLink(page);
   await transcribe(page).click();
   await refuse(page, "licence_status", "the settings could not be read");
-  await fail(page, "start_job", { kind: "noPlan" });
+  await pauseList(page, { kind: "noPlan" });
   await expect(page.getByText("No plan covers this lecture")).toBeVisible();
-  expect((await calls(page, "start_job")).length).toBe(1);
+  expect((await calls(page, "start_queue")).length).toBe(1);
 });

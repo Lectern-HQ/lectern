@@ -3,7 +3,6 @@
     "kind": "notLoggedIn",
     "title": "Log in to your lecture site",
     "body": "{app} found no login for {host} in {browser}. Log in here, or log in to the site in {browser}, then try again.[ {app} could check {needsAccess} only with {fullDiskAccess}.][ {app} could not check {unreadable}.]",
-    "step": "Not logged in to the site",
     "defaults": { "browser": "your browser" },
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
@@ -15,18 +14,17 @@
     "kind": "needsAccess",
     "title": "{app} cannot read {browser}",
     "body": "Your Mac protects the login in {browser}. The simplest way is to log in here, inside {app}. Otherwise {app} needs {fullDiskAccess}. Turn it on in System Settings, then quit and reopen {app}.",
-    "step": "Cannot read the login",
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" },
       { "action": "openSystemSettings", "label": "Open System Settings" },
-      { "action": "useAnotherBrowser", "label": "Use another browser" }
+      { "action": "useBrowserLogin", "label": "Use another browser" }
     ]
   },
   {
     "kind": "browserOpen",
     "title": "Close {browser} first",
     "body": "{browser} is open and keeps its login locked. Close every {browser} window, then try again. Or log in here, inside {app}.",
-    "step": "Browser is open",
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
       { "action": "tryAgain", "label": "{browser} is closed, try again" }
@@ -36,9 +34,9 @@
     "kind": "appBound",
     "title": "{browser} keeps its login to itself",
     "body": "{browser} lets no other app read its login. Log in here, or log in with another browser.",
-    "step": "Browser keeps its login private",
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" },
       { "action": "useAnotherBrowser", "label": "Use another browser" }
     ]
   },
@@ -46,17 +44,17 @@
     "kind": "notLoggedInInside",
     "title": "Log in to your lecture site",
     "body": "[{app} could not read the login in {browser}. ]{app} opens the site in a window of its own. You log in once, and {app} keeps the login on this computer until you sign out.",
-    "step": "Not logged in to the site",
+    "several": "[{app} could not read the login in {browser}. ]{app} opens the site in a window of its own. You log in once, and all {count} lectures go on by themselves. {app} keeps the login on this computer until you sign out.",
     "buttons": [
       { "action": "logIn", "label": "Log in" },
-      { "action": "useBrowserLogin", "label": "Use a browser's login" }
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "useBrowserLogin", "label": "{windowFails}" }
     ]
   },
   {
     "kind": "keychainDenied",
     "title": "{app} could not read your login",
     "body": "To read your login in {browser}, {app} asks your Mac for the key {browser} keeps in the Keychain. Try again and choose Allow, or log in here.",
-    "step": "Keychain permission refused",
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
       { "action": "tryAgain", "label": "Try again" }
@@ -66,7 +64,6 @@
     "kind": "sessionExpired",
     "title": "Your login has expired",
     "body": "Log in to the site again here, and {app} goes on by itself. Or log in to it in {browser}, then try again: {browser} can take up to half a minute to save the new login, and {app} waits for it.",
-    "step": "Login expired",
     "buttons": [
       { "action": "logIn", "label": "Log in here" },
       { "action": "tryAgain", "label": "Try again" }
@@ -76,7 +73,6 @@
     "kind": "insideLoginExpired",
     "title": "Your login has expired",
     "body": "Log in to the site again, and {app} goes on by itself.",
-    "step": "Login expired",
     "buttons": [
       { "action": "logIn", "label": "Log in" }
     ]
@@ -85,8 +81,7 @@
     "kind": "unsupportedSite",
     "title": "This site is not supported",
     "body": "{app} cannot download recordings from this site. Check that the link opens a lecture recording.",
-    "step": "Site not supported",
-    "error": true,
+    "short": "{app} cannot download recordings from this site.",
     "buttons": [
       { "action": "pasteLink", "label": "Paste another link" }
     ]
@@ -95,8 +90,7 @@
     "kind": "protectedStream",
     "title": "This recording is protected",
     "body": "The site protects this recording against downloading, so {app} cannot transcribe it.",
-    "step": "Recording protected",
-    "error": true,
+    "short": "The site protects this recording against downloading.",
     "buttons": [
       { "action": "pasteLink", "label": "Paste another link" }
     ]
@@ -105,8 +99,6 @@
     "kind": "unsupportedStream",
     "title": "This recording cannot be downloaded",
     "body": "The site sends this recording in a form {app} does not download.",
-    "step": "Recording format not supported",
-    "error": true,
     "buttons": [
       { "action": "pasteLink", "label": "Paste another link" }
     ]
@@ -115,8 +107,6 @@
     "kind": "tooBig",
     "title": "This recording is too large",
     "body": "{app} downloads recordings of up to {maxBytes}, and this one is larger.",
-    "step": "Recording too large",
-    "error": true,
     "buttons": [
       { "action": "pasteLink", "label": "Paste another link" }
     ]
@@ -125,8 +115,6 @@
     "kind": "tooLong",
     "title": "This recording is too long",
     "body": "{app} transcribes recordings of up to {maxHours} hours, and this one says it lasts longer.",
-    "step": "Recording too long",
-    "error": true,
     "buttons": [
       { "action": "pasteLink", "label": "Paste another link" }
     ]
@@ -144,7 +132,6 @@
     "kind": "diskFull",
     "title": "Your disk is full",
     "body": "Free some space on your disk, then try again.",
-    "step": "Not enough disk space",
     "buttons": [
       { "action": "tryAgain", "label": "Try again" }
     ]
@@ -153,7 +140,6 @@
     "kind": "notEnoughSpace",
     "title": "Not enough free disk space",
     "body": "{app} needs {neededBytes} free and found {freeBytes}. Free some space, then try again.",
-    "step": "Not enough disk space",
     "buttons": [
       { "action": "tryAgain", "label": "Try again" }
     ]
@@ -162,8 +148,6 @@
     "kind": "toolMissing",
     "title": "{app} is incomplete",
     "body": "Part of the app is missing ({tool}). Install {app} again.",
-    "step": "A part of the app is missing",
-    "error": true,
     "buttons": [
       { "action": "downloadApp", "label": "Download from lecternstudy.com" }
     ]
@@ -172,8 +156,6 @@
     "kind": "processorTooOld",
     "title": "This computer cannot transcribe",
     "body": "Its processor is too old to run the speech model.",
-    "step": "Processor too old",
-    "error": true,
     "buttons": [
       { "action": "backToLectures", "label": "Back to your lectures" }
     ]
@@ -182,7 +164,6 @@
     "kind": "modelMissing",
     "title": "The speech model is missing",
     "body": "It is not installed on this computer any more. Download it again to keep transcribing.",
-    "step": "Speech model not installed",
     "buttons": [
       { "action": "downloadModel", "label": "Download" }
     ]
@@ -191,7 +172,6 @@
     "kind": "modelDownloadFailed",
     "title": "The speech model could not be downloaded",
     "body": "Check your internet connection.[ What happened: {detail}.]",
-    "step": "Download failed",
     "buttons": [
       { "action": "tryAgain", "label": "Try again" }
     ]
@@ -200,7 +180,6 @@
     "kind": "noPlan",
     "title": "No plan covers this lecture",
     "body": "To transcribe this lecture, pick a plan. {keepsTranscripts}",
-    "step": "No plan",
     "buttons": []
   },
   {
@@ -215,7 +194,8 @@
   {
     "kind": "cancelled",
     "title": "Transcription cancelled",
-    "body": "You stopped it. The files {app} made were deleted.",
+    "body": "You stopped it.",
+    "after": "madeDeleted",
     "buttons": [
       { "action": "pasteLink", "label": "Paste another link" },
       { "action": "tryAgain", "label": "Start again" }

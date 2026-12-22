@@ -1,6 +1,6 @@
 //! Why a job stopped, sent to the window tagged by `kind`. Every step's error is mapped to
 //! one kind here, in one place. The kinds, what the window says for each and whether it
-//! offers Retry are listed in `app/shared/failures.json`.
+//! offers to try again are listed in `app/shared/failures.json`.
 
 use std::path::Path;
 
@@ -124,7 +124,10 @@ pub enum JobFailure {
         problem: UpdateProblem,
     },
     /// The user pressed Cancel.
-    Cancelled,
+    Cancelled {
+        /// Whether a job had started and the files it made are known to be deleted.
+        files_deleted: bool,
+    },
     /// Anything else, in words from the step that failed. Never holds cookie values or
     /// signed links: the steps shorten links before they get here.
     Other {
@@ -144,6 +147,13 @@ impl JobFailure {
         }
     }
 
+    /// The user pressed Cancel, and no file is known to be deleted.
+    pub fn cancelled() -> Self {
+        JobFailure::Cancelled {
+            files_deleted: false,
+        }
+    }
+
     /// The failure of a job whose files are deleted, for the kinds whose text says so.
     pub fn with_files_deleted(self) -> Self {
         let files_deleted = true;
@@ -156,6 +166,7 @@ impl JobFailure {
                 detail,
                 files_deleted,
             },
+            JobFailure::Cancelled { .. } => JobFailure::Cancelled { files_deleted },
             other => other,
         }
     }
@@ -232,7 +243,7 @@ impl From<SessionError> for JobFailure {
 impl From<ToolError> for JobFailure {
     fn from(error: ToolError) -> Self {
         match error {
-            ToolError::Cancelled => JobFailure::Cancelled,
+            ToolError::Cancelled => JobFailure::cancelled(),
             ToolError::DiskFull => JobFailure::DiskFull,
             other => JobFailure::other(other),
         }
@@ -279,7 +290,7 @@ impl From<InstallError> for JobFailure {
                 needed_bytes: needed,
                 free_bytes: free,
             },
-            InstallError::Fetch(FetchError::Cancelled) => JobFailure::Cancelled,
+            InstallError::Fetch(FetchError::Cancelled) => JobFailure::cancelled(),
             InstallError::Fetch(FetchError::File(e)) | InstallError::Folder(e)
                 if is_disk_full(&e) =>
             {
@@ -375,7 +386,7 @@ mod tests {
         );
         assert_eq!(
             of(DownloadError::Tool(ToolError::Cancelled)),
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         );
         assert_eq!(
             of(DownloadError::Tool(ToolError::Stopped {
@@ -415,6 +426,7 @@ mod tests {
             files_deleted: false,
         };
         assert_eq!(deleted(gone)["filesDeleted"], true);
+        assert_eq!(deleted(JobFailure::cancelled())["filesDeleted"], true);
         assert_eq!(
             JobFailure::DiskFull.with_files_deleted(),
             JobFailure::DiskFull
@@ -430,7 +442,7 @@ mod tests {
         assert_eq!(JobFailure::from(ToolError::DiskFull), JobFailure::DiskFull);
         assert_eq!(
             JobFailure::from(ToolError::Cancelled),
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         );
         assert_eq!(
             JobFailure::from(ToolError::Stopped {
@@ -534,7 +546,7 @@ mod tests {
         );
         assert_eq!(
             of(InstallError::Fetch(FetchError::Cancelled)),
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         );
         assert_eq!(
             of(InstallError::Fetch(FetchError::File(full()))),

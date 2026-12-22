@@ -7,7 +7,6 @@
 import shared from "../../shared/failures.json";
 import type { UpdateProblem } from "../api/tauri";
 import { PHRASES, fieldsOf, fill, phrase, sentence } from "./messages";
-import type { Step } from "./model";
 import { formatBytes } from "./units";
 
 /** Why a job stopped, tagged by `kind`, as the Rust side sends it. */
@@ -47,8 +46,12 @@ export type JobFailure =
         | "processorTooOld"
         | "modelMissing"
         | "noPlan"
-        | "cancelled"
         | "insideLoginExpired";
+    }
+  | {
+      kind: "cancelled";
+      /** Whether a job had started and the files it made are known to be deleted. */
+      filesDeleted?: boolean;
     }
   | {
       kind: "tooBig";
@@ -105,18 +108,19 @@ interface FailureText {
   readonly body: string;
   /** The shared phrase said after the body only when the job's files are known to be deleted. */
   readonly after?: string;
-  /** The failed step's short reason, for example "Login expired". */
-  readonly step?: string;
+  /** The reason in one line, where the lecture is one of the list; the body when it has none. */
+  readonly short?: string;
+  /** The body while more than one lecture waits, with how many as `{count}`. */
+  readonly several?: string;
   /** What the user can do, in order, the main one first. */
   readonly buttons: readonly { readonly action: string; readonly label: string }[];
   /** Words used for a field the failure leaves empty, for example "your browser". */
   readonly defaults?: Readonly<Record<string, string>>;
-  /** Whether the user cannot fix it inside the app, so it is shown as an error; else a warning. */
-  readonly error?: boolean;
 }
 
 /** What a failure's button does. `logIn` opens the site inside the app and then goes on;
- *  `useBrowserLogin` turns that setting on, and `useAnotherBrowser` goes to its list of browsers. */
+ *  `useBrowserLogin` and `useAnotherBrowser` go to that setting, the first as a small link under
+ *  the buttons. */
 export type FailureButtonAction =
   | "logIn"
   | "useBrowserLogin"
@@ -136,31 +140,16 @@ export interface FailureButton {
   label: string;
 }
 
-/** A way out of a failure besides Retry: another browser, or logging in inside the app. */
-export type FailureAction = "chooseBrowser" | "logInInside";
-
-/** The buttons {@link FailureMessage.actions} names, for the notice that still draws those. */
-const NOTICE_ACTIONS: Partial<Record<FailureButtonAction, FailureAction>> = {
-  logIn: "logInInside",
-  useAnotherBrowser: "chooseBrowser",
-};
-
 /** What the window shows for a failure. */
 export interface FailureMessage {
   /** The notice's first line. */
   title: string;
   /** The explanation, as full sentences. */
   body: string;
-  /** Whether the screen offers Retry. */
-  retry: boolean;
-  /** Whether it is shown as an error (the user cannot fix it inside the app), not a warning. */
-  error: boolean;
-  /** The failed step's short reason, if the list has one. */
-  step?: string;
+  /** The reason in one line, for the list of lectures that did not work. */
+  short: string;
   /** What the user can do, in order, the main one first. */
   buttons: readonly FailureButton[];
-  /** The ways out offered next to Retry, in order; none for most failures. */
-  actions: readonly FailureAction[];
 }
 
 /** Every failure's words, from the shared list. */
@@ -178,40 +167,20 @@ export function toFailure(error: unknown): JobFailure {
   return { kind: "other", detail };
 }
 
-/** The title, sentences and buttons for `failure`. */
-export function failureMessage(failure: JobFailure): FailureMessage {
+/** The title, sentences and buttons for `failure`, while `count` lectures wait for it to end. */
+export function failureMessage(failure: JobFailure, count = 1): FailureMessage {
   const text = byKind(failure.kind) ?? byKind("other")!;
-  const value = (field: string) => fieldText(failure, field) || text.defaults?.[field] || PHRASES[field] || "";
-  const body = text.body.replace(OPTIONAL, (_, part: string) =>
-    fieldsOf(part).every((field) => value(field)) ? part : "",
-  );
-  const buttons = text.buttons.map(({ action, label }) => ({ action: action as FailureButtonAction, label: fill(label, value) }));
+  const value = (field: string) =>
+    field === "count" ? String(count) : fieldText(failure, field) || text.defaults?.[field] || PHRASES[field] || "";
+  const words = (template: string) =>
+    sentence(fill(template.replace(OPTIONAL, (_, part: string) => (fieldsOf(part).every((field) => value(field)) ? part : "")), value));
   const after = "filesDeleted" in failure && failure.filesDeleted && text.after ? ` ${phrase(text.after)}` : "";
   return {
     title: fill(text.title, value),
-    body: sentence(fill(body, value)) + after,
-    buttons,
-    retry: buttons.some(({ action }) => action === "tryAgain"),
-    error: text.error ?? false,
-    step: text.step,
-    actions: buttons.flatMap(({ action }) => NOTICE_ACTIONS[action] ?? []),
+    body: words((count > 1 && text.several) || text.body) + after,
+    short: words(text.short ?? text.body),
+    buttons: text.buttons.map(({ action, label }) => ({ action: action as FailureButtonAction, label: fill(label, value) })),
   };
-}
-
-/** The steps with the failed one's line saying where it stopped and why, as the design
- *  writes it: `Stopped at 8%, not enough disk space`. */
-export function withFailureReason(steps: readonly Step[], failure: JobFailure | undefined): readonly Step[] {
-  if (!failure) return steps;
-  const reason = failureMessage(failure).step;
-  return steps.map((step) => (step.state === "failed" ? { ...step, detail: stoppedLine(step, reason) } : step));
-}
-
-/** Where a step stopped, if it had started measuring, then the reason; else its own line. */
-function stoppedLine(step: Step, reason: string | undefined): string | undefined {
-  const share = step.progress ?? 0;
-  const at = share > 0 && share < 1 ? `Stopped at ${Math.round(share * 100)}%` : undefined;
-  if (at && reason) return `${at}, ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
-  return at ?? reason ?? step.detail;
 }
 
 /** The shared list's entry for `kind`, if it has one. */

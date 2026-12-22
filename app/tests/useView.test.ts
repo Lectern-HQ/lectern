@@ -48,6 +48,14 @@ describe("useView", () => {
     expect(now().view).toBe("home");
   });
 
+  it("opens the plans at the key field when asked for, and at their top otherwise", () => {
+    const { now, go } = start();
+    go((v) => v.openKeyEntry());
+    expect([now().view, now().plansAtKey]).toEqual(["plans", true]);
+    go((v) => v.openPlans());
+    expect([now().view, now().plansAtKey]).toEqual(["plans", false]);
+  });
+
   it("opens Settings at the group asked for, and at its top otherwise", () => {
     const { now, go } = start();
     go((v) => v.openBrowserSettings());

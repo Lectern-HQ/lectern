@@ -1,25 +1,24 @@
 /** Job states as Rust sends them, for tests. */
 
-import { STEPS, type StepState } from "../src/job/model";
+import { STEPS } from "../src/job/model";
 import type { JobView, Measure } from "../src/job/view";
 
-/**
- * A job where every step before `step` is done and `step` is `state` (running by default)
- * with `measure`; the job's state follows the step's.
- */
-export function viewAt(step: string, state: StepState = "running", measure?: Measure): JobView {
+/** A job where every step before `step` is done and `step` runs with `measure`. The lecture is
+ *  `title` once its download is done, as Rust sends it. */
+export function viewAt(step: string, measure?: Measure, title = "Macroeconomics II, week 12"): JobView {
   const at = STEPS.findIndex((s) => s.id === step);
+  const downloaded = at > STEPS.findIndex((s) => s.id === "download");
   return {
-    state: state === "running" || state === "waiting" ? "running" : state === "done" ? "done" : state,
-    steps: STEPS.map((s, i) => {
-      if (i < at) return { id: s.id, state: "done" };
-      if (i > at) return { id: s.id, state: "waiting" };
-      return measure ? { id: s.id, state, measure } : { id: s.id, state };
+    state: "running",
+    ...(downloaded && { title }),
+    steps: STEPS.map(({ id }, i) => {
+      if (i !== at) return { id, state: i < at ? "done" : "waiting" };
+      return { id, state: "running", ...(measure && { measure }) };
     }),
   };
 }
 
-/** A job whose every step is done. */
-export function doneView(): JobView {
-  return { state: "done", steps: STEPS.map((s) => ({ id: s.id, state: "done" })) };
+/** A job that has not started a step yet. */
+export function waitingView(): JobView {
+  return { state: "running", steps: STEPS.map(({ id }) => ({ id, state: "waiting" })) };
 }

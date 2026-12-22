@@ -322,7 +322,7 @@ fn check_not_shared(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The settings file. In tests, each test thread has a file of its own in the temporary
+/// The settings file. In tests, each test's app has a file of its own in the temporary
 /// folder, so tests running side by side never see each other's settings.
 #[cfg_attr(
     test,
@@ -330,10 +330,7 @@ fn check_not_shared(folder: &Path) -> Result<(), String> {
 )]
 fn file<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     #[cfg(test)]
-    let file = {
-        let _ = app;
-        tests::own_file()
-    };
+    let file = tests::file_of(app);
     #[cfg(not(test))]
     let file = app
         .path()
@@ -405,6 +402,16 @@ fn change<R: Runtime>(app: &AppHandle<R>, edit: impl FnOnce(&mut Saved)) -> Resu
 pub mod tests {
     use super::*;
 
+    /// The settings file of a test's app, also read by the threads it starts.
+    struct OwnFile(PathBuf);
+
+    /// The settings file of `app`; this test thread's own if [`app`] did not make it.
+    pub fn file_of<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
+        use tauri::Manager;
+        let own = app.try_state::<OwnFile>();
+        own.map_or_else(own_file, |own| own.0.clone())
+    }
+
     /// This test thread's settings file, emptied by [`app`].
     pub fn own_file() -> PathBuf {
         let thread = format!("{:?}", std::thread::current().id());
@@ -418,7 +425,8 @@ pub mod tests {
         let _ = std::fs::remove_file(own_file());
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
         context.config_mut().identifier = "com.lecternstudy.lectern.tests".into();
-        tauri::test::mock_builder().build(context).unwrap()
+        let builder = tauri::test::mock_builder().manage(OwnFile(own_file()));
+        builder.build(context).unwrap()
     }
 
     thread_local! {

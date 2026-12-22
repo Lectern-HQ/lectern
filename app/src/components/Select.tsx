@@ -20,8 +20,8 @@ interface Props {
   onChange: (value: string) => void;
 }
 
-/** The system's own picker with the design's look. `data-chosen` lets a style fit its width to
- *  the chosen words. */
+/** The system's own picker with the design's look. Its style fits its width to the chosen
+ *  words through `data-chosen`. */
 export function Select({ label, options, value, onChange }: Props) {
   const chosen = options.find((option) => option.value === value);
   return (

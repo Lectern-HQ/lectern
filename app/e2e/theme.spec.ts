@@ -4,7 +4,20 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { LINK, MODELS_BEGUN, MODELS_NEW, NOT_A_LINK, onOldProcessor, WILL_LOG_IN } from "../tests/answers";
-import { answer, askToTranscribe, expectNothingCutOff, openApp, openPage, sendState, startTranscribing, transcribe } from "./app";
+import {
+  answer,
+  askToTranscribe,
+  expectNothingCutOff,
+  finishLecture,
+  openApp,
+  openPage,
+  pauseList,
+  sendJob,
+  skipLecture,
+  startTranscribing,
+  stop,
+  transcribe,
+} from "./app";
 
 /** The least contrast for text (WCAG AA for text under 18.66px bold or 24px). */
 const MIN_CONTRAST = 4.5;
@@ -12,9 +25,28 @@ const MIN_CONTRAST = 4.5;
 /** Each main screen: how to reach it from the main screen, and something it shows. */
 const SCREENS: [name: string, open: (page: Page) => Promise<unknown>][] = [
   ["Transcribe", async () => undefined],
-  ["Progress", async (page) => {
+  ["Running", async (page) => {
     await startTranscribing(page);
-    await sendState(page, "download", "running", { kind: "progress", done: 233e6, total: 466e6 });
+    await sendJob(page, "transcribe", { kind: "progress", done: 0.27, total: 1, minutesLeft: 6 });
+  }],
+  ["Ready", async (page) => {
+    await startTranscribing(page);
+    await finishLecture(page, { warnings: ["the recording could not be kept"] });
+  }],
+  ["Problem", async (page) => {
+    await startTranscribing(page);
+    await pauseList(page, { kind: "diskFull" });
+  }],
+  ["List", async (page) => {
+    await startTranscribing(page);
+    await page.getByLabel("Another lecture link").fill(LINK);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await skipLecture(page, { kind: "protectedStream" });
+  }],
+  ["Stop", async (page) => {
+    await startTranscribing(page);
+    await stop(page).click();
   }],
   ["Transcript", (page) => page.getByRole("button", { name: "Macroeconomics II, Lecture 7", exact: true }).click()],
   ["Link", (page) => page.getByLabel("Lecture link").fill(LINK)],

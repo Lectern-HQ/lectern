@@ -6,6 +6,7 @@
 import type {
   BrowserChoice,
   BrowserLogin,
+  DoneLecture,
   GeneralSettings,
   HistoryRow,
   LicenceView,
@@ -14,8 +15,11 @@ import type {
   MacsView,
   ModelStatus,
   PlanView,
+  QueuedLecture,
+  SkippedLecture,
   Transcript,
 } from "../src/api/tauri";
+import type { JobFailure } from "../src/job/failures";
 
 /** A lecture's link, as the user pastes it. */
 export const LINK = "https://mediaserver.unige.ch/play/311754";
@@ -202,7 +206,6 @@ export function transcriptOf(row: HistoryRow): Transcript {
     duration: row.duration,
     folder: "~/Documents/Lectern Transcripts",
     historyId: row.id,
-    historyError: null,
     warnings: [],
   };
 }
@@ -230,7 +233,27 @@ export const TRANSCRIPT: Transcript = {
   duration: 6300,
   folder: "~/Documents/Lectern Transcripts",
   historyId: 7,
-  historyError: null,
   warnings: [],
 };
 
+/** The waiting lecture `id`, with a token in its link that must never show. */
+export function queued(id: number, link = `https://mediaserver.unige.ch/play/${id}?token=SECRET`): QueuedLecture {
+  return { id, link, language: "en", teacherAllows: true };
+}
+
+/** The lecture `id` that did not work because of `failure`. */
+export function skipped(id: number, failure: JobFailure = { kind: "protectedStream" }): SkippedLecture {
+  return { ...queued(id), failure };
+}
+
+/** The lecture `id`, done, with its transcript's id in the user's lectures 100 more. */
+export function doneLecture(id: number, title = `Lecture ${id}`): DoneLecture {
+  return {
+    id,
+    page: `https://mediaserver.unige.ch/play/${id}`,
+    title,
+    folder: "~/Documents/Lectern",
+    historyId: 100 + id,
+    warnings: [],
+  };
+}

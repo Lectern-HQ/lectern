@@ -1,8 +1,8 @@
 import { useId } from "react";
 
 import type { HistoryRow } from "../api/tauri";
-import { byMonth, dayFormat } from "../job/lectures";
-import { formatDayOfYear, formatDuration } from "../job/units";
+import { byMonth, dayFormat, lineId, sameYear } from "../job/lectures";
+import { formatDuration, today } from "../job/units";
 import { IconButton } from "./IconButton";
 import { Menu, type MenuItem } from "./Menu";
 
@@ -10,6 +10,8 @@ import { Menu, type MenuItem } from "./Menu";
 interface Props {
   /** The lectures to list, newest first. */
   rows: readonly HistoryRow[];
+  /** The ids of the new ones, whose titles are yellow. */
+  fresh?: ReadonlySet<number>;
   /** Whether to cut them into months. */
   months: boolean;
   /** Opens a lecture's transcript. */
@@ -20,7 +22,7 @@ interface Props {
 
 /** The lectures, one line each: title, length, day and a menu, under their months or as one list. */
 export function LectureList({ rows, months, ...rest }: Props) {
-  if (!months) return <Rows rows={rows} day={dayFormat(rows, new Date().getFullYear())} label="Your lectures" {...rest} />;
+  if (!months) return <Rows rows={rows} day={dayFormat(rows, today())} label="Your lectures" {...rest} />;
   return byMonth(rows).map(({ month, rows: ofMonth }) => (
     <Month key={month} month={month} rows={ofMonth} {...rest} />
   ));
@@ -40,7 +42,7 @@ function Month({ month, ...rest }: MonthProps) {
       <h3 className="lectures-month" id={id}>
         {month}
       </h3>
-      <Rows labelledBy={id} day={formatDayOfYear} {...rest} />
+      <Rows labelledBy={id} day={sameYear(today())} {...rest} />
     </>
   );
 }
@@ -56,13 +58,13 @@ type RowsProps = Omit<Props, "months"> & {
 };
 
 /** The lines of one list. */
-function Rows({ rows, label, labelledBy, day, onOpen, menuOf }: RowsProps) {
+function Rows({ rows, fresh, label, labelledBy, day, onOpen, menuOf }: RowsProps) {
   return (
     <ul className="lectures-rows" aria-label={label} aria-labelledby={labelledBy}>
       {rows.map((row) => (
         <li className="lecture" key={row.id}>
-          <button className="lecture-title" type="button" title={row.title} onClick={() => onOpen(row.id)}>
-            {row.title}
+          <button className="lecture-title" id={lineId(row.id)} type="button" title={row.title} onClick={() => onOpen(row.id)}>
+            {fresh?.has(row.id) ? <mark>{row.title}</mark> : row.title}
           </button>
           <span className="lecture-length">{formatDuration(row.duration)}</span>
           <span className="lecture-day">{day(row.date)}</span>

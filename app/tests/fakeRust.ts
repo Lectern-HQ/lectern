@@ -5,7 +5,6 @@
  */
 
 import type { LinkKey, ModelProgress, QueueView } from "../src/api/tauri";
-import type { JobView } from "../src/job/view";
 
 /** Answers one command, given its arguments. */
 type Handler = (args: Record<string, unknown>) => unknown;
@@ -19,7 +18,6 @@ interface Listener<T> {
 /** The answers by command, and the channels of the last call that passed each one. */
 export const fake = {
   handlers: new Map<string, Handler>(),
-  sendState: (_view: JobView) => {},
   sendProgress: (_progress: ModelProgress) => {},
   sendQuitRequest: () => {},
   sendAsking: () => {},
@@ -29,8 +27,6 @@ export const fake = {
 
 /** Keeps the channels in `args`, then answers `command` with its handler; throws without one. */
 export async function answer(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
-  const channel = args.onEvent as Listener<JobView> | undefined;
-  if (channel) fake.sendState = (view) => channel.onmessage(view);
   const progress = args.onProgress as Listener<ModelProgress> | undefined;
   if (progress) fake.sendProgress = (p) => progress.onmessage(p);
   const quit = args.onRequest as Listener<null> | undefined;

@@ -4,11 +4,20 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+- Several lectures, one after another: while Lectern transcribes one, paste another link and press Add. One that does not work is skipped with its reason, and the rest go on. A problem that would stop all of them, such as a login, pauses the list, and after you log in once all of them go on by themselves.
+- Stop asks if you mean this lecture or all of them. If you quit, Lectern keeps the links that are not done, on this computer only, and starts nothing by itself the next time it opens.
+
 ### Changed
+- While Lectern works, the home page shows the lecture's title filling with yellow, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
+- When a lecture does not work, the page says why with the ways out as buttons, the best one first.
+- After a lecture stopped for a login, Try again goes on with it once you turned on a browser's login or picked another browser in Settings.
+- A screen reader is told when your transcripts are ready.
+- After you stop a lecture, Lectern says that its files were deleted only when they were.
 - A simpler look, in light and dark: one typeface (Figtree, OFL, shipped with the app like the two it replaces), a header with a way back on each page instead of the sidebar, and the same buttons, fields, notices, menus and questions everywhere. The app is about 300 kB smaller for it.
 - Every lecture is on the home page, under the link: open, copy, save, show or delete each from its menu, and search their titles there. A long list is cut into months. The History page is gone.
 - Privacy is a page of its own, opened from Settings. Plans opens from Settings and wherever a plan is needed.
-- What you typed on the home page stays while you look at another page.
+- What you typed on the home page stays while you look at another page, and back from a transcript the list of lectures is where you left it.
 - Before the first login, and before macOS asks for a browser's key, Lectern says what will happen and what to choose.
 - A new version is offered in the header of the home page, and one notice at a time shows above the link.
 - While Lectern works on a lecture, its link is shown with the page's path, never with what follows the `?`, which can hold a private token.
@@ -18,6 +27,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - The three plans are one short list, the yearly one first, with the field for your key under it. Once a key is active, Settings shows your plan; the separate Your plan page is gone.
 - A transcript is read on a page of its own, with Search, Copy all and Save a copy (Export before, the same `.txt`, `.srt` and `.vtt`) in a header that stays while the text scrolls. Search opens with Cmd+F, or Ctrl+F on Windows, goes on with Cmd+G, or Ctrl+G and F3, and closes with Escape.
 - Searching a long transcript keeps up with the typing, and going from match to match no longer waits.
+- The searches in your lectures and in a transcript find a word with or without its accents: `geneve` finds Genève, and `Genève` finds Geneve.
 - When a copy of a transcript cannot be saved, Lectern says if the disk is full, and says that one of its files was moved or deleted before asking where to save.
 - You log in to your lecture site once in a window inside Lectern, on Mac and Windows. Lectern no longer looks at your browser, unless you turn on "Use a browser's login instead" in Settings.
 - The first run is two screens: a welcome, then the speech model's download, which starts with Continue and opens the home page when it is done. It no longer asks for a browser nor explains what macOS will ask.
@@ -29,8 +39,8 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - A full disk or a crash while Lectern saves your settings no longer loses them or your licence key.
 - Failures say in fewer words what happened and what to do.
 - The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
-- After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key.
-- Your computers in Settings lists this computer first, and "Detect automatically" is no longer cut in the language choice there.
+- After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key. Add licence key opens Plans with the whole field in view.
+- Your computers in Settings lists this computer first, and "Detect automatically" is no longer cut in the language choice, there and on the home page.
 
 ## [0.4.2] - 2026-12-22
 

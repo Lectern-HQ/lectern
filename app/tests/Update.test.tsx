@@ -2,9 +2,11 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { HISTORY_ROWS, MODELS_INSTALLED, USABLE_LINK } from "./answers";
+import { doneLecture, HISTORY_ROWS, MODELS_INSTALLED, USABLE_LINK } from "./answers";
+import { answerQueue, list } from "./fakeQueue";
 import { fake, invoke } from "./fakeTauri";
 import { allow, pasteLink, pressTranscribe } from "./navigate";
+import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -54,6 +56,15 @@ describe("a newer version on the home page", () => {
     expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("aria-valuenow")).toBe("0");
   });
 
+  it("says how its download goes, and that it failed, also while the page is about a lecture", async () => {
+    answerQueue();
+    await install();
+    act(() => list.show(queueView({ done: [doneLecture(1)] })));
+    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" })).toBeTruthy();
+    await act(async () => failInstall({ kind: "updateFailed", problem: "offline" }));
+    expect(screen.getByRole("alert").textContent).toContain("Lectern 0.2.0 could not be installed");
+  });
+
   it("is downloaded from the website by a copy that cannot update itself", async () => {
     fake.handlers.set("open_plan_page", () => undefined);
     await install();
@@ -83,13 +94,13 @@ describe("a newer version on the home page", () => {
 
   it("is not offered during a job, which the restart would stop", async () => {
     fake.handlers.set("check_link", () => USABLE_LINK);
-    fake.handlers.set("start_job", () => new Promise(() => undefined));
+    answerQueue();
     render(<App />);
     await screen.findByRole("button", { name: "Update to 0.2.0" });
     await pasteLink();
     allow();
     pressTranscribe();
-    await screen.findByRole("heading", { name: "Transcribing your lecture" });
+    await screen.findByRole("heading", { name: "Your lecture" });
     expect(screen.queryByRole("button", { name: "Update to 0.2.0" })).toBeNull();
   });
 

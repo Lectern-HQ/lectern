@@ -199,7 +199,7 @@ pub fn settle<T, F: Sink>(
 ) -> Result<T, JobFailure> {
     let result = result.map_err(|failure| {
         if cancel.is_cancelled() {
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         } else {
             failure
         }
@@ -252,6 +252,7 @@ where
         }
         (result, _) => result.map_err(|e| JobFailure::of_download(e, &source))?,
     };
+    events.titled(downloaded.title.as_deref());
     events.done(StepId::Download);
     Ok(downloaded)
 }
@@ -271,7 +272,7 @@ where
     let deadline = Instant::now() + session.patience;
     loop {
         if !job.cancel.wait(session.poll) {
-            return Err(JobFailure::Cancelled);
+            return Err(JobFailure::cancelled());
         }
         // The download step's line stays the wait; the login step's is the first login's.
         let again = (session.login)(job.request.link, &mut |_, _| {})?;
@@ -554,7 +555,7 @@ mod tests {
         let cancel = Cancel::default();
         cancel.cancel();
         let result = settle::<(), _>(Err(JobFailure::DiskFull), &cancel, &mut events);
-        assert_eq!(result.unwrap_err(), JobFailure::Cancelled);
+        assert_eq!(result.unwrap_err(), JobFailure::cancelled());
         assert_eq!(sent.trail(), ["login:running", "login:cancelled"]);
         let kept = settle::<(), _>(Err(JobFailure::DiskFull), &Cancel::default(), &mut events);
         assert_eq!(kept.unwrap_err(), JobFailure::DiskFull);
@@ -856,6 +857,13 @@ mod tests {
             );
             let last = sent.0.lock().last().cloned().unwrap();
             assert_eq!(last.state, JobState::Done);
+            let titled: Vec<bool> = sent.0.lock().iter().map(|v| v.title.is_some()).collect();
+            let known_from = titled.iter().position(|&t| t).unwrap();
+            assert_eq!(
+                sent.0.lock()[known_from].steps[1].state,
+                view::StepState::Running
+            );
+            assert_eq!(last.title.as_deref(), Some("Macro (1)"));
         }
 
         #[test]
@@ -1072,7 +1080,7 @@ mod tests {
             )
             .unwrap_err();
             canceller.join().unwrap();
-            assert_eq!(err, JobFailure::Cancelled);
+            assert_eq!(err, JobFailure::cancelled());
             assert_eq!(logins, 1);
             assert!(started.elapsed() < Duration::from_secs(10));
         }

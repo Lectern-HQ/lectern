@@ -1,9 +1,5 @@
 /* Settings, Privacy and Plans. The rows of Settings are in components.css. */
 
-/* A picker's hidden copy of the chosen words widens it when they are long. */
-.setting-row .select { width: max-content; min-width: 160px; }
-.setting-row .select::before { content: attr(data-chosen); display: block; height: 0; padding: 0 35px 0 15px; font-weight: 500; visibility: hidden; }
-.setting-row .select select { width: 0; min-width: 100%; }
 .settings-end { margin: 24px 0 0; color: var(--text2); font-size: var(--fs-note); }
 .computers { outline-offset: 4px; }
 .computer-list { list-style: none; margin: 0; padding: 0; }

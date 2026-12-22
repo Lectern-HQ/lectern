@@ -2,11 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { ALL_FREE_LEFT, FREE_USED, NO_KEYCHAIN, plan, PLAN_ENDED } from "./answers";
+import type { LicenceView } from "../src/api/tauri";
+import { ALL_FREE_LEFT, FREE_USED, NO_KEYCHAIN, plan, PLAN_ENDED, queued } from "./answers";
+import { list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
-import { doneView } from "./jobViews";
 import { answerLicence, rust } from "./licenceFake";
-import { allow, goHome, pasteLink, press, pressTranscribe } from "./navigate";
+import { allow, pasteLink, press, pressTranscribe } from "./navigate";
+import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -32,6 +34,14 @@ describe("the home page and the licence", () => {
     render(<App />);
     await pasteLink();
     return screen.getByRole("main");
+  }
+
+  /** Presses Transcribe; Rust refuses the lecture, and the licence is then `licence`. */
+  async function refusedFor(licence: LicenceView) {
+    pressTranscribe();
+    await screen.findByRole("button", { name: "Stop" });
+    rust.licence = licence;
+    await act(async () => list.pause({ kind: "noPlan" }));
   }
 
   it("says how many free lectures are left beside Transcribe, and links to the plans at none", async () => {
@@ -68,7 +78,7 @@ describe("the home page and the licence", () => {
     expect(within(main).getByText(KEEPS_TRANSCRIPTS("pick"))).toBeTruthy();
     expect(within(main).getByText("mediaserver.unige.ch/play/311754")).toBeTruthy();
     expect(document.activeElement).toBe(within(main).getByRole("button", { name: "See plans" }));
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
     fireEvent.click(within(main).getByRole("button", { name: "I have a key" }));
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Plan" }));
   });
@@ -97,7 +107,7 @@ describe("the home page and the licence", () => {
     expect(within(main).queryByText(/free lectures left/)).toBeNull();
     allow();
     fireEvent.submit(within(main).getByLabelText("Lecture link"));
-    expect(calls("start_job")).toEqual([]);
+    expect(calls("add_to_queue")).toEqual([]);
     expect(within(main).queryByText(/free lectures are used/)).toBeNull();
     expect(within(main).getByText("Lectern needs access to the Keychain")).toBeTruthy();
     expect(within(main).getByText(/choose Always Allow/)).toBeTruthy();
@@ -114,18 +124,14 @@ describe("the home page and the licence", () => {
     expect(screen.queryByText("Lectern needs access to the Keychain")).toBeNull();
     allow();
     pressTranscribe();
-    await waitFor(() => expect(calls("start_job")).toHaveLength(1));
+    await waitFor(() => expect(calls("start_queue")).toHaveLength(1));
   });
 
   it("gives the real reason when Rust refuses a job: the plan ended", async () => {
     rust.licence = { ...rust.licence, plan: plan() };
-    fake.handlers.set("start_job", () => {
-      rust.licence = PLAN_ENDED;
-      throw { kind: "noPlan" };
-    });
     await withLink();
     allow();
-    pressTranscribe();
+    await refusedFor(PLAN_ENDED);
     expect(await screen.findByText("Your plan ended on 19 March 2027")).toBeTruthy();
     expect(screen.queryByText(/free lectures are used/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
@@ -133,29 +139,37 @@ describe("the home page and the licence", () => {
   });
 
   it("gives the real reason when Rust refuses a job: no Keychain access, and Try again runs it again", async () => {
-    fake.handlers.set("start_job", () => {
-      rust.licence = { ...rust.licence, ...NO_KEYCHAIN };
-      throw { kind: "noPlan" };
-    });
     await withLink();
     allow();
-    pressTranscribe();
+    await refusedFor({ ...rust.licence, ...NO_KEYCHAIN });
     expect(await screen.findByText("Lectern needs access to the Keychain")).toBeTruthy();
     await waitFor(() => expect(calls("licence_status")).toHaveLength(2));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(calls("start_job")).toHaveLength(2);
+    expect(calls("start_queue")).toHaveLength(2);
+    act(() => list.pause({ kind: "noPlan" }));
     await waitFor(() => expect(calls("licence_status")).toHaveLength(3), { timeout: 200 });
   });
 
   it("says no plan covers the lecture when Rust refuses a job and the licence cannot be loaded again", async () => {
-    fake.handlers.set("start_job", () => {
-      fake.handlers.delete("licence_status");
-      throw { kind: "noPlan" };
-    });
     await withLink();
     allow();
-    pressTranscribe();
+    fake.handlers.set("licence_status", () => Promise.reject("busy"));
+    await refusedFor(FREE_USED);
     expect(await screen.findByText("No plan covers this lecture")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go on" })).toBeTruthy();
+  });
+
+  it("offers to go on once a plan covers the lecture that waited for it", async () => {
+    await withLink();
+    allow();
+    await refusedFor(FREE_USED);
+    await screen.findByText("Your 3 free lectures are used");
+    rust.licence = { ...rust.licence, mayTranscribe: true, plan: plan() };
+    act(() => list.show(queueView({ waiting: [queued(1)], pausedBy: { kind: "diskFull" } })));
+    await act(async () => list.show(queueView({ waiting: [queued(1)], pausedBy: { kind: "noPlan" } })));
+    expect(await screen.findByRole("heading", { name: "You can go on" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    expect(calls("start_queue")).toHaveLength(2);
   });
 
   it("shows a plan that was not renewed, with Manage your plan, until dismissed", async () => {
@@ -204,20 +218,14 @@ describe("the home page and the licence", () => {
   });
 
   it("loads the free lectures again after a job", async () => {
-    let finish: (transcript: unknown) => void = () => {};
-    fake.handlers.set("start_job", () => new Promise((resolve) => (finish = resolve)));
     const main = await withLink();
     await within(main).findByText("2 of 3 free lectures left");
     allow();
     pressTranscribe();
-    act(() => fake.sendState(doneView()));
+    await screen.findByRole("button", { name: "Stop" });
     rust.licence = { ...rust.licence, freeLeft: 1 };
-    await act(async () =>
-      finish({ title: "T", language: "en", silences: [], segments: [], fileName: "t.txt", media: null, passages: [],
-        text: "", date: "2026-10-14", duration: 0, folder: "~", historyId: 1, historyError: null, warnings: [] }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Open transcript" }));
-    goHome();
+    await act(async () => list.finish());
+    fireEvent.click(screen.getByRole("button", { name: "Transcribe another" }));
     await pasteLink();
     expect(await screen.findByText("1 of 3 free lectures left")).toBeTruthy();
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { sentence } from "../src/job/messages";
-import { EXPORTS, SUBTITLE_EXTENSIONS } from "../src/job/exports";
+import { EXPORTS } from "../src/job/exports";
 import { planLine } from "../src/job/licence";
 import type { LicenceView, PlanView } from "../src/api/tauri";
 
@@ -17,9 +17,8 @@ describe("error sentences", () => {
 });
 
 describe("export formats", () => {
-  it("come from the shared list, the subtitles named for the finished screen", () => {
+  it("come from the shared list, in the menu's order", () => {
     expect(EXPORTS.map((e) => e.format)).toEqual(["txt", "srt", "vtt"]);
-    expect(SUBTITLE_EXTENSIONS).toBe(".srt, .vtt");
   });
 });
 

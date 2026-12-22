@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { LanguageCode } from "../job/languages";
 
-/** The lecture the user is about to transcribe, before a job has it. */
+/** The lecture the user is about to transcribe, before the list has it. */
 interface NextLecture {
   /** The text in the link field. */
   link: string;
@@ -20,8 +20,8 @@ export interface Draft extends NextLecture {
   setAllowed: (allowed: boolean) => void;
   /** Picks the language. */
   setLanguage: (language: LanguageCode) => void;
-  /** Forgets the lecture, once a job has it. */
-  clear: () => void;
+  /** Forgets the lecture once the list has it, unless its link was changed from `link` since. */
+  clear: (link: string) => void;
   /** What is searched in the list of lectures; undefined while the search is closed. */
   query?: string;
   /** Changes the search, or closes it. */
@@ -40,7 +40,7 @@ export function useDraft(): Draft {
     setLink: (link) => setNext((now) => ({ ...now, link, allowed: false })),
     setAllowed: (allowed) => setNext((now) => ({ ...now, allowed })),
     setLanguage: (language) => setNext((now) => ({ ...now, language })),
-    clear: () => setNext(EMPTY),
+    clear: (link) => setNext((now) => (now.link === link ? EMPTY : now)),
     query,
     setQuery,
   };
