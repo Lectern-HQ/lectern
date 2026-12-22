@@ -70,7 +70,7 @@
 /* Switch */
 .switch { flex: none; display: flex; align-items: center; width: 46px; height: 28px; padding: 0 4px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); cursor: pointer; }
 .switch::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--text2); transition: transform 0.12s ease-out; }
-.switch[aria-checked="true"] { background: var(--on); border-color: var(--on); }
+.switch[aria-checked="true"] { background: var(--on); }
 .switch[aria-checked="true"]::before { background: var(--on-ink); transform: translateX(18px); }
 
 /* Checkbox */
@@ -130,22 +130,6 @@
 
 /* Words for screen readers alone */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* BrowserList */
-.bl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; border-top: 1px solid var(--line); }
-.bi { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.bi input { width: 18px; height: 18px; margin: 0; accent-color: var(--on); }
-.bi.on { font-weight: 600; }
-.bi:not(.on):hover { background: var(--sunken); }
-.bi-name { flex: 1; font-weight: 500; }
-.bi-note { display: block; font-weight: 400; }
-.no-browser { display: flex; gap: 12px; align-items: flex-start; }
-.no-browser p { margin: 4px 0 0; }
-
-
-/* NumberedSteps */
-.numbered { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.numbered li { display: flex; gap: 12px; }
 
 /* A turning ring while something loads, beside its words */
 .wait { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--text2); }

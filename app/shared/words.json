@@ -11,6 +11,5 @@
   "logInInsideLine": "Log in to {host} inside {app}",
   "signedInInside": "Signed in to {host} in {app}",
   "signOut": "Sign out",
-  "insideBefore": "You'll log in to your lecture site inside {app}",
-  "insideNote": "You log in to your lecture site inside {app}"
+  "insideBefore": "You'll log in to your lecture site inside {app}"
 }

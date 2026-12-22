@@ -25,11 +25,6 @@ export function showInFolderLabel(): string {
   return onWindows() ? "Show in folder" : "Show in Finder";
 }
 
-/** What its owner calls this computer: `Mac`, or `PC` on Windows. */
-export function computerName(): string {
-  return onWindows() ? "PC" : "Mac";
-}
-
 /** What a key asks of a page's search: to open it, or to go to the next or previous match. */
 export type FindKey = "open" | "next" | "previous";
 
