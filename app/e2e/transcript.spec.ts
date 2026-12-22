@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { TRANSCRIPT } from "../tests/answers";
-import { answer, expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app";
+import { answer, calls, expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
 
@@ -128,6 +128,22 @@ test("saves a copy through Rust in the format picked, and says why it could not"
   await page.getByRole("button", { name: "Save a copy" }).click();
   await page.getByRole("menuitem", { name: /\.vtt/ }).click();
   await expect(page.getByRole("alert")).toHaveText("The file could not be saved: the disk is full.");
+});
+
+test("saves a copy with the keyboard alone, and Escape leaves the menu with nothing done", async ({ page }) => {
+  await openTranscript(page);
+  const button = page.getByRole("button", { name: "Save a copy" });
+  await button.press("Enter");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(button).toBeFocused();
+  expect(await calls(page, "export_transcript")).toEqual([]);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expectCall(page, "export_transcript", { format: "srt", id: 7 });
+  await expect(button).toBeFocused();
 });
 
 test("says nothing when the save dialog is closed", async ({ page }) => {

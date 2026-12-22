@@ -2,6 +2,7 @@
 
 /* The header stays while the text scrolls: the search moves the page from match to match, and
    its field must not leave with the top. */
+.app:has(> .main-reading) { scroll-padding-top: 64px; }
 .app:has(> .main-reading) > .head { position: sticky; top: 0; z-index: 3; background: var(--bg); }
 .head-actions:has(> .transcript-search) { flex: 1; min-width: 0; justify-content: flex-end; }
 .search-open { font-weight: 500; }

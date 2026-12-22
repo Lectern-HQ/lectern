@@ -209,6 +209,11 @@ describe("other transcripts", () => {
     expect(screen.getByText("No speech was found in this recording.")).toBeTruthy();
   });
 
+  it("say the language was detected, not which one, when Lectern chose it", () => {
+    render(<TranscriptScreen transcript={{ ...TRANSCRIPT, language: "auto" }} back={{ label: "Lectures", onBack }} />);
+    expect(screen.getByText(/^Language detected, 13 Oct 2026, 1h 45min\./)).toBeTruthy();
+  });
+
   it("show the file in its folder on Windows, and answer F3", () => {
     setPlatform("windows");
     render(<TranscriptScreen transcript={TRANSCRIPT} back={{ label: "Lectures", onBack }} />);
