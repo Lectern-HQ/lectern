@@ -1,10 +1,12 @@
 /* The list of lectures on the home page: those that wait and those that did not work. */
 
 .home-status { outline: none; }
+.status-top:has(.hl) p { max-width: none; }
 .queue { margin-top: 32px; }
 .queue h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
 .queue-rows { margin: 4px -8px 0 0; padding: 0; list-style: none; }
 .queue-row { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.queue-rows:has(.queue-skipped) { margin-top: 0; }
 .queue-skipped { min-height: 60px; }
 .queue-text { flex: 1; min-width: 0; }
 .queue-link { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
