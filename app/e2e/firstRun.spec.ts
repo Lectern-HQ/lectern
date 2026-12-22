@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { MODELS_INSTALLED, MODELS_NEW } from "../tests/answers";
+import { MODELS_BEGUN, MODELS_INSTALLED, MODELS_NEW, OLD_PROCESSOR, onOldProcessor } from "../tests/answers";
 import { calls, CHANNEL, expectCall, expectNothingCutOff, finish, openApp, sendProgress } from "./app";
 
 test("goes from the welcome to the home page", async ({ page }) => {
@@ -36,6 +36,19 @@ test("works with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expectCall(page, "cancel_job");
 });
+
+for (const [when, status] of [["on the first run", MODELS_NEW], ["on an interrupted download", MODELS_BEGUN]] as const) {
+  test(`says ${when} that the computer cannot transcribe, and downloads nothing`, async ({ page }) => {
+    await openApp(page, { model_status: onOldProcessor(status) });
+    await expect(page.getByRole("alert")).toHaveText(OLD_PROCESSOR.title + OLD_PROCESSOR.body);
+    await expectNothingCutOff(page);
+    await expect(page.getByRole("main")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button")).toHaveCount(0);
+    expect(await calls(page, "install_models")).toEqual([]);
+  });
+}
 
 test("is skipped by someone who has the model", async ({ page }) => {
   await openApp(page);
