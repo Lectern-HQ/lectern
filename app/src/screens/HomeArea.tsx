@@ -4,13 +4,13 @@ import { Button } from "../components/Button";
 import { Icon } from "../components/Icons";
 import { LinkOutcomeNotice } from "../components/LicenceLink";
 import { LicenceNotice } from "../components/LicenceNotice";
-import { RecentList } from "../components/RecentList";
 import { UpdateNotice } from "../components/UpdateNotice";
 import type { AppState } from "../hooks/useApp";
 import { useLoaded } from "../hooks/useLoaded";
 import type { ViewState } from "../hooks/useView";
 import { chosenBrowser } from "../job/browsers";
 import { JobArea } from "./JobArea";
+import { LecturesArea } from "./LecturesArea";
 import { TranscribeScreen } from "./TranscribeScreen";
 
 /** The home page: the running job, or the link form with the notices above it and the latest
@@ -56,7 +56,7 @@ function LinkForm({ app }: { app: AppState }) {
       onReloadLicence={licence.refresh}
       reloadingLicence={licence.refreshing}
     >
-      <RecentList rows={rows} onRead={views.openTranscript} onSeeAll={views.openHistory} />
+      <LecturesArea app={app} rows={rows} />
     </TranscribeScreen>
   );
 }

@@ -14,14 +14,6 @@
 .setup-sizes { display: flex; gap: 24px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
 .setup-sizes dd { margin: 0; }
 
-/* The browsers, also in Settings */
-.bl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; border-top: 1px solid var(--line); }
-.bi { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.bi input { width: 18px; height: 18px; margin: 0; accent-color: var(--on); }
-.bi.on { font-weight: 600; }
-.bi:not(.on):hover { background: var(--sunken); }
-.bi-name { flex: 1; font-weight: 500; }
-.bi-note { display: block; font-weight: 400; }
 .no-browser { display: flex; gap: 12px; align-items: flex-start; }
 .no-browser p { margin: 4px 0 0; }
 

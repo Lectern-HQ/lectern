@@ -80,8 +80,10 @@ function useDialogKeys(box: RefObject<HTMLElement | null>, onClose: () => void) 
     const onKey = (event: KeyboardEvent) => {
       const open = document.querySelectorAll('[aria-modal="true"]');
       if (!box.current || open[open.length - 1] !== box.current) return;
-      if (event.key === "Escape") onClose();
-      if (event.key !== "Tab") return;
+      if (event.key !== "Escape" && event.key !== "Tab") return;
+      // Closing this one puts the one under it on top, whose listener may run next.
+      event.stopImmediatePropagation();
+      if (event.key === "Escape") return onClose();
       event.preventDefault();
       const buttons = [...box.current.querySelectorAll("button")];
       const at = buttons.findIndex((button) => button === document.activeElement);

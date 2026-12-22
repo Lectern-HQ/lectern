@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { BrowserTab } from "./settings/BrowserTab";
 import { GeneralTab } from "./settings/GeneralTab";
 import { LicenceTab } from "./settings/LicenceTab";
@@ -14,7 +12,7 @@ const TABS: readonly { id: SettingsTab; label: string }[] = [
 
 /** Settings, in tabs. It shows what Rust sends and sends every change to Rust. */
 export function SettingsScreen(props: SettingsProps) {
-  const [tab, setTab] = useState<SettingsTab>(props.initialTab ?? "general");
+  const { tab } = props;
   return (
     <section className="settings">
       <h1 className="page-title">Settings</h1>
@@ -26,7 +24,7 @@ export function SettingsScreen(props: SettingsProps) {
             role="tab"
             key={t.id}
             aria-selected={t.id === tab}
-            onClick={() => setTab(t.id)}
+            onClick={() => props.onTab(t.id)}
           >
             {t.label}
           </button>

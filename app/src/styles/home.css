@@ -1,4 +1,4 @@
-/* The home page: the link form, the notices above it and the lectures. */
+/* The home page: the link form, and the notices above it. */
 
 .transcribe { display: flex; flex-direction: column; gap: 14px; }
 .link-group { display: flex; flex-direction: column; gap: 8px; }
@@ -8,29 +8,3 @@
 .hero-row { display: flex; align-items: center; gap: 12px; }
 .login-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .login-row .login-line { flex: 1; }
-
-/* The latest lectures */
-.recent { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
-.recent-empty, .recent-title { margin: 0; }
-.recent-row { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 16px; padding: 0; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
-.recent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-.recent-name { font-weight: 500; }
-.recent-row:hover .recent-name { text-decoration: underline; }
-
-/* All lectures: title, language, date, length, actions */
-.history { display: flex; flex-direction: column; gap: 14px; }
-.history-head { align-items: center; }
-.history-search { width: 280px; }
-.history-grid { display: grid; grid-template-columns: minmax(0, 1fr) 72px 96px 74px 144px; gap: 12px; align-items: center; }
-.history-columns { padding-bottom: 6px; }
-.history-actions { display: flex; justify-content: flex-end; }
-.history-empty { display: flex; flex-direction: column; gap: 6px; padding: 36px 0; }
-.history-note { margin: 0; padding: 20px 0; }
-.history-loading { display: flex; flex-direction: column; gap: 4px; }
-.history-placeholder { min-height: 48px; border-top: 1px solid var(--line); }
-.row-title { overflow-wrap: anywhere; padding: 0; background: none; border: 0; color: var(--text); font-weight: 500; text-align: left; cursor: pointer; }
-.row-title:hover { text-decoration: underline; }
-.skel { display: block; height: 12px; border-radius: 3px; background: var(--sunken); }
-.skel-title { width: 70%; }
-.skel-short { width: 50px; }
-.skel-date { width: 70px; }

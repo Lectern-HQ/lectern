@@ -19,7 +19,8 @@ export function SettingsArea({ app }: { app: AppState }) {
         onSeePlans={views.openPlans}
         onReadPrivacy={views.openPrivacy}
         modelBytes={models.status?.totalBytes}
-        initialTab={views.settingsTab}
+        tab={views.settingsTab}
+        onTab={views.showSettingsTab}
       />
     </AppShell>
   );

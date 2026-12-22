@@ -78,9 +78,6 @@ describe("the home page and the licence", () => {
     fireEvent.click(within(main).getByRole("button", { name: "Transcribe" }));
     expect(within(main).getByText("Your plan ended on 19 March 2027")).toBeTruthy();
     expect(within(main).getByText(KEEPS_TRANSCRIPTS("renew or buy"))).toBeTruthy();
-    fireEvent.click(within(main).getByRole("button", { name: "See plans" }));
-    expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
-    goHome();
     fireEvent.change(screen.getByLabelText("Lecture link"), { target: { value: `${LINK}/2` } });
     expect(screen.queryByText("Your plan ended on 19 March 2027")).toBeNull();
   });

@@ -20,8 +20,10 @@ const LABELS: Readonly<Record<View, string>> = {
 export interface ViewState {
   /** The page shown. */
   view: View;
-  /** The tab Settings opens on. */
+  /** The tab Settings shows, kept while the user is on a page opened from it. */
   settingsTab: SettingsTab;
+  /** Shows another tab of Settings. */
+  showSettingsTab: (tab: SettingsTab) => void;
   /** The transcript the transcript page shows. */
   transcript?: Transcript;
   /** The page `back` leads to, as the header names it. */
@@ -66,6 +68,7 @@ export function useView(): ViewState {
   return {
     view: trail[trail.length - 1],
     settingsTab,
+    showSettingsTab: setSettingsTab,
     transcript,
     backLabel: LABELS[trail[trail.length - 2] ?? "home"],
     back: () => setTrail((now) => (now.length > 1 ? now.slice(0, -1) : now)),

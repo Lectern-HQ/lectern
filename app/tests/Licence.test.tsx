@@ -233,8 +233,7 @@ describe("Plans", () => {
     }
     expect(calls("open_plan_page")).toEqual([{ page: "monthly" }, { page: "semester" }, { page: "yearly" }]);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Licence" }));
+    expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
     fireEvent.click(screen.getByRole("button", { name: "Enter your key" }));
     expect(screen.getByRole("tab", { name: "Licence" }).getAttribute("aria-selected")).toBe("true");

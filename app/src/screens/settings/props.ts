@@ -30,6 +30,8 @@ export interface SettingsProps {
   onSeePlans: () => void;
   /** Shows what Lectern reads and sends. */
   onReadPrivacy: () => void;
-  /** The tab shown first: General, unless the user came to change the browser or enter a key. */
-  initialTab?: SettingsTab;
+  /** The tab shown. */
+  tab: SettingsTab;
+  /** Shows another tab. */
+  onTab: (tab: SettingsTab) => void;
 }
