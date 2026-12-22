@@ -108,6 +108,15 @@ describe("the home page and the licence", () => {
     expect(document.activeElement).toBe(within(main).getByLabelText("Lecture link"));
   });
 
+  it("lets a plan transcribe while the Keychain cannot be read, and does not ask for it", async () => {
+    rust.licence = { ...NO_KEYCHAIN, mayTranscribe: true, plan: plan() };
+    await withLink();
+    expect(screen.queryByText("Lectern needs access to the Keychain")).toBeNull();
+    allow();
+    pressTranscribe();
+    await waitFor(() => expect(calls("start_job")).toHaveLength(1));
+  });
+
   it("gives the real reason when Rust refuses a job: the plan ended", async () => {
     rust.licence = { ...rust.licence, plan: plan() };
     fake.handlers.set("start_job", () => {

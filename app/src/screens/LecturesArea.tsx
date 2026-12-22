@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 
 import type { HistoryRow } from "../api/tauri";
 import { Button } from "../components/Button";
@@ -30,11 +30,18 @@ interface Props {
 export function LecturesArea({ app, empty }: Props) {
   const history = useHistory(app.views.openTranscript);
   const { rows } = history;
+  const focus = useFocusWhenRowGoes(rows);
   if (rows === undefined) return <LecturesLoading />;
   if (rows === null) return <LecturesUnreadable folder={app.settings.general?.outputFolder} onRetry={history.reload} />;
   return (
     <>
-      {rows.length === 0 ? empty : <Lectures rows={rows} history={history} draft={app.draft} />}
+      {rows.length === 0 ? (
+        <div className="lectures-empty" ref={focus} tabIndex={-1}>
+          {empty}
+        </div>
+      ) : (
+        <Lectures rows={rows} history={history} draft={app.draft} heading={focus} />
+      )}
       <Toast note={history.notice} />
     </>
   );
@@ -48,13 +55,14 @@ interface LecturesProps {
   history: History;
   /** Holds the search. */
   draft: Draft;
+  /** Takes the focus when a line goes. */
+  heading: Ref<HTMLHeadingElement>;
 }
 
 /** The lectures with their search. Deleting one asks first, then the focus goes to the
  *  heading, as the line it was on is gone. */
-function Lectures({ rows, history, draft }: LecturesProps) {
+function Lectures({ rows, history, draft, heading }: LecturesProps) {
   const [deleting, setDeleting] = useState<HistoryRow>();
-  const heading = useFocusWhenRowGoes(rows);
   const { query = "" } = draft;
   const shown = rows.filter((row) => matches(row.title, query));
   const long = rows.length >= LONG_LIST;
@@ -80,15 +88,17 @@ function Lectures({ rows, history, draft }: LecturesProps) {
   );
 }
 
-/** A ref for the heading, which takes the focus when a line of `rows` goes with the focus on it. */
-function useFocusWhenRowGoes(rows: HistoryRow[]): RefObject<HTMLHeadingElement | null> {
-  const heading = useRef<HTMLHeadingElement>(null);
-  const before = useRef(rows.length);
+/** A ref for the heading, or for what replaces the last line: it takes the focus when a line of
+ *  `rows` goes with the focus on it. */
+function useFocusWhenRowGoes(rows: HistoryRow[] | null | undefined): RefObject<HTMLDivElement & HTMLHeadingElement | null> {
+  const target = useRef<HTMLDivElement & HTMLHeadingElement>(null);
+  const count = rows?.length ?? 0;
+  const before = useRef(count);
   useEffect(() => {
-    if (rows.length < before.current && document.activeElement === document.body) heading.current?.focus();
-    before.current = rows.length;
-  }, [rows]);
-  return heading;
+    if (count < before.current && document.activeElement === document.body) target.current?.focus();
+    before.current = count;
+  }, [count]);
+  return target;
 }
 
 /** The lines of `row`'s menu; `onDelete` asks before deleting. */

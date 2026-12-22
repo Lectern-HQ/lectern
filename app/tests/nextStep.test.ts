@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { nextStep } from "../src/job/nextStep";
-import { ASKS_FOR_KEY, FREE_USED, linkWith, NO_KEYCHAIN, NO_PLAN, NOT_A_LINK, PLAN_ENDED, USABLE_LINK, WILL_LOG_IN } from "./answers";
+import { ASKS_FOR_KEY, FREE_USED, linkWith, NO_KEYCHAIN, NO_PLAN, NOT_A_LINK, PLAN_ENDED, plan, USABLE_LINK, WILL_LOG_IN } from "./answers";
 
 describe("what Transcribe leads to", () => {
   it("waits for a link that can be used and for the free lectures to be counted, tick or not", () => {
@@ -10,6 +10,10 @@ describe("what Transcribe leads to", () => {
       expect(nextStep(allowed, NO_PLAN, NOT_A_LINK)).toBe("wait");
       expect(nextStep(allowed, NO_KEYCHAIN, USABLE_LINK)).toBe("wait");
     }
+  });
+
+  it("goes on with a plan while the Keychain cannot be read, as Rust does", () => {
+    expect(nextStep(true, { ...NO_KEYCHAIN, mayTranscribe: true, plan: plan() }, USABLE_LINK)).toBe("start");
   });
 
   it("asks for the tick before anything else", () => {

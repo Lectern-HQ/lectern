@@ -1,6 +1,7 @@
 /** What pressing Transcribe leads to. One plain function, so nothing starts by another way. */
 
 import type { LicenceView, LinkCheck } from "../api/tauri";
+import { needsVault } from "./licence";
 
 /** What the user must do before a job can start. */
 export type Step = "needsPlan" | "logIn" | "permission";
@@ -19,7 +20,7 @@ export function nextStep(
   licence: LicenceView | null | undefined,
   check: LinkCheck | null | undefined,
 ): "wait" | "tick" | Step | "start" {
-  if (!mayGoOn(check) || licence?.keychainUnreadable) return "wait";
+  if (!mayGoOn(check) || needsVault(licence)) return "wait";
   if (!allowed) return "tick";
   if (licence?.mayTranscribe === false) return "needsPlan";
   const login = check?.kind === "usable" ? check.login : undefined;

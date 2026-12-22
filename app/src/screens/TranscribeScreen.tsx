@@ -12,7 +12,7 @@ import { useLinkCheck, type LinkCheckState } from "../hooks/useLinkCheck";
 import { useLoginBrowser } from "../hooks/useLoginBrowser";
 import { useTranscribe, type Transcribe } from "../hooks/useTranscribe";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
-import { freeLine } from "../job/licence";
+import { freeLine, needsVault } from "../job/licence";
 import { shownLink } from "../job/link";
 import { APP_NAME } from "../job/messages";
 import { mayGoOn, type Step } from "../job/nextStep";
@@ -68,7 +68,7 @@ function LinkForm({ app, language, linkCheck, transcribe }: PartProps & { langua
   const { draft, licence } = app;
   const { check, signOut } = linkCheck;
   const link = draft.link.trim();
-  const unreadable = licence.licence?.keychainUnreadable;
+  const unreadable = needsVault(licence.licence);
   const linkRef = useFocusOnAccess<HTMLInputElement>(unreadable);
   const submit = (event: FormEvent) => {
     event.preventDefault();

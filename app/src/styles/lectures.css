@@ -10,11 +10,14 @@
 .lectures-month { margin: 20px 0 0; font-size: var(--fs-note); font-weight: 600; color: var(--text2); }
 .lectures-none { margin: 12px 0 0; color: var(--text2); }
 .lectures-none:empty { display: none; }
+.lectures-empty { outline: none; }
 .lectures-unreadable { margin: 10px 0 14px; color: var(--text2); text-wrap: pretty; }
 
 /* A long list keeps its heading and search in sight. */
 .lectures-long { margin-top: 28px; }
 .lectures-long .lectures-head { position: sticky; top: 0; z-index: 2; min-height: 52px; margin: 0 -12px; padding: 0 4px 0 12px; background: var(--bg); }
+
+.lectures-long .lecture button { scroll-margin-top: 60px; }
 
 /* One lecture; its menu hangs under the whole line. */
 .lecture { position: relative; display: flex; align-items: center; gap: 16px; min-height: 52px; margin: 0 -12px; padding: 0 4px 0 12px; border-radius: var(--r-btn); }

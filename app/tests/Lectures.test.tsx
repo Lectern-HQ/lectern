@@ -125,6 +125,17 @@ describe("the lectures on the home page", () => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your lectures" }));
   });
 
+  it("moves the focus to what replaces the list once the last lecture is deleted", async () => {
+    fake.handlers.set("delete_history", () => []);
+    await openHome();
+    pick(MACRO, "Delete");
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: MACRO })).toBeNull());
+    const focused = document.activeElement;
+    expect(focused).not.toBe(document.body);
+    expect(focused?.textContent).toContain("Your first");
+  });
+
   it("says why Rust could not open or delete a transcript, and keeps the line", async () => {
     fake.handlers.set("open_history", () => Promise.reject("this transcript's files could not be read: gone"));
     fake.handlers.set("delete_history", () => Promise.reject("the transcript's files could not be deleted: busy"));

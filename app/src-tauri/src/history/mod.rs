@@ -148,7 +148,7 @@ pub fn entry(folders: &[PathBuf], id: u64) -> Result<Entry, String> {
     entries(folders)
         .into_iter()
         .find(|e| e.about.made == id)
-        .ok_or_else(|| "this transcript is no longer in History".to_owned())
+        .ok_or_else(|| "this transcript is no longer in your lectures".to_owned())
 }
 
 /// Deletes the transcript made at `id`: its four files. A kept recording stays. Returns the

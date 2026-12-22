@@ -277,11 +277,11 @@ describe("the notice that logging in is simpler", () => {
   });
 
   it("waits behind the Keychain, which blocks lectures, and comes before a licence notice", async () => {
-    rust.licence = { ...rust.licence, keychainUnreadable: true, notice: "revoked" };
+    rust.licence = { ...rust.licence, keychainUnreadable: true, mayTranscribe: false, notice: "revoked" };
     render(<App />);
     expect(await screen.findByText("Lectern needs access to the Keychain")).toBeTruthy();
     expect(screen.queryByText(TITLE)).toBeNull();
-    rust.licence = { ...rust.licence, keychainUnreadable: false };
+    rust.licence = { ...rust.licence, keychainUnreadable: false, mayTranscribe: true };
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(TITLE)).toBeTruthy();
     expect(screen.queryByText("Your key has been revoked")).toBeNull();

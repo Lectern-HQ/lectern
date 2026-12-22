@@ -7,6 +7,7 @@ import { Notice } from "../components/Notice";
 import { UpdateNotice } from "../components/UpdateNotice";
 import type { AppState } from "../hooks/useApp";
 import type { LoginBrowser } from "../hooks/useLoginBrowser";
+import { needsVault } from "../job/licence";
 import { APP_NAME, sentence } from "../job/messages";
 
 /** Props of {@link HomeNotices}. */
@@ -23,7 +24,7 @@ interface Props {
  *  keeps lectures from being transcribed comes first, then what the user just did. */
 export function HomeNotices({ app, browser, onLoginChanged }: Props) {
   const { licence, link, updates, views } = app;
-  if (licence.licence?.keychainUnreadable) {
+  if (needsVault(licence.licence)) {
     return <KeychainNotice licence={licence} onEnterKey={views.openLicenceSettings} />;
   }
   if (link.outcome) return <LinkOutcomeNotice link={link} />;
