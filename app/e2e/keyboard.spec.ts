@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { calls, openApp, openPage, sendQuitRequest, sendState, startTranscribing } from "./app";
+import { calls, openApp, sendQuitRequest, sendState, startTranscribing } from "./app";
 
 test("goes from the header to a page and back the way it came", async ({ page }) => {
   await openApp(page);
@@ -38,16 +38,17 @@ test("keeps Tab in a dialog, and Escape leaves it with nothing done", async ({ p
 
 test("opens a menu, moves in it and picks a line", async ({ page }) => {
   await openApp(page, { export_transcript: "~/Downloads/a.txt" });
-  await openPage(page, "History");
-  const button = page.getByRole("button", { name: "Export Droit des obligations, cours 5" });
+  const button = page.getByRole("button", { name: "More for Droit des obligations, cours 5" });
   await button.press("Enter");
-  const menu = page.getByRole("menu", { name: "Save a copy as" });
-  await expect(menu).toBeInViewport({ ratio: 1 });
+  const menu = page.getByRole("menu", { name: "Droit des obligations, cours 5" });
+  // Not 1: scrolling to it can stop a part of a pixel short.
+  await expect(menu).toBeInViewport({ ratio: 0.99 });
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(menu).toHaveCount(0);

@@ -18,7 +18,7 @@ test("goes from the welcome to the home page", async ({ page }) => {
   await sendProgress(page, { done: 640_000_000, total: 1_625_000_000, minutesLeft: 4 });
   await expect(page.getByText("640 MB of 1.6 GB, about 4 min left")).toBeVisible();
   await expectNothingCutOff(page);
-  for (const command of ["browsers", "browser_login", "site_logins"]) expect(await calls(page, command)).toEqual([]);
+  for (const command of ["browser_login", "site_logins"]) expect(await calls(page, command)).toEqual([]);
   await finish(page, "install_models", MODELS_INSTALLED);
   await expect(page.getByLabel("Lecture link")).toBeVisible();
 });

@@ -24,6 +24,7 @@ beforeEach(() => {
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("watch_licence_links", () => undefined);
   fake.handlers.set("cancel_link", () => undefined);
+  fake.handlers.set("history_rows", () => []);
   fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("licence_status", () => licence);
   fake.handlers.set("renew_licence", () => licence);
@@ -63,7 +64,7 @@ describe("a key from a lectern:// link", () => {
     await waitFor(() => expect(calls("activate_link")).toEqual([{ id: 2 }]));
   });
 
-  it("shows Licence activated on the main screen after Activate, until dismissed", async () => {
+  it("shows Licence activated on the main screen after Activate, until OK", async () => {
     const dialog = await openWithLink();
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
@@ -72,7 +73,7 @@ describe("a key from a lectern:// link", () => {
     expect(status.textContent).toContain("Your Semester plan for elodie@example.com is active on this computer.");
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
     expect(calls("renew_licence").length).toBeGreaterThan(1);
-    fireEvent.click(within(status).getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(within(status).getByRole("button", { name: "OK" }));
     expect(screen.queryByText("Licence activated")).toBeNull();
   });
 

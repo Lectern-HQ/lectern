@@ -5,7 +5,7 @@ import { App } from "../src/App";
 import type { BrowserLogin, GeneralSettings } from "../src/api/tauri";
 import { setPlatform } from "../src/job/platform";
 import { APP_VERSION } from "../src/job/messages";
-import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON, GENERAL, MODELS_INSTALLED, NO_BROWSERS, NOT_A_LINK } from "./answers";
+import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON, GENERAL, MODELS_INSTALLED, NO_BROWSERS, USABLE_LINK } from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
 import * as navigate from "./navigate";
 
@@ -24,14 +24,13 @@ beforeEach(() => {
   fake.handlers.clear();
   fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
-  fake.handlers.set("check_link", () => NOT_A_LINK);
+  fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("browser_login", () => login);
   fake.handlers.set("use_browser_login", (args) => (login = args.on ? BROWSER_LOGIN_ON : BROWSER_LOGIN_OFF));
-  fake.handlers.set("choose_browser", (args) => {
-    login = { ...login, choice: { ...login.choice!, chosen: args.id as string } };
-    // Rust's answer lists every installed browser, also those it cannot read.
-    return { ...login.choice, browsers: [] };
-  });
+  fake.handlers.set(
+    "choose_browser",
+    (args) => (login = { ...login, choice: { ...login.choice!, chosen: args.id as string } }),
+  );
   fake.handlers.set("site_logins", () => ({ site: "mediaserver.unige.ch", loggedIn: ["arc"] }));
   fake.handlers.set("general_settings", () => general);
   fake.handlers.set("choose_language", (args) => (general = { ...general, language: args.code as string }));
@@ -64,7 +63,7 @@ describe("Settings, Logins", () => {
     await navigate.openSettings();
     expect((await browserSwitch()).getAttribute("aria-checked")).toBe("false");
     expect(screen.queryByRole("combobox", { name: "Browser" })).toBeNull();
-    expect([...calls("site_logins"), ...calls("browsers")]).toEqual([]);
+    expect(calls("site_logins")).toEqual([]);
   });
 
   it("turns a browser's login on, with the browsers Rust can read, and off again", async () => {
@@ -155,13 +154,15 @@ describe("Settings", () => {
     expect(invoke).toHaveBeenCalledWith("choose_language", { code: "fr" });
     await waitFor(() => expect(picker.value).toBe("fr"));
     navigate.goHome();
-    expect((screen.getByLabelText("Transcript language") as HTMLSelectElement).value).toBe("fr");
+    await navigate.pasteLink();
+    expect((screen.getByLabelText("Spoken language") as HTMLSelectElement).value).toBe("fr");
   });
 
   it("starts the Transcribe screen with the language saved before", async () => {
     general = { ...general, language: "de" };
     render(<App />);
-    expect(((await screen.findByLabelText("Transcript language")) as HTMLSelectElement).value).toBe("de");
+    await navigate.pasteLink();
+    expect((screen.getByLabelText("Spoken language") as HTMLSelectElement).value).toBe("de");
   });
 
   it("shows the output folder and that settings stay on the computer", async () => {
@@ -214,13 +215,6 @@ describe("Settings", () => {
     await openSettings();
     expect(screen.queryByText("Save transcripts in")).toBeNull();
     expect((screen.getByLabelText("Spoken language") as HTMLSelectElement).value).toBe("en");
-  });
-
-  it("is reached from the main screen's Change, at the logins", async () => {
-    fake.handlers.set("browsers", () => BROWSER_LOGIN_ON.choice);
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Change" }));
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Logins" }));
   });
 
   it("shows the installed speech model with its size", async () => {

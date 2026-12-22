@@ -1,9 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { GENERAL, LINK, MODELS_BEGUN, MODELS_INSTALLED, MODELS_NEW, NOT_A_LINK, USABLE_LINK } from "./answers";
+import { GENERAL, MODELS_BEGUN, MODELS_INSTALLED, MODELS_NEW, NOT_A_LINK, USABLE_LINK } from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
+import { allow, pasteLink, pressTranscribe } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -47,7 +48,7 @@ describe("the first run", () => {
     expect(screen.getByText("0 kB of 1.6 GB")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("main"));
     expect(calls("install_models")).toHaveLength(1);
-    for (const command of ["browsers", "browser_login", "site_logins"]) expect(calls(command)).toEqual([]);
+    for (const command of ["browser_login", "site_logins"]) expect(calls(command)).toEqual([]);
     await act(async () => finish(MODELS_INSTALLED));
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });
@@ -58,9 +59,9 @@ describe("the first run", () => {
     fake.handlers.set("start_job", () => Promise.reject({ kind: "protectedStream" }));
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
-    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
-    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
-    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    await pasteLink();
+    allow();
+    pressTranscribe();
     const back = await screen.findByRole("button", { name: "Back to start" });
     fake.handlers.set("model_status", () => new Promise(() => undefined));
     fireEvent.click(back);
@@ -80,12 +81,12 @@ describe("the first run", () => {
   });
 
   it("waits for no browser, and shows the home page when Rust cannot say which there are", async () => {
-    fake.handlers.set("browsers", () => new Promise(() => undefined));
+    fake.handlers.set("browser_login", () => new Promise(() => undefined));
     render(<App />);
     expect(await screen.findByRole("heading", { name: WELCOME })).toBeTruthy();
     cleanup();
     fake.handlers.set("model_status", () => MODELS_INSTALLED);
-    fake.handlers.set("browsers", () => Promise.reject(new Error("disk")));
+    fake.handlers.set("browser_login", () => Promise.reject(new Error("disk")));
     render(<App />);
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
   });

@@ -23,14 +23,14 @@ export function LinkQuestion({ link }: { link: LicenceLink }) {
 }
 
 /** On the home page after Activate: "Licence activated", or why Rust did not activate the key,
- *  in the words a pasted key gets. It can be dismissed. */
+ *  in the words a pasted key gets. OK closes it. */
 export function LinkOutcomeNotice({ link }: { link: LicenceLink }) {
   const { outcome } = link;
   if (!outcome) return null;
   const activated = outcome.kind === "activated";
   const words = activated ? linkActivatedWords(outcome.key) : linkRefusedWords(outcome.words);
   return (
-    <Notice title={words.title} actions={<Button onClick={link.dismiss}>Dismiss</Button>} alert={!activated}>
+    <Notice title={words.title} actions={<Button onClick={link.dismiss}>OK</Button>} alert={!activated}>
       {words.body}
     </Notice>
   );

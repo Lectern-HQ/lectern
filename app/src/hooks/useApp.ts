@@ -1,4 +1,4 @@
-import { useBrowsers } from "./useBrowsers";
+import { useDraft } from "./useDraft";
 import { useGeneralSettings } from "./useGeneralSettings";
 import { useJob } from "./useJob";
 import { useLicence } from "./useLicence";
@@ -24,13 +24,11 @@ export function useApp() {
   const updates = useUpdate();
   const licence = useLicence();
   const views = useView();
+  const draft = useDraft();
   const link = useLicenceLink(licence, views.home);
   const quitting = useQuitWhileWorking(jobs.state, models.setup);
   const { phase } = models.setup;
-  // The first run looks at no browser and waits for none; the pages still show the chosen one.
-  const { choice, choose } = useBrowsers(phase === "ready");
-  const checking =
-    phase === "checking" || settings.general === undefined || (phase === "ready" && choice === undefined);
+  const checking = phase === "checking" || settings.general === undefined;
   const stage: Stage = checking ? "checking" : phase === "ready" ? "ready" : "firstRun";
   /** Leaves a finished job, and checks again for the models (gone missing?) and the free lectures. */
   const leaveJob = () => {
@@ -38,5 +36,5 @@ export function useApp() {
     void models.check();
     licence.refresh();
   };
-  return { stage, jobs, models, choice, choose, settings, updates, licence, views, link, quitting, leaveJob };
+  return { stage, jobs, models, settings, updates, licence, views, draft, link, quitting, leaveJob };
 }

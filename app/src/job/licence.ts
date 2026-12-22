@@ -6,7 +6,7 @@
 import type { LicenceNotice, LicenceView, LinkKey, MacRow, MacsView, PlanView } from "../api/tauri";
 import { failureMessage } from "./failures";
 import { APP_NAME, phrase } from "./messages";
-import { planName, REMOVALS_PER_YEAR, SUPPORT_EMAIL } from "./plans";
+import { COMPUTERS_PER_KEY, planName, REMOVALS_PER_YEAR, SUPPORT_EMAIL } from "./plans";
 import { onWindows } from "./platform";
 import { formatDay } from "./units";
 
@@ -28,17 +28,28 @@ function keychainHint(): string {
   return onWindows() ? "Press Try again." : "Press Try again, then choose Always Allow when your Mac asks.";
 }
 
-/** What the window says when Rust could not read the licence's record, where the free lectures are counted. */
-function noKeychain(): Words {
+/** What the home page says when Rust could not read the licence's record, where the free lectures are counted. */
+export function keychainWords(): Words {
   return {
     title: `${APP_NAME} needs access to ${vaultName()}`,
-    body: `${APP_NAME} keeps your licence and your free lectures in ${vaultName()}. ${keychainHint()}`,
+    body: `It counts your free lectures there. ${keychainHint()}`,
   };
+}
+
+/** What Settings says instead of a count when Rust could not read the licence's record. */
+function vaultNote(): string {
+  return `${APP_NAME} keeps your licence and your free lectures in ${vaultName()}. ${keychainHint()}`;
 }
 
 /** Whether a plan covers lectures now: a saved key that has not ended. */
 export function hasActivePlan(licence: LicenceView): boolean {
   return licence.plan !== null && !licence.plan.ended;
+}
+
+/** Whether no lecture can be transcribed until the licence's record can be read. A plan goes on
+ *  without it, as in Rust. Undefined while the licence is not known. */
+export function needsVault(licence: LicenceView | null | undefined): boolean | undefined {
+  return licence ? licence.keychainUnreadable && !licence.mayTranscribe : undefined;
 }
 
 /** `2 of 3 free lectures left`, once a free lecture was used and while no plan covers lectures. */
@@ -47,10 +58,16 @@ export function freeLine(licence: LicenceView): string | null {
   return `${licence.freeLeft} of ${licence.freeTotal} free lectures left`;
 }
 
+/** `Your first 3 lectures are free.`, while that is still true for this user. */
+export function freeWelcome(licence: LicenceView): string | null {
+  const untouched = !hasActivePlan(licence) && !licence.keychainUnreadable && licence.freeLeft === licence.freeTotal;
+  return untouched ? `Your first ${licence.freeTotal} lectures are free.` : null;
+}
+
 /** The line under "Free lectures" in Settings: how many are left and what comes after them, or
  *  how to give access to the licence's record that counts them. */
 export function freeNote(licence: LicenceView): string {
-  if (licence.keychainUnreadable) return noKeychain().body;
+  if (licence.keychainUnreadable) return vaultNote();
   if (licence.freeLeft === 0) return `All ${licence.freeTotal} are used. ${APP_NAME} needs a plan now.`;
   return `${licence.freeLeft} of ${licence.freeTotal} left. After that, ${APP_NAME} needs a plan.`;
 }
@@ -58,7 +75,7 @@ export function freeNote(licence: LicenceView): string {
 /** The line under a plan that ended on `day` in Settings: where the free lectures stand, or how
  *  to have them counted. */
 function endedLine(licence: LicenceView, day: string): string {
-  if (licence.keychainUnreadable) return `It ended on ${day}. ${noKeychain().body}`;
+  if (licence.keychainUnreadable) return `It ended on ${day}. ${vaultNote()}`;
   const left = licence.freeLeft === 0 ? `and all ${licence.freeTotal} are used` : `${licence.freeLeft} of ${licence.freeTotal} left`;
   return `It ended on ${day}. You are back on the free lectures, ${left}. Your transcripts stay yours.`;
 }
@@ -76,7 +93,7 @@ export function planLine(licence: LicenceView, plan: PlanView, renewing: boolean
  *  when Rust refused the job: the licence's record could not be read, the plan ended, or the free
  *  lectures are used. */
 export function needsPlanWords(licence: LicenceView): Words {
-  if (licence.keychainUnreadable) return noKeychain();
+  if (licence.keychainUnreadable) return keychainWords();
   const plan = licence.plan;
   if (!plan?.ended) {
     // The same words as the notice for Rust's noPlan, from the shared list.
@@ -113,15 +130,15 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         notice: {
           title: "Your plan could not be renewed",
-          body: `Your ${name} plan stays active until ${day}. The licence service could not renew it. Write to ${SUPPORT_EMAIL} and we will put it right.`,
+          body: `Your ${name} plan stays active until ${day}. Write to ${SUPPORT_EMAIL} and we will put it right.`,
         },
         line: `Could not be renewed. Write to ${SUPPORT_EMAIL}. Valid until ${day}.`,
       };
     case "connectToRenew":
       return {
         notice: {
-          title: `Connect to the internet once before ${day}`,
-          body: `${APP_NAME} renews your ${name} plan quietly, and it needs to go online once to do that. Until then everything works as usual.`,
+          title: `Go online once before ${day}`,
+          body: `${APP_NAME} renews your ${name} plan quietly, and needs the internet once to do it. Until then everything works as usual.`,
         },
         line: null,
       };
@@ -129,7 +146,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         notice: {
           title: "This computer is not counted for your key",
-          body: `Your key is already active on all the computers it covers. ${APP_NAME} keeps working here. To count this computer, free one on Your computers in Settings, Licence, or on the website, then quit ${APP_NAME} and open it again to activate this computer.`,
+          body: `Your key is already active on ${COMPUTERS_PER_KEY} computers. ${APP_NAME} keeps working here. To count this one, remove another under Your computers in Settings, then quit ${APP_NAME} and open it again.`,
         },
         line: null,
       };
@@ -137,7 +154,7 @@ function noticeSays(notice: LicenceNotice, plan: PlanView, day: string): NoticeS
       return {
         notice: {
           title: "Your key has been revoked",
-          body: `${APP_NAME} could not activate it on this computer because the licence was revoked. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
+          body: `${APP_NAME} could not activate it on this computer. Write to ${SUPPORT_EMAIL} if you think this is a mistake.`,
         },
         line: null,
       };

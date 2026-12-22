@@ -2,14 +2,11 @@
    those screens stay usable. Nothing new uses them: each goes with the last screen that does,
    and this file with them. */
 
-.t-small, .t-cap { font-size: var(--fs-note); }
-.t-cap, .text2 { color: var(--text2); }
+.t-small { font-size: var(--fs-note); }
+.text2 { color: var(--text2); }
 .strong { font-weight: 600; }
 .code { font-variant-numeric: tabular-nums; }
 .between { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
-.grow { flex: 1; }
-.quiet-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text2); font-size: var(--fs-note); }
-.status-line { margin: 0; }
 
 /* A row of buttons at the foot of a screen */
 .foot-actions { display: flex; gap: 8px; }
@@ -18,11 +15,6 @@
 /* A progress bar */
 .bar { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--on); border-radius: 4px; transition: width 400ms linear; }
-
-/* Ruled rows */
-.rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.row { min-height: 48px; padding: 4px 0; border-top: 1px solid var(--line); }
-.row:first-child { border-top: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .bar > i { transition: none; }

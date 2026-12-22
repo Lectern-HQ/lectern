@@ -76,7 +76,7 @@ pub fn remember_welcomed<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
 }
 
 /// The browser the user chose, if any and if this version still knows it.
-pub fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
+fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
     Browser::by_id(text(app, BROWSER)?.as_str())
 }
 

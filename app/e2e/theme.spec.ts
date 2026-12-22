@@ -3,8 +3,8 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { MODELS_BEGUN, MODELS_NEW } from "../tests/answers";
-import { expectNothingCutOff, openApp, openPage, sendState, startTranscribing } from "./app";
+import { LINK, MODELS_BEGUN, MODELS_NEW, NOT_A_LINK, WILL_LOG_IN } from "../tests/answers";
+import { answer, askToTranscribe, expectNothingCutOff, openApp, openPage, sendState, startTranscribing, transcribe } from "./app";
 
 /** The least contrast for text (WCAG AA for text under 18.66px bold or 24px). */
 const MIN_CONTRAST = 4.5;
@@ -16,8 +16,21 @@ const SCREENS: [name: string, open: (page: Page) => Promise<unknown>][] = [
     await startTranscribing(page);
     await sendState(page, "download", "running", { kind: "progress", done: 233e6, total: 466e6 });
   }],
-  ["Transcript", (page) => page.getByRole("region", { name: "Recent" }).getByRole("button", { name: /Macroeconomics II/ }).click()],
-  ["History", (page) => openPage(page, "History")],
+  ["Transcript", (page) => page.getByRole("button", { name: "Macroeconomics II, Lecture 7", exact: true }).click()],
+  ["Link", (page) => page.getByLabel("Lecture link").fill(LINK)],
+  ["Bad link", async (page) => {
+    await answer(page, "check_link", NOT_A_LINK);
+    await page.getByLabel("Lecture link").fill("lecture seven");
+    await page.getByRole("alert").waitFor();
+  }],
+  ["Missing tick", async (page) => {
+    await page.getByLabel("Lecture link").fill(LINK);
+    await transcribe(page).click();
+  }],
+  ["Login", async (page) => {
+    await answer(page, "check_link", WILL_LOG_IN);
+    await askToTranscribe(page);
+  }],
   ["Plans", (page) => openPage(page, "Plans")],
   ["Settings", (page) => openPage(page, "Settings")],
 ];

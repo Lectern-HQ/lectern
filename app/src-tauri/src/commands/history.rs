@@ -1,4 +1,4 @@
-//! The History screen: the transcripts made before, listed, opened and deleted by id only.
+//! The lectures on the home page: the transcripts made before, listed, opened and deleted by id only.
 //! The window never gets or passes a path.
 
 use tauri::{AppHandle, Runtime};

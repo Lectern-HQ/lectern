@@ -1,6 +1,8 @@
 /** The ways through the window's pages that several interface tests take. */
 
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
+
+import { LINK } from "./answers";
 
 /** The titles of Settings' groups. */
 type SettingsTitle = "Lectures" | "Logins" | "Plan" | "App";
@@ -26,4 +28,23 @@ export function openPrivacy(): HTMLElement {
 export function press(button: HTMLElement) {
   button.focus();
   fireEvent.click(button);
+}
+
+/** Pastes `link` on the home page and waits until it is found fine. */
+export async function pasteLink(link = LINK) {
+  fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: link } });
+  await screen.findByRole("checkbox", { name: TEACHER });
+}
+
+/** The tick box that must be ticked before anything starts. */
+export const TEACHER = "My teacher allows downloading this recording";
+
+/** Ticks that the teacher allows downloading. */
+export function allow() {
+  fireEvent.click(screen.getByRole("checkbox", { name: TEACHER }));
+}
+
+/** Presses Transcribe. */
+export function pressTranscribe() {
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
 }

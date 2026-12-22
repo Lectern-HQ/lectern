@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON, NO_BROWSERS } from "../tests/answers";
+import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON } from "../tests/answers";
 import { answer, calls, expectCall, expectNothingCutOff } from "./app";
 import { openSettings } from "./settings";
 
@@ -11,7 +11,7 @@ import { openSettings } from "./settings";
 const chosen = (id: string) => ({ ...BROWSER_LOGIN_ON, choice: { ...BROWSER_LOGIN_ON.choice!, chosen: id } });
 
 test("reads a browser's login only once turned on, then the browser picked", async ({ page }) => {
-  const group = await openSettings(page, "Logins", { use_browser_login: BROWSER_LOGIN_ON, choose_browser: NO_BROWSERS });
+  const group = await openSettings(page, "Logins", { use_browser_login: BROWSER_LOGIN_ON, choose_browser: chosen("safari") });
   const toggle = group.getByRole("switch", { name: "Use a browser's login instead" });
   await expect(toggle).not.toBeChecked();
   await expect(group.getByRole("combobox")).toHaveCount(0);
@@ -21,7 +21,6 @@ test("reads a browser's login only once turned on, then the browser picked", asy
   const picker = group.getByRole("combobox", { name: "Browser" });
   await expect(picker).toHaveValue("arc");
   await expectNothingCutOff(page);
-  await answer(page, "browser_login", chosen("safari"));
   await picker.selectOption("safari");
   await expectCall(page, "choose_browser", { id: "safari" });
   await expect(picker).toHaveValue("safari");

@@ -6,12 +6,16 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ### Changed
 - A simpler look, in light and dark: one typeface (Figtree, OFL, shipped with the app like the two it replaces), a header with a way back on each page instead of the sidebar, and the same buttons, fields, notices, menus and questions everywhere. The app is about 300 kB smaller for it.
+- Every lecture is on the home page, under the link: open, copy, save, show or delete each from its menu, and search their titles there. A long list is cut into months. The History page is gone.
+- Privacy is a page of its own, opened from Settings. Plans opens from Settings and wherever a plan is needed.
+- What you typed on the home page stays while you look at another page.
+- Before the first login, and before macOS asks for a browser's key, Lectern says what will happen and what to choose.
+- A new version is offered in the header of the home page, and one notice at a time shows above the link.
+- While Lectern works on a lecture, its link is shown with the page's path, never with what follows the `?`, which can hold a private token.
+- That your teacher allows downloading a recording is now a box to tick under the link, instead of a question after Transcribe. Nothing starts without it, and it counts for that link only.
 - Settings is one page instead of three tabs: Lectures, Logins, Plan and App. While "Use a browser's login instead" is off, Settings shows no browser and looks at none.
 - Your computers in Settings loads only when you press Show your computers, since that sends your key to the licence service. Removing a computer or the key asks first.
 - The three plans are one short list, the yearly one first, with the field for your key under it. Once a key is active, Settings shows your plan; the separate Your plan page is gone.
-- Privacy is a page of its own, opened from Settings. Plans opens from Settings and wherever a plan is needed; History opens from the header of the home page.
-- While Lectern works on a lecture, its link is shown with the page's path, never with what follows the `?`, which can hold a private token.
-- The question "Does your teacher allow downloads?" closes with Cancel or Escape instead of a close button.
 - A transcript is read on a page of its own, with Search, Copy all and Save a copy (Export before, the same `.txt`, `.srt` and `.vtt`) in a header that stays while the text scrolls. Search opens with Cmd+F, or Ctrl+F on Windows, goes on with Cmd+G, or Ctrl+G and F3, and closes with Escape.
 - Searching a long transcript keeps up with the typing, and going from match to match no longer waits.
 - When a copy of a transcript cannot be saved, Lectern says if the disk is full, and says that one of its files was moved or deleted before asking where to save.

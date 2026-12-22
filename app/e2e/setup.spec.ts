@@ -4,9 +4,10 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { LINK, MODELS_BEGUN, MODELS_MISSING } from "../tests/answers";
+import { MODELS_BEGUN, MODELS_MISSING } from "../tests/answers";
 import {
   answer,
+  askToTranscribe,
   calls,
   CHANNEL,
   expectCall,
@@ -84,9 +85,7 @@ test("asks before quitting during the download, saying what is kept", async ({ p
 test("shows the download again when a job finds the model missing", async ({ page }) => {
   await openApp(page);
   await refuse(page, "start_job", { kind: "modelMissing" });
-  await page.getByLabel("Lecture link").fill(LINK);
-  await page.getByRole("main").getByRole("button", { name: "Transcribe" }).click();
-  await page.getByRole("button", { name: "It is allowed" }).click();
+  await askToTranscribe(page);
   await expect(page.getByRole("alert")).toContainText("Download it again to keep transcribing.");
   await answer(page, "model_status", MODELS_MISSING);
   await page.getByRole("button", { name: "Back to start" }).click();

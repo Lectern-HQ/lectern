@@ -3,7 +3,7 @@
 
 use tauri::{AppHandle, Runtime};
 
-use super::{in_background, off_main};
+use super::off_main;
 use crate::browsers::{self, BrowserList};
 use crate::in_app_login;
 use crate::settings;
@@ -90,33 +90,27 @@ pub struct BrowserLogin {
     notice_due: bool,
 }
 
-/// The browser the user chose, if any, and the installed browsers to choose from, with the
-/// best guess. Shows no permission dialog.
-#[tauri::command]
-pub async fn browsers<R: Runtime>(app: AppHandle<R>) -> Result<BrowserChoice, String> {
-    let chosen = settings::chosen_browser(&app).map(|b| b.id().to_owned());
-    let list = in_background(browsers::installed).await?;
-    Ok(BrowserChoice { chosen, list })
-}
-
-/// Saves the browser the user chose, by its id from [`browsers`], and returns the choice as
-/// it now stands, so the window shows what was saved.
+/// Saves the browser the user chose, by its id from [`browser_login`], and returns the setting
+/// as it now stands, so the window shows what was saved.
 #[tauri::command]
 pub async fn choose_browser<R: Runtime>(
     app: AppHandle<R>,
     id: String,
-) -> Result<BrowserChoice, String> {
-    settings::choose_browser(&app, &id)?;
-    browsers(app).await
+) -> Result<BrowserLogin, String> {
+    off_main(&app, move |app| {
+        settings::choose_browser(app, &id)?;
+        Ok(login_setting(app))
+    })
+    .await?
 }
 
-/// What [`browsers`] sends: the saved choice and the list to choose from.
+/// The browser Lectern reads and the list to choose from.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserChoice {
-    /// The id of the browser the user chose, or none when none was ever chosen.
+    /// The id of the chosen browser, or none when none that can be read was chosen.
     chosen: Option<String>,
-    /// The installed browsers and the best guess.
+    /// The browsers Lectern can read here.
     #[serde(flatten)]
     list: BrowserList,
 }
@@ -173,17 +167,18 @@ mod tests {
     }
 
     #[test]
-    fn the_browser_commands_list_the_browsers_and_save_the_choice() {
+    fn the_browser_command_saves_the_choice_and_sends_the_setting() {
         let app = crate::settings::tests::app();
         let handle = app.handle().clone();
-        let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
+        let choose = |id: &str| block_on(choose_browser(handle.clone(), id.into()));
+        let before = browsers_touched();
+        assert!(choose("firefox").unwrap().choice.is_none(), "still off");
+        assert_eq!(browsers_touched(), before);
+        settings::choose_use_browser(&handle, true).unwrap();
+        let choice = choose("firefox").unwrap().choice.unwrap();
+        assert_eq!(choice.chosen.as_deref(), Some("firefox"));
         let sent = serde_json::to_value(&choice).unwrap();
-        assert!(sent["browsers"].is_array() && sent.get("guess").is_some());
-        let choose =
-            |id: &str| tauri::async_runtime::block_on(choose_browser(handle.clone(), id.into()));
-        assert_eq!(choose("arc").unwrap().chosen.as_deref(), Some("arc"));
-        let choice = tauri::async_runtime::block_on(browsers(handle.clone())).unwrap();
-        assert_eq!(choice.chosen.as_deref(), Some("arc"));
+        assert!(sent["browsers"].is_array());
         assert!(choose("netscape").is_err());
     }
 
@@ -207,7 +202,6 @@ mod tests {
         let logins = block_on(site_logins(handle.clone())).unwrap();
         assert_eq!(logins.site.as_deref(), Some("no-such-site.invalid"));
         assert!(logins.logged_in.is_empty());
-        block_on(super::super::in_app_login::login_before(handle.clone())).unwrap();
         block_on(use_browser_login(handle.clone(), false)).unwrap();
         assert_eq!(browsers_touched(), before);
 

@@ -15,20 +15,9 @@ export const WINDOW = { width: 960, height: 640 };
 /** The smallest the window can be made. */
 export const SMALLEST = { width: 720, height: 520 };
 
-/** `browsers`: Dia chosen, Safari installed too. */
-export const DIA_CHOSEN = {
-  chosen: "dia",
-  browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
-  ],
-  guess: "dia",
-};
-
 /** Rust's answers once the first run is done: Dia chosen, the models installed, no key. */
 const READY: Record<string, unknown> = {
   platform: "macos",
-  browsers: DIA_CHOSEN,
   browser_login: BROWSER_LOGIN_OFF,
   model_status: MODELS_INSTALLED,
   general_settings: GENERAL,
@@ -68,8 +57,8 @@ export async function openApp(page: Page, answers: Record<string, unknown> = {},
   await page.goto("/e2e/index.html");
 }
 
-/** Opens History or Settings from the home page's header, or Plans from Settings. */
-export async function openPage(page: Page, name: "History" | "Settings" | "Plans") {
+/** Opens Settings from the home page's header, or Plans from Settings. */
+export async function openPage(page: Page, name: "Settings" | "Plans") {
   if (name !== "Plans") return page.getByRole("banner").getByRole("button", { name }).click();
   await openPage(page, "Settings");
   await page.getByRole("button", { name: /^Add (licence key|a new key)$/ }).click();
@@ -80,12 +69,22 @@ export function goBack(page: Page, to = "Lectures") {
   return page.getByRole("banner").getByRole("button", { name: to }).click();
 }
 
-/** Pastes the lecture link on the main screen, presses Transcribe and allows the download,
- *  then waits for the progress screen. */
-export async function startTranscribing(page: Page, link = LINK) {
+/** The tick that the teacher allows the download, under a link that is fine. */
+export const teacher = (page: Page) => page.getByRole("checkbox", { name: "My teacher allows downloading this recording" });
+
+/** The button that starts a job, or says what is missing first. */
+export const transcribe = (page: Page) => page.getByRole("main").getByRole("button", { name: "Transcribe" });
+
+/** Pastes the lecture link on the home page, ticks that the teacher allows it and presses Transcribe. */
+export async function askToTranscribe(page: Page, link = LINK) {
   await page.getByLabel("Lecture link").fill(link);
-  await page.getByRole("main").getByRole("button", { name: "Transcribe" }).click();
-  await page.getByRole("button", { name: "It is allowed" }).click();
+  await teacher(page).check();
+  await transcribe(page).click();
+}
+
+/** Does `askToTranscribe`, then waits for the progress screen. */
+export async function startTranscribing(page: Page, link = LINK) {
+  await askToTranscribe(page, link);
   await expect(page.getByRole("heading", { name: "Transcribing your lecture" })).toBeVisible();
 }
 

@@ -1,16 +1,18 @@
-import { deleteHistory, historyRows, type ExportFormat, type HistoryRow, type Transcript } from "../api/tauri";
-import { usePastTranscript } from "./usePastTranscript";
-import { useSaved } from "./useSaved";
+import { useState } from "react";
+
+import { deleteHistory, historyRows, openHistory, type ExportFormat, type HistoryRow, type Transcript } from "../api/tauri";
 import type { ToastNote } from "../components/Toast";
+import { sentence } from "../job/messages";
+import { useSaved } from "./useSaved";
 import { useTranscriptActions } from "./useTranscriptActions";
 
-/** History as Rust keeps it, and what the user can do with a row. */
+/** The lectures transcribed before, as Rust lists them, and what the user can do with one. */
 export interface History {
-  /** The transcripts made before, newest first; `undefined` while loading, `null` if History could not be read. */
+  /** The lectures, newest first; `undefined` while loading, `null` if they could not be read. */
   rows: HistoryRow[] | null | undefined;
-  /** Why reading, opening or deleting failed, for the status line. */
+  /** Why opening or deleting one failed, as a sentence. */
   problem?: string;
-  /** How the last copy or export went, for the toast. */
+  /** How the last copy, export or Show in Finder went, for the toast. */
   notice?: ToastNote;
   /** Opens a transcript for reading. */
   open: (id: number) => void;
@@ -18,34 +20,40 @@ export interface History {
   copy: (id: number) => void;
   /** Has Rust export a transcript as `format`. */
   exportAs: (id: number, format: ExportFormat) => void;
+  /** Has Rust show a transcript's file in the Finder, or Explorer on Windows. */
+  show: (id: number) => void;
   /** Has Rust delete a transcript's files; the list shows what Rust says is left. */
   remove: (id: number) => void;
   /** Reads the list from Rust again, after it could not be read. */
   reload: () => void;
 }
 
-/** History from Rust. Rows are named by id: Copy reads the transcript from Rust, Export
- *  has Rust export that transcript's own file. Open calls `onRead` with the transcript. */
+/** The lectures from Rust, each named by its id, never by a path. Open calls `onRead` with
+ *  the transcript Rust read back. */
 export function useHistory(onRead: (transcript: Transcript) => void): History {
-  const { value, save } = useSaved("history", historyRows);
-  const past = usePastTranscript();
-  const actions = useTranscriptActions();
-  /** Shows the list Rust sends back, or why it could not. */
-  const show = (rows: Promise<HistoryRow[]>) => {
-    past.clear();
-    void save(rows).then((reason) => reason && past.report(reason));
+  const [reads, setReads] = useState(0);
+  const { value, save } = useSaved(`history ${reads}`, historyRows);
+  const [problem, setProblem] = useState<string>();
+  const { notice, copy, exportAs, show } = useTranscriptActions();
+  const report = (reason: unknown) => setProblem(sentence(reason));
+  /** Has Rust read transcript `id` back, then calls `then` with it. */
+  const read = (id: number, then: (transcript: Transcript) => void) => {
+    setProblem(undefined);
+    openHistory(id).then(then, report);
+  };
+  const remove = (id: number) => {
+    setProblem(undefined);
+    void save(deleteHistory(id)).then((reason) => reason && report(reason));
   };
   return {
     rows: value,
-    problem: past.problem,
-    notice: actions.notice,
-    open: (id) => past.open(id, onRead),
-    copy: (id) => past.open(id, (transcript) => actions.copy(transcript.text)),
-    exportAs: (id, format) => {
-      past.clear();
-      actions.exportAs(format, id);
-    },
-    remove: (id) => show(deleteHistory(id)),
-    reload: () => show(historyRows()),
+    problem,
+    notice,
+    open: (id) => read(id, onRead),
+    copy: (id) => read(id, (transcript) => copy(transcript.text)),
+    exportAs: (id, format) => exportAs(format, id),
+    show,
+    remove,
+    reload: () => setReads((n) => n + 1),
   };
 }

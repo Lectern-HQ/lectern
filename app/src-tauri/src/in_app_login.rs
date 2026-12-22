@@ -95,7 +95,7 @@ pub fn with_inside(check: LinkCheck, link: &str, store: Option<&dyn CookieStore>
     let (LinkCheck::Usable(status), Some(store)) = (&check, store) else {
         return check;
     };
-    if status.browser.is_none() && is_signed_in(store, link) {
+    if !status.browser_first && is_signed_in(store, link) {
         return LinkCheck::Usable(status.clone().signed_in());
     }
     check
@@ -108,26 +108,6 @@ fn is_signed_in(store: &dyn CookieStore, link: &str) -> bool {
         eprintln!("The login made inside the app could not be checked: {e}");
         false
     })
-}
-
-/// How the login made inside Lectern stands before any link is pasted, where no browser is
-/// read: the main screen then never names a browser's login.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InsideBefore {
-    /// The last lecture site, when the store holds a login for it; else none, and the line
-    /// says the user logs in inside Lectern.
-    pub signed_in: Option<String>,
-}
-
-/// [`InsideBefore`] with `store`, none once the app's window is gone, and the last lecture
-/// `site`.
-/// shortcut: checks the site's root page only; a login scoped to another path shows as not
-/// signed in until a link is pasted, which checks the lecture's own link.
-pub fn before_link(store: Option<&dyn CookieStore>, site: Option<String>) -> InsideBefore {
-    let signed_in =
-        site.filter(|site| store.is_some_and(|s| is_signed_in(s, &format!("https://{site}/"))));
-    InsideBefore { signed_in }
 }
 
 /// The login a job for `link` uses. Without a `browser` to read: the one made inside Lectern,
@@ -279,7 +259,7 @@ impl ReturnWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::session::{Inside, LoginCase, LoginStatus, Refusal};
+    use crate::steps::session::{LoginCase, LoginStatus, Refusal};
     use crate::testing::browsers_touched;
 
     /// A store with a host-only cookie and one for `.no-such-site.invalid`, or none, or one
@@ -288,10 +268,7 @@ mod tests {
 
     impl CookieStore for FakeStore {
         fn cookies_for(&self, link: Url) -> Result<Vec<WebCookie<'static>>, String> {
-            assert!(
-                ["/play/1", "/"].contains(&link.path()),
-                "the lecture's own link, or the site's root before any link"
-            );
+            assert_eq!(link.path(), "/play/1", "the lecture's own link");
             self.0.clone()
         }
     }
@@ -483,32 +460,25 @@ mod tests {
         );
     }
 
-    /// A usable link's check whose login case is `login`, with a profile of `browser` to try.
-    fn usable(login: LoginCase, browser: Option<&str>) -> LinkCheck {
+    /// A usable link's check whose login case is `login`, with a browser's profile to try or not.
+    fn usable(login: LoginCase, browser_first: bool) -> LinkCheck {
         LinkCheck::Usable(LoginStatus {
             host: HOST.into(),
             login,
-            browser: browser.map(str::to_owned),
-            unreadable: Vec::new(),
-            needs_access: Vec::new(),
-            inside: None,
+            browser_first,
         })
     }
 
     /// The login case the link check ends with, from `login` and `store`, with no browser
     /// profile to try.
     fn case(login: LoginCase, store: Option<&dyn CookieStore>) -> LoginCase {
-        case_of(usable(login, None), store)
+        case_of(usable(login, false), store)
     }
 
     /// The login case `check` ends with, from `store`.
     fn case_of(check: LinkCheck, store: Option<&dyn CookieStore>) -> LoginCase {
         match with_inside(check, LINK, store) {
-            LinkCheck::Usable(status) => {
-                let signed_in = status.login == LoginCase::SignedIn;
-                assert_eq!(status.inside == Some(Inside::SignedIn), signed_in);
-                status.login
-            }
+            LinkCheck::Usable(status) => status.login,
             LinkCheck::Unusable { .. } => panic!("usable"),
         }
     }
@@ -540,7 +510,7 @@ mod tests {
             asks_for_key: true,
         };
         for read_first in [found, not_checked] {
-            let check = usable(read_first.clone(), Some("Dia"));
+            let check = usable(read_first.clone(), true);
             assert_eq!(case_of(check, Some(&logged_in())), read_first);
         }
         let unusable = LinkCheck::Unusable {
@@ -670,17 +640,5 @@ mod tests {
         assert!(!watch.page_finished(&url("about:blank")));
         assert!(!watch.page_finished(&url("https://login.eduid.ch/x")));
         assert!(watch.page_finished(&url(LINK)));
-    }
-
-    #[test]
-    fn before_a_link_the_line_says_how_the_login_inside_stands() {
-        let site = || Some(HOST.to_owned());
-        let signed_in = |store: Option<&dyn CookieStore>, site| before_link(store, site).signed_in;
-        let failing = FakeStore(Err("store gone".into()));
-        assert_eq!(signed_in(Some(&logged_in()), site()), site());
-        assert_eq!(signed_in(Some(&empty()), site()), None);
-        assert_eq!(signed_in(Some(&logged_in()), None), None, "no site yet");
-        assert_eq!(signed_in(Some(&failing), site()), None);
-        assert_eq!(signed_in(None, site()), None, "the app's window is gone");
     }
 }

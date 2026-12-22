@@ -45,17 +45,8 @@ export type LoginCase =
 export interface LoginStatus {
   /** The lecture's site, for example `mediaserver.unige.ch`. */
   host: string;
-  /** Which case it is. Rust always sends it; optional only until every screen reads it. */
-  login?: LoginCase;
-  /** The browser whose login a job would read, or null when none is. */
-  browser: string | null;
-  /** The chosen browser, if it could not be checked, apart from the reason below. */
-  unreadable: string[];
-  /** The chosen browser, if the app can check it only with Full Disk Access. */
-  needsAccess: string[];
-  /** Where a job uses the login made inside the app, whether it is still to be made (`offer`)
-   *  or made (`signedIn`); absent where a browser is read. */
-  inside?: "offer" | "signedIn";
+  /** Which case it is. */
+  login: LoginCase;
 }
 
 /**
@@ -86,22 +77,16 @@ export interface BrowserOption {
   id: string;
   /** The name shown, for example `Google Chrome`. */
   name: string;
-  /** Whether macOS asks for the browser's key in the Keychain at the first read. */
-  keychain: boolean;
   /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
   fullDiskAccess: boolean;
-  /** Whether the app never reads this browser's login (Chromium browsers on Windows). */
-  inside: boolean;
 }
 
-/** The browser the user chose, and the installed browsers to choose from. */
+/** The browser the user chose, and the ones the app can read here to choose from. */
 export interface BrowserChoice {
-  /** The chosen browser's id, or null when none was ever chosen. */
+  /** The chosen browser's id, or null when none that can be read was chosen. */
   chosen: string | null;
-  /** The installed browsers, in the catalog's order. */
+  /** The browsers, in the catalog's order. */
   browsers: BrowserOption[];
-  /** The id to show selected: the default browser if installed, else the first. */
-  guess: string | null;
 }
 
 /** Whether the app reads a browser's login instead of the one made inside it (`BrowserLogin`
@@ -176,15 +161,15 @@ export interface Transcript {
   duration: number;
   /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
   folder: string;
-  /** Its id in History, when it was made, which export and Show in Finder name it by. */
+  /** Its id in the list of lectures, when it was made, which export and Show in Finder name it by. */
   historyId: number;
-  /** Why History may not find a new transcript after the output folder changes, or null. Its files are saved either way. */
+  /** Why the home page may not list a new transcript after the output folder changes, or null. Its files are saved either way. */
   historyError: string | null;
   /** What did not work after the files were saved, such as keeping the recording. The transcript is saved either way. */
   warnings: string[];
 }
 
-/** One transcript made before, as the History screen lists it (`Row` in `history.rs`). No path. */
+/** One transcript made before, as the home page lists it (`Row` in `history.rs`). No path. */
 export interface HistoryRow {
   /** Its id, to open or delete it. */
   id: number;
@@ -230,14 +215,9 @@ export function checkLink(link: string): Promise<LinkCheck> {
   return invoke<LinkCheck>("check_link", { link });
 }
 
-/** The browser the user chose and the installed browsers, with the best guess. No dialog. */
-export function browsers(): Promise<BrowserChoice> {
-  return invoke<BrowserChoice>("browsers");
-}
-
-/** Saves the browser the user chose, by its id, and returns the choice as Rust now has it. */
-export function chooseBrowser(id: string): Promise<BrowserChoice> {
-  return invoke<BrowserChoice>("choose_browser", { id });
+/** Saves the browser the user chose, by its id, and returns the setting as Rust now has it. */
+export function chooseBrowser(id: string): Promise<BrowserLogin> {
+  return invoke<BrowserLogin>("choose_browser", { id });
 }
 
 /** Whether the app reads a browser's login, and which browser. No dialog; looks at no browser
@@ -273,17 +253,6 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
  */
 export function logInInside(link: string): Promise<boolean> {
   return invoke<boolean>("log_in_inside", { link });
-}
-
-/** How the login made inside the app stands before any link is pasted, where no browser is read. */
-export interface InsideBefore {
-  /** The last lecture site when the app holds a login for it, else null. */
-  signedIn: string | null;
-}
-
-/** How the login inside stands before a link; null where a browser's login is read. */
-export function loginBefore(): Promise<InsideBefore | null> {
-  return invoke<InsideBefore | null>("login_before");
 }
 
 /** Forgets every login made inside the app. */
@@ -385,7 +354,7 @@ export interface DoneLecture {
   id: number;
   /** The lecture's title from the site. */
   title: string;
-  /** The transcript's id in History, to open it. */
+  /** The transcript's id in the list of lectures, to open it. */
   historyId: number;
   /** What did not work after the transcript was saved. */
   warnings: string[];

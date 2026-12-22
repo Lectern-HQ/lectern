@@ -94,7 +94,7 @@
 .field-small { height: 40px; padding: 0 14px; border-radius: var(--r-btn); }
 .field-search { height: 40px; padding: 0 2px 0 12px; border: 2px solid var(--text); border-radius: var(--r-btn); }
 .field-good { border: 2px solid var(--text); }
-.field-bad { border: 2px solid var(--bad); }
+.field-bad, .field-bad:focus-within { border: 2px solid var(--bad); }
 
 /* SettingGroup and SettingRow */
 .setting-group { margin-top: 32px; }

@@ -7,7 +7,8 @@ import { CHANNEL, calls, expectCall, expectNothingCutOff, fail, openApp, sendDon
 
 test("shows why a step failed and what to do, and retries the same job", async ({ page }) => {
   await openApp(page);
-  await page.getByLabel("Transcript language").selectOption("de");
+  await page.getByLabel("Lecture link").fill(LINK);
+  await page.getByLabel("Spoken language").selectOption("de");
   await startTranscribing(page);
   await sendState(page, "download", "failed");
   await fail(page, "start_job", { kind: "sessionExpired", browser: "Dia" });

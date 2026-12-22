@@ -59,7 +59,7 @@ export function formatDuration(seconds: number): string {
   return hours ? `${hours}h ${String(minutes % 60).padStart(2, "0")}min` : `${minutes} min`;
 }
 
-/** The months in full; dates other than a plan's write their first three letters. */
+/** The months in full; a short day writes their first three letters. */
 const MONTHS = [
   "January",
   "February",
@@ -75,12 +75,29 @@ const MONTHS = [
   "December",
 ];
 
+/** The year, month's name and day of `2026-10-13`. */
+function partsOf(day: string): { year: number; month: string; date: number } {
+  const [year, month, date] = day.split("-").map(Number);
+  return { year, month: MONTHS[month - 1] ?? "", date };
+}
+
 /** `2026-10-13` as `13 Oct 2026`, or as `13 October 2026` with `fullMonth`, as the design
  *  writes a plan's dates. */
 export function formatDay(day: string, fullMonth = false): string {
-  const [year, month, date] = day.split("-").map(Number);
-  const name = MONTHS[month - 1] ?? "";
-  return `${date} ${fullMonth ? name : name.slice(0, 3)} ${year}`;
+  const { year, month, date } = partsOf(day);
+  return `${date} ${fullMonth ? month : month.slice(0, 3)} ${year}`;
+}
+
+/** `2026-10-13` as `13 Oct`, where the year is plain from the rest of the list. */
+export function formatDayOfYear(day: string): string {
+  const { month, date } = partsOf(day);
+  return `${date} ${month.slice(0, 3)}`;
+}
+
+/** `2026-10-13` as `October 2026`. */
+export function formatMonth(day: string): string {
+  const { year, month } = partsOf(day);
+  return `${month} ${year}`;
 }
 
 /** What the line says while the transcription is still measuring its speed. */

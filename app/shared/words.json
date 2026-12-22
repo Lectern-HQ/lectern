@@ -7,9 +7,5 @@
   "goesOn": "{app} goes on where it stopped.",
   "keepsTranscripts": "Everything you have already transcribed stays here.",
   "nothingLeft": "Nothing was uploaded, and the files {app} made were deleted.",
-  "logInInside": "Log in inside {app}",
-  "logInInsideLine": "Log in to {host} inside {app}",
-  "signedInInside": "Signed in to {host} in {app}",
-  "signOut": "Sign out",
-  "insideBefore": "You'll log in to your lecture site inside {app}"
+  "logInInside": "Log in inside {app}"
 }

@@ -2,6 +2,8 @@
 
 Status: proposed, 2026-10-16.
 
+Update, 2026-12-22: the question is now a box to tick under the link ("My teacher allows downloading this recording"), not ticked at first and for that link only (#379). Nothing starts without it, so there is no "not allowed" or Cancel answer any more. The rest stands.
+
 ## Context
 
 At UNIGE the teacher decides for each recording whether it may be downloaded (#8). Lectern must respect that before it is sold. Where the setting can be seen (the page, the player or an API) is not known yet: finding it needs a logged-in look at recordings with downloads on and off (#38). Other universities' platforms may show it differently, or not at all.

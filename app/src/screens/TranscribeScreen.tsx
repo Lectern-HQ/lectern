@@ -1,166 +1,175 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 
-import type { LicenceView } from "../api/tauri";
 import { Button } from "../components/Button";
+import { Checkbox } from "../components/Checkbox";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { LinkField } from "../components/LinkField";
 import { LinkStatus } from "../components/LinkStatus";
 import { NeedsPlan } from "../components/NeedsPlan";
+import type { AppState } from "../hooks/useApp";
 import { useFocusOnAccess } from "../hooks/useFocusOnAccess";
 import { useLinkCheck, type LinkCheckState } from "../hooks/useLinkCheck";
+import { useLoginBrowser } from "../hooks/useLoginBrowser";
+import { useTranscribe, type Transcribe } from "../hooks/useTranscribe";
 import { DEFAULT_LANGUAGE, type LanguageCode } from "../job/languages";
-import { freeLine } from "../job/licence";
-import { LoginArea } from "./LinkLogin";
-import { NotAllowedNotice, TeacherQuestion } from "./TeacherQuestion";
+import { freeLine, needsVault } from "../job/licence";
+import { shownLink } from "../job/link";
+import { APP_NAME } from "../job/messages";
+import { mayGoOn, type Step } from "../job/nextStep";
+import { HomeNotices } from "./HomeNotices";
+import { LogInStep, PermissionStep } from "./LinkLogin";
 
-/** Props of {@link TranscribeScreen}. */
-interface Props {
-  /** Called with the link and language when the user presses Transcribe. */
-  onTranscribe: (link: string, language: LanguageCode) => void;
-  /** The language selected at first: the one chosen in Settings, else the app's default. */
-  defaultLanguage?: LanguageCode;
-  /** The chosen browser's name, for the login line. */
-  browser?: string;
-  /** Goes to Settings to change the browser. */
-  onChangeBrowser?: () => void;
-  /** Whether nothing was transcribed yet, so an example link is shown. */
-  firstVisit?: boolean;
-  /** Shown above the link, such as the update notice. */
-  notices?: ReactNode;
-  /** Shown under the controls, such as the Recent list. */
-  children?: ReactNode;
-  /** The licence as Rust has it: the free lectures line, and whether Transcribe may start a job. */
-  licence?: LicenceView;
-  /** Shows the Plans screen. */
-  onSeePlans?: () => void;
-  /** Goes to Settings' Licence tab, to enter a key. */
-  onEnterKey?: () => void;
-  /** Has Rust read the licence again, after the Keychain could not be read. */
-  onReloadLicence?: () => void;
-  /** Whether Rust is reading the licence again. */
-  reloadingLicence?: boolean;
+/** The home page without a job: the notices, then the link to transcribe or the step that
+ *  comes before its job. `children` (the lectures) gets whether the link field is empty. */
+export function TranscribeScreen({ app, children }: { app: AppState; children: (untouched: boolean) => ReactNode }) {
+  const { draft, jobs, licence, settings } = app;
+  const link = draft.link.trim();
+  const language = draft.language ?? settings.general?.language ?? DEFAULT_LANGUAGE;
+  const linkCheck = useLinkCheck(link);
+  const browser = useLoginBrowser();
+  const start = () => {
+    jobs.start(link, language);
+    draft.clear();
+  };
+  const transcribe = useTranscribe({
+    link,
+    allowed: draft.allowed,
+    licence: licence.licence,
+    linkCheck,
+    browser,
+    start,
+  });
+  const { step } = transcribe;
+  return (
+    <>
+      <HomeNotices app={app} browser={browser} onLoginChanged={linkCheck.checkAgain} />
+      {step ? (
+        <StepFirst key={step} app={app} step={step} linkCheck={linkCheck} transcribe={transcribe} />
+      ) : (
+        <LinkForm app={app} language={language} linkCheck={linkCheck} transcribe={transcribe} />
+      )}
+      {children(!link && !step)}
+    </>
+  );
 }
 
-/** The main screen: paste a lecture link, pick the language, transcribe. Before each
- *  download it asks whether the teacher allows it ({@link TeacherQuestion}); a link the
- *  user said may not be downloaded stays refused until it changes. Without a plan and with
- *  the free lectures used, Transcribe shows the way to a plan instead, as Rust would refuse. */
-export function TranscribeScreen(props: Props) {
-  const { onTranscribe, defaultLanguage = DEFAULT_LANGUAGE, licence } = props;
-  const [text, setText] = useState("");
-  const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string>();
-  const [needsPlanFor, setNeedsPlanFor] = useState<string>();
-  const link = text.trim();
-  const linkCheck = useLinkCheck(link || undefined);
-  const { check } = linkCheck;
-  const unusable = check?.kind === "unusable";
-  const blocked = !link || unusable || refused === link;
-  const needsPlan = licence && needsPlanFor === link && !licence.mayTranscribe ? licence : undefined;
-  const linkRef = useFocusOnAccess<HTMLInputElement>(licence?.keychainUnreadable);
+/** What the form and the steps before a job share. */
+interface PartProps {
+  /** The app's state. */
+  app: AppState;
+  /** The link's check. */
+  linkCheck: LinkCheckState;
+  /** The way from Transcribe to the job. */
+  transcribe: Transcribe;
+}
 
-  function submit(event: FormEvent) {
+/** The link, and once it is fine what the job needs: the teacher's word, the language, Transcribe. */
+function LinkForm({ app, language, linkCheck, transcribe }: PartProps & { language: LanguageCode }) {
+  const { draft, licence } = app;
+  const { check, signOut } = linkCheck;
+  const link = draft.link.trim();
+  const unreadable = needsVault(licence.licence);
+  const linkRef = useFocusOnAccess<HTMLInputElement>(unreadable);
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!blocked && licence?.mayTranscribe === false) setNeedsPlanFor(link);
-    else if (!blocked) setAsking(true);
-  }
-  // The teacher question's answer: start the job, or say downloads are off for this link.
-  const answer = (allowed: boolean) => {
-    setAsking(false);
-    setRefused(allowed ? undefined : link);
-    if (allowed) linkCheck.whenLoggedIn(() => onTranscribe(link, language));
+    transcribe.press();
   };
-
+  const type = (text: string) => {
+    transcribe.leave();
+    draft.setLink(text);
+  };
   return (
-    <form className="transcribe" onSubmit={submit}>
-      {props.notices}
-      {refused === link && link && <NotAllowedNotice onBack={() => setText("")} />}
-      <LinkField value={text} onChange={setText} inputRef={linkRef} />
-      {refused !== link && <LinkStatus link={link} check={check} example={props.firstVisit} />}
-      {needsPlan ? (
-        <PlanPanel {...props} licence={needsPlan} />
-      ) : (
-        <LoginRow link={unusable ? "" : link} linkCheck={linkCheck} {...props} />
+    <form className="home-top" onSubmit={submit}>
+      <h1 className="page-title">Paste a lecture link</h1>
+      <LinkField value={draft.link} onChange={type} check={check} inputRef={linkRef} />
+      <LinkStatus link={link} check={check} onSignOut={signOut} />
+      {link && mayGoOn(check) && (
+        <>
+          <div className="teacher">
+            <Checkbox
+              checked={draft.allowed}
+              onChange={draft.setAllowed}
+              label="My teacher allows downloading this recording"
+              note={`Teachers decide this for each recording. ${APP_NAME} cannot check it.`}
+              error={
+                transcribe.missed
+                  ? `${APP_NAME} can only start if your teacher allows it. Tick the box to confirm.`
+                  : undefined
+              }
+            />
+          </div>
+          <div className="go">
+            <span className="go-language">
+              <span aria-hidden="true">Spoken language</span>
+              <LanguagePicker label="Spoken language" value={language} onChange={draft.setLanguage} />
+            </span>
+            <Button tone="primary" large type="submit" disabled={unreadable}>
+              Transcribe
+            </Button>
+          </div>
+          <FreeLeft app={app} />
+        </>
       )}
-      {!needsPlan && <TranscribeRow language={language} onLanguage={setLanguage} blocked={blocked} {...props} />}
-      {asking && (
-        <TeacherQuestion
-          onAllowed={() => answer(true)}
-          onRefused={() => answer(false)}
-          onClose={() => setAsking(false)}
-        />
-      )}
-      {props.children}
     </form>
   );
 }
 
-/** The way to a plan, in place of the login line, after Transcribe was pressed without one. */
-function PlanPanel(props: Props & { licence: LicenceView }) {
-  const { licence, onSeePlans, onEnterKey, onReloadLicence, reloadingLicence } = props;
+/** How many free lectures are left, with the way to the plans once none is. */
+function FreeLeft({ app: { licence, views } }: { app: AppState }) {
+  const line = licence.licence && freeLine(licence.licence);
+  if (!line) return null;
   return (
-    <NeedsPlan
-      licence={licence}
-      onSeePlans={onSeePlans}
-      onEnterKey={onEnterKey}
-      onTryAgain={onReloadLicence}
-      busy={reloadingLicence}
-    />
+    <p className="go-free">
+      {line}
+      {licence.licence?.freeLeft === 0 && (
+        <button className="lnk" type="button" onClick={views.openPlans}>
+          See plans
+        </button>
+      )}
+    </p>
   );
 }
 
-/** Props of {@link TranscribeRow}: the screen's, with the language and whether Transcribe is off. */
-type TranscribeRowProps = Props & {
-  language: LanguageCode;
-  onLanguage: (code: LanguageCode) => void;
-  blocked: boolean;
-};
-
-/** The free lectures line, the language and Transcribe. */
-function TranscribeRow({ language, onLanguage, blocked, licence, onSeePlans }: TranscribeRowProps) {
-  const free = licence && freeLine(licence);
-  return (
-    <div className="hero-row">
-      <div className="grow">
-        {free && (
-          <span className="quiet-line">
-            {free}
-            {licence.freeLeft === 0 && (
-              <button className="lnk" type="button" onClick={() => onSeePlans?.()}>
-                See plans
-              </button>
-            )}
-          </span>
-        )}
-      </div>
-      <LanguagePicker value={language} onChange={onLanguage} />
-      <Button tone="primary" large type="submit" disabled={blocked}>
-        Transcribe
-      </Button>
-    </div>
+/** What comes before the job, in place of the form. The focus goes to its main button, as
+ *  Transcribe is gone; Paste another link leads back to the form. */
+function StepFirst({ app, step, linkCheck, transcribe }: PartProps & { step: Step }) {
+  const { draft, licence, views } = app;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.querySelector("button")?.focus(), []);
+  const link = shownLink(draft.link.trim());
+  const leave = (
+    <Button
+      tone="quiet"
+      onClick={() => {
+        transcribe.leave();
+        draft.setLink("");
+      }}
+    >
+      Paste another link
+    </Button>
   );
-}
-
-/** Props of {@link LoginRow}: the screen's, with the link and its check. */
-type RowProps = Props & {
-  link: string;
-  linkCheck: LinkCheckState;
-};
-
-/** The login line; Change opens Settings to choose the browser. */
-function LoginRow({ link, linkCheck, browser, onChangeBrowser }: RowProps) {
   return (
-    <div className="login-row">
-      <LoginArea
-        link={link}
-        status={linkCheck.check}
-        before={linkCheck.before}
-        onLogIn={() => void linkCheck.logIn()}
-        onSignOut={linkCheck.signOut}
-        browser={browser}
-        onChange={() => onChangeBrowser?.()}
-      />
+    <div className="home-top" ref={box}>
+      {step === "needsPlan" && licence.licence && (
+        <NeedsPlan
+          link={link}
+          licence={licence.licence}
+          onSeePlans={views.openPlans}
+          onEnterKey={views.openLicenceSettings}
+          other={leave}
+        />
+      )}
+      {step === "logIn" && (
+        <LogInStep link={link} transcribe={transcribe} leave={leave} onUseBrowser={views.openBrowserSettings} />
+      )}
+      {step === "permission" && (
+        <PermissionStep link={link} check={linkCheck.check} transcribe={transcribe} leave={leave} />
+      )}
+      {transcribe.problem && (
+        <p className="problem step-problem" role="alert">
+          {transcribe.problem}
+        </p>
+      )}
     </div>
   );
 }

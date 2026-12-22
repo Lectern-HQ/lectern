@@ -1,27 +1,37 @@
-/* The user's lectures: the latest on the home page, and all of them in History. */
+/* The user's lectures on the home page. */
 
-/* The latest lectures */
-.recent { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
-.recent-empty, .recent-title { margin: 0; }
-.recent-row { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 16px; padding: 0; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
-.recent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
-.recent-name { font-weight: 500; }
-.recent-row:hover .recent-name { text-decoration: underline; }
+.lectures { margin-top: 36px; }
+.lectures-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; margin-right: -8px; }
+.lectures h2 { margin: 0; font-size: var(--fs-body); font-weight: 700; outline: none; }
+.lectures-count { font-weight: 500; color: var(--text2); }
+.lectures-search { width: 250px; }
+.lectures-problem { margin: 10px 0 14px; }
+.lectures-rows { margin: 4px 0 0; padding: 0; list-style: none; }
+.lectures-month { margin: 20px 0 0; font-size: var(--fs-note); font-weight: 600; color: var(--text2); }
+.lectures-none { margin: 12px 0 0; color: var(--text2); }
+.lectures-none:empty { display: none; }
+.lectures-empty { outline: none; }
+.lectures-unreadable { margin: 10px 0 14px; color: var(--text2); text-wrap: pretty; }
 
-/* All lectures: title, language, date, length, actions */
-.history { display: flex; flex-direction: column; gap: 14px; }
-.history-head { align-items: center; }
-.history-search { width: 280px; }
-.history-grid { display: grid; grid-template-columns: minmax(0, 1fr) 72px 96px 74px 144px; gap: 12px; align-items: center; }
-.history-columns { padding-bottom: 6px; }
-.history-actions { display: flex; justify-content: flex-end; }
-.history-empty { display: flex; flex-direction: column; gap: 6px; padding: 36px 0; }
-.history-note { margin: 0; padding: 20px 0; }
-.history-loading { display: flex; flex-direction: column; gap: 4px; }
-.history-placeholder { min-height: 48px; border-top: 1px solid var(--line); }
-.row-title { overflow-wrap: anywhere; padding: 0; background: none; border: 0; color: var(--text); font-weight: 500; text-align: left; cursor: pointer; }
-.row-title:hover { text-decoration: underline; }
-.skel { display: block; height: 12px; border-radius: 3px; background: var(--sunken); }
-.skel-title { width: 70%; }
-.skel-short { width: 50px; }
-.skel-date { width: 70px; }
+/* A long list keeps its heading and search in sight. */
+.lectures-long { margin-top: 28px; }
+.lectures-long .lectures-head { position: sticky; top: 0; z-index: 2; min-height: 52px; margin: 0 -12px; padding: 0 4px 0 12px; background: var(--bg); }
+
+.lectures-long .lecture button { scroll-margin-top: 60px; }
+
+/* One lecture; its menu hangs under the whole line. */
+.lecture { position: relative; display: flex; align-items: center; gap: 16px; min-height: 52px; margin: 0 -12px; padding: 0 4px 0 12px; border-radius: var(--r-btn); }
+.lecture:hover, .lecture:has([aria-expanded="true"]) { background: var(--sunken); }
+.lecture .menu-anchor { position: static; }
+.lecture-title { flex: 1; min-width: 0; padding: 14px 0; border: 0; background: none; color: inherit; font-weight: 500; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.lecture-length, .lecture-day { color: var(--text2); font-size: var(--fs-note); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lecture-day { min-width: 48px; text-align: right; }
+
+/* While they load */
+.lecture-skeleton { display: flex; align-items: center; justify-content: space-between; min-height: 52px; }
+.lecture-skeleton > span { width: 120px; height: 12px; border-radius: 4px; background: var(--sunken); }
+.lecture-skeleton > :first-child { width: 210px; }
+.lecture-skeleton:nth-child(2) > :first-child { width: 160px; }
+.lecture-skeleton:nth-child(3) > :first-child { width: 270px; }
+.lecture-skeleton:nth-child(4) > :first-child { width: 190px; }
+.lectures > .wait { margin-top: 14px; }

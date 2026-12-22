@@ -16,42 +16,29 @@ pub struct BrowserOption {
     pub id: String,
     /// The name shown, for example `Google Chrome`.
     pub name: String,
-    /// Whether macOS asks for the browser's key in the Keychain at the first read.
-    pub keychain: bool,
     /// Whether macOS protects the browser's data, so Lectern needs Full Disk Access.
     pub full_disk_access: bool,
-    /// Whether Lectern never reads this browser's login ([`in_app_login::replaces`]).
-    pub inside: bool,
 }
 
-/// The installed browsers, in the catalog's order, and the best guess among them.
+/// The installed browsers Lectern can read, in the catalog's order, and the best guess among them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserList {
-    /// The installed browsers.
+    /// The browsers.
     pub browsers: Vec<BrowserOption>,
-    /// The id to show selected: the system's default browser if it is installed, else the
-    /// first one.
+    /// The id to choose while none is: the system's default browser if it is in the list, else
+    /// the first one. The window is not sent it.
+    #[serde(skip)]
     pub guess: Option<String>,
 }
 
-/// The installed browsers and the best guess.
-pub fn installed() -> BrowserList {
-    list(|_| true)
-}
-
-/// Those of the installed browsers Lectern can read, and the best guess among them.
+/// The installed browsers Lectern can read, and the best guess among them. The one place
+/// Lectern looks for the browsers on this computer.
 pub fn readable() -> BrowserList {
-    list(|browser| !in_app_login::replaces(browser))
-}
-
-/// The installed browsers `wanted`, and the best guess among them. The one place Lectern
-/// looks for the browsers on this computer.
-fn list(wanted: impl Fn(Browser) -> bool) -> BrowserList {
     #[cfg(test)]
     crate::testing::browser_touched();
     let browsers: Vec<BrowserOption> = Browser::all()
-        .filter(|b| wanted(*b))
+        .filter(|b| !in_app_login::replaces(*b))
         .filter_map(|b| option(b, &b.profiles()))
         .collect();
     let default = default_browser().and_then(|d| d.browser);
@@ -78,9 +65,7 @@ fn option(
     Some(BrowserOption {
         id: browser.id().to_owned(),
         name: browser.name().to_owned(),
-        keychain: asks_for_key(engine),
         full_disk_access: protected || matches!(engine, Engine::Safari),
-        inside: in_app_login::replaces(browser),
     })
 }
 
@@ -131,31 +116,22 @@ mod tests {
     }
 
     #[test]
-    fn a_protected_chrome_needs_full_disk_access_and_still_asks_for_its_key() {
+    fn a_protected_chrome_needs_full_disk_access() {
         let chrome = option(
             browser("chrome"),
             &Err(Error::PermissionNeeded("/x".into())),
         )
         .unwrap();
         assert!(chrome.full_disk_access);
-        assert_eq!(chrome.keychain, cfg!(target_os = "macos"));
     }
 
     #[test]
     fn safari_needs_full_disk_access_and_only_chromium_asks_for_a_key() {
         let safari = found("safari");
-        assert!(safari.full_disk_access && !safari.keychain);
+        assert!(safari.full_disk_access);
         let firefox = found("firefox");
-        assert!(!firefox.full_disk_access && !firefox.keychain);
+        assert!(!firefox.full_disk_access);
         assert_eq!(asks_for_key(Engine::Chromium), cfg!(target_os = "macos"));
-    }
-
-    #[test]
-    fn a_chromium_browser_is_logged_in_inside_on_windows_and_firefox_is_read() {
-        for id in ["chrome", "edge", "dia"] {
-            assert_eq!(found(id).inside, cfg!(windows), "{id}");
-        }
-        assert!(!found("firefox").inside);
     }
 
     #[test]
@@ -176,12 +152,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(list).unwrap(),
             serde_json::json!({
-                "browsers": [{"id": "safari", "name": "Safari", "keychain": false, "fullDiskAccess": true, "inside": false}],
-                "guess": "safari"
+                "browsers": [{"id": "safari", "name": "Safari", "fullDiskAccess": true}]
             })
         );
-        assert!(readable().browsers.iter().all(|b| !b.inside));
-        let listed = installed();
+        let listed = readable();
         assert_eq!(listed.guess.is_some(), !listed.browsers.is_empty());
     }
 }

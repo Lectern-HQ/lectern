@@ -3,12 +3,6 @@
 
 /** The drawing of each icon, from the design canvas. */
 const paths = {
-  lock: (
-    <>
-      <rect x="5" y="11" width="14" height="9" rx="2" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-    </>
-  ),
   settings: (
     <>
       <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
@@ -26,12 +20,6 @@ const paths = {
       <path d="M16 16l4 4" />
     </>
   ),
-  copy: (
-    <>
-      <rect x="8" y="8" width="12" height="12" rx="2" />
-      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-    </>
-  ),
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   warning: (
@@ -42,8 +30,6 @@ const paths = {
   ),
   open: <path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" />,
   download: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />,
-  trash: <path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" />,
-  next: <path d="M9 6l6 6-6 6" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

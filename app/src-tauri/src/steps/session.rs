@@ -143,15 +143,10 @@ pub struct LoginStatus {
     pub host: String,
     /// Which case it is, for the line under the link.
     pub login: LoginCase,
-    /// The browser whose login a job would read, if one may have a login for the site.
-    pub browser: Option<String>,
-    /// The chosen browser, if it could not be checked, apart from the reason below.
-    pub unreadable: Vec<String>,
-    /// The chosen browser, if Lectern can check it only with Full Disk Access.
-    pub needs_access: Vec<String>,
-    /// How the login made inside Lectern stands, where a job uses that one; sent only there.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub inside: Option<Inside>,
+    /// Whether a job tries a profile of the chosen browser before the login made inside
+    /// Lectern; the window is not sent it.
+    #[serde(skip)]
+    pub browser_first: bool,
 }
 
 impl LoginStatus {
@@ -160,10 +155,7 @@ impl LoginStatus {
         LoginStatus {
             host,
             login: LoginCase::WillLogIn,
-            browser: None,
-            unreadable: Vec::new(),
-            needs_access: Vec::new(),
-            inside: Some(Inside::Offer),
+            browser_first: false,
         }
     }
 
@@ -171,7 +163,6 @@ impl LoginStatus {
     pub fn signed_in(self) -> Self {
         LoginStatus {
             login: LoginCase::SignedIn,
-            inside: Some(Inside::SignedIn),
             ..self
         }
     }
@@ -212,16 +203,6 @@ pub enum LoginCase {
         /// Whether macOS lets Lectern read it only with Full Disk Access.
         needs_access: bool,
     },
-}
-
-/// How the login made inside Lectern stands for a link's site, where a job uses it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Inside {
-    /// Lectern has no login for the site yet: the window offers to log in inside.
-    Offer,
-    /// Lectern has a login for the site, which the job uses.
-    SignedIn,
 }
 
 /// Where a login was read from.
@@ -408,11 +389,8 @@ pub fn check_link(
     let login = find_login(link, browser)?;
     Ok(LinkCheck::Usable(LoginStatus {
         login: login_case(&login, browser, asks_for_key),
-        browser: login.candidates.first().map(|c| browser_name(&c.profile)),
-        host,
-        unreadable: login.unreadable,
-        needs_access: login.needs_access,
-        inside: None,
+        browser_first: !login.candidates.is_empty(),
+        host: login.host,
     }))
 }
 
@@ -744,8 +722,8 @@ mod tests {
             panic!("the link should be usable");
         };
         assert_eq!(status.host, "no-such-site.invalid");
-        assert_eq!(status.browser, None);
-        assert_eq!(status.inside, None, "the browser is read");
+        assert!(!status.browser_first, "no profile of it to try");
+        assert_ne!(status.login, LoginCase::WillLogIn, "the browser is read");
     }
 
     #[test]
@@ -756,7 +734,6 @@ mod tests {
             panic!("the link should be usable");
         };
         assert_eq!(status.login, LoginCase::WillLogIn);
-        assert_eq!(status.inside, Some(Inside::Offer));
         assert_eq!(crate::testing::browsers_touched(), before);
         checked("https://no-such-site.invalid/x");
         assert!(
@@ -870,17 +847,13 @@ mod tests {
             login: LoginCase::BrowserNotFound {
                 browser: "Dia".into(),
             },
-            browser: Some("Dia".into()),
-            unreadable: Vec::new(),
-            needs_access: Vec::new(),
-            inside: None,
+            browser_first: true,
         };
         assert_eq!(
             serde_json::to_value(LinkCheck::Usable(status.clone())).unwrap(),
-            serde_json::json!({"kind": "usable", "host": "a.ch", "login": {"kind": "browserNotFound", "browser": "Dia"}, "browser": "Dia", "unreadable": [], "needsAccess": []})
+            serde_json::json!({"kind": "usable", "host": "a.ch", "login": {"kind": "browserNotFound", "browser": "Dia"}})
         );
         let signed_in = serde_json::to_value(LinkCheck::Usable(status.signed_in())).unwrap();
-        assert_eq!(signed_in["inside"], "signedIn");
         assert_eq!(signed_in["login"], serde_json::json!({"kind": "signedIn"}));
     }
 

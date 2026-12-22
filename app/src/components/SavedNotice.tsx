@@ -11,7 +11,7 @@ export function SavedNotice({ transcript }: { transcript: Transcript }) {
     <Notice title={transcript.title}>
       Saved as {transcript.fileName} and as subtitles ({SUBTITLE_EXTENSIONS}) in {transcript.folder}.
       {transcript.media && ` The recording is kept as ${transcript.media}.`}
-      {transcript.historyError && ` History may not find it after you change the output folder: ${transcript.historyError}.`}
+      {transcript.historyError && ` Your lectures may not list it after you change the output folder: ${transcript.historyError}.`}
       {transcript.warnings.map((warning) => ` ${warning.replace(TRAILING_STOP, "")}.`).join("")}
     </Notice>
   );

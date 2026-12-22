@@ -3,7 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { GENERAL } from "../tests/answers";
+import { GENERAL, LINK } from "../tests/answers";
 import { expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app";
 import { openSettings } from "./settings";
 
@@ -16,12 +16,14 @@ test("saves the default language, which the Transcribe screen then starts with",
   await expectCall(page, "choose_language", { code: "fr" });
   await expect(picker).toHaveValue("fr");
   await goBack(page);
-  await expect(page.getByLabel("Transcript language")).toHaveValue("fr");
+  await page.getByLabel("Lecture link").fill(LINK);
+  await expect(page.getByLabel("Spoken language")).toHaveValue("fr");
 });
 
 test("starts the Transcribe screen with the language saved before", async ({ page }) => {
   await openApp(page, { general_settings: { ...GENERAL, language: "de" } });
-  await expect(page.getByLabel("Transcript language")).toHaveValue("de");
+  await page.getByLabel("Lecture link").fill(LINK);
+  await expect(page.getByLabel("Spoken language")).toHaveValue("de");
 });
 
 test("changes the output folder through the dialog Rust opens, and says when it refused one", async ({ page }) => {

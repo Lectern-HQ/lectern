@@ -29,7 +29,7 @@ export function problemAdvice(problem: UpdateProblem): string {
     case "offline":
       return "Check your internet connection, then try again.";
     case "cannotVerify":
-      return `This copy of ${APP_NAME} cannot update itself. To update, ${download}.`;
+      return `This copy of ${APP_NAME} cannot update itself.`;
     case "cannotReplace":
       return onWindows()
         ? `${APP_NAME} could not start the update's installer. Try again, or ${download}.`
