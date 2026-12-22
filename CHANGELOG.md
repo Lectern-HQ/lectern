@@ -4,6 +4,8 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-22
+
 ### Added
 - Lectern now runs on Intel Macs too, more slowly: transcribing a lecture takes much longer there than on Apple Silicon. One app, for both kinds of Mac, with macOS 13 or later.
 - On Windows, Chrome, Edge and the other Chromium browsers keep their cookies locked to themselves, so Lectern does not read them: you log in to the lecture site once in a window inside Lectern, and the job uses that login. On a Mac the same window is the fallback when the browser cannot be read.
@@ -148,7 +150,8 @@ The first beta for macOS (Apple Silicon, macOS 13 or later).
 - The window has no permissions of its own: the app's core runs every tool, reads every file and opens every dialog.
 - The bundled tools are pinned and checked: yt-dlp's signature, the built ffmpeg (LGPL) and whisper.cpp; every binary is signed with the hardened runtime.
 
-[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/Lectern-HQ/lectern/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/Lectern-HQ/lectern/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Lectern-HQ/lectern/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Lectern-HQ/lectern/compare/v0.2.0...v0.3.0
