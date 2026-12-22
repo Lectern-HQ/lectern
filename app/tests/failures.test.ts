@@ -47,16 +47,20 @@ describe("failure messages", () => {
       needsAccess: ["Google Chrome", "Firefox"],
     });
     expect(message).toEqual({
-      title: "You are not logged in",
+      title: "Log in to your lecture site",
       body:
-        "No browser is logged in to mediaserver.unige.ch. Log in to mediaserver.unige.ch in Arc, then try again, " +
-        "or log in to the site inside Lectern. " +
+        "Lectern found no login for mediaserver.unige.ch in Arc. Log in here, or log in to the site in Arc, then try again. " +
         "Lectern could check Google Chrome, Firefox only with Full Disk Access, which lets an app read all " +
-        "your files, Mail and Messages included, so logging in with another browser is the better choice. " +
+        "your files, Mail and Messages included. " +
         "Lectern could not check Brave.",
       retry: true,
       error: false,
       step: "Not logged in to the site",
+      buttons: [
+        { action: "logIn", label: "Log in here" },
+        { action: "tryAgain", label: "Try again" },
+        { action: "useAnotherBrowser", label: "Use another browser" },
+      ],
       actions: ["logInInside", "chooseBrowser"],
     });
   });
@@ -70,35 +74,45 @@ describe("failure messages", () => {
       needsAccess: [],
     });
     expect(body).toBe(
-      "No browser is logged in to a.ch. Log in to a.ch in your browser, then try again, or log in to the site inside Lectern.",
+      "Lectern found no login for a.ch in your browser. Log in here, or log in to the site in your browser, then try again.",
     );
   });
 
   it("name the browser, in the title too, when its login cannot be read", () => {
     expect(failureMessage({ kind: "browserOpen", browser: "Microsoft Edge" })).toEqual({
       title: "Close Microsoft Edge first",
-      body: "Microsoft Edge is open and keeps its login locked. Close every Microsoft Edge window, then try again, or log in to the site inside Lectern.",
+      body: "Microsoft Edge is open and keeps its login locked. Close every Microsoft Edge window, then try again. Or log in here, inside Lectern.",
       retry: true,
       error: false,
       step: "Browser is open",
+      buttons: [
+        { action: "logIn", label: "Log in here" },
+        { action: "tryAgain", label: "Microsoft Edge is closed, try again" },
+      ],
       actions: ["logInInside"],
     });
     const access = failureMessage({ kind: "needsAccess", browser: "Google Chrome" });
     expect(access.title).toBe("Lectern cannot read Google Chrome");
     expect(access.body).toMatch(/^Your Mac protects the login in Google Chrome\. The simplest way is to log in/);
     expect(access.body).toContain("all your files, Mail and Messages included");
-    expect(access.retry).toBe(true);
+    expect(access.retry).toBe(false);
+    expect(access.buttons.map(({ action }) => action)).toEqual(["logIn", "openSystemSettings", "useAnotherBrowser"]);
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).title).toBe(
       "Google Chrome keeps its login to itself",
     );
     expect(failureMessage({ kind: "appBound", browser: "Google Chrome" }).actions).toEqual(["logInInside", "chooseBrowser"]);
     expect(failureMessage({ kind: "keychainDenied", browser: "Dia" }).body).toContain("Try again and choose Allow");
     const inside = failureMessage({ kind: "notLoggedInInside", browser: "Dia" });
-    expect(inside.title).toBe("Log in to the site inside Lectern");
-    expect(inside.body).toMatch(/^Lectern cannot use the login of Dia\. Log in to the site once/);
+    expect(inside.title).toBe("Log in to your lecture site");
+    expect(inside.body).toMatch(/^Lectern could not read the login in Dia\. Lectern opens the site in a window of its own/);
     expect(inside.actions).toEqual(["logInInside"]);
-    expect(failureMessage({ kind: "notLoggedInInside", browser: null }).body).toMatch(/^Log in to the site once/);
-    expect(failureMessage({ kind: "insideLoginExpired" }).actions).toEqual(["logInInside"]);
+    expect(failureMessage({ kind: "notLoggedInInside", browser: null }).body).toBe(
+      "Lectern opens the site in a window of its own. You log in once, and Lectern keeps the login on this computer until you sign out.",
+    );
+    const expired = failureMessage({ kind: "insideLoginExpired" });
+    expect(expired.title).toBe("Your login has expired");
+    expect(expired.body).toBe("Log in to the site again, and Lectern goes on by itself.");
+    expect(expired.actions).toEqual(["logInInside"]);
   });
 
   it("offer to log in inside the app for every login that cannot be read, and never a cookies.txt", () => {
@@ -109,11 +123,13 @@ describe("failure messages", () => {
       { kind: "appBound", browser: "Google Chrome" },
       { kind: "keychainDenied", browser: "Dia" },
       { kind: "notLoggedInInside", browser: null },
+      { kind: "sessionExpired", browser: "Dia" },
+      { kind: "insideLoginExpired" },
     ];
     for (const failure of browserFailures) {
       const message = failureMessage(failure);
       expect(message.actions, failure.kind).toContain("logInInside");
-      expect(message.body, failure.kind).toMatch(/inside Lectern/);
+      expect(message.buttons[0].action, failure.kind).toBe("logIn");
       expect(`${message.title} ${message.body}`, failure.kind).not.toMatch(/cookies\.txt/);
     }
   });
@@ -133,10 +149,10 @@ describe("failure messages", () => {
     expect(withFailureReason(login, { kind: "other", detail: "" })[0].detail).toBe("Dia, a.ch");
   });
 
-  it("say to open a lecture in the browser whose login expired", () => {
+  it("say to log in again here, or in the browser whose login expired", () => {
     const message = failureMessage({ kind: "sessionExpired", browser: "Dia" });
     expect(message.body).toMatch(
-      /^Open any lecture in Dia, then try again\. After you log in, Dia can take up to half a minute/,
+      /^Log in to the site again here, and Lectern goes on by itself\. Or log in to it in Dia, then try again: Dia can take up to half a minute/,
     );
     expect(message.retry).toBe(true);
   });
@@ -159,10 +175,11 @@ describe("failure messages", () => {
   it("say plainly that a processor too old for the speech model cannot be helped by Retry", () => {
     expect(failureMessage({ kind: "processorTooOld" })).toEqual({
       title: "This computer cannot transcribe",
-      body: "This computer's processor is too old to run Lectern's speech model.",
+      body: "Its processor is too old to run the speech model. You can still read the transcripts you have.",
       retry: false,
       error: true,
       step: "Processor too old",
+      buttons: [{ action: "backToLectures", label: "Back to your lectures" }],
       actions: [],
     });
   });
@@ -185,7 +202,7 @@ describe("failure messages", () => {
     const message = failureMessage({ kind: "noPlan" });
     expect(message.title).toBe("No plan covers this lecture");
     expect(message.body).toBe(
-      "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here, and you can open it any time.",
+      "To transcribe this lecture, pick a plan. Everything you have already transcribed stays here.",
     );
     expect(message.retry).toBe(false);
   });
@@ -193,6 +210,30 @@ describe("failure messages", () => {
   it("say the same for a recording the site no longer has as for any other failure", () => {
     const detail = "yt-dlp stopped: ERROR: HTTP Error 404: Not Found";
     expect(failureMessage({ kind: "notFound", detail })).toEqual(failureMessage({ kind: "other", detail }));
+  });
+
+  it("offer only actions the window knows, each with its words", () => {
+    const known = [
+      ...["logIn", "useBrowserLogin", "useAnotherBrowser", "openSystemSettings", "pasteLink"],
+      ...["tryAgain", "downloadApp", "downloadModel", "backToLectures"],
+    ];
+    for (const { kind, buttons } of shared) {
+      for (const { action, label } of buttons) {
+        expect(known, `${kind}: ${action}`).toContain(action);
+        expect(label, kind).not.toBe("");
+      }
+    }
+    // The plan panel has its own buttons; every other failure leads somewhere.
+    expect(shared.filter(({ buttons }) => buttons.length === 0).map(({ kind }) => kind)).toEqual(["noPlan"]);
+  });
+
+  it("say the files were deleted only when Rust says so", () => {
+    for (const kind of ["other", "notFound"] as const) {
+      expect(failureMessage({ kind, detail: "the site did not answer", filesDeleted: true }).body).toBe(
+        "The site did not answer. Nothing was uploaded, and the files Lectern made were deleted.",
+      );
+      expect(failureMessage({ kind, detail: "the site did not answer", filesDeleted: false }).body).toBe("The site did not answer.");
+    }
   });
 
   it("show other details as given, without filling braces in them", () => {

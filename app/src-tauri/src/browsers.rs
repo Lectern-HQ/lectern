@@ -1,5 +1,6 @@
-//! The browsers the user can choose on the first run: those installed, what reading each
-//! one's login needs, and the best guess to show already selected. Nothing is decrypted
+//! The browsers the user can choose to have Lectern read instead of logging in inside it:
+//! those installed, what reading each one's login needs, and the best guess to show already
+//! selected. Nothing is decrypted
 //! and no permission dialog appears.
 
 use lectern_cookie_reader::{Browser, Engine, Error, Profile, default_browser};
@@ -19,8 +20,7 @@ pub struct BrowserOption {
     pub keychain: bool,
     /// Whether macOS protects the browser's data, so Lectern needs Full Disk Access.
     pub full_disk_access: bool,
-    /// Whether the user logs in inside Lectern instead of Lectern reading this browser's
-    /// login ([`in_app_login::replaces`]).
+    /// Whether Lectern never reads this browser's login ([`in_app_login::replaces`]).
     pub inside: bool,
 }
 
@@ -37,7 +37,21 @@ pub struct BrowserList {
 
 /// The installed browsers and the best guess.
 pub fn installed() -> BrowserList {
+    list(|_| true)
+}
+
+/// Those of the installed browsers Lectern can read, and the best guess among them.
+pub fn readable() -> BrowserList {
+    list(|browser| !in_app_login::replaces(browser))
+}
+
+/// The installed browsers `wanted`, and the best guess among them. The one place Lectern
+/// looks for the browsers on this computer.
+fn list(wanted: impl Fn(Browser) -> bool) -> BrowserList {
+    #[cfg(test)]
+    crate::testing::browser_touched();
     let browsers: Vec<BrowserOption> = Browser::all()
+        .filter(|b| wanted(*b))
         .filter_map(|b| option(b, &b.profiles()))
         .collect();
     let default = default_browser().and_then(|d| d.browser);
@@ -66,13 +80,13 @@ fn option(
         name: browser.name().to_owned(),
         keychain: asks_for_key(engine),
         full_disk_access: protected || matches!(engine, Engine::Safari),
-        inside: in_app_login::replaces(Some(browser)),
+        inside: in_app_login::replaces(browser),
     })
 }
 
 /// Whether reading a login of this engine asks for a key in the Keychain: Chromium on
 /// macOS only. On Windows the key is unprotected for the user without a dialog.
-fn asks_for_key(engine: Engine) -> bool {
+pub fn asks_for_key(engine: Engine) -> bool {
     matches!(engine, Engine::Chromium) && cfg!(target_os = "macos")
 }
 
@@ -166,6 +180,7 @@ mod tests {
                 "guess": "safari"
             })
         );
+        assert!(readable().browsers.iter().all(|b| !b.inside));
         let listed = installed();
         assert_eq!(listed.guess.is_some(), !listed.browsers.is_empty());
     }

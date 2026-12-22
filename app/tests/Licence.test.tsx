@@ -15,7 +15,7 @@ vi.mock("@tauri-apps/api/core", async () => {
 /** The design's words under a needs-a-plan title, with `choice` (`pick`, or `renew or buy`). */
 const KEEPS_TRANSCRIPTS = (choice: string) =>
   new RegExp(
-    `To transcribe this lecture, ${choice} a plan\\. Everything you have already transcribed stays here, and you can open it any time\\.`,
+    `To transcribe this lecture, ${choice} a plan\\. Everything you have already transcribed stays here\\.`,
   );
 
 /** What the fake Rust side says about the licence; each test starts with 2 free lectures left. */

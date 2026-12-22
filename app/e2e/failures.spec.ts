@@ -12,7 +12,7 @@ test("shows why a step failed and what to do, and retries the same job", async (
   await sendState(page, "download", "failed");
   await fail(page, "start_job", { kind: "sessionExpired", browser: "Dia" });
   await expect(page.getByText("Your login has expired")).toBeVisible();
-  await expect(page.getByText(/^Open any lecture in Dia, then try again\./)).toBeVisible();
+  await expect(page.getByText(/^Log in to the site again here, and Lectern goes on by itself\./)).toBeVisible();
   await expect(page.getByText("Failed", { exact: true })).toBeVisible();
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Retry" }).click();
@@ -26,7 +26,7 @@ test("on a Mac, logs in inside Lectern when the Keychain was refused, then runs 
   await startTranscribing(page);
   await sendState(page, "login", "failed");
   await fail(page, "start_job", { kind: "keychainDenied", browser: "Dia" });
-  await expect(page.getByText(/choose Allow in the dialog, or log in to the site inside Lectern\./)).toBeVisible();
+  await expect(page.getByText(/Try again and choose Allow, or log in here\./)).toBeVisible();
   await expect(page.getByText(/cookies\.txt/)).toHaveCount(0);
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Log in inside Lectern" }).click();
@@ -60,7 +60,7 @@ test("says a processor too old for the speech model plainly, with no Retry", asy
   await startTranscribing(page);
   await fail(page, "start_job", { kind: "processorTooOld" });
   await expect(page.getByText("This computer cannot transcribe")).toBeVisible();
-  await expect(page.getByText("This computer's processor is too old to run Lectern's speech model.")).toBeVisible();
+  await expect(page.getByText("Its processor is too old to run the speech model. You can still read the transcripts you have.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Back to start" }).click();

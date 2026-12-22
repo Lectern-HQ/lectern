@@ -1,12 +1,12 @@
 /**
  * Why a job stopped (`JobFailure` in `app/src-tauri/src/job/failure.rs`), and what the window
- * says about it. The words and whether Retry is offered come from `app/shared/failures.json`,
+ * says about it. The words and the buttons come from `app/shared/failures.json`,
  * the list the Rust side's kinds are tested against.
  */
 
 import shared from "../../shared/failures.json";
 import type { UpdateProblem } from "../api/tauri";
-import { fieldsOf, fill, PHRASES, sentence } from "./messages";
+import { PHRASES, fieldsOf, fill, phrase, sentence } from "./messages";
 import type { Step } from "./model";
 import { formatBytes } from "./units";
 
@@ -16,11 +16,11 @@ export type JobFailure =
       kind: "notLoggedIn";
       /** The lecture's site. */
       host: string;
-      /** The browser to log in with, or null when none could be suggested. */
+      /** The browser the user chose, whose login the app reads. */
       browser: string | null;
-      /** Browsers that could not be checked, apart from those below. */
+      /** That browser, if it could not be checked, apart from the reason below. */
       unreadable: string[];
-      /** Browsers Lectern can check only with Full Disk Access. */
+      /** That browser, if the app can check it only with Full Disk Access. */
       needsAccess: string[];
     }
   | {
@@ -30,7 +30,7 @@ export type JobFailure =
     }
   | {
       kind: "notLoggedInInside";
-      /** The browser the login inside the app replaces, or null when no browser's could be used. */
+      /** The browser that was to be read but could not be, or null when no browser is read. */
       browser: string | null;
     }
   | {
@@ -87,6 +87,9 @@ export type JobFailure =
       kind: "notFound" | "other";
       /** What happened, in words from the step that failed. */
       detail: string;
+      /** Whether a job had started and the files it made are known to be deleted; the window's
+       *  own errors have none. */
+      filesDeleted?: boolean;
     };
 
 /** One entry of `app/shared/failures.json`. */
@@ -100,20 +103,47 @@ interface FailureText {
    * when a field in it is empty.
    */
   readonly body: string;
+  /** The shared phrase said after the body only when the job's files are known to be deleted. */
+  readonly after?: string;
   /** The failed step's short reason, for example "Login expired". */
   readonly step?: string;
-  /** The ways out the banner offers next to Retry, in order, if any. */
-  readonly actions?: readonly string[];
+  /** What the user can do, in order, the main one first. */
+  readonly buttons: readonly { readonly action: string; readonly label: string }[];
   /** Words used for a field the failure leaves empty, for example "your browser". */
   readonly defaults?: Readonly<Record<string, string>>;
-  /** Whether trying again may help, so the screen offers Retry. */
-  readonly retry: boolean;
   /** Whether the user cannot fix it inside the app, so it is shown as an error; else a warning. */
   readonly error?: boolean;
 }
 
+/** What a failure's button does. `logIn` opens the site inside the app and then goes on;
+ *  `useBrowserLogin` turns that setting on, and `useAnotherBrowser` goes to its list of browsers. */
+export type FailureButtonAction =
+  | "logIn"
+  | "useBrowserLogin"
+  | "useAnotherBrowser"
+  | "openSystemSettings"
+  | "pasteLink"
+  | "tryAgain"
+  | "downloadApp"
+  | "downloadModel"
+  | "backToLectures";
+
+/** One button of a failure. */
+export interface FailureButton {
+  /** What it does. */
+  action: FailureButtonAction;
+  /** Its words. The window adds the size to `downloadModel`'s. */
+  label: string;
+}
+
 /** A way out of a failure besides Retry: another browser, or logging in inside the app. */
 export type FailureAction = "chooseBrowser" | "logInInside";
+
+/** The buttons {@link FailureMessage.actions} names, for the banner that still draws those. */
+const BANNER_ACTIONS: Partial<Record<FailureButtonAction, FailureAction>> = {
+  logIn: "logInInside",
+  useAnotherBrowser: "chooseBrowser",
+};
 
 /** What the window shows for a failure. */
 export interface FailureMessage {
@@ -127,6 +157,8 @@ export interface FailureMessage {
   error: boolean;
   /** The failed step's short reason, if the list has one. */
   step?: string;
+  /** What the user can do, in order, the main one first. */
+  buttons: readonly FailureButton[];
   /** The ways out offered next to Retry, in order; none for most failures. */
   actions: readonly FailureAction[];
 }
@@ -146,20 +178,23 @@ export function toFailure(error: unknown): JobFailure {
   return { kind: "other", detail };
 }
 
-/** The title, sentences and Retry choice for `failure`. */
+/** The title, sentences and buttons for `failure`. */
 export function failureMessage(failure: JobFailure): FailureMessage {
   const text = byKind(failure.kind) ?? byKind("other")!;
   const value = (field: string) => fieldText(failure, field) || text.defaults?.[field] || PHRASES[field] || "";
   const body = text.body.replace(OPTIONAL, (_, part: string) =>
     fieldsOf(part).every((field) => value(field)) ? part : "",
   );
+  const buttons = text.buttons.map(({ action, label }) => ({ action: action as FailureButtonAction, label: fill(label, value) }));
+  const after = "filesDeleted" in failure && failure.filesDeleted && text.after ? ` ${phrase(text.after)}` : "";
   return {
     title: fill(text.title, value),
-    body: sentence(fill(body, value)),
-    retry: text.retry,
+    body: sentence(fill(body, value)) + after,
+    buttons,
+    retry: buttons.some(({ action }) => action === "tryAgain"),
     error: text.error ?? false,
     step: text.step,
-    actions: (text.actions ?? []) as readonly FailureAction[],
+    actions: buttons.flatMap(({ action }) => BANNER_ACTIONS[action] ?? []),
   };
 }
 

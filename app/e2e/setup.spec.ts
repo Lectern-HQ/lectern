@@ -82,7 +82,7 @@ test("says why the download failed, where it stopped, and offers Retry", async (
 test("says how much space the download needs and how much there is", async ({ page }) => {
   await startDownload(page);
   await fail(page, "install_models", { kind: "notEnoughSpace", neededBytes: 1_881_000_000, freeBytes: 900_000_000 });
-  await expect(page.getByRole("alert")).toContainText("Lectern needs 1.9 GB free and found 900 MB. Free some space, then retry.");
+  await expect(page.getByRole("alert")).toContainText("Lectern needs 1.9 GB free and found 900 MB. Free some space, then try again.");
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 });
 
@@ -102,7 +102,7 @@ test("shows the download again when a job finds the model missing", async ({ pag
   await page.getByLabel("Lecture link").fill(LINK);
   await page.getByRole("main").getByRole("button", { name: "Transcribe" }).click();
   await page.getByRole("button", { name: "It is allowed" }).click();
-  await expect(page.getByRole("alert")).toContainText("Go back to the start to download it.");
+  await expect(page.getByRole("alert")).toContainText("Download it again to keep transcribing.");
   await answer(page, "model_status", MODELS_MISSING);
   await page.getByRole("button", { name: "Back to start" }).click();
   await expect(page.getByRole("heading", { name: "The speech model is missing" })).toBeVisible();
