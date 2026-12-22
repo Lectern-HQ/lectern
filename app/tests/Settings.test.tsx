@@ -173,7 +173,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByText(/^Could not sign out: .*window is closed/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
-    expect(screen.getByText(/the login you make inside Lectern, only for the lecture's site/)).toBeTruthy();
+    expect(screen.getByText(/the login you make inside Lectern, for the lecture's site only/)).toBeTruthy();
   });
 
   it("on Windows, says a Chromium browser's login is made inside Lectern, never read from it", async () => {
@@ -195,7 +195,7 @@ describe("Settings", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Privacy" }));
     const panel = screen.getByRole("tabpanel", { name: "Privacy" });
     expect(within(panel).queryByText(/from Google Chrome/)).toBeNull();
-    expect(within(panel).getByText(/the login you make inside Lectern, only for the lecture's site/)).toBeTruthy();
+    expect(within(panel).getByText(/the login you make inside Lectern, for the lecture's site only/)).toBeTruthy();
   });
 
   it("has no output folder line when Rust could not give the settings", async () => {
@@ -205,15 +205,40 @@ describe("Settings", () => {
     expect((screen.getByLabelText("Default transcript language") as HTMLSelectElement).value).toBe("en");
   });
 
-  it("explains on the Privacy tab what is read and never sent", async () => {
+  it("says on the Privacy tab all that is read, kept and sent", async () => {
     await openSettings("Privacy");
-    const panel = screen.getByRole("tabpanel", { name: "Privacy" });
-    expect(within(panel).getByText(/the login for that site only, from Safari/)).toBeTruthy();
-    expect(within(panel).getByText("The recording, the audio or the transcript.")).toBeTruthy();
-    expect(within(panel).getByText(/cannot read your browser.s login, the login you make inside Lectern/)).toBeTruthy();
-    expect(within(panel).queryByText(/cookies\.txt/)).toBeNull();
-    expect(within(panel).getByText("Your licence key, checked on this computer.")).toBeTruthy();
-    expect(within(panel).getByText(/apart from your key's licence id: sent with this computer's random id once/)).toBeTruthy();
+    const linesUnder = (title: string) => {
+      const card = screen.getByRole("heading", { name: title }).closest("section") as HTMLElement;
+      return within(card).getAllByRole("listitem").map((line) => line.textContent);
+    };
+    expect(linesUnder("What Lectern reads and keeps")).toEqual([
+      "The link you paste.",
+      "Which browsers have a login for the lecture's site, not the login itself.",
+      "When you transcribe, the login for that site only, from Safari, into a private file deleted right after the download.",
+      "When Lectern does not or cannot read your browser's login, the login you make inside Lectern, for the lecture's site only.",
+      "A login you make inside Lectern is kept on this computer until you sign out. So is the login page's own login.",
+      "Sign out clears every login made inside Lectern.",
+      "The name of the last lecture site.",
+      "The folders your transcripts were saved in, to list them in History.",
+      "Your licence key, which holds your email, saved on this computer.",
+      "How many free lectures you used, the latest date it saw and a random id for this computer, kept in your Keychain.",
+      "The licence id and dates of your newest key, kept there too, even after you remove the key.",
+    ]);
+    expect(linesUnder("What Lectern sends")).toEqual([
+      "Never your passwords.",
+      "Never the recording, the audio or the transcript.",
+      "Your logins go only to the sites they belong to.",
+      "The speech model is downloaded once from huggingface.co. Nothing about your lectures is sent.",
+      "When it opens, Lectern looks for an update at lecternstudy.com. Nothing about you is sent.",
+      "Activating a key sends its licence id and this computer's random id.",
+      "If this computer is not counted yet, Lectern sends the same two ids when it opens.",
+      "Removing or replacing a key sends its licence id and this computer's random id.",
+      "Renewing your plan sends the licence id alone.",
+      "Opening the Licence tab with a key saved sends the key, which holds your email, to list your computers.",
+      "Removing another computer there sends the key and that computer's random id.",
+      "The licence service keeps the licence id, the random ids and the dates, to count your computers.",
+      "The licence service does not keep the key or your email.",
+    ]);
     fireEvent.click(screen.getByRole("tab", { name: "General" }));
     expect(screen.getByRole("tab", { name: "General" }).getAttribute("aria-selected")).toBe("true");
   });
