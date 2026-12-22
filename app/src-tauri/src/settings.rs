@@ -15,6 +15,9 @@ use crate::system::{new_file, own_dir};
 /// The settings file, in the app's data folder.
 #[cfg(not(test))]
 const FILE: &str = "settings.json";
+/// The key of whether the user went past the welcome, saved when the speech model's first
+/// download starts.
+const WELCOMED: &str = "welcomed";
 /// The key of the browser the user chose, saved as its catalog id.
 const BROWSER: &str = "browser";
 /// The key of whether Lectern reads the chosen browser's login instead of the one made inside
@@ -53,6 +56,19 @@ const SHARED: &str =
 /// The mode bit that lets every account write in a folder.
 #[cfg(unix)]
 const EVERYONE_WRITES: u32 = 0o002;
+
+/// Whether Lectern was used before, so the welcome does not show again. Earlier versions did not
+/// save [`WELCOMED`], but each saved the browser chosen on its first run, and a job its site.
+pub fn was_welcomed<R: Runtime>(app: &AppHandle<R>) -> bool {
+    [WELCOMED, BROWSER, LAST_SITE]
+        .iter()
+        .any(|key| get(app, key).is_some())
+}
+
+/// Remembers that the user went past the welcome.
+pub fn remember_welcomed<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    save(app, WELCOMED, true)
+}
 
 /// The browser the user chose, if any and if this version still knows it.
 pub fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
@@ -394,6 +410,35 @@ pub mod tests {
                 choose_use_browser(handle, !keep).unwrap();
                 assert!(!browser_notice_due(handle), "never due again");
             }
+        }
+    }
+
+    #[test]
+    fn the_welcome_shows_only_to_someone_new() {
+        let app = app();
+        assert!(!was_welcomed(app.handle()));
+        choose_language(app.handle(), "fr").unwrap();
+        assert!(!was_welcomed(app.handle()), "a language is no first run");
+        remember_welcomed(app.handle()).unwrap();
+        assert!(was_welcomed(app.handle()));
+        assert!(!browser_notice_due(app.handle()));
+    }
+
+    #[test]
+    fn someone_from_an_earlier_version_is_not_welcomed_again_and_still_gets_the_notice() {
+        // The first of them is also someone who quit before the old first run's download.
+        for saved in earlier_versions("firefox") {
+            let app = updated(saved.clone());
+            assert!(was_welcomed(app.handle()), "{saved}");
+            assert!(browser_notice_due(app.handle()), "{saved}");
+            remember_welcomed(app.handle()).unwrap();
+            assert!(browser_notice_due(app.handle()), "not an answer: {saved}");
+        }
+        for saved in [
+            serde_json::json!({"browser": "netscape"}),
+            serde_json::json!({"lastSite": "mediaserver.unige.ch"}),
+        ] {
+            assert!(was_welcomed(updated(saved).handle()));
         }
     }
 

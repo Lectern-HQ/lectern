@@ -96,7 +96,7 @@ export interface BrowserOption {
 
 /** The browser the user chose, and the installed browsers to choose from. */
 export interface BrowserChoice {
-  /** The chosen browser's id, or null on the first run. */
+  /** The chosen browser's id, or null when none was ever chosen. */
   chosen: string | null;
   /** The installed browsers, in the catalog's order. */
   browsers: BrowserOption[];
@@ -198,12 +198,16 @@ export interface HistoryRow {
   duration: number;
 }
 
-/** Whether the speech models are installed (`Status` in `app/src-tauri/src/system/install.rs`). */
+/** Whether the speech models are installed (`ModelStatus` in `commands/models.rs`). */
 export interface ModelStatus {
+  /** Whether to welcome the user before the download: the app was never used here. */
+  welcome: boolean;
   /** Whether every model is in place. */
   installed: boolean;
   /** Bytes still to download; an interrupted download counts what it already has. */
   downloadBytes: number;
+  /** Bytes an interrupted download left, which the next one goes on from. */
+  partBytes: number;
   /** Bytes of all the models, installed or not. */
   totalBytes: number;
   /** Free space on the disk that holds the models, or null when the system does not say. */

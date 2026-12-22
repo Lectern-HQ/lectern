@@ -3,7 +3,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { FIRST_RUN } from "../tests/answers";
+import { MODELS_BEGUN, MODELS_NEW } from "../tests/answers";
 import { expectNothingCutOff, openApp, openPage, sendState, startTranscribing } from "./app";
 
 /** The least contrast for text (WCAG AA for text under 18.66px bold or 24px). */
@@ -79,10 +79,12 @@ for (const scheme of ["light", "dark"] as const) {
       });
     }
 
-    test("draws the welcome with readable text", async ({ page }) => {
-      await openApp(page, { browsers: FIRST_RUN });
-      await expect(page.getByText("Everything stays on your computer.")).toBeVisible();
-      expect(await lowContrast(page, MIN_CONTRAST)).toEqual([]);
-    });
+    for (const [name, model_status] of [["welcome", MODELS_NEW], ["paused download", MODELS_BEGUN]] as const) {
+      test(`draws the ${name} with readable text`, async ({ page }) => {
+        await openApp(page, { model_status });
+        await expect(page.getByRole("heading")).toBeVisible();
+        expect(await lowContrast(page, MIN_CONTRAST)).toEqual([]);
+      });
+    }
   });
 }

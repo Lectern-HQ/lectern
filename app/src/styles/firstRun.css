@@ -1,32 +1,6 @@
-/* The first run: the welcome, the browser, what macOS asks and the speech model. */
+/* The first run: the welcome. The speech model's download is a StatusTop. */
 
-.col { display: flex; flex-direction: column; gap: 16px; }
-.welcome-title { font-size: var(--fs-welcome); line-height: 1.2; }
-.welcome-mark { width: 40px; height: 40px; fill: var(--on); }
-.welcome-steps { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--text2); }
-.numbered { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
-.numbered li { display: flex; gap: 12px; }
-.access-settings { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.access-list-note, .open-settings-failed { margin: 0; }
-.actions .open-settings-failed { flex-basis: 100%; }
-.setup-sub { margin: 6px 0 0; }
-.setup-card, .setup-progress { display: flex; flex-direction: column; gap: 12px; }
-.setup-sizes { display: flex; gap: 24px; margin: 0; padding-top: 14px; border-top: 1px solid var(--line); }
-.setup-sizes dd { margin: 0; }
-
-.no-browser { display: flex; gap: 12px; align-items: flex-start; }
-.no-browser p { margin: 4px 0 0; }
-
-/* The drawing of the macOS dialog (not interactive) */
-.access-drawing { margin: 0; padding-left: 48px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
-.access-note { margin: 0; text-align: center; }
-.macdlg { width: 100%; max-width: 360px; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-menu); padding: 18px; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-note); }
-.macdlg .mbtn { padding: 1px 10px; border-radius: var(--r-item); border: 1px solid var(--edge); background: var(--bg); }
-.macdlg .mfield { height: 24px; border-radius: var(--r-item); border: 1px solid var(--edge); background: var(--bg); display: flex; align-items: center; padding: 0 8px; gap: 3px; }
-.macdlg .mfield i { width: 6px; height: 6px; border-radius: 50%; background: var(--text2); }
-.macdlg-icon { width: 34px; height: 34px; flex: none; border-radius: var(--r-icon); background: var(--bg); display: grid; place-items: center; }
-.macdlg-message { display: flex; gap: 10px; align-items: flex-start; }
-.macdlg-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
-.macdlg-part { position: relative; }
-.macdlg-num { position: absolute; left: -48px; top: 0; }
-.macdlg .pick { outline: 2px solid var(--text); outline-offset: 3px; font-weight: 600; }
+.welcome-mark { flex: none; width: 40px; height: 40px; fill: var(--text); }
+.welcome-title { margin-top: 20px; font-size: var(--fs-welcome); line-height: 1.2; }
+.welcome-text { margin: 10px 0 0; color: var(--text2); font-size: var(--fs-field); text-wrap: pretty; }
+.welcome-go { align-self: flex-start; margin-top: 28px; padding: 0 32px; }

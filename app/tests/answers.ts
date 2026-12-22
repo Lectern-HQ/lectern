@@ -34,38 +34,31 @@ export const NO_LOGIN_LINK: LinkCheck = { ...USABLE_LINK, browser: null };
 export const NOT_A_LINK: LinkCheck = { kind: "unusable", problem: { kind: "notALink" } };
 
 /** `model_status` once the speech models are installed. */
-export const MODELS_INSTALLED: ModelStatus = { installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null };
+export const MODELS_INSTALLED: ModelStatus = {
+  welcome: false,
+  installed: true,
+  downloadBytes: 0,
+  partBytes: 0,
+  totalBytes: 1_624_000_000,
+  freeBytes: null,
+};
 
-/** `model_status` before the speech models are downloaded, with 50 GB free. */
+/** `model_status` when the speech models are gone from a computer Lectern was used on, with
+ *  50 GB free. */
 export const MODELS_MISSING: ModelStatus = {
+  welcome: false,
   installed: false,
   downloadBytes: 1_625_000_000,
+  partBytes: 0,
   totalBytes: 1_625_000_000,
   freeBytes: 50_000_000_000,
 };
 
-/** `browsers` on the first run: nothing chosen yet, Safari the best guess. */
-export const FIRST_RUN: BrowserChoice = {
-  chosen: null,
-  browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
-    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true, inside: false },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
-  ],
-  guess: "safari",
-};
+/** `model_status` for someone who never used Lectern: the first run. */
+export const MODELS_NEW: ModelStatus = { ...MODELS_MISSING, welcome: true };
 
-/** `browsers` on a first run on Windows: no browser asks for anything, Edge the best guess. */
-export const WINDOWS_FIRST_RUN: BrowserChoice = {
-  chosen: null,
-  browsers: [
-    { id: "edge", name: "Microsoft Edge", keychain: false, fullDiskAccess: false, inside: true },
-    { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false, inside: true },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
-  ],
-  guess: "edge",
-};
+/** `model_status` after a download that stopped at 640 MB. */
+export const MODELS_BEGUN: ModelStatus = { ...MODELS_MISSING, downloadBytes: 985_000_000, partBytes: 640_000_000 };
 
 /** Where Windows saves transcripts, shown whole as Rust sends it there. */
 export const WINDOWS_FOLDER = "C:\\Users\\Camille Dupont-Rousseau\\Documents\\Lectern Transcripts";

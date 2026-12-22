@@ -1,191 +1,82 @@
-import { AwakeNote } from "../components/AwakeNote";
+import type { ModelProgress } from "../api/tauri";
 import { Button } from "../components/Button";
-import { DownloadProgress } from "../components/DownloadProgress";
-import { FailureNotice } from "../components/FailureNotice";
-import { Icon } from "../components/Icons";
-import { Notice } from "../components/Notice";
-import { StepCount } from "../components/StepCount";
-import { formatBytes, timeLeft } from "../job/units";
-import { modelLanguages } from "../job/languages";
-import type { ModelSetup } from "../hooks/useModels";
-import { failureMessage } from "../job/failures";
-import { APP_NAME } from "../job/messages";
-import { computerName } from "../job/platform";
+import { StatusTop } from "../components/StatusTop";
+import type { ModelDownload } from "../hooks/useModels";
+import { failureMessage, type JobFailure } from "../job/failures";
+import { APP_NAME, phrase } from "../job/messages";
+import { formatBytes, progressDetail, timeLeft } from "../job/units";
 
-/** The download's state, while the models are missing or just installed. */
-type Setup = Extract<ModelSetup, { phase: "needed" | "downloading" | "done" }>;
+/** The title while the model downloads or waits to go on. */
+const TITLE = `Getting ${APP_NAME} ready`;
 
-/** The title for a missing model, as the failure notice says it, from the shared list. */
-const MISSING_TITLE = failureMessage({ kind: "modelMissing" }).title;
+/** The words for a missing model, as a job that finds none says them. */
+const MISSING = failureMessage({ kind: "modelMissing" });
 
 /** Props of {@link SetupScreen}. */
 interface Props {
-  /** The download's state, while the models are missing or just installed. */
-  setup: Setup;
-  /** Whether this screen ends the first run: "Step 4 of 4" and Back; else the model went missing. */
-  firstRun?: boolean;
+  /** The download's state. */
+  setup: ModelDownload;
   /** Called when the user starts, resumes or retries the download. */
   onDownload: () => void;
   /** Called when the user pauses the download. */
   onPause: () => void;
-  /** Goes back to the first run's browser step. */
-  onBack?: () => void;
-  /** Leaves the finished download for the main screen. */
-  onContinue: () => void;
 }
 
-/** The speech model's size, the free space, and its download: the last first-run step, or
- *  the screen shown when the model went missing later. */
-export function SetupScreen(props: Props) {
-  const { setup, firstRun = false } = props;
-  return (
-    <div className="col">
-      {firstRun && <StepCount step="model" />}
-      <header>
-        <h1 className="page-title">{firstRun ? "Download the speech model" : MISSING_TITLE}</h1>
-        <p className="t-small text2 setup-sub">
-          {APP_NAME} transcribes on your computer with a speech model. It is downloaded once, and your lectures never
-          leave your computer.
-        </p>
-      </header>
-      <SetupNotice setup={setup} firstRun={firstRun} />
-      <ModelCard setup={setup} />
-      {setup.phase === "downloading" && (
-        <div className="t-small text2">
-          <AwakeNote activity="downloads" />
-        </div>
-      )}
-      <SetupFoot {...props} />
-    </div>
-  );
-}
-
-/** Why the last download stopped, or, outside the first run, that the model is missing. */
-function SetupNotice({ setup, firstRun }: { setup: Setup; firstRun: boolean }) {
-  if (setup.failure) return <FailureNotice failure={setup.failure} />;
-  if (firstRun || setup.progress) return null;
-  return (
-    <Notice title={MISSING_TITLE} alert>
-      The speech model is not installed yet. Download it to keep transcribing.
-    </Notice>
-  );
-}
-
-/** The ruled section with the model, its download bar, and the sizes. */
-function ModelCard({ setup }: { setup: Setup }) {
-  const { status } = setup;
-  const line = progressLine(setup);
-  return (
-    <section className="card setup-card" aria-label="Speech model">
-      <div className="between">
-        <div>
-          <div className="strong">Speech model</div>
-          <div className="t-cap">{modelLanguages().join(", ")}</div>
-        </div>
-        {setup.phase === "done" && (
-          <span className="chip chip-accent">
-            <Icon name="check" small />
-            Installed
-          </span>
-        )}
-      </div>
-      <DownloadProgress share={line.share} label="Speech model" status={line.status} aside={line.aside} />
-      <dl className="setup-sizes">
-        <div>
-          <dt className="t-cap">Download size</dt>
-          <dd className="strong">{formatBytes(status.downloadBytes)}</dd>
-        </div>
-        {status.freeBytes !== null && (
-          <div>
-            <dt className="t-cap">Free disk space</dt>
-            <dd className="strong">{formatBytes(status.freeBytes)}</dd>
-          </div>
-        )}
-        <div>
-          <dt className="t-cap">Saved on</dt>
-          <dd className="strong">This {computerName()} only</dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
-
-/** What the bar and the line under it say. */
-interface ProgressLine {
-  /** How much is done, from 0 to 1. */
-  share: number;
-  /** Where the download is. */
-  status: string;
-  /** The time left or the percentage, if any. */
-  aside?: string;
-}
-
-/** The bar and its line in the design's words for each state of the download. */
-function progressLine(setup: Setup): ProgressLine {
-  const { progress, failure } = setup;
-  if (!progress) return { share: 0, status: "Not downloaded" };
-  const total = formatBytes(progress.total);
-  if (setup.phase === "done") return { share: 1, status: `${total} of ${total}` };
-  const of = `${formatBytes(progress.done)} of ${total}`;
-  const share = progress.total ? progress.done / progress.total : 0;
-  if (setup.phase === "downloading") {
-    return { share, status: of, aside: progress.minutesLeft ? timeLeft(progress.minutesLeft) : undefined };
-  }
-  const percent = `${Math.round(share * 100)}%`;
-  if (failure) return { share, status: `Stopped at ${of}`, aside: percent };
-  return { share, status: `Paused. ${APP_NAME} continues where it stopped.`, aside: percent };
-}
-
-/** Back (first run only) or Pause on the left, the download's next step on the right. */
-function SetupFoot({ setup, firstRun, onDownload, onPause, onBack, onContinue }: Props) {
-  if (setup.phase === "downloading") {
-    return (
-      <footer className="foot">
-        <Button onClick={onPause}>
-          <Icon name="pause" small />
-          Pause
-        </Button>
-        <Button tone="primary" disabled>
-          Continue
-        </Button>
-      </footer>
-    );
-  }
-  const back = firstRun && onBack && setup.phase !== "done";
-  return (
-    <footer className="foot">
-      {back ? (
-        <Button tone="quiet" onClick={onBack}>
-          Back
-        </Button>
-      ) : (
-        <span />
-      )}
-      <NextButton setup={setup} onDownload={onDownload} onContinue={onContinue} />
-    </footer>
-  );
-}
-
-/** Continue once installed, Retry after a failure, else Download or Resume download. */
-function NextButton({ setup, onDownload, onContinue }: Pick<Props, "setup" | "onDownload" | "onContinue">) {
-  if (setup.phase === "done") {
-    return (
-      <Button tone="primary" onClick={onContinue}>
-        Continue
-      </Button>
-    );
-  }
-  if (setup.failure) {
-    return (
-      <Button tone="primary" onClick={onDownload}>
-        Retry
-      </Button>
-    );
-  }
-  return (
+/** The speech model's download: running, paused, failed, or not begun because the model went
+ *  missing. */
+export function SetupScreen({ setup, onDownload, onPause }: Props) {
+  /** The main button, which starts the download or goes on with it. */
+  const start = (label: string) => (
     <Button tone="primary" onClick={onDownload}>
-      <Icon name="download" small />
-      {setup.progress ? "Resume download" : "Download"}
+      {label}
     </Button>
   );
+  if (setup.phase === "missing") {
+    return (
+      <StatusTop title={MISSING.title} actions={start(`${MISSING.buttons[0].label}, ${formatBytes(setup.bytes)}`)} alert>
+        {APP_NAME} needs it to transcribe. It stays on your computer.
+      </StatusTop>
+    );
+  }
+  const { progress } = setup;
+  if (setup.phase === "failed") {
+    const { title, text } = stopped(setup.failure, progress);
+    return (
+      <StatusTop title={title} actions={start("Try again")} alert>
+        {text}
+      </StatusTop>
+    );
+  }
+  const share = progress.total ? progress.done / progress.total : 0;
+  if (setup.phase === "paused") {
+    return (
+      <StatusTop title={TITLE} share={share} strong={`Paused at ${amount(progress)}`} actions={start("Resume")}>
+        {phrase("goesOn")}
+      </StatusTop>
+    );
+  }
+  const left = progress.minutesLeft ? `, ${timeLeft(progress.minutesLeft).toLowerCase()}` : "";
+  return (
+    <StatusTop title={TITLE} share={share} strong={amount(progress) + left} actions={<Button onClick={onPause}>Pause</Button>}>
+      This is the speech model. It downloads once and stays on your computer, which stays awake until it is done.
+    </StatusTop>
+  );
+}
+
+/** How far the download is: "640 MB of 1.6 GB". */
+function amount({ done, total }: ModelProgress): string | undefined {
+  return progressDetail("bytes", done, total);
+}
+
+/** The title and the explanation for a download that stopped by itself. That it goes on where
+ *  it stopped is said only when something was kept. */
+function stopped(failure: JobFailure, progress: ModelProgress): { title: string; text: string } {
+  // `other` speaks of a transcription, which this is not.
+  const known: JobFailure = failure.kind === "other" ? { kind: "modelDownloadFailed", detail: failure.detail } : failure;
+  const { title, body } = failureMessage(known);
+  if (known.kind === "notEnoughSpace") {
+    const [needed, free] = [known.neededBytes, known.freeBytes].map(formatBytes);
+    return { title, text: `The speech model needs ${needed} free, and ${APP_NAME} found ${free}. Free some space, then try again.` };
+  }
+  return { title, text: progress.done > 0 ? `Stopped at ${amount(progress)}. ${body} ${phrase("goesOn")}` : body };
 }
