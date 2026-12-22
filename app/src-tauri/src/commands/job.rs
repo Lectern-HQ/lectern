@@ -3,17 +3,19 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use lectern_cookie_reader::Browser;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime, State};
 
 use super::exclusive;
+use crate::browsers;
 use crate::in_app_login::{self, CookieStore};
 use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::licence::{self, Cover};
 use crate::places::{self, Places};
 use crate::settings;
-use crate::steps::session;
+use crate::steps::session::{self, LoginSource, SiteLogin};
 use crate::steps::transcribe::Whisper;
 use crate::system::models;
 use crate::system::process::Cancel;
@@ -98,17 +100,33 @@ pub(super) fn run_lecture<R: Runtime, F: Sink>(
     };
     // Lectern's own cookie store, where the login made inside is.
     let inside = super::in_app_login::store(app);
+    let browser = settings::browser_to_read(app);
     let request = JobRequest {
         link: asked.link,
         language: asked.language,
-        chosen: settings::chosen_browser(app),
+        browser,
         keep_media: settings::keep_media(app),
         inside: inside.as_deref(),
         on_saved: &on_saved,
+        on_browser_read: &|| match browser {
+            Some(b) if browsers::asks_for_key(b.engine()) => remember_key(app, browser),
+            _ => {}
+        },
     };
     let result = run_in_work_folder(places, &request, cancel, events);
+    if matches!(result, Err(JobFailure::KeychainDenied { .. })) {
+        remember_key(app, None);
+    }
     let uncounted = count.again_if_failed(counting);
     result.map(|transcript| remember(app, transcript.warned(uncounted)))
+}
+
+/// Remembers that the key of `browser` was read, or with none that it was refused, so the link
+/// check says whether macOS may ask for it. The job goes on if that cannot be saved.
+fn remember_key<R: Runtime>(app: &AppHandle<R>, browser: Option<Browser>) {
+    if let Err(reason) = settings::remember_key_read(app, browser) {
+        eprintln!("Whether the browser's key was read could not be saved: {reason}");
+    }
 }
 
 /// Runs the job in the work folder, which no other copy of the app may use meanwhile, and
@@ -126,7 +144,14 @@ fn run_in_work_folder<F: Sink>(
     // failure, the failure is what the user needs to know.
     let cleaned =
         work::empty(&places.work).map_err(|e| format!("The work folder could not be emptied: {e}"));
-    let result = result.map(|transcript| transcript.warned(cleaned.err()));
+    let result = match (result, cleaned) {
+        (Ok(transcript), cleaned) => Ok(transcript.warned(cleaned.err())),
+        (Err(failure), Ok(())) => Err(failure.with_files_deleted()),
+        (Err(failure), Err(reason)) => {
+            eprintln!("{reason}");
+            Err(failure)
+        }
+    };
     job::settle(result, cancel, events)
 }
 
@@ -194,14 +219,36 @@ struct JobRequest<'a> {
     link: &'a str,
     /// The transcript's language code.
     language: &'a str,
-    /// The browser the user chose, whose login is tried first.
-    chosen: Option<lectern_cookie_reader::Browser>,
+    /// The browser whose login is read first; none unless the user has Lectern read one.
+    browser: Option<Browser>,
     /// Whether to keep the downloaded recording next to the transcript.
     keep_media: bool,
-    /// Lectern's own cookie store, used when the browser's login is not ([`in_app_login`]).
+    /// Lectern's own cookie store, where the login made inside is ([`in_app_login`]).
     inside: Option<&'a dyn CookieStore>,
     /// Counts the lecture, called once the transcript files are saved.
     on_saved: &'a dyn Fn(),
+    /// Called each time the browser's login was read.
+    on_browser_read: &'a dyn Fn(),
+}
+
+impl JobRequest<'_> {
+    /// The login for the job, `refused` once the site refused the one given before.
+    fn login(
+        &self,
+        refused: bool,
+        reading: session::Reading,
+    ) -> Result<SiteLogin, session::SessionError> {
+        let find = if refused {
+            in_app_login::login_after_refusal
+        } else {
+            in_app_login::job_login
+        };
+        let login = find(self.link, self.browser, self.inside, reading)?;
+        if login.source != LoginSource::Inside {
+            (self.on_browser_read)();
+        }
+        Ok(login)
+    }
 }
 
 /// Finds the bundled tools and the models, then runs the job's steps.
@@ -230,9 +277,11 @@ fn run_job<F: Sink>(
         keep_media: asked.keep_media,
         on_saved: asked.on_saved,
     };
+    // The job asks for a login again only after the site refused the first one.
+    let mut refused = false;
     let session = Session {
-        login: |link: &str, reading: session::Reading| {
-            in_app_login::job_login(link, asked.chosen, asked.inside, reading)
+        login: |_: &str, reading: session::Reading| {
+            asked.login(std::mem::replace(&mut refused, true), reading)
         },
         poll: job::SESSION_POLL,
         patience: job::SESSION_PATIENCE,
@@ -295,6 +344,50 @@ mod tests {
             jobs.begin().is_ok(),
             "the slot is free again after a failure"
         );
+    }
+
+    /// A login request for a site no browser is logged in to, from the store `inside`, reading
+    /// `browser` first. No other field matters to it.
+    fn asked<'a>(browser: Option<Browser>, inside: &'a dyn CookieStore) -> JobRequest<'a> {
+        JobRequest {
+            link: "https://no-such-site.invalid/1",
+            language: "en",
+            browser,
+            keep_media: false,
+            inside: Some(inside),
+            on_saved: &|| {},
+            on_browser_read: &|| panic!("no browser's login is found"),
+        }
+    }
+
+    /// A store with one cookie for any link.
+    struct OneCookie;
+
+    impl CookieStore for OneCookie {
+        fn cookies_for(
+            &self,
+            _: tauri::Url,
+        ) -> Result<Vec<tauri::webview::Cookie<'static>>, String> {
+            Ok(vec![tauri::webview::Cookie::new("session", "fake")])
+        }
+    }
+
+    #[test]
+    fn a_job_looks_at_no_browser_while_the_setting_is_off() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle();
+        settings::choose_browser(handle, "firefox").unwrap();
+        let before = crate::testing::browsers_touched();
+        let off = asked(settings::browser_to_read(handle), &OneCookie);
+        for refused in [false, true] {
+            let login = off.login(refused, &mut |_, _| {}).unwrap();
+            assert_eq!(login.source, LoginSource::Inside);
+        }
+        assert_eq!(crate::testing::browsers_touched(), before);
+        settings::choose_use_browser(handle, true).unwrap();
+        let on = asked(settings::browser_to_read(handle), &OneCookie);
+        on.login(false, &mut |_, _| {}).unwrap();
+        assert!(crate::testing::browsers_touched() > before);
     }
 
     #[test]

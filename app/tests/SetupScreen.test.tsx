@@ -119,7 +119,7 @@ describe("the speech model download", () => {
     expect(alert.textContent).toContain("The speech model could not be downloaded");
     expect(alert.className).toContain("banner-warn");
     expect(alert.textContent).toContain(
-      "Check your internet connection, then retry. What happened: the connection timed out.",
+      "Check your internet connection. Lectern goes on where it stopped. What happened: the connection timed out.",
     );
     expect(screen.getByText("Stopped at 630 MB of 1.6 GB")).toBeTruthy();
     expect(screen.getByText("39%")).toBeTruthy();
@@ -143,7 +143,7 @@ describe("the speech model download", () => {
     fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
     fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
     const missing = await screen.findByRole("alert");
-    expect(missing.textContent).toContain("Go back to the start to download it.");
+    expect(missing.textContent).toContain("Download it again to keep transcribing.");
     // Not retried, but fixable in the app (download the model), so a warning.
     expect(missing.className).toContain("banner-warn");
     status = { installed: false, downloadBytes: 1_625_000_000, totalBytes: 1_625_000_000, freeBytes: null as unknown as number };
@@ -156,7 +156,7 @@ describe("the speech model download", () => {
     await act(async () => fail({ kind: "notEnoughSpace", neededBytes: 1_881_000_000, freeBytes: 900_000_000 }));
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("Not enough free disk space");
-    expect(alert.textContent).toContain("Lectern needs 1.9 GB free and found 900 MB. Free some space, then retry.");
+    expect(alert.textContent).toContain("Lectern needs 1.9 GB free and found 900 MB. Free some space, then try again.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 

@@ -10,7 +10,6 @@ use tauri::{
 };
 
 use super::in_background;
-use crate::browsers;
 use crate::in_app_login::{self, CookieStore, InsideBefore, LOGIN_WINDOW, ReturnWatch};
 use crate::settings;
 use crate::steps::session::site_of;
@@ -64,28 +63,19 @@ fn wait_until_empty(empty: impl Fn() -> bool) {
     }
 }
 
-/// How the login made inside Lectern stands before any link is pasted, for the chosen
-/// browser or else the best guess ([`in_app_login::before_link`]); none where the browser's
-/// login is read, or once the app's window is gone.
+/// How the login made inside Lectern stands before any link is pasted; none where a browser's
+/// login is read. Looks at no browser.
 #[tauri::command]
 pub async fn login_before<R: Runtime>(app: AppHandle<R>) -> Result<Option<InsideBefore>, String> {
-    let Some(store) = store(&app) else {
+    if settings::browser_to_read(&app).is_some() {
         return Ok(None);
-    };
-    let chosen = settings::chosen_browser(&app);
-    let site = settings::last_site(&app);
-    in_background(move || {
-        let uses = chosen.or_else(|| {
-            let guess = browsers::installed().guess?;
-            lectern_cookie_reader::Browser::by_id(&guess)
-        });
-        in_app_login::before_link(uses, store.as_ref(), site)
-    })
-    .await
+    }
+    let (store, site) = (store(&app), settings::last_site(&app));
+    in_background(move || Some(in_app_login::before_link(store.as_deref(), site))).await
 }
 
 /// Lectern's own cookie store, read through its main window; `None` once that window is
-/// gone, so the browser's login is read alone then.
+/// gone, which counts as no login made inside.
 pub(super) fn store<R: Runtime>(app: &AppHandle<R>) -> Option<Box<dyn CookieStore>> {
     let main = app.get_webview_window(MAIN)?;
     Some(Box::new(main))
@@ -195,8 +185,19 @@ mod tests {
             Err(NO_WINDOW.into())
         );
         assert_eq!(main_window(&handle).err(), Some(NO_WINDOW.into()));
-        let before = tauri::async_runtime::block_on(login_before(handle.clone()));
-        assert_eq!(before, Ok(None), "no store to say anything from");
+    }
+
+    #[test]
+    fn before_a_link_the_login_inside_is_shown_unless_a_browser_is_read() {
+        let app = crate::settings::tests::app();
+        let handle = app.handle().clone();
+        let before = || tauri::async_runtime::block_on(login_before(handle.clone())).unwrap();
+        let inside = Some(InsideBefore { signed_in: None });
+        assert_eq!(before(), inside);
+        settings::choose_browser(&handle, "firefox").unwrap();
+        assert_eq!(before(), inside, "chosen, but not read");
+        settings::choose_use_browser(&handle, true).unwrap();
+        assert_eq!(before(), None);
     }
 
     #[test]

@@ -9,6 +9,22 @@ use std::path::{Path, PathBuf};
 /// all share: a job holds that folder's lock, so the start's emptying would skip it.
 pub(crate) static TEST_APP_WORK_FOLDER: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
+thread_local! {
+    /// How often this test's thread looked at a browser of this computer.
+    static BROWSERS_TOUCHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Notes that a browser of this computer is looked at. Called by every function that asks the
+/// cookie library to look, so a test can check that nothing does.
+pub(crate) fn browser_touched() {
+    BROWSERS_TOUCHED.set(browsers_touched() + 1);
+}
+
+/// How often this test's thread has looked at a browser so far.
+pub(crate) fn browsers_touched() -> usize {
+    BROWSERS_TOUCHED.get()
+}
+
 /// A fresh, empty folder under the system's temporary folder, removed when dropped. Use it
 /// like a `Path` (`folder.join("a.wav")`).
 pub(crate) struct TempFolder(PathBuf);

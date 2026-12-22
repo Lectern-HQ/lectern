@@ -310,6 +310,7 @@ mod tests {
             JobFailure::TooLong { max_hours: 0 },
             JobFailure::NotFound {
                 detail: String::new(),
+                files_deleted: false,
             },
             JobFailure::DiskFull,
             JobFailure::NotEnoughSpace {

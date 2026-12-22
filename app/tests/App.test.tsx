@@ -123,7 +123,7 @@ describe("transcribing a lecture", () => {
     expect(screen.getByRole("heading", { name: "Transcribing your lecture" })).toBeTruthy();
     expect(screen.getByText("Login expired")).toBeTruthy();
     expect(screen.getByText("Your login has expired")).toBeTruthy();
-    expect(screen.getByText(/^Open any lecture in Dia, then try again\./)).toBeTruthy();
+    expect(screen.getByText(/^Log in to the site again here, and Lectern goes on by itself\./)).toBeTruthy();
     expect(screen.getByText("Failed")).toBeTruthy();
 
     invoke.mockClear();
@@ -215,10 +215,10 @@ describe("transcribing a lecture", () => {
     });
     await startTranscribing();
     await act(async () => failJob({ kind: "insideLoginExpired" }));
-    expect(screen.getByText("Your login inside Lectern has expired")).toBeTruthy();
+    expect(screen.getByText("Your login has expired")).toBeTruthy();
     invoke.mockClear();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Log in inside Lectern" })));
-    expect(screen.getByText("Your login inside Lectern has expired")).toBeTruthy();
+    expect(screen.getByText("Your login has expired")).toBeTruthy();
     expect(invoke).not.toHaveBeenCalledWith("start_job", expect.anything());
   });
 
@@ -275,7 +275,7 @@ describe("transcribing a lecture", () => {
     else await act(async () => failJob({ kind: "cancelled" }));
     const banner = screen.getByRole("status");
     expect(within(banner).getByText("Transcription cancelled")).toBeTruthy();
-    expect(within(banner).getByText("You stopped the transcription.")).toBeTruthy();
+    expect(within(banner).getByText("You stopped it. The files Lectern made were deleted.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });

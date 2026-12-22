@@ -25,11 +25,11 @@ use crate::updates::UpdateProblem;
     rename_all_fields = "camelCase"
 )]
 pub enum JobFailure {
-    /// No browser profile is logged in to the lecture's site.
+    /// The chosen browser is not logged in to the lecture's site.
     NotLoggedIn {
         /// The lecture's site.
         host: String,
-        /// The browser to log in with, if one could be suggested.
+        /// The browser the user chose.
         browser: Option<String>,
         /// Browsers that could not be checked, by name.
         unreadable: Vec<String>,
@@ -51,10 +51,9 @@ pub enum JobFailure {
         /// The browser logged in to the site.
         browser: String,
     },
-    /// Lectern logs in inside instead of reading the browser, and the user has not logged
-    /// in to the site inside Lectern yet (`in_app_login`).
+    /// The user has not logged in to the site inside Lectern yet (`in_app_login`).
     NotLoggedInInside {
-        /// The browser it replaces; none when no browser's login could be used.
+        /// The browser that was to be read but could not be; none when no browser is read.
         browser: Option<String>,
     },
     /// The user said no to the Keychain dialog.
@@ -90,6 +89,8 @@ pub enum JobFailure {
     NotFound {
         /// What yt-dlp said, links shortened.
         detail: String,
+        /// Whether the files the job made are known to be deleted.
+        files_deleted: bool,
     },
     /// The disk is full.
     DiskFull,
@@ -129,6 +130,8 @@ pub enum JobFailure {
     Other {
         /// What happened.
         detail: String,
+        /// Whether a job had started and the files it made are known to be deleted.
+        files_deleted: bool,
     },
 }
 
@@ -137,6 +140,23 @@ impl JobFailure {
     pub fn other(detail: impl std::fmt::Display) -> Self {
         JobFailure::Other {
             detail: detail.to_string(),
+            files_deleted: false,
+        }
+    }
+
+    /// The failure of a job whose files are deleted, for the kinds whose text says so.
+    pub fn with_files_deleted(self) -> Self {
+        let files_deleted = true;
+        match self {
+            JobFailure::NotFound { detail, .. } => JobFailure::NotFound {
+                detail,
+                files_deleted,
+            },
+            JobFailure::Other { detail, .. } => JobFailure::Other {
+                detail,
+                files_deleted,
+            },
+            other => other,
         }
     }
 
@@ -157,6 +177,7 @@ impl JobFailure {
             },
             (DownloadError::NotFound(e), _) => JobFailure::NotFound {
                 detail: e.to_string(),
+                files_deleted: false,
             },
             (DownloadError::Tool(e), _) => e.into(),
             (other, _) => JobFailure::other(format!("the download failed: {other}")),
@@ -318,7 +339,7 @@ mod tests {
         assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
             serde_json::to_value(JobFailure::other("x")).unwrap(),
-            json!({"kind": "other", "detail": "x"})
+            json!({"kind": "other", "detail": "x", "filesDeleted": false})
         );
         assert_eq!(
             serde_json::to_value(JobFailure::DiskFull).unwrap(),
@@ -369,7 +390,7 @@ mod tests {
                 reason: "ERROR: HTTP Error 404".into()
             })))
             .unwrap(),
-            json!({"kind": "notFound", "detail": "yt-dlp stopped: ERROR: HTTP Error 404"})
+            json!({"kind": "notFound", "detail": "yt-dlp stopped: ERROR: HTTP Error 404", "filesDeleted": false})
         );
         assert_eq!(
             of(DownloadError::UnsupportedStream),
@@ -386,10 +407,25 @@ mod tests {
     }
 
     #[test]
+    fn only_the_kinds_whose_text_says_so_keep_that_the_files_are_deleted() {
+        let deleted = |f: JobFailure| serde_json::to_value(f.with_files_deleted()).unwrap();
+        assert_eq!(deleted(JobFailure::other("x"))["filesDeleted"], true);
+        let gone = JobFailure::NotFound {
+            detail: "x".into(),
+            files_deleted: false,
+        };
+        assert_eq!(deleted(gone)["filesDeleted"], true);
+        assert_eq!(
+            JobFailure::DiskFull.with_files_deleted(),
+            JobFailure::DiskFull
+        );
+    }
+
+    #[test]
     fn step_errors_map_to_their_kinds() {
         assert_eq!(
             JobFailure::from(SessionError::Cookies("denied".into())),
-            JobFailure::other("your browser login could not be read: denied")
+            JobFailure::other("your login could not be read: denied")
         );
         assert_eq!(JobFailure::from(ToolError::DiskFull), JobFailure::DiskFull);
         assert_eq!(
@@ -471,7 +507,7 @@ mod tests {
             assert_eq!(JobFailure::of_saving(os_full, folder), JobFailure::DiskFull);
         }
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-        let JobFailure::Other { detail } = JobFailure::of_saving(denied, folder) else {
+        let JobFailure::Other { detail, .. } = JobFailure::of_saving(denied, folder) else {
             panic!("a refused write is not a full disk");
         };
         assert!(detail.starts_with("the transcript could not be saved in /out"));

@@ -9,18 +9,52 @@ import type { JobFailure } from "../job/failures";
 import type { JobView, Silence } from "../job/view";
 import type { LanguageCode } from "../job/languages";
 
-/** Which browser is logged in to a lecture's site. */
+/** Which login a job would use for a link (`LoginCase` in `app/src-tauri/src/steps/session.rs`).
+ *  A login found means a cookie for the site exists, not that the site still accepts it. */
+export type LoginCase =
+  /** The user will log in inside the app. */
+  | { kind: "willLogIn" }
+  /** The app holds a login made inside it for the site. */
+  | { kind: "signedIn" }
+  | {
+      /** The chosen browser has a login for the site. */
+      kind: "browserFound";
+      /** The browser's name. */
+      browser: string;
+      /** Whether macOS may ask first if the app may use the browser's key. A job reads the
+       *  browser first even after a login made inside, so to spare the user that question,
+       *  "Log in here" must call `useBrowserLogin(false)`, then `logInInside`. */
+      asksForKey: boolean;
+    }
+  | {
+      /** The chosen browser has no login for the site. */
+      kind: "browserNotFound";
+      /** The browser's name. */
+      browser: string;
+    }
+  | {
+      /** The chosen browser cannot be checked before the job reads it. */
+      kind: "browserNotChecked";
+      /** The browser's name. */
+      browser: string;
+      /** Whether macOS lets the app read it only with Full Disk Access. */
+      needsAccess: boolean;
+    };
+
+/** Which login a job would use for a lecture's site. */
 export interface LoginStatus {
   /** The lecture's site, for example `mediaserver.unige.ch`. */
   host: string;
-  /** The browser logged in to the site, or null when none is. */
+  /** Which case it is. Rust always sends it; optional only until every screen reads it. */
+  login?: LoginCase;
+  /** The browser whose login a job would read, or null when none is. */
   browser: string | null;
-  /** Browsers that could not be checked, apart from those below. */
+  /** The chosen browser, if it could not be checked, apart from the reason below. */
   unreadable: string[];
-  /** Browsers Lectern can check only with Full Disk Access. */
+  /** The chosen browser, if the app can check it only with Full Disk Access. */
   needsAccess: string[];
-  /** Where the login made inside the app replaces the browser's (Rust decides, on Windows),
-   *  whether it is still to be made (`offer`) or made (`signedIn`); absent elsewhere. */
+  /** Where a job uses the login made inside the app, whether it is still to be made (`offer`)
+   *  or made (`signedIn`); absent where a browser is read. */
   inside?: "offer" | "signedIn";
 }
 
@@ -56,8 +90,7 @@ export interface BrowserOption {
   keychain: boolean;
   /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
   fullDiskAccess: boolean;
-  /** Whether the user logs in inside the app instead of the app reading this browser's
-   *  login (Chromium browsers on Windows). */
+  /** Whether the app never reads this browser's login (Chromium browsers on Windows). */
   inside: boolean;
 }
 
@@ -69,6 +102,19 @@ export interface BrowserChoice {
   browsers: BrowserOption[];
   /** The id to show selected: the default browser if installed, else the first. */
   guess: string | null;
+}
+
+/** Whether the app reads a browser's login instead of the one made inside it (`BrowserLogin`
+ *  in `commands/browsers.rs`). */
+export interface BrowserLogin {
+  /** Whether it does; off unless the user turned it on. */
+  on: boolean;
+  /** The browsers it can read here and the chosen one, or null while it is off. Without any,
+   *  the user still logs in inside the app. */
+  choice: BrowserChoice | null;
+  /** Whether to say, after an update, that the app no longer reads the user's browser, until
+   *  they answer: OK is `useBrowserLogin(false)`, Keep using my browser `useBrowserLogin(true)`. */
+  noticeDue: boolean;
 }
 
 /** The settings the Settings screen's General tab shows. */
@@ -174,7 +220,8 @@ export interface ModelProgress {
   minutesLeft: number | null;
 }
 
-/** Whether `link` can be used, and which browser is logged in to its site. Reads no cookie values. */
+/** Whether `link` can be used, and which login its job would use. Looks at a browser only while
+ *  the user has the app read one, and then reads no cookie values. */
 export function checkLink(link: string): Promise<LinkCheck> {
   return invoke<LinkCheck>("check_link", { link });
 }
@@ -187,6 +234,18 @@ export function browsers(): Promise<BrowserChoice> {
 /** Saves the browser the user chose, by its id, and returns the choice as Rust now has it. */
 export function chooseBrowser(id: string): Promise<BrowserChoice> {
   return invoke<BrowserChoice>("choose_browser", { id });
+}
+
+/** Whether the app reads a browser's login, and which browser. No dialog; looks at no browser
+ *  while it is off. */
+export function browserLogin(): Promise<BrowserLogin> {
+  return invoke<BrowserLogin>("browser_login");
+}
+
+/** Saves whether the app reads a browser's login, and returns the setting as Rust now has it.
+ *  Also answers the notice after an update. */
+export function useBrowserLogin(on: boolean): Promise<BrowserLogin> {
+  return invoke<BrowserLogin>("use_browser_login", { on });
 }
 
 /** The default transcript language and the output folder. No dialog. */
@@ -205,23 +264,20 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
 }
 
 /**
- * Opens the lecture's site in a window of the app's own for the user to log in, where the browser's
- * login is not read or cannot be. Resolves once that window closes: true if the app now holds
+ * Opens the lecture's site in a window of the app's own for the user to log in. Resolves once that window closes: true if the app now holds
  * a login for the site, so the job can run again.
  */
 export function logInInside(link: string): Promise<boolean> {
   return invoke<boolean>("log_in_inside", { link });
 }
 
-/** How the login made inside the app stands before any link is pasted, where it replaces
- *  the browser's login. */
+/** How the login made inside the app stands before any link is pasted, where no browser is read. */
 export interface InsideBefore {
   /** The last lecture site when the app holds a login for it, else null. */
   signedIn: string | null;
 }
 
-/** How the login inside stands before a link, for the chosen (or guessed) browser; null
- *  where the browser's login is read. */
+/** How the login inside stands before a link; null where a browser's login is read. */
 export function loginBefore(): Promise<InsideBefore | null> {
   return invoke<InsideBefore | null>("login_before");
 }
@@ -262,7 +318,8 @@ export function showTranscript(id: number): Promise<void> {
   return invoke("show_transcript", { id });
 }
 
-/** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */
+/** The last lecture site and the browsers with a login for it, none while the app reads no
+ *  browser. Reads no cookie values, no dialog. */
 export function siteLogins(): Promise<SiteLogins> {
   return invoke<SiteLogins>("site_logins");
 }

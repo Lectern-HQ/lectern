@@ -2,7 +2,7 @@
 
 A desktop app that turns a university lecture recording you can already watch into a timestamped transcript, entirely on your computer.
 
-Paste the lecture's link. Lectern uses the login of the browser you watch lectures in, downloads the recording, transcribes it with Whisper, skips the break, and saves `.txt`, `.srt`, `.vtt` and `.json` files to `~/Documents/Lectern Transcripts` (or the folder chosen in Settings). When the browser's login cannot be used, you log in to the lecture site once in a window inside Lectern instead.
+Paste the lecture's link. You log in to the lecture site once in a window inside Lectern, which then downloads the recording, transcribes it with Whisper, skips the break, and saves `.txt`, `.srt`, `.vtt` and `.json` files to `~/Documents/Lectern Transcripts` (or the folder chosen in Settings). Where that window does not work, a setting has Lectern use your browser's login instead.
 
 Only use Lectern on recordings you are allowed to download, for your own study. Before every download Lectern asks whether the teacher allows downloads, and downloads nothing if not ([decision 10](docs/decisions/0010-teacher-download-permission.md)).
 
@@ -10,7 +10,7 @@ Status: in development. Changes are listed in [CHANGELOG.md](CHANGELOG.md). The 
 
 ## What stays on your computer
 
-Everything about your lectures: the cookies, the browser's key, the recording, the audio and the transcript. There are no accounts and no Lectern server. Lectern reads only the cookies for the lecture's site, keeps them on disk only for one download, and empties its work folder after each job. The network is used for the download itself (with your own session) and, on the first run, for the speech models, whose checksums are verified. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#what-stays-on-the-computer-and-what-is-sent).
+Everything about your lectures: the login, the recording, the audio and the transcript. There are no accounts and no Lectern server. The login you make inside Lectern is kept until you sign out. Lectern gives the download only the cookies for the lecture's site, in a private file deleted right after it, and empties its work folder after each job. The network is used for the download itself (with your own session) and, on the first run, for the speech models, whose checksums are verified. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#what-stays-on-the-computer-and-what-is-sent).
 
 ## Supported computers
 
@@ -24,7 +24,7 @@ Lectern works with any lecture platform whose player yt-dlp can read with your l
 
 1. Open `Lectern_mac_universal.dmg` from the release and drag Lectern to Applications.
 2. Open Lectern.
-3. On the first download, allow Lectern to use the browser's "Safe Storage" key in the Keychain.
+3. The first time you transcribe, log in to your lecture site in the window Lectern opens.
 
 A DMG built on your own Mac with `npm run dmg` is not notarized, so macOS refuses it the first time: open System Settings > Privacy & Security and choose Open Anyway, then open Lectern again.
 
