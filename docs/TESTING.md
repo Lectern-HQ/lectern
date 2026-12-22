@@ -39,8 +39,10 @@ Playwright starts its own Vite server on port 1425, so it works while `npm run t
 | Helper | What it does |
 |--------|--------------|
 | `answer`, `refuse` | change an answer, or make a command fail |
-| `hold`, `finish`, `fail` | keep a command running until the test ends it. A job (`start_job`) and the two downloads are held from the start. |
-| `sendState`, `sendDone`, `sendProgress`, `sendDrop`, `sendQuitRequest`, `sendAsking` | send on a command's channel, as Rust does |
+| `hold`, `finish`, `fail` | keep a command running until the test ends it. The two downloads are held from the start. |
+| `startTranscribing`, `openList` | start one lecture from its link, or the lectures a quit left |
+| `sendJob`, `finishLecture`, `skipLecture`, `pauseList` | the running lecture's state, and how it ends (`app/tests/fakeQueue.ts`, the list as Rust keeps it, which the interface tests use too) |
+| `sendProgress`, `sendQuitRequest`, `sendAsking`, `sendLink` | send on a command's channel, as Rust does |
 | `calls`, `expectCall` | the arguments the window passed to a command |
 | `expectNothingCutOff` | fails if the window scrolls, or anything reaches past its sides |
 

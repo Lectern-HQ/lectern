@@ -4,7 +4,13 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+### Added
+- Several lectures, one after another: while Lectern transcribes one, paste another link and press Add. One that does not work is skipped with its reason, and the rest go on. A problem that would stop all of them, such as a login, pauses the list, and after you log in once all of them go on by themselves.
+- Stop asks if you mean this lecture or all of them. If you quit, Lectern keeps the links that are not done, on this computer only, and starts nothing by itself the next time it opens.
+
 ### Changed
+- While Lectern works, the home page shows the lecture's title filling with yellow, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
+- When a lecture does not work, the page says why with the ways out as buttons, the best one first.
 - A simpler look, in light and dark: one typeface (Figtree, OFL, shipped with the app like the two it replaces), a header with a way back on each page instead of the sidebar, and the same buttons, fields, notices, menus and questions everywhere. The app is about 300 kB smaller for it.
 - Every lecture is on the home page, under the link: open, copy, save, show or delete each from its menu, and search their titles there. A long list is cut into months. The History page is gone.
 - Privacy is a page of its own, opened from Settings. Plans opens from Settings and wherever a plan is needed.
