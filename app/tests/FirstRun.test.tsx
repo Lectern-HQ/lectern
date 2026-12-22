@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { GENERAL, MODELS_BEGUN, MODELS_INSTALLED, MODELS_NEW, NOT_A_LINK } from "./answers";
+import { GENERAL, LINK, MODELS_BEGUN, MODELS_INSTALLED, MODELS_NEW, NOT_A_LINK, USABLE_LINK } from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -50,6 +50,22 @@ describe("the first run", () => {
     for (const command of ["browsers", "browser_login", "site_logins"]) expect(calls(command)).toEqual([]);
     await act(async () => finish(MODELS_INSTALLED));
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
+  });
+
+  it("does not come back after the first lecture while Rust checks the models again", async () => {
+    fake.handlers.set("install_models", () => Promise.resolve(MODELS_INSTALLED));
+    fake.handlers.set("check_link", () => USABLE_LINK);
+    fake.handlers.set("start_job", () => Promise.reject({ kind: "protectedStream" }));
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText("Lecture link"), { target: { value: LINK } });
+    fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "Transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "It is allowed" }));
+    const back = await screen.findByRole("button", { name: "Back to start" });
+    fake.handlers.set("model_status", () => new Promise(() => undefined));
+    fireEvent.click(back);
+    expect(screen.queryByRole("heading", { name: WELCOME })).toBeNull();
+    expect(screen.getByLabelText("Lecture link")).toBeTruthy();
   });
 
   it("is not shown to someone who used Lectern before, nor once the model is there", async () => {

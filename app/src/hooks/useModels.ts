@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { cancelJob, installModels, modelStatus, type ModelProgress, type ModelStatus } from "../api/tauri";
 import { toFailure, type JobFailure } from "../job/failures";
@@ -53,8 +53,8 @@ interface Download {
   failure?: JobFailure;
 }
 
-/** The one thing `useModels` loads first; `check` loads it again. */
-const FIRST_CHECK = 0;
+/** The one thing `useModels` loads; any stable value works as the key. */
+const MODELS = "models";
 
 /**
  * Whether the speech models are installed, as Rust says, and the download that installs
@@ -63,25 +63,19 @@ const FIRST_CHECK = 0;
  * Outside the app (a plain browser) the check fails and the main screen is shown.
  */
 export function useModels() {
-  const [round, setRound] = useState(FIRST_CHECK);
-  const loaded = useLoaded(round, modelStatus);
-  // While a check runs again, Rust's last answer stays on screen.
-  const last = useRef<ModelStatus | null | undefined>(undefined);
-  if (loaded !== undefined) last.current = loaded;
-  const [afterDownload, setAfterDownload] = useState<ModelStatus>();
+  const first = useLoaded(MODELS, modelStatus);
+  const [latest, setLatest] = useState<ModelStatus>();
   const [run, setRun] = useState<Download>();
 
-  /** Asks the Rust side again whether the models are installed. */
-  const check = useCallback(() => {
-    setAfterDownload(undefined);
-    setRound((r) => r + 1);
-  }, []);
+  /** Asks Rust again whether the models are installed. Its last answer counts until it says
+   *  another. */
+  const check = useCallback(() => modelStatus().then(setLatest, () => undefined), []);
 
   const download = useCallback(() => {
     setRun({ running: true });
     installModels((progress) => setRun({ running: true, progress }))
       .then((status) => {
-        setAfterDownload(status);
+        setLatest(status);
         setRun(undefined);
       })
       .catch(async (error: unknown) => {
@@ -89,7 +83,7 @@ export function useModels() {
         const failure = reason.kind === "cancelled" ? undefined : reason;
         // Without an answer, the last progress is the best known.
         const left = await modelStatus().catch(() => undefined);
-        if (left) setAfterDownload(left);
+        if (left) setLatest(left);
         setRun((r) => ({ running: false, progress: left ? undefined : r?.progress, failure }));
       });
   }, []);
@@ -97,7 +91,7 @@ export function useModels() {
   /** Stops the download; what was downloaded is kept, so `download` resumes it. */
   const pause = useCallback(() => void cancelJob(), []);
 
-  const status = afterDownload ?? last.current;
+  const status = latest ?? first;
   return { setup: setupOf(status, run), status, check, download, pause };
 }
 
