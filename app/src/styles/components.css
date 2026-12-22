@@ -61,9 +61,10 @@
 .menu-hinted .menu-item { height: 40px; justify-content: space-between; }
 .menu-hint { color: var(--text2); }
 
-/* Select */
-.select { position: relative; display: block; flex: none; width: 160px; }
-.select select { width: 100%; height: 40px; padding: 0 34px 0 14px; appearance: none; -webkit-appearance: none; border: 1px solid var(--edge); border-radius: var(--r-btn); background: var(--bg); color: var(--text); font-weight: 500; cursor: pointer; }
+/* Select. A hidden copy of the chosen words widens it when they are long. */
+.select { position: relative; display: block; flex: none; width: max-content; min-width: 160px; }
+.select::before { content: attr(data-chosen); display: block; height: 0; padding: 0 35px 0 15px; font-weight: 500; visibility: hidden; }
+.select select { width: 0; min-width: 100%; height: 40px; padding: 0 34px 0 14px; appearance: none; -webkit-appearance: none; border: 1px solid var(--edge); border-radius: var(--r-btn); background: var(--bg); color: var(--text); font-weight: 500; cursor: pointer; }
 .select select:hover { background: var(--sunken); }
 .select .ic { position: absolute; right: 12px; top: 12px; pointer-events: none; }
 

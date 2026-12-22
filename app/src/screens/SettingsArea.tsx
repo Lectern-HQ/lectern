@@ -13,7 +13,12 @@ export function SettingsArea({ app }: { app: AppState }) {
       <h1 className="page-title">Settings</h1>
       <LecturesGroup settings={settings} />
       <LoginsGroup arrive={views.settingsGroup === "logins"} />
-      <PlanGroup licence={licence} onSeePlans={views.openPlans} arrive={views.settingsGroup === "plan"} />
+      <PlanGroup
+        licence={licence}
+        onSeePlans={views.openPlans}
+        onAddKey={views.openKeyEntry}
+        arrive={views.settingsGroup === "plan"}
+      />
       <AppGroup updates={updates} modelBytes={models.status?.totalBytes} onReadPrivacy={views.openPrivacy} />
       <p className="settings-end">Settings are saved on this computer only.</p>
     </AppShell>

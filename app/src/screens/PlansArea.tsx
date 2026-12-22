@@ -25,7 +25,7 @@ export function PlansArea({ app }: { app: AppState }) {
   if (done) return null;
   return (
     <AppShell back={{ label: views.backLabel, onBack: views.back }}>
-      <PlansScreen onBuy={licence.open} onActivate={activate} />
+      <PlansScreen onBuy={licence.open} onActivate={activate} atKey={views.plansAtKey} />
     </AppShell>
   );
 }

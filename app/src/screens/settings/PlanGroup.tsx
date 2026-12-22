@@ -16,15 +16,17 @@ import { YourComputers } from "./YourComputers";
 interface Props {
   /** The licence and its calls. */
   licence: Licence;
-  /** Shows the Plans page, which also has the key field. */
+  /** Shows the Plans page. */
   onSeePlans: () => void;
+  /** Shows the Plans page at its key field. */
+  onAddKey: () => void;
   /** Whether Settings opened to show this group. */
   arrive: boolean;
 }
 
 /** The free lectures or the plan, the key, and the computers an active key is on. The title takes
  *  the focus when the button that had it goes. */
-export function PlanGroup({ licence, onSeePlans, arrive }: Props) {
+export function PlanGroup({ licence, onSeePlans, onAddKey, arrive }: Props) {
   const { licence: view, remove } = licence;
   const title = useFocusOnAccess<HTMLHeadingElement>(view?.keychainUnreadable);
   const onRemove = async () => {
@@ -40,7 +42,7 @@ export function PlanGroup({ licence, onSeePlans, arrive }: Props) {
         </SettingRow>
       )}
       {view && <PlanRow view={view} licence={licence} onSeePlans={onSeePlans} />}
-      {view && <KeyRow plan={view.plan} onAddKey={onSeePlans} onRemove={onRemove} />}
+      {view && <KeyRow plan={view.plan} onAddKey={onAddKey} onRemove={onRemove} />}
       {view?.plan && !view.plan.ended && <YourComputers key={`${view.plan.email} ${view.plan.expires}`} />}
     </SettingGroup>
   );
@@ -48,7 +50,7 @@ export function PlanGroup({ licence, onSeePlans, arrive }: Props) {
 
 /** The active plan with Manage, or else where the free lectures stand with See plans, or Try
  *  again while they cannot be counted. */
-function PlanRow({ view, licence, onSeePlans }: Omit<Props, "arrive"> & { view: LicenceView }) {
+function PlanRow({ view, licence, onSeePlans }: Omit<Props, "onAddKey" | "arrive"> & { view: LicenceView }) {
   const { plan } = view;
   if (plan && !plan.ended) {
     return (

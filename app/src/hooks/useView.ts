@@ -24,6 +24,8 @@ export interface ViewState {
   view: View;
   /** The group Settings opens at; none for its top. */
   settingsGroup?: SettingsGroupId;
+  /** Whether Plans opens at its key field, rather than at its top. */
+  plansAtKey: boolean;
   /** The transcript the transcript page shows. */
   transcript?: Transcript;
   /** Where the list of lectures was left, if the user comes back from a transcript opened in it. */
@@ -46,6 +48,8 @@ export interface ViewState {
   openPrivacy: () => void;
   /** Shows the plans. */
   openPlans: () => void;
+  /** Shows the plans at the key field under them. */
+  openKeyEntry: () => void;
 }
 
 /** `trail` once `view` shows: cut back to it if the user came through it, so two pages that
@@ -59,6 +63,7 @@ function goTo(trail: readonly View[], view: View): readonly View[] {
 export function useView(): ViewState {
   const [trail, setTrail] = useState<readonly View[]>(["home"]);
   const [settingsGroup, setSettingsGroup] = useState<SettingsGroupId>();
+  const [plansAtKey, setPlansAtKey] = useState(false);
   const [transcript, setTranscript] = useState<Transcript>();
   const [place, setPlace] = useState<ListPlace>();
   const open = (view: View, from?: ListPlace) => {
@@ -69,9 +74,14 @@ export function useView(): ViewState {
     setSettingsGroup(group);
     open("settings");
   };
+  const plans = (atKey: boolean) => {
+    setPlansAtKey(atKey);
+    open("plans");
+  };
   return {
     view: trail[trail.length - 1],
     settingsGroup,
+    plansAtKey,
     transcript,
     place,
     backLabel: LABELS[trail[trail.length - 2] ?? "home"],
@@ -85,6 +95,7 @@ export function useView(): ViewState {
     openBrowserSettings: () => settings("logins"),
     openLicenceSettings: () => settings("plan"),
     openPrivacy: () => open("privacy"),
-    openPlans: () => open("plans"),
+    openPlans: () => plans(false),
+    openKeyEntry: () => plans(true),
   };
 }
