@@ -67,6 +67,22 @@ static IN_USE: Mutex<()> = Mutex::new(());
 /// The settings as the file holds them, each under its key.
 type Saved = serde_json::Map<String, serde_json::Value>;
 
+/// At start: removes the new settings files that saves an earlier run never finished left
+/// beside the settings file, as each can hold the licence key. If one cannot be removed, the
+/// app still opens: the reason is printed, never what the file holds.
+pub fn clean_up_at_start<R: Runtime>(app: &AppHandle<R>) {
+    // Held, so a save of this run is never taken for a leftover.
+    let _held = IN_USE.lock().unwrap_or_else(PoisonError::into_inner);
+    let removed = file(app).and_then(|file| {
+        file.parent()
+            .map_or(Ok(()), new_file::remove_leftovers)
+            .map_err(|e| e.to_string())
+    });
+    if let Err(reason) = removed {
+        eprintln!("An unfinished save of the settings could not be removed: {reason}");
+    }
+}
+
 /// Whether Lectern was used before, so the welcome does not show again. Earlier versions did not
 /// save [`WELCOMED`], but each saved the browser chosen on its first run, and a job its site.
 pub fn was_welcomed<R: Runtime>(app: &AppHandle<R>) -> bool {
