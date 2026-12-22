@@ -1,40 +1,21 @@
-/** Finding a word in the transcript for the reading view's search. Plain functions. */
+/** Finding a word in a text, for the transcript's search and the list's. Plain functions. */
 
-/** A piece of a paragraph: plain text, or a match with its number from the top, from 0. */
-export interface Piece {
-  /** The text of this piece. */
-  readonly text: string;
-  /** The match's number, for matches only. */
-  readonly match?: number;
+/** The characters with a meaning of their own in a regular expression. */
+const SPECIAL = /[\\^$.*+?()[\]{}|/]/g;
+
+/** `text` cut at each match of `query`, in any case: what is between the matches at the even
+ *  places, the matches at the odd ones. Without a query, the whole text. */
+export function splitMatches(text: string, query: string): string[] {
+  const wanted = query.trim().replace(SPECIAL, "\\$&");
+  return wanted ? text.split(new RegExp(`(${wanted})`, "iu")) : [text];
 }
 
-/** `text` cut at each case-insensitive match of `query`, the matches numbered from `first`. */
-export function splitMatches(text: string, query: string, first = 0): Piece[] {
-  const wanted = query.trim().toLowerCase();
-  if (!wanted) return [{ text }];
-  const lower = text.toLowerCase();
-  const pieces: Piece[] = [];
-  let from = 0;
-  let at = lower.indexOf(wanted);
-  while (at >= 0) {
-    if (at > from) pieces.push({ text: text.slice(from, at) });
-    pieces.push({
-      text: text.slice(at, at + wanted.length),
-      match: first + pieces.filter((p) => p.match !== undefined).length,
-    });
-    from = at + wanted.length;
-    at = lower.indexOf(wanted, from);
-  }
-  if (from < text.length) pieces.push({ text: text.slice(from) });
-  return pieces;
-}
-
-/** Whether `text` holds `query`, case-insensitive; an empty search matches everything. */
+/** Whether `text` holds `query`, in any case; an empty search matches everything. */
 export function matches(text: string, query: string): boolean {
   return !query.trim() || countMatches(text, query) > 0;
 }
 
-/** How many times `query` appears in `text`, case-insensitive. */
+/** How many times `query` appears in `text`, in any case. */
 export function countMatches(text: string, query: string): number {
-  return splitMatches(text, query).filter((p) => p.match !== undefined).length;
+  return (splitMatches(text, query).length - 1) / 2;
 }

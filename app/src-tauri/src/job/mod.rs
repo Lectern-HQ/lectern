@@ -17,7 +17,7 @@ use lectern_cookie_reader::CookieFile;
 
 use crate::system::time_left::TimeLeft;
 pub use events::{Events, Sink};
-pub use failure::JobFailure;
+pub use failure::{JobFailure, is_disk_full};
 pub use transcript::{Saved, Transcript, duration};
 pub use view::{JobView, StepId};
 

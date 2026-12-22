@@ -125,8 +125,11 @@
 .hl-small { margin-left: -6px; padding: 2px 6px; border-radius: 4px; --rest: var(--line); }
 
 /* Toast */
-.toast { position: fixed; bottom: 24px; left: 50%; z-index: 4; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); margin: 0; padding: 12px 18px; border-radius: var(--r-menu); background: var(--on); color: var(--on-ink); font-weight: 600; box-shadow: var(--shadow); }
+.toast { position: fixed; bottom: 24px; left: 50%; z-index: 4; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); margin: 0; padding: 12px 18px; border-radius: var(--r-menu); background: var(--on); color: var(--on-ink); font-weight: 600; overflow-wrap: anywhere; box-shadow: var(--shadow); }
 .toast-bad { background: var(--bad); color: var(--bg); }
+
+/* Words for screen readers alone */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* BrowserList */
 .bl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; border-top: 1px solid var(--line); }

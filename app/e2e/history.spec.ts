@@ -57,7 +57,7 @@ test("copies a row's text, and exports that row's own file by its id", async ({ 
   await page.getByRole("button", { name: "Export Macroeconomics II, Lecture 7" }).click();
   await page.getByRole("menuitem", { name: /\.srt/ }).click();
   await expectCall(page, "export_transcript", { format: "srt", id: 2 });
-  await expect(page.getByText("Exported to ~/Downloads/a.srt.")).toBeVisible();
+  await expect(page.getByText("Copy saved to Downloads/a.srt")).toBeVisible();
 });
 
 test("deletes only after asking, and shows the rows Rust says are left", async ({ page }) => {
