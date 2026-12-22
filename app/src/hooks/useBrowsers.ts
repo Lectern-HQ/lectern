@@ -12,15 +12,15 @@ export interface Browsers {
   choice: BrowserChoice | null | undefined;
   /**
    * Saves `id` as the chosen browser. A failed save is not shown: the job then uses the
-   * browser that is logged in, as it does with no choice, and the first run asks again
-   * next time.
+   * browser that is logged in, as it does with no choice.
    */
   choose: (id: string) => Promise<void>;
 }
 
-/** The installed browsers and the user's choice among them, for the first run and Settings. */
-export function useBrowsers(): Browsers {
-  const { value, save } = useSaved(BROWSERS, browsers);
+/** The installed browsers and the user's choice among them, once `ready`: before, no browser is
+ *  looked at. */
+export function useBrowsers(ready: boolean): Browsers {
+  const { value, save } = useSaved(ready ? BROWSERS : undefined, browsers);
   const choose = useCallback((id: string) => save(chooseBrowser(id)).then(() => undefined), [save]);
   return { choice: value, choose };
 }
