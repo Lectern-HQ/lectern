@@ -133,7 +133,7 @@ describe("the lectures on the home page", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: MACRO })).toBeNull());
     const focused = document.activeElement;
     expect(focused).not.toBe(document.body);
-    expect(focused?.textContent).toContain("Your first");
+    expect(focused?.textContent).toContain("Open the lecture in your browser");
   });
 
   it("says why Rust could not open or delete a transcript, and keeps the line", async () => {
