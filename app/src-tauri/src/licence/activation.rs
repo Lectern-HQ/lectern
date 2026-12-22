@@ -322,6 +322,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_removal_that_cannot_be_saved_keeps_the_key_and_trying_again_frees_this_mac() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let agreed = service(200, "{}");
+        activate_with(handle, &agreed.url(), FROM_SERVICE_SEMESTER).unwrap();
+        let removing = || block_on(remove(handle, &Client::plain(), &agreed.url()));
+        let failed = settings::tests::while_saves_fail(removing);
+        assert!(failed.unwrap_err().contains("could not be saved"));
+        assert_eq!(agreed.bodies().len(), 1, "nothing freed yet");
+        assert_eq!(saved(handle).map(|key| key.plan), Some(Plan::Semester));
+        removing().unwrap();
+        assert_eq!(saved(handle), None);
+        assert_eq!(agreed.bodies().len(), 2, "this Mac is freed");
+        assert_eq!(agreed.bodies()[0], agreed.bodies()[1], "the same ids");
+    }
+
+    #[test]
     fn removing_asks_nothing_without_a_key_or_a_machine_id() {
         let app = settings::tests::app();
         let handle = app.handle();
