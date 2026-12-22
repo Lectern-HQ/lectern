@@ -88,17 +88,14 @@ fn gives_way(error: &SessionError) -> bool {
 }
 
 /// `check` with the login made inside Lectern, where a job would use that one: with no
-/// browser to read, or when the chosen browser has no login for the site. Unchanged when
-/// `store` has no login, or is gone with the app's window.
+/// browser to read, or none of its profiles to try (no login for the site there, or a browser
+/// that cannot be checked). Unchanged when `store` has no login, or is gone with the app's
+/// window.
 pub fn with_inside(check: LinkCheck, link: &str, store: Option<&dyn CookieStore>) -> LinkCheck {
     let (LinkCheck::Usable(status), Some(store)) = (&check, store) else {
         return check;
     };
-    let used = matches!(
-        status.login,
-        LoginCase::WillLogIn | LoginCase::BrowserNotFound { .. }
-    );
-    if used && is_signed_in(store, link) {
+    if status.browser.is_none() && is_signed_in(store, link) {
         return LinkCheck::Usable(status.clone().signed_in());
     }
     check
@@ -486,21 +483,27 @@ mod tests {
         );
     }
 
-    /// A usable link's check whose login case is `login`.
-    fn usable(login: LoginCase) -> LinkCheck {
+    /// A usable link's check whose login case is `login`, with a profile of `browser` to try.
+    fn usable(login: LoginCase, browser: Option<&str>) -> LinkCheck {
         LinkCheck::Usable(LoginStatus {
             host: HOST.into(),
             login,
-            browser: None,
+            browser: browser.map(str::to_owned),
             unreadable: Vec::new(),
             needs_access: Vec::new(),
             inside: None,
         })
     }
 
-    /// The login case the link check ends with, from `login` and `store`.
+    /// The login case the link check ends with, from `login` and `store`, with no browser
+    /// profile to try.
     fn case(login: LoginCase, store: Option<&dyn CookieStore>) -> LoginCase {
-        match with_inside(usable(login), LINK, store) {
+        case_of(usable(login, None), store)
+    }
+
+    /// The login case `check` ends with, from `store`.
+    fn case_of(check: LinkCheck, store: Option<&dyn CookieStore>) -> LoginCase {
+        match with_inside(check, LINK, store) {
             LinkCheck::Usable(status) => {
                 let signed_in = status.login == LoginCase::SignedIn;
                 assert_eq!(status.inside == Some(Inside::SignedIn), signed_in);
@@ -522,17 +525,23 @@ mod tests {
         let not_found = LoginCase::BrowserNotFound { browser: dia() };
         assert_eq!(case(not_found.clone(), Some(&empty())), not_found);
         assert_eq!(case(not_found, Some(&logged_in())), LoginCase::SignedIn);
-        for read_first in [
-            LoginCase::BrowserFound {
-                browser: dia(),
-                asks_for_key: true,
-            },
-            LoginCase::BrowserNotChecked {
-                browser: dia(),
-                needs_access: true,
-            },
-        ] {
-            assert_eq!(case(read_first.clone(), Some(&logged_in())), read_first);
+        let not_checked = LoginCase::BrowserNotChecked {
+            browser: dia(),
+            needs_access: true,
+        };
+        assert_eq!(case(not_checked.clone(), Some(&empty())), not_checked);
+        assert_eq!(
+            case(not_checked.clone(), Some(&logged_in())),
+            LoginCase::SignedIn,
+            "no profile to try, so the job uses the login made inside"
+        );
+        let found = LoginCase::BrowserFound {
+            browser: dia(),
+            asks_for_key: true,
+        };
+        for read_first in [found, not_checked] {
+            let check = usable(read_first.clone(), Some("Dia"));
+            assert_eq!(case_of(check, Some(&logged_in())), read_first);
         }
         let unusable = LinkCheck::Unusable {
             problem: crate::steps::session::LinkProblem::NotALink,
@@ -551,9 +560,6 @@ mod tests {
                 let LinkCheck::Usable(status) = with_inside(check, LINK, Some(&store)) else {
                     panic!("usable");
                 };
-                if matches!(status.login, LoginCase::BrowserNotChecked { .. }) {
-                    continue; // This computer's own Firefox is locked: nothing is promised.
-                }
                 let job = job_login(LINK, browser, Some(&store), &mut |_, _| {});
                 let inside = job.is_ok_and(|login| login.source == LoginSource::Inside);
                 assert_eq!(status.login == LoginCase::SignedIn, inside, "{browser:?}");

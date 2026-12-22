@@ -21,7 +21,9 @@ export type LoginCase =
       kind: "browserFound";
       /** The browser's name. */
       browser: string;
-      /** Whether macOS may ask first if the app may use the browser's key. */
+      /** Whether macOS may ask first if the app may use the browser's key. A job reads the
+       *  browser first even after a login made inside, so to spare the user that question,
+       *  "Log in here" must call `useBrowserLogin(false)`, then `logInInside`. */
       asksForKey: boolean;
     }
   | {
