@@ -420,7 +420,7 @@ fn keep_recording(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::transcribe::TranscribeError;
+    use crate::steps::transcribe::{TranscribeError, tests::on_an_old_processor};
     use crate::system::models::Models;
     use parking_lot::Mutex;
     use std::sync::Arc;
@@ -590,16 +590,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_language_not_offered_stops_the_job_before_the_login() {
+    /// Runs `asked`, which must be refused before the login is read or a step starts, and
+    /// returns why.
+    fn refused_at_once(asked: &Request) -> JobFailure {
         let sent = Sent::default();
-        let asked = Request {
-            language: "xx; rm -rf",
-            on_saved: &|| panic!("a job that saved nothing is not counted"),
-            ..request(Path::new("/unused"), Path::new("/unused"))
-        };
         let err = run(
-            &asked,
+            asked,
             &unused_tools(),
             &Cancel::default(),
             session(|_: &str, _: Reading| -> Result<SiteLogin, SessionError> {
@@ -608,11 +604,30 @@ mod tests {
             &mut sent.events(),
         )
         .unwrap_err();
+        assert!(sent.trail().is_empty());
+        err
+    }
+
+    #[test]
+    fn a_language_not_offered_stops_the_job_before_the_login() {
+        let asked = Request {
+            language: "xx; rm -rf",
+            on_saved: &|| panic!("a job that saved nothing is not counted"),
+            ..request(Path::new("/unused"), Path::new("/unused"))
+        };
         assert_eq!(
-            err,
+            refused_at_once(&asked),
             JobFailure::from(TranscribeError::UnknownLanguage("xx; rm -rf".into()))
         );
-        assert!(sent.trail().is_empty());
+    }
+
+    #[test]
+    fn an_old_processor_stops_the_job_before_the_login() {
+        let asked = request(Path::new("/unused"), Path::new("/unused"));
+        assert_eq!(
+            on_an_old_processor(|| refused_at_once(&asked)),
+            JobFailure::ProcessorTooOld
+        );
     }
 
     #[cfg(unix)]

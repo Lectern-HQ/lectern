@@ -146,7 +146,7 @@ describe("failure messages", () => {
   it("say plainly that a processor too old for the speech model cannot be helped by Retry", () => {
     expect(failureMessage({ kind: "processorTooOld" })).toMatchObject({
       title: "This computer cannot transcribe",
-      body: "Its processor is too old to run the speech model. You can still read the transcripts you have.",
+      body: "Its processor is too old to run the speech model.",
       buttons: [{ action: "backToLectures", label: "Back to your lectures" }],
     });
   });

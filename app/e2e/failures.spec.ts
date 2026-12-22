@@ -77,3 +77,13 @@ test("offers only another link when trying again cannot help", async ({ page }) 
   await page.getByRole("button", { name: "Paste another link" }).click();
   await expect(page.getByLabel("Lecture link")).toBeFocused();
 });
+
+test("says a processor too old for the speech model plainly, with no Try again", async ({ page }) => {
+  await openApp(page);
+  await startTranscribing(page);
+  await pauseList(page, { kind: "processorTooOld" });
+  await expect(page.getByRole("heading", { name: "This computer cannot transcribe" })).toBeVisible();
+  await expect(page.getByText("Its processor is too old to run the speech model.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expectNothingCutOff(page);
+});

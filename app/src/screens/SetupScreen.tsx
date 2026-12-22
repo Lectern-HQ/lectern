@@ -22,8 +22,8 @@ interface Props {
   onPause: () => void;
 }
 
-/** The speech model's download: running, paused, failed, or not begun because the model went
- *  missing. */
+/** The speech model's download: running, paused, failed, refused on this computer, or not begun
+ *  because the model went missing. */
 export function SetupScreen({ setup, onDownload, onPause }: Props) {
   /** The main button, which starts the download or goes on with it. */
   const start = (label: string) => (
@@ -40,9 +40,9 @@ export function SetupScreen({ setup, onDownload, onPause }: Props) {
   }
   const { progress } = setup;
   if (setup.phase === "failed") {
-    const { title, text } = stopped(setup.failure, progress);
+    const { title, text, retry } = stopped(setup.failure, progress);
     return (
-      <StatusTop title={title} actions={start("Try again")} alert>
+      <StatusTop title={title} actions={retry && start(retry)} alert>
         {text}
       </StatusTop>
     );
@@ -68,15 +68,19 @@ function amount({ done, total }: ModelProgress): string {
   return downloaded(done, total);
 }
 
-/** The title and the explanation for a download that stopped by itself. That it goes on where
- *  it stopped is said only when something was kept. */
-function stopped(failure: JobFailure, progress: ModelProgress): { title: string; text: string } {
+/** The title and the explanation for a download that stopped by itself, and the button that
+ *  tries again, if that can help. That it goes on where it stopped is said only when it can and
+ *  something was kept. */
+function stopped(failure: JobFailure, progress: ModelProgress): { title: string; text: string; retry?: string } {
   // `other` speaks of a transcription, which this is not.
   const known: JobFailure = failure.kind === "other" ? { kind: "modelDownloadFailed", detail: failure.detail } : failure;
-  const { title, body } = failureMessage(known);
+  const { title, body, buttons } = failureMessage(known);
+  const retry = buttons.find(({ action }) => action === "tryAgain")?.label;
   if (known.kind === "notEnoughSpace") {
     const [needed, free] = [known.neededBytes, known.freeBytes].map(formatBytes);
-    return { title, text: `The speech model needs ${needed} free, and ${APP_NAME} found ${free}. Free some space, then try again.` };
+    const text = `The speech model needs ${needed} free, and ${APP_NAME} found ${free}. Free some space, then try again.`;
+    return { title, text, retry };
   }
-  return { title, text: progress.done > 0 ? `Stopped at ${amount(progress)}. ${body} ${phrase("goesOn")}` : body };
+  const goesOn = retry && progress.done > 0;
+  return { title, text: goesOn ? `Stopped at ${amount(progress)}. ${body} ${phrase("goesOn")}` : body, retry };
 }

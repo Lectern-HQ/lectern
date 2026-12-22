@@ -35,11 +35,11 @@ export type ModelDownload =
       progress: ModelProgress;
     }
   | {
-      /** A download stopped by itself. */
+      /** A download stopped by itself, or Rust starts none on this computer. */
       phase: "failed";
       /** How far it got. */
       progress: ModelProgress;
-      /** Why it stopped. */
+      /** Why it stopped, or why none starts. */
       failure: JobFailure;
     };
 
@@ -99,8 +99,9 @@ export function useModels() {
 function setupOf(status: ModelStatus | null | undefined, run: Download | undefined): ModelSetup {
   if (status === undefined) return { phase: "checking" };
   if (status === null || status.installed) return { phase: "ready" };
-  const { downloadBytes, partBytes } = status;
+  const { downloadBytes, partBytes, refusal } = status;
   const progress = run?.progress ?? { done: partBytes, total: partBytes + downloadBytes, minutesLeft: null };
+  if (refusal) return { phase: "failed", progress, failure: refusal };
   if (run?.running) return { phase: "downloading", progress };
   if (run?.failure) return { phase: "failed", progress, failure: run.failure };
   if (run || partBytes > 0) return { phase: "paused", progress };
