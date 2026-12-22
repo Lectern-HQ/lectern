@@ -165,7 +165,7 @@ mod tests {
             ended = result.as_ref().err().cloned();
             result
         });
-        let Some(JobFailure::Other { detail }) = ended else {
+        let Some(JobFailure::Other { detail, .. }) = ended else {
             panic!("the job was refused");
         };
         assert!(detail.starts_with("another copy of Lectern"), "{detail}");

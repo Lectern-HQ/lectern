@@ -8,6 +8,7 @@ use lectern_cookie_reader::Browser;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_store::StoreExt;
 
+use crate::in_app_login;
 use crate::shared::is_offered_language;
 use crate::system::{new_file, own_dir};
 
@@ -16,6 +17,12 @@ use crate::system::{new_file, own_dir};
 const FILE: &str = "settings.json";
 /// The key of the browser the user chose, saved as its catalog id.
 const BROWSER: &str = "browser";
+/// The key of whether Lectern reads the chosen browser's login instead of the one made inside
+/// it. Nothing is saved until the user decides, which no version before this setting did: that
+/// is how someone who comes from one is known ([`browser_notice_due`]).
+const BROWSER_LOGIN: &str = "browserLogin";
+/// The key of the browser whose Keychain key was last read, saved as its catalog id.
+const BROWSER_KEY_READ: &str = "browserKeyRead";
 /// The key of the transcript language selected when the app opens, saved as its code.
 const LANGUAGE: &str = "language";
 /// The key of whether the downloaded recording is kept next to the transcript.
@@ -52,11 +59,67 @@ pub fn chosen_browser<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
     Browser::by_id(text(app, BROWSER)?.as_str())
 }
 
-/// Saves `id` as the browser the user chose.
+/// Saves `id` as the browser the user chose. A first choice made in this version is no earlier
+/// version's, so it never brings the notice about logging in ([`browser_notice_due`]).
 pub fn choose_browser<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<Browser, String> {
     let browser = Browser::by_id(id).ok_or_else(|| format!("unknown browser: {id}"))?;
-    save(app, BROWSER, browser.id())?;
+    let first = get(app, BROWSER).is_none() && browser_login(app).is_none();
+    change(app, |store| {
+        store.set(BROWSER, browser.id());
+        if first {
+            store.set(BROWSER_LOGIN, false);
+        }
+    })?;
     Ok(browser)
+}
+
+/// What the user decided about reading a browser's login; none before they did.
+fn browser_login<R: Runtime>(app: &AppHandle<R>) -> Option<bool> {
+    get(app, BROWSER_LOGIN)?.as_bool()
+}
+
+/// Whether the user has Lectern read a browser's login; off unless they turned it on.
+pub fn use_browser<R: Runtime>(app: &AppHandle<R>) -> bool {
+    browser_login(app).unwrap_or(false)
+}
+
+/// Saves whether Lectern reads a browser's login. Also the answer to the notice about it,
+/// which is then never due again.
+pub fn choose_use_browser<R: Runtime>(app: &AppHandle<R>, on: bool) -> Result<(), String> {
+    save(app, BROWSER_LOGIN, on)
+}
+
+/// The browser whose login Lectern may read: the chosen one, while the setting is on and
+/// this system lets Lectern read it. The one gate to every browser: without a browser from
+/// here, the link check and the job look only at the login made inside Lectern.
+pub fn browser_to_read<R: Runtime>(app: &AppHandle<R>) -> Option<Browser> {
+    chosen_browser(app).filter(|b| use_browser(app) && !in_app_login::replaces(*b))
+}
+
+/// Whether to tell the user, once, that Lectern no longer reads their browser: an earlier
+/// version saved a browser it read, and they have not decided about it since. Never on a new
+/// install, nor for a browser no version read (Chromium on Windows).
+pub fn browser_notice_due<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let read_before = chosen_browser(app).is_some_and(|b| !in_app_login::replaces(b));
+    read_before && browser_login(app).is_none()
+}
+
+/// Whether macOS has let Lectern read the Keychain key of `browser` the last time it asked.
+pub fn key_was_read<R: Runtime>(app: &AppHandle<R>, browser: Browser) -> bool {
+    text(app, BROWSER_KEY_READ).as_deref() == Some(browser.id())
+}
+
+/// Remembers that the key of `browser` was read, or with none that the user refused it.
+pub fn remember_key_read<R: Runtime>(
+    app: &AppHandle<R>,
+    browser: Option<Browser>,
+) -> Result<(), String> {
+    match browser {
+        Some(browser) => save(app, BROWSER_KEY_READ, browser.id()),
+        None => change(app, |store| {
+            store.delete(BROWSER_KEY_READ);
+        }),
+    }
 }
 
 /// The transcript language the user chose as the default, if any and if this version
@@ -294,6 +357,111 @@ pub mod tests {
             "unknown browser: netscape"
         );
         assert_eq!(chosen_browser(handle).unwrap().id(), "dia");
+    }
+
+    /// The app opened on the settings file `saved`, as an earlier version wrote it.
+    fn updated(saved: serde_json::Value) -> tauri::App<tauri::test::MockRuntime> {
+        let app = app();
+        std::fs::write(own_file(), saved.to_string()).unwrap();
+        app
+    }
+
+    /// The settings each earlier version wrote, with `browser` chosen on its first run.
+    fn earlier_versions(browser: &str) -> [serde_json::Value; 3] {
+        let folder = "/Users/sam/Documents/Lectern Transcripts";
+        [
+            serde_json::json!({"browser": browser}),
+            serde_json::json!({"browser": browser, "language": "fr", "keepMedia": true,
+                "deleteDroppedCookies": false, "lastSite": "mediaserver.unige.ch",
+                "historyFolders": [folder]}),
+            serde_json::json!({"browser": browser, "lastSite": "mediaserver.unige.ch",
+                "historyFolders": [folder], "outputFolder": folder, "licenceKey": "a.b"}),
+        ]
+    }
+
+    #[test]
+    fn someone_who_chose_a_browser_in_an_earlier_version_is_told_until_they_answer() {
+        for saved in earlier_versions("firefox") {
+            for keep in [false, true] {
+                let app = updated(saved.clone());
+                let handle = app.handle();
+                assert!(browser_notice_due(handle), "{saved}");
+                assert_eq!(browser_to_read(handle), None, "off until they answer");
+                choose_use_browser(handle, keep).unwrap();
+                assert!(!browser_notice_due(handle));
+                let kept = browser_to_read(handle).map(|b| b.id());
+                assert_eq!(kept, keep.then_some("firefox"));
+                choose_use_browser(handle, !keep).unwrap();
+                assert!(!browser_notice_due(handle), "never due again");
+            }
+        }
+    }
+
+    #[test]
+    fn a_chromium_browser_is_told_about_only_where_it_was_read() {
+        let [saved, ..] = earlier_versions("chrome");
+        let app = updated(saved);
+        assert_eq!(browser_notice_due(app.handle()), !cfg!(windows));
+        choose_use_browser(app.handle(), true).unwrap();
+        assert_eq!(browser_to_read(app.handle()).is_some(), !cfg!(windows));
+    }
+
+    #[test]
+    fn a_new_install_never_gets_the_notice() {
+        let app = app();
+        let handle = app.handle();
+        assert!(!browser_notice_due(handle));
+        choose_browser(handle, "firefox").unwrap();
+        assert!(!browser_notice_due(handle));
+        choose_browser(handle, "safari").unwrap();
+        assert!(!browser_notice_due(handle));
+        assert!(!use_browser(handle));
+    }
+
+    #[test]
+    fn no_browser_or_one_this_version_does_not_know_brings_no_notice() {
+        for saved in [
+            serde_json::json!({"language": "fr", "lastSite": "mediaserver.unige.ch"}),
+            serde_json::json!({"browser": "netscape"}),
+        ] {
+            assert!(!browser_notice_due(updated(saved).handle()));
+        }
+    }
+
+    #[test]
+    fn changing_the_browser_does_not_answer_the_notice() {
+        let [saved, ..] = earlier_versions("firefox");
+        let app = updated(saved);
+        choose_browser(app.handle(), "safari").unwrap();
+        assert!(browser_notice_due(app.handle()));
+    }
+
+    #[test]
+    fn no_browser_is_read_unless_the_setting_is_on() {
+        let app = app();
+        let handle = app.handle();
+        choose_browser(handle, "firefox").unwrap();
+        assert_eq!(browser_to_read(handle), None);
+        handle.store(file()).unwrap().set(BROWSER_LOGIN, "yes");
+        assert_eq!(browser_to_read(handle), None, "a damaged setting is off");
+        choose_use_browser(handle, true).unwrap();
+        assert_eq!(browser_to_read(handle), Browser::by_id("firefox"));
+        choose_use_browser(handle, false).unwrap();
+        assert_eq!(browser_to_read(handle), None);
+        assert_eq!(chosen_browser(handle), Browser::by_id("firefox"), "kept");
+    }
+
+    #[test]
+    fn the_browser_whose_key_was_read_is_remembered_until_it_is_refused() {
+        let app = app();
+        let handle = app.handle();
+        let dia = Browser::by_id("dia").unwrap();
+        assert!(!key_was_read(handle, dia));
+        remember_key_read(handle, Some(dia)).unwrap();
+        assert!(key_was_read(handle, dia));
+        assert!(!key_was_read(handle, Browser::by_id("arc").unwrap()));
+        remember_key_read(handle, None).unwrap();
+        assert!(!key_was_read(handle, dia));
     }
 
     #[test]

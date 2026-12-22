@@ -128,6 +128,24 @@ fn a_problem_for_every_lecture_pauses_on_that_one_and_going_on_starts_there() {
 }
 
 #[test]
+fn a_list_paused_for_a_login_goes_on_with_all_its_lectures_once_logged_in_inside() {
+    for missing in [
+        JobFailure::NotLoggedInInside { browser: None },
+        JobFailure::InsideLoginExpired,
+    ] {
+        let dir = TempFolder::new("queue-login");
+        let queue = list_of(&dir, &["one", "two", "three"]);
+        let tried = run(&queue, &dir, |_| Err(missing.clone()));
+        assert_eq!(tried, ["one"], "one login is asked for, not three");
+        assert_eq!(view(&queue).paused_by, Some(missing));
+        assert_eq!(on_disk(&dir), ["one", "two", "three"], "nothing is lost");
+        assert_eq!(run(&queue, &dir, |_| Ok(())), ["one", "two", "three"]);
+        assert!(view(&queue).did_not_work.is_empty());
+        assert!(on_disk(&dir).is_empty());
+    }
+}
+
+#[test]
 fn removing_the_lecture_the_list_paused_on_lets_the_next_one_go_first() {
     let dir = TempFolder::new("queue-remove");
     let queue = list_of(&dir, &["one", "two", "three"]);

@@ -53,7 +53,7 @@ test("logs in inside Lectern when Chrome keeps its login to itself", async ({ pa
   await openApp(page, { ...WINDOWS, log_in_inside: true });
   await startTranscribing(page);
   await fail(page, "start_job", { kind: "appBound", browser: "Google Chrome" });
-  await expect(page.getByText(/Log in to the site inside Lectern, or in another browser/)).toBeVisible();
+  await expect(page.getByText(/Log in here, or log in with another browser\./)).toBeVisible();
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Log in inside Lectern" }).click();
   await expectCall(page, "log_in_inside", { link: LINK });
@@ -65,7 +65,7 @@ test("says to close an open browser and try again, or log in inside Lectern", as
   await startTranscribing(page);
   await fail(page, "start_job", { kind: "browserOpen", browser: "Microsoft Edge" });
   await expect(page.getByText("Close Microsoft Edge first")).toBeVisible();
-  await expect(page.getByText(/Close every Microsoft Edge window, then try again, or log in to the site inside Lectern\./)).toBeVisible();
+  await expect(page.getByText(/Close every Microsoft Edge window, then try again\. Or log in here, inside Lectern\./)).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open System Settings" })).toHaveCount(0);
   await expectNothingCutOff(page);

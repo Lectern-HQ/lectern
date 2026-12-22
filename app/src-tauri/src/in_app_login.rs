@@ -1,21 +1,23 @@
-//! Logging in to a lecture's site inside Lectern when the browser's login cannot be used.
-//! The rule, in one place for both systems: [`replaces`] says when the browser is not read at
-//! all (on Windows, a Chromium browser, decided from its engine in the cookie reader's
-//! catalog, never from its name), and [`gives_way`] when a browser read that failed is
-//! replaced (any failure, on both systems). Lectern opens the site in a window of its own, the user
-//! logs in there, and the job reads that window's cookies for the lecture's site only, from
-//! Lectern's own webview store (docs/decisions/0011 and 0012).
+//! Logging in to a lecture's site inside Lectern: the one way a job gets a login, on both
+//! systems, unless the user has Lectern read a browser's login (docs/decisions/0015). Lectern
+//! opens the site in a window of its own, the user logs in there, and the job reads that
+//! window's cookies for the lecture's site only, from Lectern's own webview store.
+//!
+//! The rule, in one place: without a browser to read (`settings::browser_to_read`) only that
+//! store is looked at. With one, the browser is read first, and any failure to read it
+//! ([`gives_way`]), or a login of it the site refused ([`login_after_refusal`]), gives way to
+//! the login made inside. [`replaces`] names the browsers that are never read.
 
 use lectern_cookie_reader::{Browser, Cookie, Engine, SecretValue};
 use tauri::webview::Cookie as WebCookie;
 use tauri::{Runtime, Url, WebviewWindow};
 
 use crate::steps::session::{
-    self, Inside, LinkCheck, LoginSource, LoginStatus, Reading, SessionError, SiteLogin, site_of,
+    self, LinkCheck, LoginSource, Reading, SessionError, SiteLogin, site_of,
 };
 
 /// Whether the app runs on Windows, where Chromium browsers keep their login to themselves;
-/// else on macOS, where every browser is read first. The rule's functions take it, so the
+/// else on macOS, where every browser can be read. The rule's functions take it, so the
 /// tests check both systems on either.
 const ON_WINDOWS: bool = cfg!(windows);
 
@@ -59,20 +61,19 @@ fn sent_to(all: Vec<WebCookie<'static>>, link: &Url) -> Vec<WebCookie<'static>> 
         .collect()
 }
 
-/// The rule, first part: whether the login made inside Lectern replaces the login of the
-/// browser `uses` (`None` when no browser's login can be used) without reading it.
-pub fn replaces(uses: Option<Browser>) -> bool {
-    replaces_on(ON_WINDOWS, uses)
+/// Whether Lectern never reads the login of `browser` on this system, so it cannot be chosen
+/// instead of logging in inside.
+pub fn replaces(browser: Browser) -> bool {
+    replaces_on(ON_WINDOWS, browser)
 }
 
-/// [`replaces`] on Windows (`windows`) or macOS: always when no browser's login can be used;
-/// on Windows also for every Chromium browser, while the Firefox family is read. On macOS
-/// every browser is read first.
-fn replaces_on(windows: bool, uses: Option<Browser>) -> bool {
-    uses.is_none_or(|browser| windows && matches!(browser.engine(), Engine::Chromium))
+/// [`replaces`] on Windows (`windows`) or macOS: on Windows every Chromium browser, by its
+/// engine in the cookie reader's catalog, never by its name.
+fn replaces_on(windows: bool, browser: Browser) -> bool {
+    windows && matches!(browser.engine(), Engine::Chromium)
 }
 
-/// The rule, second part: whether a browser read that failed with `error` gives way to the
+/// Whether a browser read that failed with `error` gives way to the
 /// login made inside Lectern. Any failure to read it does, on both systems: a refusal (the
 /// Keychain, Full Disk Access, app-bound encryption, an open browser), no login, or a
 /// browser that cannot be read. So every failure that offers to log in inside finds that
@@ -86,34 +87,31 @@ fn gives_way(error: &SessionError) -> bool {
     }
 }
 
-/// `check` with how the login inside stands, where it replaces the browser's: signed in when
-/// `store` has a login for the site, else offered. Unchanged without `store` (the app's
-/// window is gone) or for a browser that is read.
+/// `check` with the login made inside Lectern, where a job would use that one: with no
+/// browser to read, or none of its profiles to try (no login for the site there, or a browser
+/// that cannot be checked). Unchanged when `store` has no login, or is gone with the app's
+/// window.
 pub fn with_inside(check: LinkCheck, link: &str, store: Option<&dyn CookieStore>) -> LinkCheck {
     let (LinkCheck::Usable(status), Some(store)) = (&check, store) else {
         return check;
     };
-    if !replaces(status.uses) {
-        return check;
+    if status.browser.is_none() && is_signed_in(store, link) {
+        return LinkCheck::Usable(status.clone().signed_in());
     }
-    let signed_in = has_login(store, link).unwrap_or_else(|e| {
-        // The job reads the store again and reports the reason if the user goes ahead.
+    check
+}
+
+/// [`has_login`], or false when the store cannot be read: the job reads it again and reports
+/// the reason if the user goes ahead.
+fn is_signed_in(store: &dyn CookieStore, link: &str) -> bool {
+    has_login(store, link).unwrap_or_else(|e| {
         eprintln!("The login made inside the app could not be checked: {e}");
         false
-    });
-    let inside = if signed_in {
-        Inside::SignedIn
-    } else {
-        Inside::Offer
-    };
-    LinkCheck::Usable(LoginStatus {
-        inside: Some(inside),
-        ..status.clone()
     })
 }
 
-/// How the login made inside Lectern stands before any link is pasted, where it replaces the
-/// browser's: the main screen then never names the browser's login.
+/// How the login made inside Lectern stands before any link is pasted, where no browser is
+/// read: the main screen then never names a browser's login.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InsideBefore {
@@ -122,80 +120,62 @@ pub struct InsideBefore {
     pub signed_in: Option<String>,
 }
 
-/// [`InsideBefore`] for the browser `uses` (chosen, or else the best guess), with `store`
-/// and the last lecture `site`; none where the browser's login is read ([`replaces`]).
-pub fn before_link(
-    uses: Option<Browser>,
-    store: &dyn CookieStore,
-    site: Option<String>,
-) -> Option<InsideBefore> {
-    if !replaces(uses) {
-        return None;
-    }
-    // shortcut: checks the site's root page only; a login scoped to another path shows as
-    // not signed in until a link is pasted, which checks the lecture's own link.
-    let signed_in = site.filter(|site| {
-        has_login(store, &format!("https://{site}/")).unwrap_or_else(|e| {
-            eprintln!("The login made inside the app could not be checked: {e}");
-            false
-        })
-    });
-    Some(InsideBefore { signed_in })
+/// [`InsideBefore`] with `store`, none once the app's window is gone, and the last lecture
+/// `site`.
+/// shortcut: checks the site's root page only; a login scoped to another path shows as not
+/// signed in until a link is pasted, which checks the lecture's own link.
+pub fn before_link(store: Option<&dyn CookieStore>, site: Option<String>) -> InsideBefore {
+    let signed_in =
+        site.filter(|site| store.is_some_and(|s| is_signed_in(s, &format!("https://{site}/"))));
+    InsideBefore { signed_in }
 }
 
-/// The login a job for `link` uses, with the browser `chosen`: the one made inside Lectern
-/// where it replaces the browser's ([`replaces`]), else the browser's, itself replaced when
-/// reading it fails ([`gives_way`], [`instead_of`]). Without `store` (the app's window is
-/// gone), the browser's.
+/// The login a job for `link` uses. Without a `browser` to read: the one made inside Lectern,
+/// and no browser is looked at. With one: the browser's, replaced when reading it fails
+/// ([`gives_way`], [`instead_of`]). `store` is none once the app's window is gone, which
+/// counts as no login made inside.
 pub fn job_login(
     link: &str,
-    chosen: Option<Browser>,
+    browser: Option<Browser>,
     store: Option<&dyn CookieStore>,
     reading: Reading,
 ) -> Result<SiteLogin, SessionError> {
-    let Some(store) = store else {
-        return session::cookie_file_for(link, chosen, reading);
+    let Some(browser) = browser else {
+        return inside_login(store, link, None, reading);
     };
-    let uses = match session::browser_used(link, chosen) {
-        Ok(uses) => uses,
-        Err(error) if gives_way(&error) => {
-            return instead_of(
-                error,
-                link,
-                store,
-                chosen.map(|b| b.name().to_owned()),
-                reading,
-            );
-        }
-        Err(error) => return Err(error),
-    };
-    if replaces(uses) {
-        return inside_login(store, link, uses.map(|b| b.name().to_owned()), reading);
-    }
-    match session::cookie_file_for(link, chosen, reading) {
-        Err(error) if gives_way(&error) => instead_of(
-            error,
-            link,
-            store,
-            uses.map(|b| b.name().to_owned()),
-            reading,
-        ),
+    match session::cookie_file_for(link, browser, reading) {
+        Err(error) if gives_way(&error) => instead_of(error, link, store, browser, reading),
         read => read,
     }
 }
 
-/// The login made inside Lectern for `link`, instead of the login of the browser `uses`
-/// that failed with `error`. Without one, `error` stays, as its failure says what to change
-/// and offers to log in inside; only a failure without such advice (`Cookies`) becomes the
-/// offer to log in inside.
+/// The login to try after the site refused the one [`job_login`] gave, which had expired in
+/// the browser: the one made inside Lectern if there is one, so logging in inside after that
+/// failure helps, else the browser's again, which may have saved a new one since.
+pub fn login_after_refusal(
+    link: &str,
+    browser: Option<Browser>,
+    store: Option<&dyn CookieStore>,
+    reading: Reading,
+) -> Result<SiteLogin, SessionError> {
+    match inside_login(store, link, None, reading) {
+        Err(_) => job_login(link, browser, store, reading),
+        inside => inside,
+    }
+}
+
+/// The login made inside Lectern for `link`, instead of the login of `browser` that failed
+/// with `error`. Without one, `error` stays, as its failure says what to change and offers to
+/// log in inside; only a failure without such advice (`Cookies`) becomes the offer to log in
+/// inside.
 fn instead_of(
     error: SessionError,
     link: &str,
-    store: &dyn CookieStore,
-    uses: Option<String>,
+    store: Option<&dyn CookieStore>,
+    browser: Browser,
     reading: Reading,
 ) -> Result<SiteLogin, SessionError> {
-    match (inside_login(store, link, uses, reading), error) {
+    match (inside_login(store, link, Some(browser), reading), error) {
         (Err(SessionError::NotLoggedInInside { browser }), SessionError::Cookies(reason)) => {
             eprintln!("The browser's login could not be read: {reason}");
             Err(SessionError::NotLoggedInInside { browser })
@@ -205,25 +185,31 @@ fn instead_of(
     }
 }
 
-/// The login `store` holds for `link`, in place of `browser`'s; without one, says so, so the
-/// window offers to log in inside.
+/// The login `store` holds for `link`, in place of the login of `browser`, if one was to be
+/// read; without one, says so, so the window offers to log in inside.
 fn inside_login(
-    store: &dyn CookieStore,
+    store: Option<&dyn CookieStore>,
     link: &str,
-    browser: Option<String>,
+    browser: Option<Browser>,
     reading: Reading,
 ) -> Result<SiteLogin, SessionError> {
     let host = site_of(link)?;
-    let cookies = site_cookies(store, link, &host)?;
+    let cookies = match store {
+        Some(store) => site_cookies(store, link, &host)?,
+        None => Vec::new(),
+    };
     if cookies.is_empty() {
-        return Err(SessionError::NotLoggedInInside { browser });
+        return Err(SessionError::NotLoggedInInside {
+            browser: browser.map(|b| b.name().to_owned()),
+        });
     }
     reading(&LoginSource::Inside, &host);
     SiteLogin::from_cookies(&cookies, LoginSource::Inside)
 }
 
 /// Whether `store` holds a login for the site of `link`: a cookie sent to it, the same check
-/// as for a browser's login.
+/// as for a browser's login. Other sites' cookies never count; that the site still accepts
+/// this one is only known once the job uses it.
 pub fn has_login(store: &dyn CookieStore, link: &str) -> Result<bool, SessionError> {
     let host = site_of(link)?;
     Ok(!site_cookies(store, link, &host)?.is_empty())
@@ -293,7 +279,8 @@ impl ReturnWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::session::Refusal;
+    use crate::steps::session::{Inside, LoginCase, LoginStatus, Refusal};
+    use crate::testing::browsers_touched;
 
     /// A store with a host-only cookie and one for `.no-such-site.invalid`, or none, or one
     /// that fails.
@@ -342,14 +329,8 @@ mod tests {
     }
 
     /// The browser with the catalog id `id`.
-    fn browser(id: &str) -> Option<Browser> {
-        Some(Browser::by_id(id).unwrap())
-    }
-
-    /// A browser choice the login inside replaces on this system without reading it:
-    /// Google Chrome on Windows; on macOS none chosen, for a site no browser is logged in to.
-    fn replaced() -> Option<Browser> {
-        if ON_WINDOWS { browser("chrome") } else { None }
+    fn browser(id: &str) -> Browser {
+        Browser::by_id(id).unwrap()
     }
 
     /// The names of the cookies in `login`'s file for the lecture's site.
@@ -361,14 +342,13 @@ mod tests {
     }
 
     #[test]
-    fn on_windows_every_chromium_browser_is_replaced_and_on_macos_every_browser_is_read() {
+    fn on_windows_no_chromium_browser_is_ever_read_and_on_macos_every_browser_can_be() {
         for id in ["chrome", "edge", "dia", "arc", "brave"] {
             assert!(replaces_on(true, browser(id)), "{id}");
             assert!(!replaces_on(false, browser(id)), "{id}");
         }
         for windows in [true, false] {
             assert!(!replaces_on(windows, browser("firefox")));
-            assert!(replaces_on(windows, None), "no browser's login can be used");
         }
         assert_eq!(replaces(browser("chrome")), ON_WINDOWS);
     }
@@ -402,42 +382,52 @@ mod tests {
     }
 
     #[test]
-    fn a_job_for_a_replaced_browser_uses_the_login_made_inside_without_reading_it() {
+    fn a_job_with_no_browser_to_read_uses_only_the_login_made_inside() {
+        let before = browsers_touched();
         let mut named = Vec::new();
-        let login = job_login(LINK, replaced(), Some(&logged_in()), &mut |source, host| {
+        let login = job_login(LINK, None, Some(&logged_in()), &mut |source, host| {
             named.push((source.clone(), host.to_owned()))
         })
         .unwrap();
         assert_eq!(login.source, LoginSource::Inside);
         assert_eq!(named, [(LoginSource::Inside, HOST.to_owned())]);
         assert_eq!(written(&login), ["media_session", "shib"]);
-        let err = job_login(LINK, replaced(), Some(&empty()), &mut |_, _| {})
-            .err()
-            .unwrap();
-        assert_eq!(
-            crate::job::JobFailure::from(err),
-            crate::job::JobFailure::NotLoggedInInside {
-                browser: replaced().map(|b| b.name().to_owned())
-            }
-        );
+        let empty = empty();
+        let none: [Option<&dyn CookieStore>; 2] = [Some(&empty), None];
+        for store in none {
+            let missing = job_login(LINK, None, store, &mut |_, _| panic!("nothing is read"));
+            assert_eq!(
+                missing.err().map(crate::job::JobFailure::from),
+                Some(crate::job::JobFailure::NotLoggedInInside { browser: None }),
+                "with an empty store, and once the app's window is gone"
+            );
+            let refused = login_after_refusal(LINK, None, store, &mut |_, _| {});
+            assert!(refused.is_err());
+        }
+        assert_eq!(browsers_touched(), before, "no browser was looked at");
     }
 
     #[test]
-    fn a_job_with_firefox_reads_it_first_then_falls_back_to_the_login_made_inside() {
-        let mut named = Vec::new();
-        let firefox = job_login(
-            LINK,
-            browser("firefox"),
-            Some(&logged_in()),
-            &mut |source, _| named.push(source.clone()),
-        );
-        assert_eq!(firefox.unwrap().source, LoginSource::Inside);
-        assert_eq!(named.last(), Some(&LoginSource::Inside));
-        let without = job_login(LINK, replaced(), None, &mut |_, _| {});
-        assert!(
-            !matches!(without, Ok(_) | Err(SessionError::NotLoggedInInside { .. })),
-            "without the app's window, the browser is read"
-        );
+    fn a_job_with_a_browser_reads_it_first_then_falls_back_to_the_login_made_inside() {
+        let before = browsers_touched();
+        let firefox = Some(browser("firefox"));
+        let login = job_login(LINK, firefox, Some(&logged_in()), &mut |_, _| {});
+        assert_eq!(login.unwrap().source, LoginSource::Inside);
+        assert!(browsers_touched() > before, "the browser was looked at");
+        let without = job_login(LINK, firefox, None, &mut |_, _| {});
+        assert!(without.is_err());
+    }
+
+    #[test]
+    fn after_the_site_refused_the_browsers_login_the_one_made_inside_is_tried_first() {
+        let before = browsers_touched();
+        let firefox = Some(browser("firefox"));
+        let login = login_after_refusal(LINK, firefox, Some(&logged_in()), &mut |_, _| {});
+        assert_eq!(login.unwrap().source, LoginSource::Inside);
+        assert_eq!(browsers_touched(), before, "the browser is not read again");
+        let again = login_after_refusal(LINK, firefox, Some(&empty()), &mut |_, _| {});
+        assert!(again.is_err());
+        assert!(browsers_touched() > before, "else the browser is");
     }
 
     #[test]
@@ -450,8 +440,8 @@ mod tests {
             let login = instead_of(
                 refused("Dia", refusal),
                 LINK,
-                &logged_in(),
-                Some("Dia".into()),
+                Some(&logged_in()),
+                browser("dia"),
                 &mut |_, _| {},
             )
             .unwrap();
@@ -460,16 +450,16 @@ mod tests {
         let kept = instead_of(
             refused("Dia", Refusal::KeychainDenied),
             LINK,
-            &empty(),
-            Some("Dia".into()),
+            Some(&empty()),
+            browser("dia"),
             &mut |_, _| panic!("nothing is read"),
         );
         assert_eq!(kept.err(), Some(refused("Dia", Refusal::KeychainDenied)));
         let unreadable = instead_of(
             SessionError::Cookies("not supported yet".into()),
             LINK,
-            &empty(),
-            Some("Dia".into()),
+            Some(&empty()),
+            browser("dia"),
             &mut |_, _| {},
         );
         assert_eq!(
@@ -483,8 +473,8 @@ mod tests {
         let gone = instead_of(
             refused("Dia", Refusal::AppBound),
             LINK,
-            &failing,
-            None,
+            Some(&failing),
+            browser("dia"),
             &mut |_, _| {},
         );
         assert_eq!(
@@ -493,54 +483,114 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_link_check_says_how_the_login_inside_stands_where_it_replaces_the_browsers() {
-        let status = |uses: Option<Browser>| {
-            LinkCheck::Usable(LoginStatus {
-                host: HOST.into(),
-                browser: None,
-                unreadable: vec!["Google Chrome".into()],
-                needs_access: Vec::new(),
-                uses,
-                inside: None,
-            })
-        };
-        let inside = |check: LinkCheck| match check {
-            LinkCheck::Usable(status) => status.inside,
+    /// A usable link's check whose login case is `login`, with a profile of `browser` to try.
+    fn usable(login: LoginCase, browser: Option<&str>) -> LinkCheck {
+        LinkCheck::Usable(LoginStatus {
+            host: HOST.into(),
+            login,
+            browser: browser.map(str::to_owned),
+            unreadable: Vec::new(),
+            needs_access: Vec::new(),
+            inside: None,
+        })
+    }
+
+    /// The login case the link check ends with, from `login` and `store`, with no browser
+    /// profile to try.
+    fn case(login: LoginCase, store: Option<&dyn CookieStore>) -> LoginCase {
+        case_of(usable(login, None), store)
+    }
+
+    /// The login case `check` ends with, from `store`.
+    fn case_of(check: LinkCheck, store: Option<&dyn CookieStore>) -> LoginCase {
+        match with_inside(check, LINK, store) {
+            LinkCheck::Usable(status) => {
+                let signed_in = status.login == LoginCase::SignedIn;
+                assert_eq!(status.inside == Some(Inside::SignedIn), signed_in);
+                status.login
+            }
             LinkCheck::Unusable { .. } => panic!("usable"),
-        };
+        }
+    }
+
+    #[test]
+    fn the_link_check_says_signed_in_only_where_a_job_uses_the_login_made_inside() {
         let failing = FakeStore(Err("webview gone".into()));
+        let will = LoginCase::WillLogIn;
+        assert_eq!(case(will.clone(), Some(&empty())), will);
+        assert_eq!(case(will.clone(), Some(&failing)), will);
+        assert_eq!(case(will.clone(), None), will, "the app's window is gone");
+        assert_eq!(case(will, Some(&logged_in())), LoginCase::SignedIn);
+        let dia = || "Dia".to_owned();
+        let not_found = LoginCase::BrowserNotFound { browser: dia() };
+        assert_eq!(case(not_found.clone(), Some(&empty())), not_found);
+        assert_eq!(case(not_found, Some(&logged_in())), LoginCase::SignedIn);
+        let not_checked = LoginCase::BrowserNotChecked {
+            browser: dia(),
+            needs_access: true,
+        };
+        assert_eq!(case(not_checked.clone(), Some(&empty())), not_checked);
         assert_eq!(
-            inside(with_inside(status(None), LINK, Some(&empty()))),
-            Some(Inside::Offer)
+            case(not_checked.clone(), Some(&logged_in())),
+            LoginCase::SignedIn,
+            "no profile to try, so the job uses the login made inside"
         );
-        assert_eq!(
-            inside(with_inside(status(None), LINK, Some(&failing))),
-            Some(Inside::Offer)
-        );
-        assert_eq!(
-            inside(with_inside(status(None), LINK, Some(&logged_in()))),
-            Some(Inside::SignedIn)
-        );
-        assert_eq!(
-            inside(with_inside(
-                status(browser("firefox")),
-                LINK,
-                Some(&empty())
-            )),
-            None
-        );
-        assert_eq!(
-            inside(with_inside(status(None), LINK, None)),
-            None,
-            "the app's window is gone"
-        );
+        let found = LoginCase::BrowserFound {
+            browser: dia(),
+            asks_for_key: true,
+        };
+        for read_first in [found, not_checked] {
+            let check = usable(read_first.clone(), Some("Dia"));
+            assert_eq!(case_of(check, Some(&logged_in())), read_first);
+        }
         let unusable = LinkCheck::Unusable {
             problem: crate::steps::session::LinkProblem::NotALink,
         };
         assert_eq!(
-            with_inside(unusable.clone(), LINK, Some(&empty())),
+            with_inside(unusable.clone(), LINK, Some(&logged_in())),
             unusable
+        );
+    }
+
+    #[test]
+    fn the_link_check_and_the_job_agree_on_which_login_is_used() {
+        for browser in [None, Some(browser("firefox"))] {
+            for store in [logged_in(), empty()] {
+                let check = session::check_link(LINK, browser, false).unwrap();
+                let LinkCheck::Usable(status) = with_inside(check, LINK, Some(&store)) else {
+                    panic!("usable");
+                };
+                let job = job_login(LINK, browser, Some(&store), &mut |_, _| {});
+                let inside = job.is_ok_and(|login| login.source == LoginSource::Inside);
+                assert_eq!(status.login == LoginCase::SignedIn, inside, "{browser:?}");
+            }
+        }
+    }
+
+    /// A store that holds `all` and gives what a browser would send, as the real one does.
+    struct WholeStore(Vec<WebCookie<'static>>);
+
+    impl CookieStore for WholeStore {
+        fn cookies_for(&self, link: Url) -> Result<Vec<WebCookie<'static>>, String> {
+            Ok(sent_to(self.0.clone(), &link))
+        }
+    }
+
+    #[test]
+    fn other_sites_cookies_never_count_as_signed_in() {
+        let others = WholeStore(vec![
+            cookie("idp=1; Domain=login.eduid.ch"),
+            cookie("sibling=1; Domain=other.no-such-site.invalid"),
+            cookie("lookalike=1; Domain=such-site.invalid"),
+        ]);
+        assert_eq!(
+            case(LoginCase::WillLogIn, Some(&others)),
+            LoginCase::WillLogIn
+        );
+        let missing = job_login(LINK, None, Some(&others), &mut |_, _| {});
+        assert_eq!(
+            missing.err(),
+            Some(SessionError::NotLoggedInInside { browser: None })
         );
     }
 
@@ -548,7 +598,7 @@ mod tests {
     fn a_store_that_fails_or_a_bad_link_is_an_error() {
         let failing = FakeStore(Err("webview gone".into()));
         assert_eq!(
-            job_login(LINK, replaced(), Some(&failing), &mut |_, _| {})
+            job_login(LINK, None, Some(&failing), &mut |_, _| {})
                 .err()
                 .unwrap(),
             SessionError::Cookies("webview gone".into())
@@ -558,7 +608,7 @@ mod tests {
             Err(SessionError::InvalidLink(_))
         ));
         assert!(matches!(
-            job_login("ftp://x", replaced(), Some(&logged_in()), &mut |_, _| {}),
+            job_login("ftp://x", None, Some(&logged_in()), &mut |_, _| {}),
             Err(SessionError::InvalidLink(_))
         ));
         assert_eq!(has_login(&logged_in(), LINK), Ok(true));
@@ -623,21 +673,14 @@ mod tests {
     }
 
     #[test]
-    fn before_a_link_the_line_says_how_the_login_inside_stands_where_it_replaces_the_browser() {
+    fn before_a_link_the_line_says_how_the_login_inside_stands() {
         let site = || Some(HOST.to_owned());
-        let neutral = Some(InsideBefore { signed_in: None });
-        assert_eq!(
-            before_link(replaced(), &logged_in(), site()),
-            Some(InsideBefore { signed_in: site() })
-        );
-        assert_eq!(before_link(replaced(), &empty(), site()), neutral);
-        assert_eq!(
-            before_link(None, &logged_in(), None),
-            neutral,
-            "no site yet"
-        );
+        let signed_in = |store: Option<&dyn CookieStore>, site| before_link(store, site).signed_in;
         let failing = FakeStore(Err("store gone".into()));
-        assert_eq!(before_link(None, &failing, site()), neutral);
-        assert_eq!(before_link(browser("firefox"), &logged_in(), site()), None);
+        assert_eq!(signed_in(Some(&logged_in()), site()), site());
+        assert_eq!(signed_in(Some(&empty()), site()), None);
+        assert_eq!(signed_in(Some(&logged_in()), None), None, "no site yet");
+        assert_eq!(signed_in(Some(&failing), site()), None);
+        assert_eq!(signed_in(None, site()), None, "the app's window is gone");
     }
 }

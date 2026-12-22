@@ -18,3 +18,4 @@ One short file per decision, so the reasons are not lost. Copy [TEMPLATE.md](TEM
 | [12](0012-sign-in-window-instead-of-cookies-txt.md) | The sign-in window replaces the `cookies.txt` route, on macOS too |
 | [13](0013-gpu-on-windows.md) | The graphics chip on Windows: Vulkan, loaded at run time |
 | [14](0014-windows-transcription-speed.md) | Transcription on Windows: one whisper.cpp thread per core, the f16 model kept |
+| [15](0015-log-in-inside-by-default.md) | Log in inside Lectern by default, a browser's login only if turned on |

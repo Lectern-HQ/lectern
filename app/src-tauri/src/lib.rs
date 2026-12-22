@@ -80,6 +80,8 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::browsers::check_link,
         commands::browsers::browsers,
         commands::browsers::choose_browser,
+        commands::browsers::browser_login,
+        commands::browsers::use_browser_login,
         commands::settings::general_settings,
         commands::settings::choose_language,
         commands::settings::choose_output_folder,

@@ -9,6 +9,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Privacy is a page of its own, opened from Settings, General. Plans opens from Settings, Licence and wherever a plan is needed; History opens from the header of the home page.
 - While Lectern works on a lecture, its link is shown with the page's path, never with what follows the `?`, which can hold a private token.
 - The question "Does your teacher allow downloads?" closes with Cancel or Escape instead of a close button.
+- You log in to your lecture site once in a window inside Lectern, on Mac and Windows. Lectern no longer looks at your browser, unless you turn on "Use a browser's login instead" in Settings.
+- After your browser's login expired, logging in inside Lectern now works at once.
+- Failures say in fewer words what happened and what to do.
 - The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, where your licence key is saved, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
 
 ## [0.4.2] - 2026-12-22

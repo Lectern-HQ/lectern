@@ -1,6 +1,6 @@
 # 12. The sign-in window replaces the cookies.txt route, on macOS too
 
-Status: accepted, 2026-12-03. Replaces the `cookies.txt` drop-in of [decision 4](0004-no-login-inside-the-app.md) and [decision 5](0005-own-cookie-reader.md), and extends [decision 11](0011-log-in-inside-when-the-browser-keeps-its-login.md) to macOS.
+Status: replaced by [decision 15](0015-log-in-inside-by-default.md), 2026-12-22, on reading the browser first; `cookies.txt` stays removed. Accepted, 2026-12-03. Replaces the `cookies.txt` drop-in of [decision 4](0004-no-login-inside-the-app.md) and [decision 5](0005-own-cookie-reader.md), and extends [decision 11](0011-log-in-inside-when-the-browser-keeps-its-login.md) to macOS.
 
 ## Context
 

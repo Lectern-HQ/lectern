@@ -62,12 +62,20 @@ mod tests {
             JobFailure::UnsupportedStream,
             JobFailure::TooBig { max_bytes: 1 },
             JobFailure::TooLong { max_hours: 1 },
-            JobFailure::NotFound { detail: detail() },
+            JobFailure::NotFound {
+                detail: detail(),
+                files_deleted: false,
+            },
         ] {
             assert_eq!(Fate::of(&failure), Fate::Skip, "{failure:?}");
         }
         for failure in [
             JobFailure::NotLoggedInInside { browser: None },
+            JobFailure::InsideLoginExpired,
+            JobFailure::KeychainDenied { browser: detail() },
+            JobFailure::NeedsAccess { browser: detail() },
+            JobFailure::BrowserOpen { browser: detail() },
+            JobFailure::AppBound { browser: detail() },
             JobFailure::SessionExpired { browser: detail() },
             JobFailure::DiskFull,
             JobFailure::ToolMissing { tool: detail() },
