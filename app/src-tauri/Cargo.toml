@@ -45,8 +45,8 @@ ring = { version = "0.17", default-features = false }
 tokio = { version = "1", default-features = false, features = ["macros", "time"] }
 zeroize = "1"
 
-# Starts each tool at a lower priority (system/priority.rs), opens new files without
-# following a link (system/new_file.rs) and checks that the app may replace itself
+# Starts each tool at a lower priority (system/priority.rs), opens files without
+# following a link (system/no_follow.rs) and checks that the app may replace itself
 # (updates/bundle.rs); already in the tree through fs4.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }

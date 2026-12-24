@@ -7,19 +7,15 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::system::disk::{NotEnoughSpace, check_space, free_space};
 use crate::system::fetch::{self, Expected, FetchError};
 use crate::system::hashed;
 use crate::system::http::Client;
-use crate::system::models::Model;
-use crate::system::own_dir::{Kind, OwnDir};
+use crate::system::models::{Model, first_complete};
+use crate::system::own_dir::{self, Kind, OwnDir};
 use crate::system::process::Cancel;
 use crate::system::time_left::TimeLeft;
 
-/// Space kept free on top of a download or a WAV, so the disk is never filled to the last
-/// byte.
-pub(crate) const SPACE_MARGIN: u64 = 256 * MEGABYTE;
-/// Bytes in a megabyte, as the messages and the window count them.
-pub(crate) const MEGABYTE: u64 = 1_000_000;
 /// Progress is sent each time this share of the download is done (here 0.1%), so a
 /// 1.6 GB download sends about a thousand updates, not one per chunk.
 const STEPS: u64 = 1000;
@@ -58,12 +54,7 @@ pub struct Progress {
 #[derive(Debug)]
 pub enum InstallError {
     /// The disk does not have room for the download.
-    NotEnoughSpace {
-        /// Bytes needed, with a margin.
-        needed: u64,
-        /// Bytes free.
-        free: u64,
-    },
+    NotEnoughSpace(NotEnoughSpace),
     /// A model could not be downloaded.
     Fetch(FetchError),
     /// The models folder could not be prepared or the model moved into it.
@@ -73,12 +64,7 @@ pub enum InstallError {
 impl std::fmt::Display for InstallError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            InstallError::NotEnoughSpace { needed, free } => write!(
-                f,
-                "the model needs {} MB of free space and the disk has {} MB",
-                needed / MEGABYTE,
-                free / MEGABYTE
-            ),
+            InstallError::NotEnoughSpace(e) => write!(f, "the model {e}"),
             InstallError::Fetch(e) => write!(f, "{e}"),
             InstallError::Folder(e) => write!(f, "the models folder could not be written: {e}"),
         }
@@ -86,6 +72,12 @@ impl std::fmt::Display for InstallError {
 }
 
 impl std::error::Error for InstallError {}
+
+impl From<NotEnoughSpace> for InstallError {
+    fn from(error: NotEnoughSpace) -> Self {
+        InstallError::NotEnoughSpace(error)
+    }
+}
 
 impl From<std::io::Error> for InstallError {
     fn from(error: std::io::Error) -> Self {
@@ -123,15 +115,12 @@ pub fn install(
     let home = folders.first().ok_or_else(no_models_folder)?;
     remove_unknown_files(home, models)?;
     // A real folder of the user's own, never a link put in its place.
-    crate::system::work::create_private_dir(home)?;
+    own_dir::create_private(home)?;
     let (dir, missing) = to_download(folders, models, Model::is_in)?;
     if missing.is_empty() {
         return Ok(());
     }
-    let left = left_to_download(dir, &missing);
-    if let Some(free) = free_space(dir) {
-        check_space(left, free)?;
-    }
+    check_space(left_to_download(dir, &missing), free_space(dir))?;
     let mut reporter = Reporter::new(missing.iter().map(|m| m.bytes).sum(), on_progress);
     let mut before = 0;
     for model in missing {
@@ -164,9 +153,7 @@ pub fn install(
 /// checked, and a model found wrong shows as missing the next time the window asks. Run in
 /// the background once the window has its answer.
 pub fn verify(folders: &[PathBuf], models: &[Model]) {
-    let _first_complete = folders
-        .iter()
-        .find(|dir| models.iter().all(|m| m.is_in(dir)));
+    let _first_complete = first_complete(folders, models, Model::is_in);
 }
 
 /// Where models are downloaded (the first of `folders`, the app's own), and which of
@@ -178,8 +165,7 @@ fn to_download<'a, 'm>(
     is_in: impl Fn(&Model, &Path) -> bool,
 ) -> Result<(&'a Path, Vec<&'m Model>), InstallError> {
     let home = folders.first().ok_or_else(no_models_folder)?;
-    let complete = |dir: &PathBuf| models.iter().all(|m| is_in(m, dir));
-    let missing = if folders.iter().any(complete) {
+    let missing = if first_complete(folders, models, &is_in).is_some() {
         Vec::new()
     } else {
         models.iter().filter(|m| !is_in(m, home)).collect()
@@ -205,22 +191,6 @@ fn part_bytes(dir: &Path, model: &Model) -> u64 {
         .ok()
         .filter(|have| *have <= model.bytes)
         .unwrap_or(0)
-}
-
-/// Refuses to start when `left` bytes (plus the margin) do not fit in `free`.
-fn check_space(left: u64, free: u64) -> Result<(), InstallError> {
-    let needed = left + SPACE_MARGIN;
-    if free < needed {
-        return Err(InstallError::NotEnoughSpace { needed, free });
-    }
-    Ok(())
-}
-
-/// Free space on the disk that holds `dir` (or its nearest existing parent).
-pub(crate) fn free_space(dir: &Path) -> Option<u64> {
-    dir.ancestors()
-        .find(|d| d.exists())
-        .and_then(|d| fs4::available_space(d).ok())
 }
 
 /// The unfinished download of `model`. The name holds the start of its SHA-256, so a
@@ -309,6 +279,7 @@ fn share_since(first: u64, done: u64, total: u64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system::disk::SPACE_MARGIN;
     use crate::system::models::{Role, fakes};
     use crate::testing::TempFolder;
     use crate::testing::server::{Behaviour, Server};
@@ -576,14 +547,15 @@ mod tests {
 
     #[test]
     fn the_space_check_keeps_a_margin() {
-        assert!(check_space(100, 100 + SPACE_MARGIN).is_ok());
-        let error = check_space(2_000_000_000, 1_000_000_000).unwrap_err();
+        assert!(check_space(100, Some(100 + SPACE_MARGIN)).is_ok());
+        let short = check_space(2_000_000_000, Some(1_000_000_000)).unwrap_err();
+        let error = InstallError::from(short);
         assert!(matches!(
             error,
-            InstallError::NotEnoughSpace {
+            InstallError::NotEnoughSpace(NotEnoughSpace {
                 free: 1_000_000_000,
                 ..
-            }
+            })
         ));
         assert_eq!(
             error.to_string(),

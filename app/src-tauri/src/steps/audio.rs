@@ -15,7 +15,7 @@ use parking_lot::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-use crate::system::install::{MEGABYTE, SPACE_MARGIN, free_space};
+use crate::system::disk::{NotEnoughSpace, SPACE_MARGIN, check_space, free_space};
 use crate::system::process::{self, Cancel, Program, ToolError};
 
 /// Below this level (in dB) the audio counts as silent.
@@ -50,12 +50,7 @@ pub enum AudioError {
     /// The recording lasts, or says it lasts, longer than [`MAX_LECTURE_HOURS`].
     TooLong,
     /// The disk does not have room for the WAV, checked before converting.
-    NotEnoughSpace {
-        /// Bytes the WAV needs, with the margin.
-        needed: u64,
-        /// Bytes free.
-        free: u64,
-    },
+    NotEnoughSpace(NotEnoughSpace),
     /// ffmpeg did not run to the end.
     Tool(ToolError),
 }
@@ -67,18 +62,19 @@ impl std::fmt::Display for AudioError {
                 f,
                 "the recording lasts longer than {MAX_LECTURE_HOURS} hours"
             ),
-            AudioError::NotEnoughSpace { needed, free } => write!(
-                f,
-                "the audio needs {} MB of free space and the disk has {} MB",
-                needed / MEGABYTE,
-                free / MEGABYTE
-            ),
+            AudioError::NotEnoughSpace(e) => write!(f, "the audio {e}"),
             AudioError::Tool(e) => write!(f, "{e}"),
         }
     }
 }
 
 impl std::error::Error for AudioError {}
+
+impl From<NotEnoughSpace> for AudioError {
+    fn from(error: NotEnoughSpace) -> Self {
+        AudioError::NotEnoughSpace(error)
+    }
+}
 
 impl From<ToolError> for AudioError {
     fn from(error: ToolError) -> Self {
@@ -103,11 +99,7 @@ pub fn check_length(stated: Option<f64>, free: Option<u64>) -> Result<(), AudioE
     if stated.is_some_and(|seconds| seconds > max_lecture_seconds()) {
         return Err(AudioError::TooLong);
     }
-    let needed = wav_bytes(stated.unwrap_or(0.0)) + SPACE_MARGIN;
-    match free {
-        Some(free) if free < needed => Err(AudioError::NotEnoughSpace { needed, free }),
-        _ => Ok(()),
-    }
+    Ok(check_space(wav_bytes(stated.unwrap_or(0.0)), free)?)
 }
 
 /// The most bytes ffmpeg may write for the WAV (its `-fs`), and what reaching it means.
@@ -543,17 +535,17 @@ mod tests {
         assert_eq!(check_length(Some(3600.0), Some(needed)), Ok(()));
         assert_eq!(
             check_length(Some(3600.0), Some(needed - 1)),
-            Err(AudioError::NotEnoughSpace {
+            Err(AudioError::NotEnoughSpace(NotEnoughSpace {
                 needed,
                 free: needed - 1
-            })
+            }))
         );
         assert_eq!(
             check_length(None, Some(SPACE_MARGIN)),
-            Err(AudioError::NotEnoughSpace {
+            Err(AudioError::NotEnoughSpace(NotEnoughSpace {
                 needed: 44 + SPACE_MARGIN,
                 free: SPACE_MARGIN
-            }),
+            })),
             "with no length stated, the margin must still be free"
         );
     }
@@ -609,10 +601,10 @@ mod tests {
     fn every_audio_error_says_what_happened() {
         let words: Vec<String> = [
             AudioError::TooLong,
-            AudioError::NotEnoughSpace {
+            AudioError::NotEnoughSpace(NotEnoughSpace {
                 needed: 2_000_000,
                 free: 1_000_000,
-            },
+            }),
             AudioError::Tool(ToolError::DiskFull),
         ]
         .iter()

@@ -10,9 +10,18 @@
 use std::time::Duration;
 
 /// Longest wait for the connection, including the TLS handshake.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+pub const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 /// Longest wait for the next bytes of the reply, its headers included.
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+/// The same wait, for a caller that sets it itself. Shorter in tests; on Windows less so: it
+/// takes about two seconds there to report a refused connection.
+pub const IDLE_LIMIT: Duration = if cfg!(all(test, windows)) {
+    Duration::from_secs(5)
+} else if cfg!(test) {
+    Duration::from_secs(1)
+} else {
+    READ_TIMEOUT
+};
 /// Upper bound for a whole download, so a connection that hangs forever cannot keep the
 /// download waiting forever. A download stopped by it resumes on the next try.
 const WHOLE_DOWNLOAD_LIMIT: Duration = Duration::from_secs(6 * 60 * 60);
@@ -46,7 +55,7 @@ impl Client {
         let client = reqwest::Client::builder()
             .https_only(https_only)
             .redirect(reqwest::redirect::Policy::limited(MAX_REDIRECTS))
-            .connect_timeout(CONNECT_TIMEOUT)
+            .connect_timeout(CONNECT_LIMIT)
             .read_timeout(READ_TIMEOUT)
             .timeout(WHOLE_DOWNLOAD_LIMIT)
             // The crate's name, from Cargo.toml, so the name is not written here again.

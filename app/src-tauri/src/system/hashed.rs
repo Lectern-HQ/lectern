@@ -6,16 +6,16 @@
 //! [`may_match`] answers without reading, for the window's first screen.
 
 use std::collections::HashMap;
-use std::fs::{File, Metadata};
+use std::fs::{File, Metadata, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::SystemTime;
 
 use parking_lot::Mutex;
 
-use crate::system::fetch;
+use crate::system::no_follow;
 use crate::system::process::Cancel;
-use crate::system::sha256::Sha256;
+use crate::system::sha256::{Sha256, hash_start};
 
 /// What identifies one version of a file: changing what is in it, or putting another file
 /// in its place, changes at least one of these.
@@ -163,20 +163,10 @@ fn hashed_now(
     Some(found)
 }
 
-/// Opens `path` for reading, never through a link and without waiting: if something else
-/// took the file's place since it was looked at, the open fails or returns at once, and
-/// the caller checks the handle is a regular file.
+/// Opens `path` for reading (see [`no_follow::open_regular`]): something else may have taken
+/// the file's place since it was looked at.
 fn open_regular(path: &Path) -> std::io::Result<File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use rustix::fs::OFlags;
-        use std::os::unix::fs::OpenOptionsExt;
-        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
-        options.custom_flags(flags.bits().cast_signed());
-    }
-    options.open(path)
+    no_follow::open_regular(OpenOptions::new().read(true), path)
 }
 
 /// Whether [`matches`] trusts a remembered hash: only where the [`Stamp`] tells every
@@ -199,7 +189,7 @@ fn remembered(path: &Path, stamp: Stamp) -> Option<String> {
 /// be read whole.
 fn hash_of(file: &mut File, bytes: u64) -> Option<String> {
     let mut hasher = Sha256::new();
-    let read = fetch::hash_start(file, bytes, &mut hasher, &Cancel::default()).ok()?;
+    let read = hash_start(file, bytes, &mut hasher, &Cancel::default()).ok()??;
     (read == bytes).then(|| hasher.hex())
 }
 

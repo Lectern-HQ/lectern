@@ -8,6 +8,7 @@ use crate::steps::audio::{AudioError, MAX_LECTURE_HOURS};
 use crate::steps::download::{DownloadError, MAX_DOWNLOAD_BYTES};
 use crate::steps::session::{LoginSource, Refusal, SessionError};
 use crate::steps::transcribe::TranscribeError;
+use crate::system::disk::NotEnoughSpace;
 use crate::system::fetch::FetchError;
 use crate::system::install::InstallError;
 use crate::system::models::ModelsMissing;
@@ -264,16 +265,22 @@ impl From<ToolError> for JobFailure {
     }
 }
 
+impl From<NotEnoughSpace> for JobFailure {
+    fn from(error: NotEnoughSpace) -> Self {
+        JobFailure::NotEnoughSpace {
+            needed_bytes: error.needed,
+            free_bytes: error.free,
+        }
+    }
+}
+
 impl From<AudioError> for JobFailure {
     fn from(error: AudioError) -> Self {
         match error {
             AudioError::TooLong => JobFailure::TooLong {
                 max_hours: MAX_LECTURE_HOURS,
             },
-            AudioError::NotEnoughSpace { needed, free } => JobFailure::NotEnoughSpace {
-                needed_bytes: needed,
-                free_bytes: free,
-            },
+            AudioError::NotEnoughSpace(e) => e.into(),
             AudioError::Tool(e) => e.into(),
         }
     }
@@ -300,10 +307,7 @@ impl From<ToolNotFound> for JobFailure {
 impl From<InstallError> for JobFailure {
     fn from(error: InstallError) -> Self {
         match error {
-            InstallError::NotEnoughSpace { needed, free } => JobFailure::NotEnoughSpace {
-                needed_bytes: needed,
-                free_bytes: free,
-            },
+            InstallError::NotEnoughSpace(e) => e.into(),
             InstallError::Fetch(FetchError::Cancelled) => JobFailure::cancelled(),
             InstallError::Fetch(FetchError::File(e)) | InstallError::Folder(e)
                 if is_disk_full(&e) =>
@@ -514,10 +518,10 @@ mod tests {
             json!({"kind": "tooLong", "maxHours": 6})
         );
         assert_eq!(
-            JobFailure::from(AudioError::NotEnoughSpace {
+            JobFailure::from(AudioError::NotEnoughSpace(NotEnoughSpace {
                 needed: 2_000,
                 free: 1_000
-            }),
+            })),
             JobFailure::NotEnoughSpace {
                 needed_bytes: 2_000,
                 free_bytes: 1_000
@@ -551,10 +555,10 @@ mod tests {
     fn model_download_errors_map_to_their_kinds() {
         let full = || std::io::Error::from(std::io::ErrorKind::StorageFull);
         let of = |e: InstallError| JobFailure::from(e);
-        let short = of(InstallError::NotEnoughSpace {
+        let short = of(InstallError::NotEnoughSpace(NotEnoughSpace {
             needed: 2_000,
             free: 1_000,
-        });
+        }));
         assert_eq!(
             short,
             JobFailure::NotEnoughSpace {

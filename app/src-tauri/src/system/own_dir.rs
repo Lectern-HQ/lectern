@@ -1,5 +1,5 @@
-//! Deleting inside one of the app's folders (the work folder, the models folder) without
-//! ever reaching outside it. The folder is opened once, never through a link, and checked
+//! Making the app's private folders, and deleting inside one (the work folder, the models
+//! folder) without ever reaching outside it. The folder is opened once, never through a link, and checked
 //! to be the user's own on that open handle; everything inside is then named relative to
 //! the handle, so swapping the folder for a link after the check changes nothing. Links
 //! inside are removed, never followed.
@@ -44,7 +44,7 @@ impl OwnDir {
         };
         if !meta.file_type().is_dir() {
             std::fs::remove_file(dir)?;
-            super::work::create_private_dir(dir)?;
+            create_private(dir)?;
             return Ok(None);
         }
         Self::open_folder(dir).map(Some)
@@ -81,8 +81,34 @@ impl OwnDir {
     }
 }
 
+/// Creates `dir` (and its parents) readable only by the user, and makes it so again if it
+/// was there already, as each start and each job do. A link already at `dir` is refused,
+/// as is a folder of another account: neither is the app's private folder.
+pub fn create_private(dir: &Path) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(dir)?;
+    // Checked after creating, so a link placed in between is refused too.
+    check_own(dir)?;
+    OwnDir::make_private(dir)
+}
+
+/// Refuses `dir` unless it is, without following a link, a folder of the user's own.
+pub fn check_own(dir: &Path) -> io::Result<()> {
+    if is_own_real_dir(&std::fs::symlink_metadata(dir)?, current_user()) {
+        Ok(())
+    } else {
+        Err(not_own_folder())
+    }
+}
+
 /// The error for a folder that is a link, a file, or another account's.
-pub fn not_own_folder() -> io::Error {
+fn not_own_folder() -> io::Error {
     io::Error::new(
         ErrorKind::PermissionDenied,
         "it is not a folder of the user's own",
@@ -104,14 +130,20 @@ pub fn current_user() -> u32 {
 /// Whether `meta`, read without following links, is a folder owned by `user`. Other
 /// systems check only that it is a folder (Windows comes with #21).
 pub fn is_own_real_dir(meta: &std::fs::Metadata, user: u32) -> bool {
+    meta.file_type().is_dir() && is_owned_by(meta, user)
+}
+
+/// Whether what `meta` describes is owned by `user`. Other systems do not check it.
+pub fn is_owned_by(meta: &std::fs::Metadata, user: u32) -> bool {
     #[cfg(unix)]
-    let owned = std::os::unix::fs::MetadataExt::uid(meta) == user;
+    {
+        std::os::unix::fs::MetadataExt::uid(meta) == user
+    }
     #[cfg(not(unix))]
-    let owned = {
-        let _ = user;
+    {
+        let _ = (meta, user);
         true
-    };
-    meta.file_type().is_dir() && owned
+    }
 }
 
 /// The Unix calls: open with `O_NOFOLLOW`, check with `fstat`, delete with `unlinkat`.

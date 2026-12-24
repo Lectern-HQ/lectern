@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::settings;
-use crate::system::{models, work, work_lock};
+use crate::system::{models, own_dir, work, work_lock};
 
 /// The end of the folder's name in the user's Documents folder where transcripts are
 /// saved, after the app's name: `Lectern Transcripts`.
@@ -116,7 +116,7 @@ pub fn since_1970() -> std::time::Duration {
 /// The app's private work folder, created readable only by the user.
 fn work_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let dir = work_path(app)?;
-    work::create_private_dir(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    own_dir::create_private(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     Ok(dir)
 }
 
