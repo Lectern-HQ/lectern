@@ -2,7 +2,8 @@
 //! folder) without ever reaching outside it. The folder is opened once, never through a link, and checked
 //! to be the user's own on that open handle; everything inside is then named relative to
 //! the handle, so swapping the folder for a link after the check changes nothing. Links
-//! inside are removed, never followed.
+//! inside are removed, never followed. On Windows there is no such handle: the folder is
+//! reached by its path, and its owner is not checked.
 //!
 //! The folders above it are trusted: they are the app's own data and cache folders.
 
@@ -26,7 +27,7 @@ pub struct OwnDir {
     /// The open folder; everything is deleted relative to it.
     #[cfg(unix)]
     handle: std::os::fd::OwnedFd,
-    /// The folder's path, on systems without the Unix calls (Windows comes with #21).
+    /// The folder's path, on Windows.
     #[cfg(not(unix))]
     path: std::path::PathBuf,
 }
@@ -52,8 +53,8 @@ impl OwnDir {
 
     /// Makes the real folder `dir`, of the user's own, readable only by the user, through
     /// the handle it is opened with, so a link put in its place is never followed. A link
-    /// or another account's folder is refused. Other systems: nothing yet (Windows comes
-    /// with #21).
+    /// or another account's folder is refused. On Windows this does
+    /// nothing: the folder keeps the access it takes from the one above it.
     pub fn make_private(dir: &Path) -> io::Result<()> {
         Self::open_folder(dir)?.make_private_impl()
     }
@@ -127,8 +128,8 @@ pub fn current_user() -> u32 {
     }
 }
 
-/// Whether `meta`, read without following links, is a folder owned by `user`. Other
-/// systems check only that it is a folder (Windows comes with #21).
+/// Whether `meta`, read without following links, is a folder owned by `user`. On Windows
+/// it checks only that it is a folder.
 pub fn is_own_real_dir(meta: &std::fs::Metadata, user: u32) -> bool {
     meta.file_type().is_dir() && is_owned_by(meta, user)
 }

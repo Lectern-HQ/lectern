@@ -1,11 +1,12 @@
 //! Updates of the app itself. The feed's address and the key its updates are signed with
 //! are in `tauri.conf.json` (`plugins.updater`); while either is empty, updates are not set
 //! up and nothing is asked online. A check sends no identifier: only what the feed's address
-//! itself holds (#15). On macOS, `bundle` installs a downloaded update
-//! only after checking its code signature (#212).
+//! itself holds (#15). `download` asks the feed and downloads the archive. On macOS, `bundle`
+//! installs a downloaded update only after checking its code signature (#212).
 
 #[cfg(target_os = "macos")]
 pub mod bundle;
+pub mod download;
 
 use serde::Serialize;
 
@@ -64,7 +65,7 @@ impl UpdateFailure {
     pub fn new(problem: UpdateProblem, detail: impl std::fmt::Display) -> Self {
         Self {
             problem,
-            detail: crate::system::process::shorten_links(&detail.to_string()),
+            detail: crate::system::tool_output::shorten_links(&detail.to_string()),
         }
     }
 

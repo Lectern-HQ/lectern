@@ -11,6 +11,7 @@ use lectern_cookie_reader::host_of_link;
 
 use crate::steps::audio::MAX_LECTURE_HOURS;
 use crate::system::process::{self, Cancel, Program, ToolError};
+use crate::system::tool_output::mentions_any;
 
 /// Marks yt-dlp's progress lines, set with `--progress-template`.
 const PROGRESS_MARK: &str = "lectern-progress ";
@@ -297,7 +298,7 @@ pub struct Target<'a> {
 /// check comes first: an expired session also makes yt-dlp say "Unsupported URL", about
 /// the sign-in page it was sent to.
 pub fn site_reason(stderr: &str, lecture_host: &str) -> Option<DownloadError> {
-    let says = |phrases| process::mentions_any(stderr, phrases);
+    let says = |phrases| mentions_any(stderr, phrases);
     if sent_to_login(stderr, lecture_host) || says(UNAUTHORIZED) {
         Some(DownloadError::SessionExpired)
     } else if says(UNSUPPORTED_SITE) {
@@ -354,7 +355,7 @@ fn tool_failure(program: &Path, stderr: &str) -> DownloadError {
         ToolError::Stopped { tool, reason } => (tool, reason),
         other => return DownloadError::Tool(other),
     };
-    let says = |phrases| process::mentions_any(&reason, phrases);
+    let says = |phrases| mentions_any(&reason, phrases);
     if says(CONNECTION_ERROR) && says(NOT_REACHED) {
         return DownloadError::Unreachable;
     }
