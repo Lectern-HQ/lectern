@@ -11,13 +11,13 @@ interface Props {
   label: string;
   /** Has Rust check and save the key; resolves to Rust's words if it refused it. */
   onActivate: (key: string) => Promise<string | undefined>;
-  /** Whether the page opened to show this field: it scrolls into view. */
+  /** Whether the page opened to show this field: it scrolls into view and takes the focus. */
   arrive: boolean;
 }
 
 /** A licence key field with Activate. While Rust checks, a short line says so; a refused key
- *  stays in the field, which takes the focus, with what to do next. The line under the field
- *  scrolls into view, since the window's edge may hide it. */
+ *  stays in the field, which takes the focus, with what to do next until the field changes. The
+ *  line under the field scrolls into view, since the window's edge may hide it. */
 export function KeyEntry({ label, onActivate, arrive }: Props) {
   const [text, setText] = useState("");
   const [checking, setChecking] = useState(false);
@@ -43,7 +43,7 @@ export function KeyEntry({ label, onActivate, arrive }: Props) {
     });
   };
   return (
-    <form className="key-entry" onSubmit={submit} ref={form}>
+    <form className="key-entry" onSubmit={submit} onChange={() => setProblem(undefined)} ref={form}>
       <label htmlFor={id}>{label}</label>
       <div className="key-row">
         <TextField
@@ -51,6 +51,7 @@ export function KeyEntry({ label, onActivate, arrive }: Props) {
           className="key-field"
           value={text}
           onChange={setText}
+          autoFocus={arrive}
           state={problem ? "bad" : undefined}
           aria-describedby={problem && `${id}-error`}
         />

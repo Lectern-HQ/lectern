@@ -39,7 +39,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - A full disk or a crash while Lectern saves your settings no longer loses them or your licence key.
 - Failures say in fewer words what happened and what to do.
 - The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
-- After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key. Add licence key opens Plans with the whole field in view.
+- After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key; the reason goes once you change the key. Add licence key and I have a key open Plans at the field, ready to paste.
 - Your computers in Settings lists this computer first, and "Detect automatically" is no longer cut in the language choice, there and on the home page.
 
 ## [0.4.2] - 2026-12-22
