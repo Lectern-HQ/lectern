@@ -40,6 +40,9 @@ describe("Privacy", () => {
       "Your key, which holds your email, when you show your computers or remove another one, with the random id of the one you remove. The service does not keep your key.",
     ]);
     expect(screen.getByText("The service keeps the licence id, the random ids and the dates, to count your computers.")).toBeTruthy();
+    expect(linesUnder("When you write to us")).toEqual([
+      "Lectern opens an email in your own mail app, with its version and your system in the subject. Nothing is sent until you send it.",
+    ]);
     expect(linesUnder("Downloads")).toEqual([
       "The speech model is downloaded once from huggingface.co. Nothing about your lectures is sent.",
       "Lectern looks for updates at lecternstudy.com when it opens and when you ask. This sends nothing that identifies you.",

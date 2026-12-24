@@ -609,3 +609,9 @@ export function platform(): Promise<string> {
 export function openFullDiskAccessSettings(): Promise<void> {
   return invoke("open_full_disk_access_settings");
 }
+
+/** Has Rust open a new email to the support address in the user's mail app; the window never
+ *  passes a link. Rejects with the reason when it cannot. */
+export function openFeedbackEmail(): Promise<void> {
+  return invoke("open_feedback_email");
+}

@@ -1,8 +1,8 @@
-/** Settings, App: the speech model, and this version with its check and install. */
+/** Settings, App: the speech model, this version with its check and install, and Feedback. */
 
 import { expect, test } from "@playwright/test";
 
-import { CHANNEL, answer, expectCall, expectNothingCutOff, finish, hold } from "./app";
+import { CHANNEL, answer, expectCall, expectNothingCutOff, finish, hold, refuse } from "./app";
 import { openSettings } from "./settings";
 
 test("names the version and the speech model, shows the check while it runs, and says what it found", async ({ page }) => {
@@ -31,4 +31,20 @@ test("offers no check while updates are not set up", async ({ page }) => {
   const group = await openSettings(page, "App", { check_update: { kind: "notSetUp" } });
   await expect(group.getByText(/^Lectern \d/)).toBeVisible();
   await expect(group.getByRole("button", { name: "Check for updates" })).toHaveCount(0);
+});
+
+test("opens an email for feedback, with the address to select when the mail app does not open", async ({ page }) => {
+  const group = await openSettings(page, "App", { open_feedback_email: null });
+  const note = group.getByText(/^Problems and ideas are welcome at /);
+  await note.click({ clickCount: 3 });
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain("support@lecternstudy.com");
+  await expectNothingCutOff(page);
+  const write = group.getByRole("button", { name: "Write to us" });
+  await write.click();
+  await expectCall(page, "open_feedback_email");
+  await expect(note).toBeVisible();
+  await refuse(page, "open_feedback_email", "no mail app");
+  await write.click();
+  await expect(group.getByRole("alert")).toHaveText("Your mail app did not open. You can still write to support@lecternstudy.com.");
+  await expectNothingCutOff(page);
 });
