@@ -12,24 +12,22 @@
 # 0.4.3-test.1), so a release's never lands there. remove deletes the feed and the pre-release.
 # The live feed is never touched.
 set -e
-root=${0:A:h:h}
-app_repo=${LECTERN_APP_REPO:-Lectern-HQ/lectern}
+fail_prefix=update-test
+source ${0:A:h}/release-common.sh
 versions=$root/scripts/release-version.mjs
 # The artifact windows-build.yml keeps for an update test build, and the installer in it.
 artifact=lectern-windows-update-test
-installer=Lectern_windows_setup.exe
+installer=${exe:t}
 # The website's pre-release holding the test installer, and the test feed's file in the website.
 tag=update-test
 feed_path=public/updates/test/latest.json
 usage="usage: zsh scripts/update-test.sh url | publish <run id> | remove"
 
-fail() { print -u2 "update-test: $1"; exit 1; }
-
 source $root/scripts/website.sh
 
 # The test feed's link: test/latest.json next to the live feed the app reads.
 test_feed_url() {
-  node -p "new URL('test/latest.json', require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]).href"
+  node -p "new URL('test/latest.json', require('$tauri_conf').plugins.updater.endpoints[0]).href"
 }
 
 # Commits the website's test feed as it stands with the message $1 and pushes it.

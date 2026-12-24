@@ -1,6 +1,6 @@
 # Finds, starts and waits for runs of the app's GitHub workflows, for scripts/release-macos.sh
 # (the macOS universal build) and scripts/release.sh (the Windows build), which source this
-# file and define `fail` and `app_repo`.
+# file after release-common.sh, which gives `fail` and `app_repo`.
 
 # How long to wait for a run started here to show up: tries, seconds apart.
 run_tries=60

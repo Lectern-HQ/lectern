@@ -1,8 +1,7 @@
 # The website (Lectern-HQ/Lectern_web, served by GitHub Pages from its main branch) as the
 # release scripts change it: scripts/publish-update.sh and scripts/update-test.sh source this
-# file and define `fail` and `root`.
+# file after release-common.sh, which gives `fail`, `root` and `site_repo`.
 
-site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
 site_dir=${LECTERN_SITE_DIR:-$root/../Lectern_web}
 # GitHub Pages deploys in a minute or two and caches for ten.
 wait_tries=60

@@ -35,6 +35,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sha256 } from "../../scripts/sha256.mjs";
 
 /** This folder, app/sidecars. */
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -130,11 +131,6 @@ function output(program, args, options = {}) {
  */
 export function forPlatform(pins, windows) {
   return windows ? { ...pins, ...pins.windows } : pins;
-}
-
-/** The SHA-256 of `file`, in lower case hex. */
-function sha256(file) {
-  return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
 /**

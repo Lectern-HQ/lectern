@@ -8,10 +8,9 @@
 // signature that is not bound to <version>, since the app would refuse that update
 // (requireSignedVersion). Run by scripts/release-macos.sh; tested by
 // scripts/latest-json.test.mjs.
-import { createHash } from "node:crypto";
-import { createReadStream, readFileSync, statSync } from "node:fs";
-import { pipeline } from "node:stream/promises";
+import { readFileSync, statSync } from "node:fs";
 import { checkSigned, nextTo, notesFor, PLATFORMS } from "./release-version.mjs";
+import { sha256 } from "./sha256.mjs";
 
 /** How to run this script. */
 const USAGE = "usage: latest-json.mjs <version> <archive url> <archive .sig file> <CHANGELOG.md> <DMG>";
@@ -22,20 +21,13 @@ function fail(message) {
   process.exit(1);
 }
 
-/** The SHA-256 of the file at `path`, in lower-case hex, read as a stream. */
-async function sha256Of(path) {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(path), hash);
-  return hash.digest("hex");
-}
-
 /** The SHA-256 of the DMG at `path`; stops with its path if it is missing, not a file, or cannot be read. */
-async function dmgSha256(path) {
+function dmgSha256(path) {
   const stats = statSync(path, { throwIfNoEntry: false });
   if (!stats) fail(`the DMG ${path} is missing`);
   if (!stats.isFile()) fail(`the DMG ${path} is not a file`);
   try {
-    return await sha256Of(path);
+    return sha256(path);
   } catch (error) {
     return fail(`could not read the DMG ${path}: ${error.message}`);
   }
@@ -56,7 +48,7 @@ const notes = notesFor(version, readFileSync(changelogFile, "utf8"));
 if (!notes) console.error(`latest-json: CHANGELOG.md has no section for ${version}; the notes are empty`);
 // The one universal archive and DMG, offered to every platform: installed apps up to 0.4.1
 // look up darwin-aarch64 only, and the website reads its dmg_url and dmg_sha256.
-const platform = { url, signature, dmg_sha256: await dmgSha256(dmgFile), dmg_url: nextTo(url, dmgFile) };
+const platform = { url, signature, dmg_sha256: dmgSha256(dmgFile), dmg_url: nextTo(url, dmgFile) };
 const feed = {
   version,
   notes,

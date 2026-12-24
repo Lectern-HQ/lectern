@@ -16,20 +16,17 @@
 # there. Only the signing step gets the key or its password. scripts/publish-update.sh then
 # publishes them.
 set -e
-root=${0:A:h:h}
+fail_prefix=release
+source ${0:A:h}/release-common.sh
 profile=${LECTERN_NOTARY_PROFILE:-lectern-notary}
-bundle=$root/app/src-tauri/target/release/bundle
 update_key=${LECTERN_UPDATE_KEY:-$HOME/.tauri/lectern-updater.key}
-site_repo=${LECTERN_SITE_REPO:-Lectern-HQ/Lectern_web}
-app_repo=${LECTERN_APP_REPO:-Lectern-HQ/lectern}
 tauri=$root/app/node_modules/.bin/tauri
 # The workflow that builds the universal app, and the name of the artifact it keeps.
 workflow=macos-universal.yml
 artifact=lectern-macos-universal
-# The app as signed here, and the DMG made of it (no version in its name: the version is in
-# the release's tag and link).
+# The app as signed here, and the archive of it that is signed as the update.
 app=$bundle/macos/Lectern.app
-dmg=$bundle/dmg/Lectern_mac_universal.dmg
+packed=$bundle/macos/Lectern.app.tar.gz
 # Removed from the environment of npm and of the signing of the app: no step but the update's
 # signing may see the update key, nor Apple's credentials.
 build_hidden=(APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH
@@ -37,8 +34,6 @@ build_hidden=(APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSU
   TAURI_PRIVATE_KEY TAURI_PRIVATE_KEY_PATH TAURI_PRIVATE_KEY_PASSWORD)
 hide=()
 for name in $build_hidden; do hide+=(-u $name); done
-
-fail() { print -u2 "release: $1"; exit 1; }
 
 source $root/scripts/github-run.sh
 
@@ -61,7 +56,7 @@ team_of() {
 # The code requirement the app checks an update against (developer_id in
 # app/src-tauri/src/system/signature.rs): Lectern, signed with a Developer ID of team $1.
 requirement() {
-  local id=$(node -p "require('$root/app/src-tauri/tauri.conf.json').identifier")
+  local id=$(node -p "require('$tauri_conf').identifier")
   print -r -- "identifier \"$id\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$1\""
 }
 
@@ -133,11 +128,10 @@ read_update_key() {
 # attributes and no AppleDouble files (COPYFILE_DISABLE), which would break the app's signature
 # once unpacked: the same content as the archive `tauri build` makes with the key.
 sign_update() {
-  local archive=$bundle/macos/Lectern.app.tar.gz
-  rm -f $archive $archive.sig
-  COPYFILE_DISABLE=1 tar --no-xattrs -czf $archive -C $bundle/macos Lectern.app
+  rm -f $packed $packed.sig
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf $packed -C $bundle/macos Lectern.app
   env -u TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$update_password \
-    $tauri signer sign --private-key-path $update_key --app-version $1 $archive ||
+    $tauri signer sign --private-key-path $update_key --app-version $1 $packed ||
     fail "could not sign the update archive: check the update key's password"
 }
 
@@ -146,17 +140,16 @@ sign_update() {
 # installs the update will. $2 is the signing identity. Run after notarize, as stapling
 # changes the DMG.
 make_feed() {
-  local archive=$bundle/macos/Lectern.app.tar.gz out=$bundle/updates
-  [[ -f $archive.sig ]] || fail "the update archive in $bundle/macos has no signature"
-  local name=Lectern_mac_universal.app.tar.gz
+  local out=${update_archive:h} name=${update_archive:t}
+  [[ -f $packed.sig ]] || fail "the update archive in $bundle/macos has no signature"
   local url=https://github.com/$site_repo/releases/download/v$1/$name
-  mkdir -p $out && cp $archive $out/$name
+  mkdir -p $out && cp $packed $update_archive
   # Written beside latest.json and moved over it once complete, so a failed run never
   # leaves an empty or partial feed.
-  node $root/scripts/latest-json.mjs $1 $url $archive.sig $root/CHANGELOG.md $3 >$out/latest.json.new
-  mv $out/latest.json.new $out/latest.json
+  node $root/scripts/latest-json.mjs $1 $url $packed.sig $root/CHANGELOG.md $3 >$feed.new
+  mv $feed.new $feed
   local unpacked=$(mktemp -d)
-  tar -xzf $out/$name -C $unpacked
+  tar -xzf $update_archive -C $unpacked
   check_app $unpacked/Lectern.app $2
   print "To publish the update: zsh scripts/publish-update.sh $1"
 }
@@ -199,9 +192,11 @@ programs() {
   return 0
 }
 
-# A link in yt-dlp's folder that build.mjs puts back (tools.json `links`): if it is a plain
-# file, the links did not survive packing and the framework's signature no longer holds.
-python_link=Resources/yt-dlp/_internal/Python
+# The links build.mjs puts back in a folder tool such as yt-dlp (tools.json `links`), as
+# paths in Contents: a plain file or folder in one's place means the links did not survive
+# packing and the framework's signature no longer holds.
+folder_links=(${(f)"$(node -p "require('$root/app/sidecars/tools.json').tools.flatMap((t) => (t.links ?? []).map(([path]) => 'Resources/' + t.program + '/' + path)).join('\n')")"})
+(( ${#folder_links} )) || fail "no folder link read from app/sidecars/tools.json"
 
 # Checks the app at $1 and each program in it against identity $2.
 check_app() {
@@ -209,7 +204,9 @@ check_app() {
   codesign --verify --deep --strict -R="$(requirement $(team_of $2))" $1 ||
     fail "$1 does not meet the requirement the app checks updates against"
   spctl -a -vv -t exec $1
-  [[ -L $1/Contents/$python_link ]] || fail "$python_link is not a link: the folder's links were lost"
+  for link in $folder_links; do
+    [[ -L $1/Contents/$link ]] || fail "$link is not a link: the folder's links were lost"
+  done
   for program in ${(f)"$(programs $1)"}; do
     local info=$(codesign -dv --verbose=2 $program 2>&1) name=${program#$1/Contents/}
     codesign --verify --strict $program || fail "$name: its signature does not hold"
@@ -224,7 +221,7 @@ check_app() {
 who=$(identity)
 team_of $who >/dev/null
 # The version, from the one place the app's bundle takes it from.
-version=$(node -p "require('$root/app/src-tauri/tauri.conf.json').version")
+version=$(node -p "require('$tauri_conf').version")
 [[ $1 == --no-build ]] || { read_update_key; build $who }
 [[ -f $dmg ]] || fail "$dmg is missing: run without --no-build"
 # Only the app this run signed is signed as an update, before the wait for Apple, so a wrong

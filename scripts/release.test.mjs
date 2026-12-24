@@ -14,7 +14,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 
 /** The scripts under test, copied into each sandbox. */
-const SCRIPTS = ["release.sh", "release-version.mjs", "github-run.sh"].map((name) => join(import.meta.dirname, name));
+const SCRIPTS = ["release.sh", "release-common.sh", "release-version.mjs", "github-run.sh"].map((name) => join(import.meta.dirname, name));
 /** The feed's address in the sandbox's tauri.conf.json; the fake curl answers for it. */
 const FEED_URL = "https://example.invalid/updates/latest.json";
 /** The commands the fake on PATH stands in for. */
