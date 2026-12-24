@@ -20,6 +20,7 @@ use std::path::{Component, Path, PathBuf};
 
 use rustix::fs::{Access, CWD, RenameFlags, access, renameat_with};
 
+use crate::system::disk::MEGABYTE;
 use crate::system::signature;
 use crate::updates::{UpdateFailure, UpdateProblem};
 
@@ -30,9 +31,9 @@ const STAGING_MODE: u32 = 0o700;
 /// The most an update may unpack to, well above the app's real size (a few hundred MB); the
 /// archive itself is capped at download, but it could expand far more.
 const MAX_UNPACKED_BYTES: u64 = if cfg!(test) {
-    1024 * 1024
+    MEGABYTE
 } else {
-    2 * 1024 * 1024 * 1024
+    2_000 * MEGABYTE
 };
 
 /// The installed app and what an update must be signed as to replace it.
@@ -171,7 +172,7 @@ fn unpack(archive: &[u8], folder: &Path) -> std::io::Result<()> {
     let result = unpack_entries(&mut entries, folder);
     // The tar library wraps the reader's error in its own, so the limit is reported here.
     if entries.into_inner().exceeded {
-        let most = MAX_UNPACKED_BYTES / 1_000_000;
+        let most = MAX_UNPACKED_BYTES / MEGABYTE;
         return Err(bad_archive(format!(
             "the update unpacks to more than {most} MB"
         )));

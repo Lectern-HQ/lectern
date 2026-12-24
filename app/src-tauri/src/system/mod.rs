@@ -22,6 +22,7 @@ pub mod sha256;
 pub mod signature;
 pub mod time_left;
 pub mod tool_env;
+pub mod tool_output;
 pub mod tools;
 pub mod work;
 pub mod work_lock;

@@ -12,9 +12,11 @@ use crate::system::disk::NotEnoughSpace;
 use crate::system::fetch::FetchError;
 use crate::system::install::InstallError;
 use crate::system::models::ModelsMissing;
-use crate::system::process::{self, ToolError};
+use crate::system::process::ToolError;
+use crate::system::tool_output::says_disk_full;
 use crate::system::tools::ToolNotFound;
-use crate::updates::UpdateProblem;
+use crate::updates::download::UpdateError;
+use crate::updates::{UpdateFailure, UpdateProblem};
 
 /// Why a job stopped, tagged by `kind` in JSON.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -224,7 +226,7 @@ impl JobFailure {
 
 /// Whether a file error means the disk is full.
 pub fn is_disk_full(error: &std::io::Error) -> bool {
-    error.kind() == std::io::ErrorKind::StorageFull || process::says_disk_full(&error.to_string())
+    error.kind() == std::io::ErrorKind::StorageFull || says_disk_full(&error.to_string())
 }
 
 impl From<SessionError> for JobFailure {
@@ -324,6 +326,24 @@ impl From<InstallError> for JobFailure {
 impl From<ModelsMissing> for JobFailure {
     fn from(_: ModelsMissing) -> Self {
         JobFailure::ModelMissing
+    }
+}
+
+impl From<UpdateError> for JobFailure {
+    fn from(error: UpdateError) -> Self {
+        match error {
+            UpdateError::Cancelled => JobFailure::cancelled(),
+            UpdateError::Failed(failure) => failure.into(),
+            UpdateError::TooLarge => UpdateFailure::new(UpdateProblem::Other, error).into(),
+        }
+    }
+}
+
+impl From<UpdateFailure> for JobFailure {
+    fn from(failure: UpdateFailure) -> Self {
+        JobFailure::UpdateFailed {
+            problem: failure.logged(),
+        }
     }
 }
 

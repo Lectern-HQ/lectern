@@ -36,8 +36,10 @@ function testsStart(lines: readonly string[]): number {
   return lines.findIndex((line, i) => line.trim() === "#[cfg(test)]" && TESTS_MODULE.test(lines[i + 1]?.trim() ?? ""));
 }
 
-/** The meaningful lines of `text`; a Rust file's tests module is left out. */
+/** The meaningful lines of `text`; a Rust file's tests module is left out, also when it is a
+ *  `tests.rs` file of its own. */
 export function meaningful(file: string, text: string): Line[] {
+  if (file.endsWith("/tests.rs")) return [];
   const all = text.split("\n");
   const end = file.endsWith(".rs") ? testsStart(all) : -1;
   return all
@@ -84,6 +86,7 @@ describe("duplicated code", () => {
     ].join("\n");
     expect(meaningful("a.rs", rust).map((line) => line.text)).toEqual(["pub fn checked() -> u8 {", "1"]);
     expect(meaningful("b.rs", "#[cfg(test)]\nmod tests {\n    fn skipped() {}\n}").map((l) => l.text)).toEqual([]);
+    expect(meaningful("b/tests.rs", "fn skipped() {}")).toEqual([]);
   });
 
   it("is found across files, without counting comments or brackets", () => {
