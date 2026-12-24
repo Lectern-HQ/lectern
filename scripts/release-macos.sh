@@ -8,7 +8,8 @@
 #   xcrun notarytool store-credentials lectern-notary --apple-id <Apple ID> --team-id <TEAMID>
 # The signing identity is the one Developer ID Application certificate in the keychain, or
 # LECTERN_SIGN_IDENTITY. A run it starts builds on GitHub's Mac, or on the self-hosted runner
-# labelled LECTERN_MAC_RUNNER (docs/RELEASING.md). With --no-build, only the DMG already made is notarized and checked.
+# labelled LECTERN_MAC_RUNNER (docs/RELEASING.md). With --no-build, only the DMG already made is
+# notarized and checked.
 # When the update key exists (~/.tauri/lectern-updater.key, or LECTERN_UPDATE_KEY), the script
 # also packs and signs the update archive and writes latest.json in bundle/updates. The key's
 # password is read from the login Keychain item lectern-updater-key, or asked once if it is not
