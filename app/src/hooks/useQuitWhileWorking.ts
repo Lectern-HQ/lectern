@@ -1,16 +1,16 @@
 import { useEffect } from "react";
 
 import type { ModelSetup } from "./useModels";
-import type { Lectures } from "./useQueue";
+import { transcribing, type Lectures } from "./useQueue";
 import { useQuitRequest } from "./useQuitRequest";
 
 /** The work a quit would stop, if any. */
 export type Work = "transcription" | "download" | undefined;
 
 /** The work running now: the model download, or the list of lectures. */
-function workOf({ queue, starting }: Lectures, setup: ModelSetup): Work {
+function workOf(lectures: Lectures, setup: ModelSetup): Work {
   if (setup.phase === "downloading") return "download";
-  return queue.running || starting ? "transcription" : undefined;
+  return transcribing(lectures) ? "transcription" : undefined;
 }
 
 /**

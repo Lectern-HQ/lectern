@@ -6,6 +6,7 @@ import { FirstSteps } from "../components/FirstSteps";
 import { Icon } from "../components/Icons";
 import { DidNotWork, NextLectures } from "../components/QueueLists";
 import type { AppState } from "../hooks/useApp";
+import { transcribing } from "../hooks/useQueue";
 import { sentence } from "../job/messages";
 import { endedLine, nextLectures, topOf, type Top } from "../job/queue";
 import { JobArea } from "./JobArea";
@@ -72,9 +73,10 @@ function useFocusOnTop(top: Top, changed: string): RefObject<HTMLDivElement | nu
 
 /** The home header's buttons: a newer version, when one can be installed now, and Settings.
  *  An update restarts the app, so it is not offered while the page is about lectures. */
-function HomeActions({ app: { updates, views }, top }: { app: AppState; top: Top }) {
+function HomeActions({ app: { lectures, updates, views }, top }: { app: AppState; top: Top }) {
   const { status, progress, problem, install } = updates;
-  const version = top.kind === "form" && !progress && !problem && status?.kind === "available" ? status.version : undefined;
+  const free = top.kind === "form" && !transcribing(lectures);
+  const version = free && !progress && !problem && status?.kind === "available" ? status.version : undefined;
   return (
     <>
       {version && (

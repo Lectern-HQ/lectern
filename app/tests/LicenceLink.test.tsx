@@ -89,6 +89,14 @@ describe("a key from a lectern:// link", () => {
     expect(alert.textContent).toContain(`${TOO_MANY_MACS} Paid and still stuck? Write to support@lecternstudy.com.`);
   });
 
+  it("says why also when Activate was pressed away from the main screen", async () => {
+    fake.handlers.set("activate_link", () => Promise.reject(TOO_MANY_MACS));
+    const dialog = await openWithLink();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
+    expect(await screen.findByText("The licence was not activated")).toBeTruthy();
+  });
+
   it.each([
     ["is done", NO_PLAN, queueView({ done: [doneLecture(1)] })],
     ["waits for a licence that cannot be read", NO_KEYCHAIN, queueView({ waiting: [queued(1)], pausedBy: { kind: "noPlan" } })],

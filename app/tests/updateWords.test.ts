@@ -20,11 +20,11 @@ describe("a failed update install (#340)", () => {
     expect(view.body).toBe(
       "Check your internet connection, then try again. Lectern keeps working with the version you have.",
     );
-    expect(view.action).toBe("Retry");
+    expect(view.action).toBe("Try again");
     expect(view.download).toBe(false);
   });
 
-  it("says a copy that cannot check updates cannot update itself, with the download and no Retry", () => {
+  it("says a copy that cannot check updates cannot update itself, with the download and no Try again", () => {
     const view = updateView(failedWith("cannotVerify"), "0.5.0");
     expect(view.body).toBe("This copy of Lectern cannot update itself. Lectern keeps working with the version you have.");
     expect(view.action).toBeUndefined();
@@ -34,7 +34,7 @@ describe("a failed update install (#340)", () => {
   it("says how to fix an app it cannot replace, on each system", () => {
     const mac = updateView(failedWith("cannotReplace"), "0.5.0");
     expect(mac.body).toContain("Move Lectern to your Applications folder");
-    expect(mac.action).toBe("Retry");
+    expect(mac.action).toBe("Try again");
     expect(mac.download).toBe(true);
     setPlatform("windows");
     const pc = updateView(failedWith("cannotReplace"), "0.5.0");
@@ -46,7 +46,7 @@ describe("a failed update install (#340)", () => {
     const view = updateView(failedWith("other"), "0.5.0");
     expect(view.body).toContain("Something went wrong.");
     expect(view.body).not.toContain("internet");
-    expect(view.action).toBe("Retry");
+    expect(view.action).toBe("Try again");
     expect(view.download).toBe(true);
   });
 });

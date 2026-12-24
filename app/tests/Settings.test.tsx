@@ -261,6 +261,7 @@ describe("Settings", () => {
     fireEvent.click(within(group).getByRole("button", { name: "Install and restart" }));
     expect(calls("install_update")).toHaveLength(1);
     expect(within(group).getByRole("progressbar", { name: "Downloading Lectern 9.0.0" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "Check again" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("opens an email to support, whose address stays in the row when the mail app does not open", async () => {
