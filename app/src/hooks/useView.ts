@@ -7,7 +7,7 @@ import type { ListPlace } from "./useListPlace";
 export type View = "home" | "transcript" | "settings" | "privacy" | "plans";
 
 /** A group of Settings that other pages lead to. */
-export type SettingsGroupId = "logins" | "plan";
+export type SettingsGroupId = "logins" | "plan" | "app";
 
 /** How the way back to each page is named in the header. */
 const LABELS: Readonly<Record<View, string>> = {
@@ -96,7 +96,11 @@ export function useView(): ViewState {
     openSettings: () => settings(),
     openBrowserSettings: () => settings("logins"),
     openLicenceSettings: () => settings("plan"),
-    openPrivacy: () => open("privacy"),
+    openPrivacy: () => {
+      // Back leads to the App group, where its row is.
+      setSettingsGroup("app");
+      open("privacy");
+    },
     openPlans: () => plans(false),
     openKeyEntry: () => plans(true),
   };

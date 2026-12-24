@@ -13,3 +13,9 @@ test("opens from Settings and leads back there", async ({ page }) => {
   await goBack(page, "Settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 });
+
+test("leads back to the Privacy row, not the top of Settings", async ({ page }) => {
+  await openPrivacy(page);
+  await goBack(page, "Settings");
+  await expect(page.getByRole("region", { name: "App" }).getByRole("button", { name: "Read" })).toBeInViewport({ ratio: 1 });
+});
