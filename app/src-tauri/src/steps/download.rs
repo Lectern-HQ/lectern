@@ -185,7 +185,8 @@ impl From<ToolError> for DownloadError {
 /// The user's own yt-dlp config files and plugins are never read: they could add options
 /// such as `--exec`, which would run a command with the app's permissions. Nor does yt-dlp
 /// run a JavaScript runtime (such as `deno`) found on the PATH, or keep a cache in the
-/// user's folders. A file larger than [`MAX_DOWNLOAD_BYTES`] is skipped; yt-dlp is not
+/// user's folders. It writes UTF-8, not Windows' code page, so an accent in a message stays
+/// readable. A file larger than [`MAX_DOWNLOAD_BYTES`] is skipped; yt-dlp is not
 /// quiet, so it says so.
 pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path) -> Vec<String> {
     vec![
@@ -193,6 +194,8 @@ pub fn arguments(link: &str, cookie_file: &Path, work_dir: &Path) -> Vec<String>
         "--no-plugin-dirs".into(),
         "--no-js-runtimes".into(),
         "--no-cache-dir".into(),
+        "--encoding".into(),
+        "utf-8".into(),
         "--cookies".into(),
         cookie_file.display().to_string(),
         "--ffmpeg-location".into(),
@@ -523,6 +526,7 @@ pub mod tests {
         let args = test_arguments();
         let at = |flag: &str| value_of(&args, flag);
         assert_eq!(at("--cookies"), "/private/c.txt");
+        assert_eq!(at("--encoding"), "utf-8");
         let in_work = |name| Path::new("/work").join(name).display().to_string();
         assert_eq!(at("-o"), in_work("media.%(ext)s"));
         assert_eq!(

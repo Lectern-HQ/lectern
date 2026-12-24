@@ -202,7 +202,7 @@ pub fn run(
     program: Program,
     args: &[String],
     cancel: &Cancel,
-    mut on_stdout: impl FnMut(&str),
+    on_stdout: impl FnMut(&str),
     mut on_stderr: impl FnMut(&str) + Send + 'static,
 ) -> Result<Finished, ToolError> {
     if cancel.is_cancelled() {
@@ -224,9 +224,7 @@ pub fn run(
     let stderr_reader = std::thread::spawn(move || read_stderr(stderr, &mut on_stderr));
     hand_to_cancel(cancel, child);
 
-    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        on_stdout(&line);
-    }
+    read_lines(stdout, on_stdout);
 
     let mut child = cancel
         .0
@@ -262,27 +260,34 @@ fn command(program: Program) -> Command {
     command
 }
 
-/// Reads a tool's error output line by line, passing each to `on_line`, and returns its
-/// last [`STDERR_KEEP`] bytes for the failure message. Bytes that are not UTF-8 (a tag in
-/// Latin-1) are replaced, so reading never stops early and the pipe is always drained.
-fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> String {
-    let mut tail = String::new();
-    let mut reader = BufReader::new(stderr);
+/// Passes each line of a tool's output to `on_line`, without its line end. Bytes that are
+/// not UTF-8 (a tag in Latin-1, a name in Windows' code page) are replaced, so reading never
+/// stops early and the pipe is always drained.
+fn read_lines(output: impl std::io::Read, mut on_line: impl FnMut(&str)) {
+    let mut reader = BufReader::new(output);
     let mut bytes = Vec::new();
     while reader
         .read_until(b'\n', &mut bytes)
         .is_ok_and(|read| read > 0)
     {
         let text = String::from_utf8_lossy(&bytes);
-        let line = text.trim_end_matches(['\n', '\r']);
+        on_line(text.trim_end_matches(['\n', '\r']));
+        bytes.clear();
+    }
+}
+
+/// Reads a tool's error output with [`read_lines`] and returns its last [`STDERR_KEEP`]
+/// bytes for the failure message.
+fn read_stderr(stderr: impl std::io::Read, on_line: &mut impl FnMut(&str)) -> String {
+    let mut tail = String::new();
+    read_lines(stderr, |line| {
         on_line(line);
         tail.push_str(line);
         tail.push('\n');
         if tail.len() > 2 * STDERR_KEEP {
             tail = keep_end(&tail, STDERR_KEEP);
         }
-        bytes.clear();
-    }
+    });
     keep_end(&tail, STDERR_KEEP)
 }
 
@@ -605,6 +610,15 @@ mod tests {
             assert_eq!(*err_lines.lock(), ["oops"]);
             assert_eq!(finished.stderr_tail, "oops\n");
             assert_eq!(finished.status.code(), Some(3));
+        }
+
+        #[test]
+        fn an_output_line_that_is_not_utf8_does_not_end_the_output() {
+            let tool = FakeTool::new("latin1", "printf 'Jos\\351\\nnext\\n'");
+            assert_eq!(
+                output_of(&tool.path().to_string_lossy(), tool.program().work_dir),
+                ["Jos\u{fffd}", "next"]
+            );
         }
 
         /// Whether the process `pid` still runs.
