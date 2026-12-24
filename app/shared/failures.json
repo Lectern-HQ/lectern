@@ -130,6 +130,15 @@
     ]
   },
   {
+    "kind": "unreachable",
+    "title": "The lecture site cannot be reached",
+    "body": "Check your internet connection, then try again.",
+    "after": "nothingLeft",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
+  },
+  {
     "kind": "diskFull",
     "title": "Your disk is full",
     "body": "Free some space on your disk, then try again.",

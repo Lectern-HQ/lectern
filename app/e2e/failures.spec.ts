@@ -20,12 +20,12 @@ import {
   stop,
 } from "./app";
 
-/** What yt-dlp says without internet, the longest detail a student is likely to see. */
-const OFFLINE =
-  "yt-dlp stopped: ERROR: [generic] lecture: Unable to download webpage: HTTPSConnection(host='mediaserver.unige.ch', port=443): " +
-  "Failed to resolve 'mediaserver.unige.ch' ([Errno 8] nodename nor servname provided, or not known) (caused by " +
-  "TransportError(\"HTTPSConnection(host='mediaserver.unige.ch', port=443): Failed to resolve 'mediaserver.unige.ch' " +
-  "([Errno 8] nodename nor servname provided, or not known)\"))";
+/** The longest detail found in yt-dlp that a student can still see: YouTube asks to sign in. */
+const SIGN_IN =
+  "yt-dlp stopped: ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser or --cookies " +
+  "for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass " +
+  "cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting " +
+  "YouTube cookies";
 
 /** Problems that stop the list, those with the longest words among them, and their titles. */
 const STOPS: [JobFailure, string][] = [
@@ -41,7 +41,8 @@ const STOPS: [JobFailure, string][] = [
   [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space"],
   [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete"],
   [{ kind: "processorTooOld" }, "This computer cannot transcribe"],
-  [{ kind: "other", detail: OFFLINE, filesDeleted: true }, "The transcription stopped"],
+  [{ kind: "unreachable", filesDeleted: true }, "The lecture site cannot be reached"],
+  [{ kind: "other", detail: SIGN_IN, filesDeleted: true }, "The transcription stopped"],
 ];
 
 test("shows why each problem stopped the lecture, with nothing cut off", async ({ page }) => {
@@ -108,6 +109,18 @@ for (const waiting of [1, 3]) {
     expect(await calls(page, "start_queue")).toHaveLength(2);
   });
 }
+
+test("says without internet only what to do, keeps every link, and goes on once it is back", async ({ page }) => {
+  await openList(page, 3);
+  await pauseList(page, { kind: "unreachable", filesDeleted: true });
+  await expect(page.getByRole("heading", { level: 1, name: "The lecture site cannot be reached" })).toBeVisible();
+  const words = "Check your internet connection, then try again. Nothing was uploaded, and the files Lectern made were deleted.";
+  await expect(page.getByText(words, { exact: true })).toBeVisible();
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+  expect(await calls(page, "start_queue")).toHaveLength(2);
+});
 
 test("says plainly that no recording could be read at the link, and tries it again", async ({ page }) => {
   await openApp(page);

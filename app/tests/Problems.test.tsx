@@ -62,6 +62,7 @@ describe("a problem that stops the list", () => {
     [{ kind: "keychainDenied", ...DIA }, "Lectern could not read your login", ["Log in here", "Try again", OTHER]],
     [{ kind: "sessionExpired", ...DIA }, "Your login has expired", ["Log in here", "Try again", OTHER]],
     [{ kind: "insideLoginExpired" }, "Your login has expired", ["Log in", OTHER]],
+    [{ kind: "unreachable" }, "The lecture site cannot be reached", ["Try again", OTHER]],
     [{ kind: "diskFull" }, "Your disk is full", ["Try again", OTHER]],
     [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space", ["Try again", OTHER]],
     [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete", ["Download from lecternstudy.com", OTHER]],

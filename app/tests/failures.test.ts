@@ -199,6 +199,16 @@ describe("failure messages", () => {
     });
   });
 
+  it("say that the lecture site cannot be reached without a word of the tool's", () => {
+    expect(failureMessage({ kind: "unreachable", filesDeleted: true })).toEqual({
+      title: "The lecture site cannot be reached",
+      body: "Check your internet connection, then try again. Nothing was uploaded, and the files Lectern made were deleted.",
+      short: "Check your internet connection, then try again.",
+      buttons: [{ action: "tryAgain", label: "Try again" }],
+    });
+    expect(failureMessage({ kind: "unreachable", filesDeleted: false }).body).toBe("Check your internet connection, then try again.");
+  });
+
   it("offer only actions the window knows, each with its words", () => {
     const known = [
       ...["logIn", "useBrowserLogin", "useAnotherBrowser", "openSystemSettings", "pasteLink"],

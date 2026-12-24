@@ -258,9 +258,13 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_network_failure_pauses_the_list_and_keeps_every_link() {
-        let sent = list_after_the_second_says(crate::steps::download::tests::DEAD_PROXY);
-        assert_eq!(sent["pausedBy"]["kind"], "other");
+    fn a_site_that_cannot_be_reached_pauses_the_list_and_keeps_every_link() {
+        let no_internet = crate::steps::download::tests::CANNOT_REACH.lines().next();
+        let sent = list_after_the_second_says(no_internet.unwrap());
+        assert_eq!(
+            sent["pausedBy"],
+            serde_json::json!({"kind": "unreachable", "filesDeleted": true})
+        );
         assert_eq!(names(&sent, "didNotWork"), [""; 0]);
         assert_eq!(names(&sent, "waiting"), ["two", "three"]);
     }

@@ -49,7 +49,8 @@ export type JobFailure =
         | "insideLoginExpired";
     }
   | {
-      kind: "cancelled";
+      /** `unreachable`: the lecture site could not be reached, or the connection to it was lost. */
+      kind: "cancelled" | "unreachable";
       /** Whether a job had started and the files it made are known to be deleted. */
       filesDeleted?: boolean;
     }
