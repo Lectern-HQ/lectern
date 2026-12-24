@@ -46,14 +46,14 @@ describe("a newer version on the home page", () => {
     expect(invoke).toHaveBeenCalledWith("install_update", expect.anything());
     expect(screen.queryByRole("button", { name: "Update to 0.2.0" })).toBeNull();
     act(() => fake.sendProgress({ done: 12e6, total: 40e6, minutesLeft: null }));
-    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("aria-valuenow")).toBe("30");
+    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("value")).toBe("30");
     expect(screen.getByText("30%. Lectern restarts with the new version when it is installed.")).toBeTruthy();
     await act(async () => failInstall({ kind: "updateFailed", problem: "offline" }));
     expect(screen.getByRole("alert").textContent).toContain("Lectern 0.2.0 could not be installed");
     expect(screen.getByText("Check your internet connection, then try again. Lectern keeps working with the version you have.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Download from lecternstudy.com" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("aria-valuenow")).toBe("0");
+    expect(screen.getByRole("progressbar", { name: "Downloading Lectern 0.2.0" }).getAttribute("value")).toBe("0");
   });
 
   it("says how its download goes, and that it failed, also while the page is about a lecture", async () => {

@@ -39,7 +39,7 @@ test("pauses through Rust, then resumes where it stopped", async ({ page }) => {
   await expectCall(page, "cancel_job");
   await fail(page, "install_models", { kind: "cancelled" });
   await expect(page.getByText("Paused at 640 MB of 1.6 GB")).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: "Getting Lectern ready" })).toHaveAttribute("aria-valuenow", "39");
+  await expect(page.getByRole("progressbar", { name: "Getting Lectern ready" })).toHaveAttribute("value", "39");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expectNothingCutOff(page);
   await page.getByRole("button", { name: "Resume" }).click();

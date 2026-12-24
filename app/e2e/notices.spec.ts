@@ -45,7 +45,7 @@ test("installs a new version from the header with its progress, and offers Try a
   await sendProgress(page, { done: 12e6, total: 40e6, minutesLeft: null });
   await expectNothingCutOff(page);
   await expect(page.getByText("Downloading Lectern 0.9.0")).toBeVisible();
-  await expect(page.getByRole("progressbar", { name: /^Downloading Lectern/ })).toHaveAttribute("aria-valuenow", "30");
+  await expect(page.getByRole("progressbar", { name: /^Downloading Lectern/ })).toHaveAttribute("value", "30");
   await fail(page, "install_update", { kind: "updateFailed", problem: "offline" });
   await expect(page.getByRole("alert")).toContainText("Lectern 0.9.0 could not be installed");
   await expectNothingCutOff(page);

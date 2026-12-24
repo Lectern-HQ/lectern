@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { HighlightTitle } from "./HighlightTitle";
+import { ProgressBar } from "./ProgressBar";
 
 /** Props of {@link StatusTop}. */
 interface Props {
@@ -8,9 +8,9 @@ interface Props {
   link?: string;
   /** The page's heading: the lecture's title, or what went wrong. */
   title: string;
-  /** While the work goes on, how much is done, from 0 to 1: that much of the title is yellow. */
+  /** While the work goes on, how much is done, from 0 to 1, for the bar under the title. */
   share?: number;
-  /** The bold line under the title, such as the step and the time left. */
+  /** The bold line under the title or its bar, such as the step and the time left. */
   strong?: ReactNode;
   /** The explanation. */
   children?: ReactNode;
@@ -32,8 +32,15 @@ export function StatusTop({ link, title, share, strong, children, advice, action
   const Title = under ? "h2" : "h1";
   return (
     <section className="status-top" role={alert ? "alert" : undefined}>
-      {link && <p className="status-link">{link}</p>}
-      {share === undefined ? <Title className="page-title">{title}</Title> : <HighlightTitle title={title} share={share} />}
+      {link && (
+        <p className="status-link" title={link}>
+          {link}
+        </p>
+      )}
+      <Title className="page-title" title={title}>
+        {title}
+      </Title>
+      {share !== undefined && <ProgressBar share={share} label={title} />}
       {strong && <p className="status-strong">{strong}</p>}
       {children && <p>{children}</p>}
       {advice && <p className="status-strong">{advice}</p>}
