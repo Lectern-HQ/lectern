@@ -6,12 +6,14 @@
 
 pub mod built_in;
 pub mod cores;
+pub mod disk;
 pub mod fetch;
 pub mod hashed;
 pub mod http;
 pub mod install;
 pub mod models;
 pub mod new_file;
+pub mod no_follow;
 pub mod own_dir;
 pub mod priority;
 pub mod process;

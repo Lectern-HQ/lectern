@@ -10,31 +10,11 @@ use std::path::Path;
 
 use super::own_dir::{self, OwnDir};
 
-/// Creates `dir` (and its parents) readable only by the user, and makes it so again if it
-/// was there already, as each start and each job do. A link already at `dir` is refused,
-/// as is a folder of another account: neither is the app's private folder.
-pub fn create_private_dir(dir: &Path) -> io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(dir)?;
-    // Checked after creating, so a link placed in between is refused too.
-    let meta = std::fs::symlink_metadata(dir)?;
-    if !own_dir::is_own_real_dir(&meta, own_dir::current_user()) {
-        return Err(own_dir::not_own_folder());
-    }
-    OwnDir::make_private(dir)
-}
-
 /// Makes `dir` an empty private folder: what is in it is deleted, a missing one is
 /// created, and a link in its place is replaced (see [`empty`]).
 pub fn reset(dir: &Path) -> io::Result<()> {
     empty(dir)?;
-    create_private_dir(dir)
+    own_dir::create_private(dir)
 }
 
 /// Deletes everything inside `dir`, keeping the folder. A missing folder is already empty,
@@ -141,7 +121,7 @@ mod tests {
     fn the_work_folder_is_private() {
         use std::os::unix::fs::PermissionsExt;
         let dir = TempFolder::new("work-private");
-        create_private_dir(&dir.join("work")).unwrap();
+        own_dir::create_private(&dir.join("work")).unwrap();
         let mode = std::fs::metadata(dir.join("work"))
             .unwrap()
             .permissions()
@@ -213,7 +193,7 @@ mod tests {
     fn a_private_folder_is_not_made_through_a_link() {
         let dir = TempFolder::new("work-create-linked");
         let link = link_to_a_folder(&dir, "work");
-        assert!(create_private_dir(&link).is_err());
+        assert!(own_dir::create_private(&link).is_err());
         assert!(dir.join("target/kept.txt").is_file());
         assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
     }
@@ -262,8 +242,8 @@ mod tests {
             return;
         }
         let system = Path::new(SYSTEM_FOLDER);
-        assert!(create_private_dir(system).is_err());
-        assert!(crate::system::own_dir::OwnDir::open(system).is_err());
+        assert!(own_dir::create_private(system).is_err());
+        assert!(OwnDir::open(system).is_err());
     }
 
     #[cfg(target_os = "macos")]

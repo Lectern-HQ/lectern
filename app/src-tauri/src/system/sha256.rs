@@ -3,7 +3,14 @@
 //! under a second that way, against about five with a plain software hash. `ring` is
 //! already built into the app for TLS and the licence signatures, so nothing new is built.
 
+use std::io::{self, Read};
+
 use ring::digest::{Context, SHA256};
+
+use super::process::Cancel;
+
+/// Bytes read at a time by [`hash_start`].
+const HASH_CHUNK: usize = 1024 * 1024;
 
 /// A SHA-256 being computed, fed a part at a time.
 #[derive(Clone)]
@@ -35,6 +42,31 @@ impl Sha256 {
             .map(|byte| format!("{byte:02x}"))
             .collect()
     }
+}
+
+/// Adds the first `bytes` bytes of `reader` to `hasher`, a chunk at a time, and stops at
+/// once on Cancel, with `None`. Returns how many it added: fewer when `reader` ends first.
+pub fn hash_start(
+    reader: &mut impl Read,
+    bytes: u64,
+    hasher: &mut Sha256,
+    cancel: &Cancel,
+) -> io::Result<Option<u64>> {
+    let mut left = bytes;
+    let mut buffer = vec![0; HASH_CHUNK];
+    while left > 0 {
+        if cancel.is_cancelled() {
+            return Ok(None);
+        }
+        let n = reader.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        let n = n.min(left as usize);
+        hasher.update(&buffer[..n]);
+        left -= n as u64;
+    }
+    Ok(Some(bytes - left))
 }
 
 /// The SHA-256 of `bytes`, in lower case hex, for the tests' stand-in files.

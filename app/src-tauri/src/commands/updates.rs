@@ -12,6 +12,8 @@ use tauri_plugin_updater::{Error, Update, UpdaterBuilder, UpdaterExt};
 use super::exclusive;
 use crate::job::JobFailure;
 use crate::jobs::Jobs;
+use crate::system::disk::MEGABYTE;
+use crate::system::http::{CONNECT_LIMIT, IDLE_LIMIT};
 use crate::system::install::{Progress, Reporter};
 use crate::system::process::Cancel;
 use crate::updates::{self, UpdateFailure, UpdateProblem, UpdateStatus};
@@ -22,18 +24,9 @@ const FEED_TIME_LIMIT: Duration = if cfg!(test) {
 } else {
     Duration::from_secs(30)
 };
-/// Connecting to the feed's or the archive's server takes at most this long.
-const CONNECT_LIMIT: Duration = FEED_TIME_LIMIT;
-/// A request that receives nothing for this long has stalled. There is no total limit for the
-/// archive, so a slow but working connection still finishes.
-const IDLE_LIMIT: Duration = if cfg!(test) {
-    Duration::from_secs(1)
-} else {
-    Duration::from_secs(60)
-};
 /// The largest update archive Lectern downloads, well above the app's real size (about a
 /// hundred MB); the plugin keeps the whole archive in memory.
-const MAX_ARCHIVE_BYTES: u64 = if cfg!(test) { 1024 } else { 512 * 1024 * 1024 };
+const MAX_ARCHIVE_BYTES: u64 = if cfg!(test) { 1024 } else { 512 * MEGABYTE };
 /// How often a download checks whether its archive grew too large.
 const SIZE_CHECK: Duration = Duration::from_millis(100);
 
@@ -55,7 +48,7 @@ impl std::fmt::Display for UpdateError {
             UpdateError::TooLarge => write!(
                 f,
                 "the update is larger than {} MB",
-                MAX_ARCHIVE_BYTES / 1_000_000
+                MAX_ARCHIVE_BYTES / MEGABYTE
             ),
             UpdateError::Failed(why) => write!(f, "{}", why.detail),
         }
@@ -148,7 +141,8 @@ fn found(checked: Result<Option<Update>, Error>) -> Result<Option<Update>, Updat
 }
 
 /// `builder` with the time limits: in total for the feed, and for connecting and for each
-/// wait for data for both the feed and the archive.
+/// wait for data for both the feed and the archive. The archive has no total limit, so a slow
+/// but working connection still finishes.
 fn limited(builder: UpdaterBuilder) -> UpdaterBuilder {
     builder.timeout(FEED_TIME_LIMIT).configure_client(|client| {
         client

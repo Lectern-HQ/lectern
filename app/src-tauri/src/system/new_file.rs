@@ -7,6 +7,8 @@ use std::fs::File;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
+use super::no_follow;
+
 /// How many hex digits [`unguessable`] gives: 64 bits.
 const UNGUESSABLE_DIGITS: usize = 16;
 /// The start of the name of the new file [`replace`] fills beside the one it replaces.
@@ -21,11 +23,7 @@ pub(crate) const WRITE_CHECK: &str = ".lectern-write-check";
 pub fn create(path: &Path) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
-    }
+    no_follow::never_follow(&mut options);
     options.open(path)
 }
 

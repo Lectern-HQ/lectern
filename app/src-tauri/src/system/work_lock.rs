@@ -11,7 +11,7 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::own_dir;
+use super::{no_follow, own_dir};
 
 /// The name of the lock file, next to the work folder.
 const LOCK_FILE: &str = "work.lock";
@@ -55,22 +55,18 @@ fn lock_path(work_dir: &Path) -> PathBuf {
 /// never read or written, so an existing file is kept as it is.
 fn open(path: &Path) -> io::Result<File> {
     if let Some(folder) = path.parent() {
-        own_folder(folder)?;
+        // Not made private, unlike the work folder: it is the app's whole cache folder.
+        std::fs::create_dir_all(folder)?;
+        own_dir::check_own(folder)?;
     }
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits().cast_signed());
+        options.mode(0o600);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(windows::FILE_FLAG_OPEN_REPARSE_POINT);
-    }
+    no_follow::never_follow(&mut options);
     let file = options.open(path)?;
     if !is_own_file(&file.metadata()?) {
         return Err(io::Error::new(
@@ -81,39 +77,20 @@ fn open(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-/// Creates `folder` if missing, then checks, without following a link, that it is a folder
-/// of the user's own.
-fn own_folder(folder: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(folder)?;
-    let meta = std::fs::symlink_metadata(folder)?;
-    if own_dir::is_own_real_dir(&meta, own_dir::current_user()) {
-        Ok(())
-    } else {
-        Err(own_dir::not_own_folder())
-    }
-}
-
 /// Whether `meta`, read from the open lock file, is a plain file of the user's own (on
 /// Windows: a file that is no link).
 fn is_own_file(meta: &std::fs::Metadata) -> bool {
-    #[cfg(unix)]
-    let own = std::os::unix::fs::MetadataExt::uid(meta) == own_dir::current_user();
     #[cfg(windows)]
-    let own = std::os::windows::fs::MetadataExt::file_attributes(meta)
-        & windows::FILE_ATTRIBUTE_REPARSE_POINT
-        == 0;
-    #[cfg(not(any(unix, windows)))]
-    let own = true;
-    meta.is_file() && own
-}
-
-/// The Windows values for opening a link itself rather than what it points to.
-#[cfg(windows)]
-mod windows {
-    /// Opens a link (reparse point) itself, so it is never followed.
-    pub const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-    /// Marks a file that is a link (reparse point).
-    pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    let is_link = {
+        use std::os::windows::fs::MetadataExt;
+        /// Marks a file that is a link (reparse point).
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    };
+    // Elsewhere a link was not opened at all.
+    #[cfg(not(windows))]
+    let is_link = false;
+    meta.is_file() && !is_link && own_dir::is_owned_by(meta, own_dir::current_user())
 }
 
 #[cfg(test)]

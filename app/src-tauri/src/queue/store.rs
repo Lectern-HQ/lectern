@@ -9,8 +9,8 @@ use std::io::{self, ErrorKind, Write};
 use std::path::PathBuf;
 
 use super::lecture::Lecture;
-use crate::system::own_dir::OwnDir;
-use crate::system::{new_file, work};
+use crate::system::new_file;
+use crate::system::own_dir::{self, OwnDir};
 
 /// The list's file, in its own folder.
 const FILE: &str = "waiting.json";
@@ -40,7 +40,7 @@ impl Store {
                 _ => Ok(()),
             };
         }
-        work::create_private_dir(&self.dir)?;
+        own_dir::create_private(&self.dir)?;
         let text = serde_json::to_vec(lectures)?;
         new_file::replace(&self.file(), |mut file| {
             make_private(&file)?;

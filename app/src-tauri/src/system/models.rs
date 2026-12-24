@@ -114,10 +114,7 @@ fn locate(folders: &[PathBuf], models: &[Model]) -> Result<Models, ModelsMissing
     let missing = || ModelsMissing {
         searched: folders.to_vec(),
     };
-    let dir = folders
-        .iter()
-        .find(|dir| models.iter().all(|m| m.is_in(dir)))
-        .ok_or_else(missing)?;
+    let dir = first_complete(folders, models, Model::is_in).ok_or_else(missing)?;
     let path = |role| {
         for_role(models, role)
             .map(|m| dir.join(&m.file))
@@ -127,6 +124,17 @@ fn locate(folders: &[PathBuf], models: &[Model]) -> Result<Models, ModelsMissing
         speech: path(Role::Speech)?,
         voice_detection: path(Role::VoiceDetection)?,
     })
+}
+
+/// The first folder in `folders` that holds every model of `models`, as `is_in` tells.
+pub fn first_complete<'a>(
+    folders: &'a [PathBuf],
+    models: &[Model],
+    is_in: impl Fn(&Model, &Path) -> bool,
+) -> Option<&'a PathBuf> {
+    folders
+        .iter()
+        .find(|dir| models.iter().all(|m| is_in(m, dir)))
 }
 
 /// The folders to look in: the app's own, then, in development builds only, the one named

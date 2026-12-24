@@ -5,24 +5,13 @@
 
 use std::fs::{File, OpenOptions};
 use std::future::Future;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
-use std::time::Duration;
 
-use crate::system::http::{Client, Head};
+use crate::system::http::{Client, Head, IDLE_LIMIT};
+use crate::system::no_follow;
 use crate::system::process::Cancel;
-use crate::system::sha256::Sha256;
-/// A download that sends nothing for this long has stalled. In tests on Windows, longer:
-/// it takes about two seconds there to report a refused connection.
-const IDLE_LIMIT: Duration = if cfg!(all(test, windows)) {
-    Duration::from_secs(5)
-} else if cfg!(test) {
-    Duration::from_secs(1)
-} else {
-    Duration::from_secs(60)
-};
-/// Bytes read at a time when hashing what an earlier try already downloaded.
-const HASH_CHUNK: usize = 1024 * 1024;
+use crate::system::sha256::{Sha256, hash_start};
 
 /// The file to download and what it must be.
 #[derive(Debug, Clone, Copy)]
@@ -105,22 +94,12 @@ pub async fn fetch(
     download.finish(part)
 }
 
-/// Opens `part` for reading and writing, creating it if it is missing. Never through a
-/// link, and only a regular file: a pipe or anything else in its place is refused.
+/// Opens `part` for reading and writing, creating it if it is missing, and only as a regular
+/// file (see [`no_follow::open_regular`]).
 fn open_part(part: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let flags = rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK;
-        options.custom_flags(flags.bits().cast_signed());
-    }
-    let file = options.open(part)?;
-    if !file.metadata()?.is_file() {
-        return Err(std::io::Error::other("it is not a regular file"));
-    }
-    Ok(file)
+    no_follow::open_regular(&mut options, part)
 }
 
 /// A download in progress: the `.part` file and the hash of what it holds so far.
@@ -140,7 +119,8 @@ impl Download<'_> {
     /// the whole file without reading it twice.
     fn hash_what_is_there(&mut self, cancel: &Cancel) -> Result<(), FetchError> {
         self.file.seek(SeekFrom::Start(0))?;
-        hash_start(&mut self.file, self.have, &mut self.hasher, cancel)?;
+        hash_start(&mut self.file, self.have, &mut self.hasher, cancel)?
+            .ok_or(FetchError::Cancelled)?;
         self.file.seek(SeekFrom::Start(self.have))?;
         Ok(())
     }
@@ -206,31 +186,6 @@ impl Download<'_> {
     }
 }
 
-/// Adds the first `bytes` bytes of `reader` to `hasher`, a chunk at a time, and stops at
-/// once on Cancel. Returns how many it added: fewer when `reader` ends first.
-pub fn hash_start(
-    reader: &mut impl Read,
-    bytes: u64,
-    hasher: &mut Sha256,
-    cancel: &Cancel,
-) -> Result<u64, FetchError> {
-    let mut left = bytes;
-    let mut buffer = vec![0; HASH_CHUNK];
-    while left > 0 {
-        if cancel.is_cancelled() {
-            return Err(FetchError::Cancelled);
-        }
-        let n = reader.read(&mut buffer)?;
-        if n == 0 {
-            break;
-        }
-        let n = n.min(left as usize);
-        hasher.update(&buffer[..n]);
-        left -= n as u64;
-    }
-    Ok(bytes - left)
-}
-
 /// The byte the server's reply starts at, given that `have` bytes were asked to be
 /// skipped of a file of `total` bytes. A 206 must continue exactly at `have`; a 200 sends
 /// the whole file, from byte 0.
@@ -262,7 +217,7 @@ mod tests {
     use super::*;
     use crate::testing::TempFolder;
     use crate::testing::server::{Behaviour, Server};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
     use tauri::async_runtime::block_on;
 
     /// The test file: 3 chunks of the download thread and a bit, so it arrives in parts.
