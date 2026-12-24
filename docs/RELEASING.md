@@ -8,13 +8,55 @@ The Windows app is the NSIS installer `Lectern_windows_setup.exe`, for 64-bit Wi
 
 ## Universal build
 
-The **macOS universal build** workflow (`.github/workflows/macos-universal.yml`, started by hand: the repository is private and macOS minutes count ten times) runs on an Apple Silicon runner with the Rust release and both macOS targets pinned in `rust-toolchain.toml`. It builds the tools with `app/sidecars/build.mjs` (ffmpeg and whisper.cpp once per architecture, joined with `lipo`; yt-dlp's release is already universal) and the app with `tauri build --target universal-apple-darwin`, signed ad hoc only. Then it checks `lipo -archs` of the app's program and of every bundled program and library (each must say `x86_64 arm64`), installs Rosetta, starts each tool as each architecture, and times a short transcription (a sentence made with `say`, the small `ggml-base.en` model) as each; the job's summary shows both. It keeps `Lectern.app.zip` (made with `ditto`, which keeps yt-dlp's links) and the DMG, named `Lectern_mac_universal.dmg`, as the artifact `lectern-macos-universal`.
+The **macOS universal build** workflow (`.github/workflows/macos-universal.yml`, started by hand) runs on an Apple Silicon runner with the Rust release and both macOS targets pinned in `rust-toolchain.toml`. It builds the tools with `app/sidecars/build.mjs` (ffmpeg and whisper.cpp once per architecture, joined with `lipo`; yt-dlp's release is already universal) and the app with `tauri build --target universal-apple-darwin`, signed ad hoc only. Then it checks `lipo -archs` of the app's program and of every bundled program and library (each must say `x86_64 arm64`), installs Rosetta, starts each tool as each architecture, and times a short transcription (a sentence made with `say`, the small `ggml-base.en` model) as each; the job's summary shows both. It keeps `Lectern.app.zip` (made with `ditto`, which keeps yt-dlp's links) and the DMG, named `Lectern_mac_universal.dmg`, as the artifact `lectern-macos-universal`.
 
 The input `identity` is the Developer ID Application identity the release will be signed with (not a secret: every signed app shows it). It is built into the app, which then installs only updates of that team (Updates below). `scripts/release-macos.sh` gives it; a run started by hand for a test can leave it empty, and that app refuses updates:
 
 ```sh
 gh workflow run macos-universal.yml -R Lectern-HQ/lectern --ref <branch> -f identity="Developer ID Application: <Name> (<TEAMID>)"
 ```
+
+### When GitHub has no free Mac
+
+The job then ends with "The job was not acquired by Runner of type hosted". Register the release manager's Mac as a runner for one job, then run the release script with `LECTERN_MAC_RUNNER=lectern-mac`. One job only: the repository is public, and a runner left registered could be given somebody else's code.
+
+1. Make a folder outside your home folder:
+
+   ```sh
+   dir=/Users/Shared/lectern-runner
+   mkdir -m 700 $dir && mkdir $dir/home $dir/tmp $dir/app
+   ```
+
+2. Download the `actions-runner-osx-arm64` archive from [github.com/actions/runner releases](https://github.com/actions/runner/releases), check that `shasum -a 256 <archive>` gives the SHA-256 on the release page, and unpack it with `tar -xzf <archive> -C $dir/app`.
+3. Give the job its own home and Cargo folders, so nothing of yours in them is read or changed and your name is in no path built into the app. Rust's toolchains stay where they are, and Homebrew updates and removes nothing:
+
+   ```sh
+   cat >$dir/app/.env <<EOF
+   HOME=$dir/home
+   CARGO_HOME=$dir/home/.cargo
+   RUSTUP_HOME=$(rustup show home)
+   HOMEBREW_NO_AUTO_UPDATE=1
+   HOMEBREW_NO_INSTALL_UPGRADE=1
+   HOMEBREW_NO_INSTALL_CLEANUP=1
+   EOF
+   ```
+
+4. Register the runner for one job and start it with a clean environment. `PATH` starts with the folder of rustup's `cargo` and `rustc` (`$HOME/.cargo/bin` if rustup was not installed with Homebrew), ahead of any Rust from Homebrew, which cannot build for Intel:
+
+   ```sh
+   cd $dir/app
+   ./config.sh --unattended --ephemeral --url https://github.com/Lectern-HQ/lectern \
+     --token "$(gh api -X POST repos/Lectern-HQ/lectern/actions/runners/registration-token --jq .token)" \
+     --name mac-release --labels lectern-mac
+   env -i HOME=$dir/home USER=$USER TMPDIR=$dir/tmp LANG=en_US.UTF-8 \
+     PATH="$(brew --prefix rustup)/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+     caffeinate -i ./run.sh
+   ```
+
+5. In another terminal, run `LECTERN_MAC_RUNNER=lectern-mac zsh scripts/release-macos.sh`.
+6. After the job GitHub forgets the runner by itself (`--ephemeral`): delete the folder. If it got no job, stop it and remove it from the repository's runners (Settings, Actions, Runners) first.
+
+The build installs nasm and gnupg with Homebrew, and Apple's Rosetta, if they are missing. These stay on the Mac.
 
 ## Windows build
 

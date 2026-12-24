@@ -7,7 +7,9 @@
 # Keychain profile made once with
 #   xcrun notarytool store-credentials lectern-notary --apple-id <Apple ID> --team-id <TEAMID>
 # The signing identity is the one Developer ID Application certificate in the keychain, or
-# LECTERN_SIGN_IDENTITY. With --no-build, only the DMG already made is notarized and checked.
+# LECTERN_SIGN_IDENTITY. A run it starts builds on GitHub's Mac, or on the self-hosted runner
+# labelled LECTERN_MAC_RUNNER (docs/RELEASING.md). With --no-build, only the DMG already made is
+# notarized and checked.
 # When the update key exists (~/.tauri/lectern-updater.key, or LECTERN_UPDATE_KEY), the script
 # also packs and signs the update archive and writes latest.json in bundle/updates. The key's
 # password is read from the login Keychain item lectern-updater-key, or asked once if it is not
@@ -72,7 +74,7 @@ fetch_app() {
   local commit=$(git -C $root rev-parse HEAD) branch=$(git -C $root branch --show-current)
   [[ -n $branch ]] || fail "$root is on no branch: switch to the branch to release"
   run_id=$(successful_run $workflow $commit)
-  [[ -n $run_id ]] || start_run $workflow $commit $branch -f identity=$1
+  [[ -n $run_id ]] || start_run $workflow $commit $branch -f identity=$1 -f runner=$LECTERN_MAC_RUNNER
   local built=$(gh run view $run_id -R $app_repo --json headSha --jq .headSha)
   [[ $built == $commit ]] || fail "run $run_id built $built, not $commit"
   local download=$(mktemp -d)
