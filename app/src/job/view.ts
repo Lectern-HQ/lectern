@@ -70,7 +70,7 @@ export interface RunningWords {
   detail?: string;
 }
 
-/** The part of its weight that a running step without a measure counts for, so the title moves. */
+/** The part of its weight that a running step without a measure counts for, so the bar moves. */
 const UNMEASURED = 1 / 3;
 
 /** The words for `view`, from its running step, or the next one between two. Without one, the

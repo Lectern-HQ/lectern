@@ -74,7 +74,6 @@ function ReadyTop({ app: { lectures, views }, top: { lecture } }: TopProps<"read
     <StatusTop
       link={shownLink(lecture.page)}
       title={lecture.title}
-      share={1}
       strong={readyLine(1)}
       problems={[...warningsOf([lecture]), ...(problem ? [problem] : [])]}
       actions={actions}
@@ -100,7 +99,7 @@ function EndedTop({ app: { lectures }, top }: TopProps<"allReady" | "noneWorked"
   }
   const { lectures: done } = top;
   return (
-    <StatusTop title={endedLine(top)} share={1} problems={warningsOf(done)} actions={actions}>
+    <StatusTop title={endedLine(top)} problems={warningsOf(done)} actions={actions}>
       {savedWords(done)}
     </StatusTop>
   );

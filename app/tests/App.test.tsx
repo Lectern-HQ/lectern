@@ -79,9 +79,9 @@ describe("transcribing a lecture", () => {
     expect(calls("start_queue")).toEqual([]);
   });
 
-  it("fills the title with how much is done, and names each step", async () => {
+  it("fills the bar with how much is done, and names each step", async () => {
     await startTranscribing();
-    const bar = () => screen.getByRole("progressbar").getAttribute("aria-valuenow");
+    const bar = () => screen.getByRole("progressbar").getAttribute("value");
     send("download", { kind: "progress", done: 212e6, total: 466e6 });
     expect(screen.getByRole("heading", { level: 1, name: "Your lecture" })).toBeTruthy();
     expect(bar()).toBe("9");
@@ -122,6 +122,7 @@ describe("a transcript that is ready", () => {
     const warnings = ["the recording could not be kept: the disk is full"];
     act(() => list.finish({ title: "Macroeconomics II", historyId: 7, warnings }));
     expect(screen.getByRole("heading", { level: 1, name: "Macroeconomics II" })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByText("Your transcript is ready")).toBeTruthy();
     expect(screen.getByText("Saved in Documents/Lectern as text and subtitles.")).toBeTruthy();
     expect(screen.getByText("The recording could not be kept: the disk is full.").getAttribute("role")).toBe("alert");

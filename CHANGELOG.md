@@ -9,7 +9,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - Stop asks if you mean this lecture or all of them. If you quit, Lectern keeps the links that are not done, on this computer only, and starts nothing by itself the next time it opens.
 
 ### Changed
-- While Lectern works, the home page shows the lecture's title filling with yellow, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
+- While Lectern works, the home page shows the lecture's title, a thin yellow bar that fills, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
 - When a lecture does not work, the page says why with the ways out as buttons, the best one first.
 - After a lecture stopped for a login, Try again goes on with it once you turned on a browser's login or picked another browser in Settings.
 - A screen reader is told when your transcripts are ready.

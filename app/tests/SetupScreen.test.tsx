@@ -52,7 +52,7 @@ async function stop(reason: unknown, left = MODELS_BEGUN) {
 }
 
 /** What the bar says is done, in percent. */
-const percent = () => screen.getByRole("progressbar", { name: "Getting Lectern ready" }).getAttribute("aria-valuenow");
+const percent = () => screen.getByRole("progressbar", { name: "Getting Lectern ready" }).getAttribute("value");
 
 describe("the speech model download", () => {
   it("says the model is missing to someone who is not new, and starts nothing by itself", async () => {

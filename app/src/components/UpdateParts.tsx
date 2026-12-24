@@ -1,11 +1,16 @@
 import type { UpdateView } from "../job/updateView";
 import { Button } from "./Button";
 import { DownloadLatest } from "./DownloadLatest";
-import { HighlightTitle } from "./HighlightTitle";
+import { ProgressBar } from "./ProgressBar";
 
-/** An update's title, filling with yellow while it downloads. */
+/** An update's title, over a bar while it downloads. */
 export function UpdateTitle({ view }: { view: UpdateView }) {
-  return view.share === undefined ? view.title : <HighlightTitle title={view.title} share={view.share} small />;
+  return (
+    <>
+      {view.title}
+      {view.share !== undefined && <ProgressBar share={view.share} label={view.title} />}
+    </>
+  );
 }
 
 /** Props of {@link UpdateActions}. */
