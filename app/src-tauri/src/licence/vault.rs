@@ -20,7 +20,6 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
-use super::newest::Newest;
 use crate::shared::free_lectures;
 
 /// The Keychain item's service: the app's bundle id, so the user can find it by name.
@@ -51,7 +50,7 @@ pub struct Record {
     pub free_used: u32,
     /// The latest time Lectern has seen, in seconds since 1970.
     pub latest_seen: i64,
-    /// The newest key taken (`newest.rs`); none in a record from before keys were compared.
+    /// The newest key taken; none in a record from before keys were compared.
     #[serde(default)]
     pub newest: Option<Newest>,
     /// This Mac's random id for the licence service (a version 4 UUID); none in a record from
@@ -63,6 +62,19 @@ pub struct Record {
     /// start (`activation::at_start`).
     #[serde(default)]
     pub activated: Option<String>,
+}
+
+/// The newest key taken: when it was issued, its licence and its end date. `newest.rs`
+/// decides by it which keys are refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Newest {
+    /// When it was issued, in seconds since 1970; 0 for a version 1 key.
+    pub issued: i64,
+    /// Its licence id.
+    pub id: String,
+    /// When it ends, in seconds since 1970.
+    pub expires: i64,
 }
 
 /// The record as kept; none before the first lecture or look at the clock. Fails when the

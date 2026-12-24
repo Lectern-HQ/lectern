@@ -10,6 +10,14 @@
 # repository named by `git config lectern.wordsFile`.
 set -e
 root=${0:A:h}/..
+# The licence service is a separate private repository, in a folder next to the main checkout
+# (also when this runs in a worktree) or LECTERN_SERVICE_DIR. Without it there is nothing to
+# compare the app's copies of its files with.
+service=${LECTERN_SERVICE_DIR:-$(git -C $root rev-parse --path-format=absolute --git-common-dir)/../../licence-worker}
+if [[ -d $service ]]; then
+  cmp $service/contract/licence-contract.json $root/app/src-tauri/src/licence/contract.json
+  cmp $service/licence-key.public.txt $root/app/src-tauri/licence-key.public.txt
+fi
 cd $root/app
 npm run check
 npx vitest run --coverage

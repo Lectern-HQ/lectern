@@ -10,8 +10,7 @@ import {
   type Transcript,
   type UnreadFolder,
 } from "../api/tauri";
-import type { ToastNote } from "../components/Toast";
-import { sentence } from "../job/messages";
+import { sentence, type ToastNote } from "../job/messages";
 import { useSaved } from "./useSaved";
 import { useTranscriptActions } from "./useTranscriptActions";
 

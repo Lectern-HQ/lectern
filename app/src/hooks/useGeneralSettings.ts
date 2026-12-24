@@ -17,23 +17,23 @@ const GENERAL = "general";
 export interface General {
   /** The settings; `undefined` while loading, `null` when they could not be loaded. */
   general: GeneralSettings | null | undefined;
-  /** Saves `code` as the default transcript language. A failed save keeps the old one. */
-  chooseLanguage: (code: LanguageCode) => Promise<void>;
+  /** Saves `code` as the default transcript language. Resolves to Rust's reason if it kept the old one. */
+  chooseLanguage: (code: LanguageCode) => Promise<string | undefined>;
   /**
    * Has Rust ask the user for a folder for transcripts. Resolves to Rust's reason if it
    * refused the folder, else to nothing.
    */
   chooseOutputFolder: () => Promise<string | undefined>;
-  /** Saves whether the downloaded recording is kept. A failed save keeps the old setting. */
-  chooseKeepMedia: (keep: boolean) => Promise<void>;
+  /** Saves whether the downloaded recording is kept. Resolves to Rust's reason if it kept the old setting. */
+  chooseKeepMedia: (keep: boolean) => Promise<string | undefined>;
 }
 
 /** The default transcript language and the output folder. */
 export function useGeneralSettings(): General {
   const { value, save } = useSaved(GENERAL, generalSettings);
-  const language = useCallback((code: LanguageCode) => save(chooseLanguage(code)).then(() => undefined), [save]);
+  const language = useCallback((code: LanguageCode) => save(chooseLanguage(code)), [save]);
   const folder = useCallback(() => save(chooseOutputFolder()), [save]);
-  const keep = useCallback((on: boolean) => save(chooseKeepMedia(on)).then(() => undefined), [save]);
+  const keep = useCallback((on: boolean) => save(chooseKeepMedia(on)), [save]);
   return {
     general: value,
     chooseLanguage: language,
