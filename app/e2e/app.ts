@@ -4,16 +4,20 @@
 
 import { expect, type Page } from "@playwright/test";
 
+import config from "../src-tauri/tauri.conf.json" with { type: "json" };
 import type { DoneLecture, LinkKey, ModelProgress } from "../src/api/tauri";
 import type { JobFailure } from "../src/job/failures";
 import type { Measure } from "../src/job/view";
 import { BROWSER_LOGIN_OFF, GENERAL, HISTORY_ROWS, LINK, MODELS_INSTALLED, NO_PLAN, TRANSCRIPT, queued, USABLE_LINK } from "../tests/answers";
 
-/** The window as it opens (`tauri.conf.json`). */
-export const WINDOW = { width: 960, height: 640 };
+/** The main window in `tauri.conf.json`. */
+const [MAIN] = config.app.windows;
+
+/** The window as it opens. */
+export const WINDOW = { width: MAIN.width, height: MAIN.height };
 
 /** The smallest the window can be made. */
-export const SMALLEST = { width: 720, height: 520 };
+export const SMALLEST = { width: MAIN.minWidth, height: MAIN.minHeight };
 
 /** Rust's answers once the first run is done: Dia chosen, the models installed, no key. */
 const READY: Record<string, unknown> = {
@@ -183,24 +187,29 @@ export async function expectCall(page: Page, command: string, args: unknown = {}
 /** What may hold more than it shows sideways: a field, whose text scrolls as it is typed. */
 const MAY_CLIP = "input, textarea, select";
 
+/** What opens over the page, so it has to be whole in the window. */
+const OVER_PAGE = '[role="alertdialog"], [role="menu"], .toast';
+
 /**
- * Fails if the window scrolls, if any element reaches past the window's sides, or if any
- * element hides part of what it holds sideways (text cut with an ellipsis, a row wider than
- * its box). Only areas inside the window may scroll, and only down.
+ * Fails if the window scrolls, if any element reaches past the window's sides, if a dialog, a
+ * menu or a toast reaches past its top or bottom, or if any element hides part of what it holds
+ * sideways (text cut with an ellipsis, a row wider than its box). Only areas inside the window
+ * may scroll, and only down.
  */
 export async function expectNothingCutOff(page: Page) {
-  const cut = await page.evaluate((allowed) => {
+  const cut = await page.evaluate(([allowed, overPage]) => {
     const root = document.documentElement;
     const elements = [...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().width > 1);
     const outside = elements.filter((el) => {
       const box = el.getBoundingClientRect();
-      return box.left < -0.5 || box.right > window.innerWidth + 0.5;
+      const tooTall = el.matches(overPage) && (box.top < -0.5 || box.bottom > window.innerHeight + 0.5);
+      return tooTall || box.left < -0.5 || box.right > window.innerWidth + 0.5;
     });
     const clipped = elements.filter(
       (el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible" && !el.matches(allowed),
     );
     const scrolls = root.scrollWidth > window.innerWidth || root.scrollHeight > window.innerHeight;
     return [...(scrolls ? ["the window scrolls"] : []), ...[...outside, ...clipped].map((el) => el.outerHTML.slice(0, 120))];
-  }, MAY_CLIP);
+  }, [MAY_CLIP, OVER_PAGE] as const);
   expect(cut).toEqual([]);
 }
