@@ -8,7 +8,7 @@ interface Props {
   label: string;
 }
 
-/** A thin bar, as wide as what it is in, that fills with yellow as the work goes on. */
+/** A thin bar, as wide as what it is in, that fills as the work goes on. */
 export function ProgressBar({ share, label }: Props) {
   return <progress className="progress" aria-label={label} value={percentOf(share)} max={100} />;
 }

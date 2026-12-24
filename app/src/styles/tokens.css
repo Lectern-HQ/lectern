@@ -8,9 +8,9 @@
   --edge: #868e92;
   --text: #14191b;
   --text2: #555d61;
-  /* The yellow a progress bar fills with, and the marks */
+  /* The yellow of highlighted words, and of nothing else */
   --hl: #ffe14d;
-  /* A filled button or switch, and what is drawn on it */
+  /* A filled button, switch or progress bar, and what is drawn on it */
   --on: #14191b;
   --on-ink: #ffffff;
   --bad: #a92f1c;

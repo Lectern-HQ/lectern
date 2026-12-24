@@ -125,10 +125,12 @@
 .status-top .progress ~ p:not(.status-strong) { min-height: 3em; }
 .status-top > .actions { margin-top: 8px; }
 
-/* ProgressBar: the yellow alone would be lost on a light page, so what is done has an edge. */
+/* ProgressBar: what is done is in the ink of a filled button; yellow is for highlighted words. */
 .progress { display: block; width: 100%; height: 6px; border: 0; border-radius: 3px; appearance: none; -webkit-appearance: none; background: var(--line); }
 .progress::-webkit-progress-bar { border-radius: 3px; background: var(--line); }
-.progress::-webkit-progress-value { border: 1px solid var(--edge); border-radius: 3px; background: var(--hl); }
+.progress::-webkit-progress-value { border-radius: 3px; background: var(--on); }
+/* A Windows contrast theme takes every background away, except one of its own colours. */
+@media (forced-colors: active) { .progress::-webkit-progress-value { background: CanvasText; } }
 
 /* Toast */
 .toast { position: fixed; bottom: 24px; left: 50%; z-index: 4; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); margin: 0; padding: 12px 18px; border-radius: var(--r-menu); background: var(--on); color: var(--on-ink); font-weight: 600; overflow-wrap: anywhere; box-shadow: var(--shadow); }
