@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { LicenceView } from "../src/api/tauri";
-import { ALL_FREE_LEFT, FREE_USED, NO_KEYCHAIN, plan, PLAN_ENDED, queued } from "./answers";
+import { ALL_FREE_LEFT, FREE_USED, LINK, NO_KEYCHAIN, plan, PLAN_ENDED, queued } from "./answers";
 import { list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { answerLicence, rust } from "./licenceFake";
-import { allow, pasteLink, press, pressTranscribe } from "./navigate";
+import { allow, goHome, KEY_FIELD, pasteLink, press, pressTranscribe, TEACHER } from "./navigate";
 import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -42,6 +42,13 @@ describe("the home page and the licence", () => {
     await screen.findByRole("button", { name: "Stop" });
     rust.licence = licence;
     await act(async () => list.pause({ kind: "noPlan" }));
+  }
+
+  /** Presses I have a key, which opens Plans with the focus in the key field; then goes back. */
+  function lookAtKeyField() {
+    fireEvent.click(screen.getByRole("button", { name: "I have a key" }));
+    expect(document.activeElement).toBe(screen.getByLabelText(KEY_FIELD));
+    goHome();
   }
 
   it("says how many free lectures are left beside Transcribe, and links to the plans at none", async () => {
@@ -79,8 +86,9 @@ describe("the home page and the licence", () => {
     expect(within(main).getByText("mediaserver.unige.ch/play/311754")).toBeTruthy();
     expect(document.activeElement).toBe(within(main).getByRole("button", { name: "See plans" }));
     expect(calls("add_to_queue")).toEqual([]);
-    fireEvent.click(within(main).getByRole("button", { name: "I have a key" }));
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Plan" }));
+    lookAtKeyField();
+    expect(screen.getByLabelText<HTMLInputElement>("Lecture link").value).toBe(LINK);
+    expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: TEACHER })).checked).toBe(true);
   });
 
   it("says when the plan ended, and Paste another link leads back to an empty field", async () => {
@@ -118,6 +126,14 @@ describe("the home page and the licence", () => {
     expect(document.activeElement).toBe(within(main).getByLabelText("Lecture link"));
   });
 
+  it("opens the key field from the notice about the Keychain, and keeps the link", async () => {
+    rust.licence = { ...rust.licence, ...NO_KEYCHAIN };
+    await withLink();
+    await screen.findByText("Lectern needs access to the Keychain");
+    lookAtKeyField();
+    expect(screen.getByLabelText<HTMLInputElement>("Lecture link").value).toBe(LINK);
+  });
+
   it("lets a plan transcribe while the Keychain cannot be read, and does not ask for it", async () => {
     rust.licence = { ...NO_KEYCHAIN, mayTranscribe: true, plan: plan() };
     await withLink();
@@ -134,6 +150,9 @@ describe("the home page and the licence", () => {
     await refusedFor(PLAN_ENDED);
     expect(await screen.findByText("Your plan ended on 19 March 2027")).toBeTruthy();
     expect(screen.queryByText(/free lectures are used/)).toBeNull();
+    lookAtKeyField();
+    expect(screen.getByText("Your plan ended on 19 March 2027")).toBeTruthy();
+    expect(screen.getByText("mediaserver.unige.ch/play/311754")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "See plans" }));
     expect(screen.getByRole("heading", { name: "Choose a plan" })).toBeTruthy();
   });

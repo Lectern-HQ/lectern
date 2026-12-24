@@ -4,7 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { ALL_FREE_LEFT, FREE_USED, LINK, NO_KEYCHAIN, NO_PLAN, plan, PLAN_ENDED } from "../tests/answers";
-import { answer, calls, expectNothingCutOff, openApp, pauseList, refuse, teacher, transcribe } from "./app";
+import { answer, calls, expectNothingCutOff, goBack, openApp, pauseList, refuse, teacher, transcribe } from "./app";
 
 /** The main screen with the link pasted and Rust's licence `licence`; returns the main area. */
 async function withLink(page: Page, licence = NO_PLAN) {
@@ -39,7 +39,11 @@ test("shows the way to a plan instead of a job when the free lectures are used",
   expect(await calls(page, "add_to_queue")).toEqual([]);
   await expectNothingCutOff(page);
   await main.getByRole("button", { name: "I have a key" }).click();
-  await expect(page.getByRole("heading", { name: "Plan", exact: true })).toBeFocused();
+  const field = page.getByLabel("Already bought? Paste your key");
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await goBack(page);
+  await expect(page.getByLabel("Lecture link")).toHaveValue(LINK);
 });
 
 test("says when the plan ended, and See plans leads to the plans", async ({ page }) => {
