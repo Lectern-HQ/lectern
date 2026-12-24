@@ -11,6 +11,7 @@ import {
   expectNothingCutOff,
   finishLecture,
   lectures,
+  NOT_READABLE,
   openApp,
   openList,
   pauseList,
@@ -59,6 +60,19 @@ test("goes on after a lecture that did not work, and says why under it", async (
   await page.getByRole("region", { name: "Did not work" }).getByRole("button", { name: /^Remove/ }).click();
   await expect(rows(page, "Did not work")).toHaveCount(0);
   await expect(top(page)).toContainText("Lecture 2 of 3");
+});
+
+test("names the lecture no recording could be read for, and does the ones after it", async ({ page }) => {
+  await openList(page, 3);
+  await finishLecture(page);
+  await skipLecture(page, NOT_READABLE);
+  await expect(top(page)).toContainText("Lecture 3 of 3");
+  await expect(rows(page, "Did not work")).toHaveText(["mediaserver.unige.ch/play/2No recording could be read at this link."]);
+  await expectNothingCutOff(page);
+  await finishLecture(page);
+  await expect(page.getByRole("heading", { name: "2 transcripts are ready" })).toBeVisible();
+  await expect(rows(page, "Did not work")).toHaveCount(1);
+  await expectNothingCutOff(page);
 });
 
 test("stops for a login, and all of them go on by themselves after it", async ({ page }) => {

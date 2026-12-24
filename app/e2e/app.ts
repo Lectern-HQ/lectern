@@ -144,6 +144,13 @@ export function finishLecture(page: Page, made: Partial<DoneLecture> = {}) {
   return page.evaluate((given) => window.e2e.list.finish(given), made);
 }
 
+/** A page that opened, with no recording that could be read on it. */
+export const NOT_READABLE: JobFailure = {
+  kind: "notFound",
+  detail: "yt-dlp stopped: ERROR: [wikimedia.org] No_such_lecture_404404.ogg: Unable to extract video info",
+  filesDeleted: true,
+};
+
 /** Has the running lecture skipped for a problem of its own; the next one starts. */
 export function skipLecture(page: Page, failure: JobFailure) {
   return page.evaluate((given) => window.e2e.list.skip(given), failure);

@@ -49,7 +49,8 @@ export type JobFailure =
         | "insideLoginExpired";
     }
   | {
-      kind: "cancelled";
+      /** `unreachable`: the lecture site could not be reached, or the connection to it was lost. */
+      kind: "cancelled" | "unreachable";
       /** Whether a job had started and the files it made are known to be deleted. */
       filesDeleted?: boolean;
     }
@@ -86,7 +87,7 @@ export type JobFailure =
       tool: string;
     }
   | {
-      /** `notFound`: the site has no such page or recording; shown as `other` is. */
+      /** `notFound`: the site has no such page, or no recording that can be read on it. */
       kind: "notFound" | "other";
       /** What happened, in words from the step that failed. */
       detail: string;

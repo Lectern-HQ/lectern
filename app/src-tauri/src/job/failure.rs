@@ -85,10 +85,16 @@ pub enum JobFailure {
         /// The longest recording the app transcribes, in hours.
         max_hours: u32,
     },
-    /// The site has no such page or recording (any more).
+    /// The site has no such page (any more), or no recording yt-dlp can read on it.
     NotFound {
         /// What yt-dlp said, links shortened.
         detail: String,
+        /// Whether the files the job made are known to be deleted.
+        files_deleted: bool,
+    },
+    /// The lecture site could not be reached, or the connection to it was lost: no internet, or
+    /// the site does not answer.
+    Unreachable {
         /// Whether the files the job made are known to be deleted.
         files_deleted: bool,
     },
@@ -166,6 +172,7 @@ impl JobFailure {
                 detail,
                 files_deleted,
             },
+            JobFailure::Unreachable { .. } => JobFailure::Unreachable { files_deleted },
             JobFailure::Cancelled { .. } => JobFailure::Cancelled { files_deleted },
             other => other,
         }
@@ -188,6 +195,9 @@ impl JobFailure {
             },
             (DownloadError::NotFound(e), _) => JobFailure::NotFound {
                 detail: e.to_string(),
+                files_deleted: false,
+            },
+            (DownloadError::Unreachable, _) => JobFailure::Unreachable {
                 files_deleted: false,
             },
             (DownloadError::Tool(e), _) => e.into(),
@@ -404,6 +414,10 @@ mod tests {
             json!({"kind": "notFound", "detail": "yt-dlp stopped: ERROR: HTTP Error 404", "filesDeleted": false})
         );
         assert_eq!(
+            serde_json::to_value(of(DownloadError::Unreachable)).unwrap(),
+            json!({"kind": "unreachable", "filesDeleted": false})
+        );
+        assert_eq!(
             of(DownloadError::UnsupportedStream),
             JobFailure::UnsupportedStream
         );
@@ -426,6 +440,10 @@ mod tests {
             files_deleted: false,
         };
         assert_eq!(deleted(gone)["filesDeleted"], true);
+        let unreachable = JobFailure::Unreachable {
+            files_deleted: false,
+        };
+        assert_eq!(deleted(unreachable)["filesDeleted"], true);
         assert_eq!(deleted(JobFailure::cancelled())["filesDeleted"], true);
         assert_eq!(
             JobFailure::DiskFull.with_files_deleted(),

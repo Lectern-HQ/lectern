@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /** Props of {@link Notice}. */
 interface Props {
-  /** The first line, in bold; a small `HighlightTitle` while something it names goes on. */
+  /** The first line, in bold, over a `ProgressBar` while something it names goes on. */
   title: ReactNode;
   /** The explanation under the title. */
   children?: ReactNode;
