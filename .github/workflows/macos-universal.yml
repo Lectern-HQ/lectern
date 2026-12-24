@@ -4,8 +4,7 @@ name: macOS universal build
 # as one universal app, signed ad hoc only (no Apple certificate is kept on GitHub), proves
 # both halves run, and keeps the app and its DMG as the run's artifact. scripts/release-macos.sh
 # takes them from the run of the commit it releases, then signs, notarizes and makes the
-# update on the release manager's Mac (docs/RELEASING.md). Runs only when started by hand:
-# the repository is private and macOS minutes count ten times.
+# update on the release manager's Mac (docs/RELEASING.md). Runs only when started by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -14,6 +13,10 @@ on:
           The Developer ID Application identity the release is signed with, as in
           "Developer ID Application: <Name> (<TEAMID>)". The app is built with it and installs
           only updates of that team. Empty for a test build, which refuses updates.
+        required: false
+        default: ""
+      runner:
+        description: The label of the machine to build on. Empty for GitHub's macos-15.
         required: false
         default: ""
 
@@ -31,14 +34,16 @@ jobs:
   app:
     name: macos-universal
     # macOS 15 or later: only there does Rosetta run the AVX2 code of whisper.cpp's Intel half.
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          cache: npm
+          # No GitHub cache on a self-hosted Mac: its personal npm cache must not be uploaded
+          # to a public repository's cache, and rust-cache cleans the machine's own Cargo folder.
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: app/package-lock.json
       # The release and both macOS targets rust-toolchain.toml pins.
       - name: Rust
@@ -49,6 +54,7 @@ jobs:
       - name: Bundled tools
         run: node app/sidecars/build.mjs
       - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
         with:
           workspaces: app/src-tauri
       - name: Install
