@@ -4,6 +4,8 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
 The first official version of Lectern: a new, simpler look, an app for Windows, and support for Intel Macs. You now log in to your lecture site in a window inside Lectern, so after updating, log in there once. Version 0.4.2 was never published; its changes are part of this version.
 
 ### Added
@@ -160,7 +162,8 @@ The first beta for macOS (Apple Silicon, macOS 13 or later).
 - The window has no permissions of its own: the app's core runs every tool, reads every file and opens every dialog.
 - The bundled tools are pinned and checked: yt-dlp's signature, the built ffmpeg (LGPL) and whisper.cpp; every binary is signed with the hardened runtime.
 
-[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Lectern-HQ/lectern/compare/v0.4.1...v1.0.0
 [0.4.1]: https://github.com/Lectern-HQ/lectern/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Lectern-HQ/lectern/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Lectern-HQ/lectern/compare/v0.2.0...v0.3.0
