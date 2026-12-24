@@ -4,80 +4,47 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
-### Added
-- Several lectures, one after another: while Lectern transcribes one, paste another link and press Add. One that does not work is skipped with its reason, and the rest go on. A problem that would stop all of them, such as a login, pauses the list, and after you log in once all of them go on by themselves.
-- Stop asks if you mean this lecture or all of them. If you quit, Lectern keeps the links that are not done, on this computer only, and starts nothing by itself the next time it opens.
-- Write to us, in Settings under App, opens an email to support in your own mail app, with Lectern's version and your system in its subject. The address is there to copy too.
-
-### Changed
-- While Lectern works, the home page shows the lecture's title, a thin yellow bar that fills, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
-- When a lecture does not work, the page says why with the ways out as buttons, the best one first.
-- After a lecture stopped for a login, Try again goes on with it once you turned on a browser's login or picked another browser in Settings.
-- A screen reader is told when your transcripts are ready.
-- After you stop a lecture, Lectern says that its files were deleted only when they were.
-- A folder with your transcripts that Lectern cannot read, because your computer refuses it or because it is gone, is named on the home page with Try again. Before, the app looked empty. The transcripts in other folders are still listed.
-- Before it downloads anything, Lectern checks that it can save in your folder for transcripts. If it cannot, it says which folder and what to do, and keeps every link.
-- If that folder goes away while Lectern works, the transcript is kept in a folder of Lectern's own and listed with your lectures. Before, it was lost.
-- A simpler look, in light and dark: one typeface (Figtree, OFL, shipped with the app like the two it replaces), a header with a way back on each page instead of the sidebar, and the same buttons, fields, notices, menus and questions everywhere. The app is about 300 kB smaller for it.
-- Every lecture is on the home page, under the link: open, copy, save, show or delete each from its menu, and search their titles there. A long list is cut into months. The History page is gone.
-- Privacy is a page of its own, opened from Settings. Plans opens from Settings and wherever a plan is needed.
-- What you typed on the home page stays while you look at another page, and back from a transcript the list of lectures is where you left it.
-- Before the first login, and before macOS asks for a browser's key, Lectern says what will happen and what to choose.
-- A new version is offered in the header of the home page, and one notice at a time shows above the link.
-- While Lectern works on a lecture, its link is shown with the page's path, never with what follows the `?`, which can hold a private token.
-- That your teacher allows downloading a recording is now a box to tick under the link, instead of a question after Transcribe. Nothing starts without it, and it counts for that link only.
-- Settings is one page instead of three tabs: Lectures, Logins, Plan and App. While "Use a browser's login instead" is off, Settings shows no browser and looks at none.
-- Your computers in Settings loads only when you press Show your computers, since that sends your key to the licence service. Removing a computer or the key asks first.
-- The three plans are one short list, the yearly one first, with the field for your key under it. Once a key is active, Settings shows your plan; the separate Your plan page is gone.
-- A transcript is read on a page of its own, with Search, Copy all and Save a copy (Export before, the same `.txt`, `.srt` and `.vtt`) in a header that stays while the text scrolls. Search opens with Cmd+F, or Ctrl+F on Windows, goes on with Cmd+G, or Ctrl+G and F3, and closes with Escape, which leaves the text where it is.
-- Searching a long transcript keeps up with the typing, and going from match to match no longer waits.
-- The searches in your lectures and in a transcript find a word with or without its accents: `geneve` finds Genève, and `Genève` finds Geneve.
-- When a copy of a transcript cannot be saved, Lectern says if the disk is full, and says that one of its files was moved or deleted before asking where to save.
-- You log in to your lecture site once in a window inside Lectern, on Mac and Windows. Lectern no longer looks at your browser, unless you turn on "Use a browser's login instead" in Settings.
-- The first run is two screens: a welcome, then the speech model's download, which starts with Continue and opens the home page when it is done. It no longer asks for a browser nor explains what macOS will ask.
-- A computer whose processor is too old to transcribe is told so when Lectern opens, before the speech model's download (about 1.6 GB) instead of after it.
-- When the speech model's download was interrupted, Lectern opens on it paused, with how much is there. After a damaged download it no longer says that it goes on where it stopped.
-- After your browser's login expired, logging in inside Lectern now works at once.
-- When your licence key cannot be removed, Settings says why. Before, nothing happened.
-- When a setting or your licence key cannot be saved or removed, for example because the disk is full, Lectern goes on with what it had before. Trying to remove the key again now also frees this computer.
-- A full disk or a crash while Lectern saves your settings no longer loses them or your licence key.
-- Failures say in fewer words what happened and what to do. Without internet, or when the lecture site does not answer, Lectern says that the site cannot be reached and to check your connection. When no recording can be read at a link, or a transcription stops for a reason Lectern has no words of its own for, it says what to do first, then what the tool reported.
-- The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
-- After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key; the reason goes once you change the key. Add licence key and I have a key open Plans at the field, ready to paste.
-- Your computers in Settings lists this computer first, and "Detect automatically" is no longer cut in the language choice, there and on the home page.
-- On a small screen, such as a Windows laptop at a high scaling, the window opens no taller than the room above the taskbar, and it can be made lower: 720 x 420 instead of 720 x 520.
-
-## [0.4.2] - 2026-12-22
+The first official version of Lectern: a new, simpler look, an app for Windows, and support for Intel Macs. You now log in to your lecture site in a window inside Lectern, so after updating, log in there once. Version 0.4.2 was never published; its changes are part of this version.
 
 ### Added
-- Lectern now runs on Intel Macs too, more slowly: transcribing a lecture takes much longer there than on Apple Silicon. One app, for both kinds of Mac, with macOS 13 or later.
-- On Windows, Chrome, Edge and the other Chromium browsers keep their cookies locked to themselves, so Lectern does not read them: you log in to the lecture site once in a window inside Lectern, and the job uses that login. On a Mac the same window is the fallback when the browser cannot be read.
-- Opera GX can be chosen as your browser, on a Mac and on Windows, and so can Arc and Dia on Windows.
-- Lectern for Windows (64-bit), as `Lectern_windows_setup.exe` next to the Mac download. It updates itself like the Mac app: Settings finds a newer version and installs it. The installer is not signed for Windows yet, so Windows asks before opening it (More info, then Run anyway).
+- Lectern for Windows, on 64-bit PCs with Windows 10 or 11. It is not made for PCs with an ARM chip (such as Snapdragon), and it tells you when it opens if your processor is too old to transcribe.
+- The Windows installer, `Lectern_windows_setup.exe`, is not signed yet, so Windows asks before opening it: choose More info, then Run anyway.
+- Lectern for Intel Macs, with macOS 13 or later. Transcribing takes much longer there than on Apple Silicon.
+- Log in to your lecture site inside Lectern, in a window of its own. The login stays on this computer until you sign out in Settings.
+- Several lectures, one after another: while Lectern transcribes one, paste another link and press Add. One that does not work is skipped, with the reason under it, and the rest go on.
+- If you quit before all your lectures are done, Lectern keeps their links. Nothing starts again until you say so.
+- Search a transcript with Cmd+F, or Ctrl+F on Windows. Accents no longer matter: geneve also finds Genève.
+- Write to us, in Settings, opens an email to our support address in your own mail app.
 
 ### Changed
-- When Lectern cannot read your browser's login on a Mac (the Keychain was refused, Safari needs Full Disk Access, the browser is open or not supported, or no login was found), it offers to log in to the lecture site once in a window inside Lectern, instead of a `cookies.txt`. Lectern still reads the browser first, as before.
-- On Windows, a Firefox-family browser that is open or has no login for the site now also offers to log in inside Lectern, and the job uses that login once it exists. Chrome, Edge and the other Chromium browsers are not read there, as before.
-- If transcribing on the graphics chip fails, Lectern transcribes once more on the processor alone instead of stopping.
-- A recording is accepted only as a file type the bundled ffmpeg reads (such as mp4, mkv, mp3 or wav). Any other is refused as "This recording cannot be downloaded".
-- Long transcript names are shortened to 200 bytes, instead of 120 characters.
-- The question "Does your teacher allow downloads?" can be closed with Escape or its close button: nothing starts, no answer is kept, and pressing Transcribe asks again.
-- On Windows, transcription on the processor uses every core (one thread per core) instead of at most 4, so a 6 or 8 core laptop without a usable graphics chip transcribes faster. Accuracy and the speech model are unchanged.
-- A computer whose processor has no AVX2 instruction set is told at once that it cannot transcribe, instead of failing part way through.
-- When an update cannot be checked or installed, Lectern says why and what to do next (check the connection, move Lectern to Applications, or download the latest version from lecternstudy.com), instead of always asking to check the internet connection. A system with no update published yet, such as Windows before its first release, is simply up to date.
-- A licence key works on up to 3 computers, Mac or Windows in any mix, as before. The licence texts now say computer instead of Mac (Your computers in Settings, Licence), and on Windows they name Windows Credential Manager instead of the Keychain.
-- While transcribing, the step says "Finding speech" until the first percent arrives, instead of showing nothing for the first minutes of a long lecture.
+- Lectern no longer reads your browser's login, so your Mac no longer asks for your browser's key or for Full Disk Access. If the login window does not work for your site, turn on "Use a browser's login instead" in Settings.
+- A simpler look, in light and dark. The sidebar is gone: everything starts from the home page, and every other page has a way back at the top.
+- All your lectures are on the home page, under the link. Open, copy, save, show or delete each one from its menu.
+- While Lectern works, the home page shows the lecture's title, a bar with the percent, and the time left while it transcribes, instead of a list of steps.
+- A transcript has a page of its own, where Search, Copy all and Save a copy (Export before) stay at the top while you scroll.
+- When a lecture does not work, Lectern says why in a few words, with buttons for what you can do next.
+- That your teacher allows downloading the recording is now a box to tick under the link, instead of a question. Nothing starts without it.
+- A licence key works on up to 3 computers, Mac or Windows in any mix. The key you have keeps working.
+- Settings is one page instead of four tabs. Privacy has its own page, with everything Lectern keeps and sends.
+- The three plans are one short list, with the field for your key under it. Once you have a plan, you find it in Settings.
+- Setting up Lectern on a new computer is shorter: a welcome, then the download of the speech model (about 1.6 GB).
 
 ### Removed
-- Dropping a `cookies.txt` on the window, its guide and the "Delete a dropped cookies.txt after use" setting. Logging in inside Lectern replaces it; most students could not export a `cookies.txt` anyway.
+- The History page. Your lectures are on the home page instead.
+- Dropping a `cookies.txt` on the window. Logging in inside Lectern replaces it.
 
 ### Fixed
-- The time left while transcribing is measured from the first percent on. Before, it also counted the quiet start (loading the model and finding the speech), so a fast graphics chip could say "About 32 min left" and finish in 3. Until there is enough to go on, the line says "Working out the time left".
-- On Windows, looking for a login no longer stops at a browser Lectern cannot read there (such as Arc before this release), which made every lecture fail: that browser is skipped.
+- The time left is no longer far too long at the start of a transcription.
+- If Lectern cannot save in your folder for transcripts, it says so before it downloads anything, and names the folder.
+- If that folder goes away while Lectern works, for example on a disk you unplugged, the transcript is kept and listed with your lectures. Before, it was lost.
+- When Lectern cannot read a folder with your transcripts, the home page says which one and what to do. Before, your lectures were just missing.
+- If transcribing on the graphics chip fails, Lectern tries once more without it instead of stopping.
+- When an update cannot be installed, Lectern says why and what to do. Before, it always told you to check your internet connection.
+- A full disk or a crash while Lectern saves your settings no longer loses them or your licence key.
 
 ### Security
-- Settings refuses an output folder that belongs to another account on this Mac, or that every account can change, and says so: another account could otherwise plant links where transcripts are saved.
-- The work folder and the speech models folder are made private again at each start and each job. A speech model is only ever written into a plain file, never through a link.
+- Settings shows the computers your key is active on only when you press Show your computers, because asking for them sends your key to our licence service.
+- In Settings, you can no longer choose a folder for transcripts that belongs to another account on your Mac, or that every account can change.
 
 ## [0.4.1] - 2026-11-08
 
@@ -193,8 +160,7 @@ The first beta for macOS (Apple Silicon, macOS 13 or later).
 - The window has no permissions of its own: the app's core runs every tool, reads every file and opens every dialog.
 - The bundled tools are pinned and checked: yt-dlp's signature, the built ffmpeg (LGPL) and whisper.cpp; every binary is signed with the hardened runtime.
 
-[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.4.2...HEAD
-[0.4.2]: https://github.com/Lectern-HQ/lectern/compare/v0.4.1...v0.4.2
+[Unreleased]: https://github.com/Lectern-HQ/lectern/compare/v0.4.1...HEAD
 [0.4.1]: https://github.com/Lectern-HQ/lectern/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Lectern-HQ/lectern/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Lectern-HQ/lectern/compare/v0.2.0...v0.3.0
