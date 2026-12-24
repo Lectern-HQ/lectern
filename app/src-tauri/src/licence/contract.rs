@@ -3,7 +3,8 @@
 //! against mocked Stripe checkouts and keeps the keys and replies it gave, signed with a
 //! throwaway key pair whose public half is in the file. When the service changes what it
 //! answers, the file is written again there and copied here, and these tests say whether the
-//! app still reads every key and reply the way the service means them.
+//! app still reads every key and reply the way the service means them. `scripts/check.sh` says
+//! when the copy is out of date.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

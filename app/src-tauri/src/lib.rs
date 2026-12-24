@@ -4,8 +4,8 @@
 //! Every item has a doc comment, private ones too: `cargo clippy` fails otherwise. Test
 //! code is exempt, because a test's name says what it checks.
 //!
-//! The app's name is written in one place only, `productName` in `tauri.conf.json`.
-//! The window title and the name shown in the window are read from it at start.
+//! The window title, the menu, the folder for transcripts and the interface take the app's
+//! name from `productName` in `tauri.conf.json`. Rust's own sentences spell it out.
 //!
 //! No function has more than 50 lines or 5 arguments (`clippy.toml`); tests are exempt.
 #![cfg_attr(

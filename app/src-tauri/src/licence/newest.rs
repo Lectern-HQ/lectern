@@ -7,22 +7,8 @@
 //! time right: the latest time seen is never earlier than the newest key's issue time, and a
 //! key the licence service has just sent sets it, which puts right a clock once set ahead.
 
-use serde::{Deserialize, Serialize};
-
 use super::key::Licence;
-use super::vault::Record;
-
-/// The newest key taken: when it was issued, its licence and its end date.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Newest {
-    /// When it was issued, in seconds since 1970; 0 for a version 1 key.
-    pub issued: i64,
-    /// Its licence id.
-    pub id: String,
-    /// When it ends, in seconds since 1970.
-    pub expires: i64,
-}
+use super::vault::{Newest, Record};
 
 impl Newest {
     /// What is kept of `licence`.

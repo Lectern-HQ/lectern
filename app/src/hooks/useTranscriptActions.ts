@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { exportTranscript, showTranscript, type ExportFormat } from "../api/tauri";
-import { TOAST_MS, type ToastNote } from "../components/Toast";
-import { sentence } from "../job/messages";
+import { sentence, type ToastNote } from "../job/messages";
+
+/** How long a toast stays on screen, in milliseconds. */
+const TOAST_MS = 4000;
 
 /** The note once the text is copied. */
 const COPIED = "Copied the whole transcript.";

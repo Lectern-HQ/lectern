@@ -1,7 +1,7 @@
 import config from "../../src-tauri/tauri.conf.json";
 import words from "../../shared/words.json";
 
-/** The app's name, from `productName` in tauri.conf.json: the one place it is written. */
+/** The app's name, from `productName` in tauri.conf.json. */
 export const APP_NAME: string = config.productName;
 
 /** The app's version, from `version` in tauri.conf.json, which Tauri builds the app as. Read
@@ -31,6 +31,14 @@ export function fieldsOf(template: string): string[] {
 /** The shared phrase `name`, with its `{fields}` from `fields`, then from the other phrases. */
 export function phrase(name: string, fields: Readonly<Record<string, string | number>> = {}): string {
   return fill(PHRASES[name] ?? "", (field) => String(fields[field] ?? PHRASES[field] ?? ""));
+}
+
+/** How an action went, for a toast. */
+export interface ToastNote {
+  /** What happened, as a whole sentence. */
+  text: string;
+  /** Whether it worked: red if not. */
+  ok: boolean;
 }
 
 /** Turns words from the Rust side (a text, or the reason a call was refused) into a sentence for the user. */
