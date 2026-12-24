@@ -2,8 +2,10 @@
 
 /* The header stays while the text scrolls: the search moves the page from match to match, and
    its field must not leave with the top. */
-.app:has(> .main-reading) { scroll-padding-top: 64px; }
 .app:has(> .main-reading) > .head { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+/* The header's room, on what is scrolled to in the text: as padding of the page, it would count
+   the header's own controls as covered, and scroll at each focus or key. */
+.main-reading :is(button, mark) { scroll-margin-top: 64px; }
 .head-actions:has(> .transcript-search) { flex: 1; min-width: 0; justify-content: flex-end; }
 .search-open { font-weight: 500; }
 .copy-all { min-width: 92px; }
