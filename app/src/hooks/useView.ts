@@ -76,6 +76,8 @@ export function useView(): ViewState {
   };
   const plans = (atKey: boolean) => {
     setPlansAtKey(atKey);
+    // Plans opened from Settings leads back to the group it was opened from.
+    setSettingsGroup("plan");
     open("plans");
   };
   return {

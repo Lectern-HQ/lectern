@@ -6,7 +6,8 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use tauri::webview::PageLoadEvent;
 use tauri::{
-    AppHandle, Manager, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalSize, Manager, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 
 use super::in_background;
@@ -22,6 +23,15 @@ const CLEARED_POLL: Duration = Duration::from_millis(100);
 const CLEARED_CHECKS: u32 = 20;
 /// Why the login cannot be read once the main window is gone.
 const NO_WINDOW: &str = "the app's window is closed";
+/// The size the login window opens at, so a university's login page and the title fit.
+/// Without one, tao opens 800x600 screen pixels: 400x300 on a Retina screen.
+const LOGIN_SIZE: LogicalSize<f64> = LogicalSize::new(900.0, 700.0);
+/// The smallest size of the login window. It wins over the limit to the screen, so it has
+/// to fit the smallest screens at a high scaling.
+const LOGIN_MIN_SIZE: LogicalSize<f64> = LogicalSize::new(480.0, 360.0);
+/// The height the login window leaves free on a small screen. On macOS, Tauri limits and
+/// centres a window without counting its title bar, so this is twice a title bar's height.
+const SCREEN_MARGIN: LogicalSize<f64> = LogicalSize::new(0.0, 64.0);
 
 /// Opens the site of `link` in a window of Lectern's own for the user to log in, and waits
 /// until it closes: by itself once the user is back on the site after logging in, or by
@@ -88,6 +98,10 @@ fn open<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<Option<Receiver<()
     let watch = Mutex::new(ReturnWatch::new(host.clone()));
     let window = WebviewWindowBuilder::new(app, LOGIN_WINDOW, WebviewUrl::External(url))
         .title(format!("Log in to {host}, then close this window"))
+        .inner_size(LOGIN_SIZE.width, LOGIN_SIZE.height)
+        .min_inner_size(LOGIN_MIN_SIZE.width, LOGIN_MIN_SIZE.height)
+        .center()
+        .prevent_overflow_with_margin(SCREEN_MARGIN)
         .on_page_load(move |window, page| {
             if page.event() == PageLoadEvent::Finished && watch.lock().page_finished(page.url()) {
                 // A window already closing is closed either way.
@@ -123,6 +137,27 @@ mod tests {
             open(&handle, link).unwrap().is_none(),
             "focused, not opened twice"
         );
+    }
+
+    /// The smallest size is applied after the limit to the screen, so one too large would
+    /// push the window off a small screen. Tauri's mock windows keep no size: that the
+    /// window opens in [`LOGIN_SIZE`] can only be seen in the real app.
+    #[test]
+    fn the_login_windows_smallest_size_fits_small_screens() {
+        const TASKBAR: f64 = 48.0;
+        const MENU_BAR_AND_DOCK: f64 = 120.0;
+        let screens = [
+            ("1366x768 at 150 %", 1366.0 / 1.5, 768.0 / 1.5 - TASKBAR),
+            ("1920x1080 at 200 %", 960.0, 540.0 - TASKBAR),
+            ("a Mac at 1024x640", 1024.0, 640.0 - MENU_BAR_AND_DOCK),
+        ];
+        for (screen, width, height) in screens {
+            assert!(LOGIN_MIN_SIZE.width <= width, "{screen}: too wide");
+            assert!(
+                LOGIN_MIN_SIZE.height + SCREEN_MARGIN.height <= height,
+                "{screen}: too tall"
+            );
+        }
     }
 
     /// The site shown in the login window is remote: Tauri refuses it the app's commands,

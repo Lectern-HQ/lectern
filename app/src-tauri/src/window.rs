@@ -107,4 +107,26 @@ mod tests {
         assert!(request_quit(handle));
         show(handle);
     }
+
+    /// The window opens no larger than the screen's usable area, but its smallest size wins
+    /// over that limit, so it has to fit above the taskbar too, title bar included.
+    #[test]
+    fn the_window_fits_small_screens_at_a_high_scaling() {
+        const TITLE_BAR: f64 = 31.0;
+        const TASKBAR: f64 = 48.0;
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let window = &config["app"]["windows"][0];
+        assert_eq!(window["preventOverflow"], true);
+        let width = window["minWidth"].as_f64().unwrap();
+        let height = window["minHeight"].as_f64().unwrap() + TITLE_BAR + TASKBAR;
+        let screens = [
+            ("1366x768 at 150 %", 1366.0 / 1.5, 768.0 / 1.5),
+            ("1920x1080 at 200 %", 1920.0 / 2.0, 1080.0 / 2.0),
+        ];
+        for (screen, screen_width, screen_height) in screens {
+            assert!(width <= screen_width, "{screen}: too wide");
+            assert!(height <= screen_height, "{screen}: too tall");
+        }
+    }
 }

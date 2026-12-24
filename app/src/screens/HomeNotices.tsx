@@ -31,7 +31,7 @@ export function HomeNotices({ app, browser, onLoginChanged, top }: Props) {
   // The top already says why no plan covers the lecture.
   const saidAbove = top.kind === "problem" && top.failure.kind === "noPlan";
   if (needsVault(licence.licence) && !saidAbove) {
-    return <KeychainNotice licence={licence} onEnterKey={views.openLicenceSettings} />;
+    return <KeychainNotice licence={licence} onEnterKey={views.openKeyEntry} />;
   }
   if (link.outcome) return <LinkOutcomeNotice link={link} />;
   if (updates.progress || updates.problem) return <UpdateNotice updates={updates} />;
