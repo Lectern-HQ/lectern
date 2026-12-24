@@ -6,7 +6,7 @@ Lectern has three kinds of tests. `zsh scripts/check.sh` runs all of them.
 |------|-------|----------------------|
 | Rust | next to the code in `app/src-tauri/src` | `cargo test` (in `app/src-tauri`) |
 | Interface, one screen at a time (Vitest, jsdom) | `app/tests/*.test.ts(x)` | `npm test`, or `npm run coverage` (fails below 90% of lines) |
-| End-to-end, whole flows in a real browser (Playwright, Chromium) | `app/e2e/*.spec.ts` | `npm run e2e` |
+| End-to-end, whole flows in a real browser (Playwright, Chromium; some in WebKit too) | `app/e2e/*.spec.ts` | `npm run e2e` |
 
 Vitest reads only `app/tests`, and Playwright only `app/e2e`.
 
@@ -14,7 +14,7 @@ CI, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), runs the Rust and
 
 ## End-to-end tests
 
-They open the interface in headless Chromium and click through it the way a person does, at the size the window opens at (960 x 640) and at its smallest (720 x 520). Every test runs at both sizes (the two projects in `app/playwright.config.ts`). The Rust side is faked: the cargo tests cover it.
+They open the interface in headless Chromium and click through it the way a person does, at the size the window opens at (960 x 640) and at its smallest (720 x 520). Every test runs at both sizes (two projects in `app/playwright.config.ts`). A test tagged `@webkit` runs in WebKit too, the engine of the app's window on a Mac: tag one when it depends on what the engine does by itself, such as scrolling to what gets the focus. The Rust side is faked: the cargo tests cover it.
 
 ### Running them
 
@@ -24,10 +24,11 @@ npm run e2e                                  # all of them, at both sizes
 npx playwright test e2e/history.spec.ts      # one file
 npx playwright test -g "deletes only"        # tests whose name matches
 npx playwright test --project 720x520        # one window size
+npx playwright test --project webkit         # those in WebKit
 npx playwright test --headed                 # watch it in a window
 ```
 
-Playwright starts its own Vite server on port 1425, so it works while `npm run tauri dev` uses 1420. To test two copies of the repository at the same time, give one another port: `E2E_PORT=1431 npm run e2e`. It uses its Chromium headless shell. If Playwright says the browser is missing, run `npx playwright install chromium-headless-shell` once. A failed test leaves what it saw in `app/test-results/` (ignored by git).
+Playwright starts its own Vite server on port 1425, so it works while `npm run tauri dev` uses 1420. To test two copies of the repository at the same time, give one another port: `E2E_PORT=1431 npm run e2e`. It uses its Chromium headless shell and its WebKit. If Playwright says a browser is missing, run `npx playwright install chromium-headless-shell webkit` once. A failed test leaves what it saw in `app/test-results/` (ignored by git).
 
 ### How the Rust side is faked
 

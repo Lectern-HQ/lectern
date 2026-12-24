@@ -4,7 +4,8 @@
 #
 # The interface tests include the rules on doc comments, function length and arguments,
 # and duplicated code; clippy checks the same limits for Rust (clippy.toml). The end-to-end
-# tests (app/e2e) click through the interface in headless Chromium with Rust faked.
+# tests (app/e2e) click through the interface in headless Chromium, and some of it in
+# WebKit, with Rust faked.
 # Words that must never appear can be listed, one per line, in a file outside the
 # repository named by `git config lectern.wordsFile`.
 set -e

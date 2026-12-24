@@ -6,8 +6,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { TRANSCRIPT } from "../tests/answers";
 import { answer, calls, expectCall, expectNothingCutOff, goBack, openApp, refuse } from "./app";
 
-test.use({ permissions: ["clipboard-read", "clipboard-write"] });
-
 /** A transcript as long as a 4 hour lecture's. */
 const LONG = {
   ...TRANSCRIPT,
@@ -18,6 +16,29 @@ const LONG = {
     text: `Part ${i}. ${"The rate moves. ".repeat(18)}`,
   })),
 };
+
+/** What is in every 100th paragraph of `LONG`, so each match is far from the one before. */
+const FAR_APART = "00.";
+
+/** Marks a test that runs in WebKit too (`playwright.config.ts`). */
+const IN_WEBKIT = { tag: "@webkit" };
+
+/** Goes on to the next control. WebKit leaves the buttons out without Alt, as Safari does. */
+const NEXT_CONTROL = "Alt+Tab";
+
+/** How far down the page is scrolled, in pixels, two frames from now: WebKit scrolls to a field
+ *  a moment after a key is pressed in it. */
+const scrolled = (page: Page) =>
+  page.locator(".app").evaluate(async (app) => {
+    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+    return app.scrollTop;
+  });
+
+/** Scrolls the page `by` pixels further down. */
+const scrollDown = (page: Page, by: number) => page.locator(".app").evaluate((app, down) => void (app.scrollTop += down), by);
+
+/** Where the header ends, in pixels from the window's top. */
+const headerEnd = async (page: Page) => (await page.getByRole("banner").boundingBox())!.height;
 
 /** The search's button, then its field. */
 async function openSearch(page: Page) {
@@ -79,6 +100,65 @@ test("keeps the search in reach in a 4 hour lecture, whole with a count in the t
   await expectNothingCutOff(page);
 });
 
+for (const [how, close] of [
+  ["Escape", (page: Page) => page.keyboard.press("Escape")],
+  ["the cross", (page: Page) => page.getByRole("button", { name: "Close search" }).click()],
+] as const) {
+  test(`closing the search with ${how} leaves the text where it is`, IN_WEBKIT, async ({ page }) => {
+    await openTranscript(page, { open_history: LONG });
+    await (await openSearch(page)).fill(FAR_APART);
+    await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
+    const before = await scrolled(page);
+    await close(page);
+    await expect(page.getByRole("button", { name: "Search", exact: true })).toBeFocused();
+    expect(await scrolled(page)).toBe(before);
+  });
+}
+
+test("the keyboard goes through the header without moving the text", IN_WEBKIT, async ({ page }) => {
+  await openTranscript(page, { open_history: LONG });
+  await scrollDown(page, 5000);
+  await page.getByRole("button", { name: "Lectures" }).focus();
+  for (const name of ["Search", "Copy all", "Save a copy"]) {
+    await page.keyboard.press(NEXT_CONTROL);
+    await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+    expect(await scrolled(page), name).toBe(5000);
+  }
+});
+
+test("typing what the text does not have leaves it where it is", IN_WEBKIT, async ({ page }) => {
+  await openTranscript(page, { open_history: LONG });
+  await openSearch(page);
+  await scrollDown(page, 5000);
+  await page.keyboard.type("Keynes");
+  await expect(page.getByText("No match")).toBeVisible();
+  expect(await scrolled(page)).toBe(5000);
+});
+
+test("Enter pressed quickly ends with the match in view, under the header", IN_WEBKIT, async ({ page }) => {
+  await openTranscript(page, { open_history: LONG });
+  await (await openSearch(page)).fill(FAR_APART);
+  const match = page.locator("mark.cur");
+  // Several times: what else scrolls the page at each key only sometimes comes last.
+  for (const place of [4, 7, 3, 6, 2]) {
+    await Promise.all([1, 2, 3].map(() => page.keyboard.press("Enter")));
+    await expect(page.getByText(`${place} of 7`)).toBeVisible();
+    await scrolled(page);
+    await expect(match).toBeInViewport({ ratio: 1 });
+    expect((await match.boundingBox())!.y).toBeGreaterThan(await headerEnd(page));
+  }
+});
+
+test("a button in the text comes out from under the header with the focus", IN_WEBKIT, async ({ page }) => {
+  await openTranscript(page, { open_history: LONG });
+  const show = page.getByRole("button", { name: "Show in Finder" });
+  await scrollDown(page, (await show.boundingBox())!.y);
+  await page.getByRole("button", { name: "Save a copy" }).focus();
+  await page.keyboard.press(NEXT_CONTROL);
+  await expect(show).toBeFocused();
+  expect((await show.boundingBox())!.y).toBeGreaterThanOrEqual(await headerEnd(page));
+});
+
 for (const [platform, held] of [
   ["macos", "Meta"],
   ["windows", "Control"],
@@ -104,7 +184,8 @@ for (const [platform, held] of [
   });
 }
 
-test("copies the whole transcript as the .txt has it, and says when it cannot", async ({ page }) => {
+test("copies the whole transcript as the .txt has it, and says when it cannot", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openTranscript(page);
   await page.getByRole("button", { name: "Copy all" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
