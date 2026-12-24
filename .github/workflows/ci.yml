@@ -1,8 +1,7 @@
 name: CI
 
 # The checks run locally (scripts/check.sh, run by git before each push). This workflow
-# runs only when started by hand, so the private repository uses no paid minutes. Each job
-# runs on macOS and Windows; Windows minutes count double, macOS ten times.
+# runs only when started by hand. Each job runs on macOS and Windows.
 on:
   workflow_dispatch:
 

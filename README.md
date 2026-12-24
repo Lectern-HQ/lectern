@@ -42,7 +42,7 @@ The app lives in `app/`: Tauri 2, with the interface in React and TypeScript (`a
 
 ### Needs
 
-- Node 20 or newer, Rust (stable), and Xcode's command line tools.
+- Node 24.15 or newer, Rust (stable), and Xcode's command line tools.
 - To run the app from source: `yt-dlp`, `ffmpeg` and `whisper-cli` (whisper.cpp) on your `PATH`. Development builds look there; release builds use only the copies bundled with the app.
 - To build a DMG: `gnupg`, `cmake` and `nasm`, for building the bundled tools.
 

@@ -62,8 +62,8 @@ pub fn isolate<'a>(command: &'a mut Command, work_dir: &Path) -> &'a mut Command
         .current_dir(work_dir)
 }
 
-/// Windows needs a list of its own (`SystemRoot` and more); it comes with the Windows
-/// build. Until then a tool only starts in the work folder.
+/// On Windows a tool keeps Lectern's own environment and only starts in the work folder: a
+/// list for Windows would need `SystemRoot` and more.
 #[cfg(not(unix))]
 pub fn isolate<'a>(command: &'a mut Command, work_dir: &Path) -> &'a mut Command {
     command.current_dir(work_dir)

@@ -74,7 +74,7 @@ left out.
   performance cores.
 - The model decision rests on 697 words, one run per model. A longer recording on a faster
   machine could revisit it. The bench is ready for that: `windows-build.yml` started with `bench`
-  on, one job per model and thread count. On the private repository's runner it takes about an
+  on, one job per model and thread count. On the runner measured (1 core) it takes about an
   hour per minute of speech, because of the voice detection above.
 - whisper.cpp's voice detection always uses 4 threads. On fewer than 4 logical processors it
   stalls before any progress shows. A newer whisper.cpp does not help: the latest commit checked

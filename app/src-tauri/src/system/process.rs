@@ -313,7 +313,7 @@ fn own_group(command: &mut Command) -> &mut Command {
     command.process_group(0)
 }
 
-/// Windows support comes with the Windows build; until then Cancel stops only the tool.
+/// On Windows Cancel stops only the tool: none of them starts another program there.
 #[cfg(not(unix))]
 fn own_group(command: &mut Command) -> &mut Command {
     command
@@ -357,7 +357,7 @@ fn signal_group(child: &mut Child, stop: Stop) {
     let _ = kill_process_group(Pid::from_child(child), signal);
 }
 
-/// Windows support comes with the Windows build; until then the tool alone is killed.
+/// Kills the tool alone, see [`own_group`]. Windows has no way to ask it to stop first.
 #[cfg(not(unix))]
 fn signal_group(child: &mut Child, _stop: Stop) {
     // The tool may have ended on its own just now; nothing left to stop then.

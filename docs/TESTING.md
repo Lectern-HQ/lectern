@@ -21,7 +21,7 @@ They open the interface in headless Chromium and click through it the way a pers
 ```sh
 cd app
 npm run e2e                                  # all of them, at both sizes
-npx playwright test e2e/history.spec.ts      # one file
+npx playwright test e2e/lectures.spec.ts     # one file
 npx playwright test -g "deletes only"        # tests whose name matches
 npx playwright test --project 720x420        # one window size
 npx playwright test --project webkit         # those in WebKit
@@ -49,7 +49,7 @@ Playwright starts its own Vite server on port 1425, so it works while `npm run t
 
 ### Adding a test
 
-1. Find the spec for the feature (one file per feature, such as `history.spec.ts`), or add a `<feature>.spec.ts` with a doc comment at the top.
+1. Find the spec for the feature (one file per feature, such as `lectures.spec.ts`), or add a `<feature>.spec.ts` with a doc comment at the top.
 2. Open the app with the answers the case needs. Give it data from `tests/answers.ts`, changed with a spread for the case at hand:
 
    ```ts
