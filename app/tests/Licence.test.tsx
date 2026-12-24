@@ -6,7 +6,7 @@ import type { LicenceView } from "../src/api/tauri";
 import { ACTIVATION_OFFLINE, ALL_FREE_LEFT, FREE_USED, KEY_REVOKED, NO_KEYCHAIN, plan, PLAN_ENDED, TOO_MANY_MACS } from "./answers";
 import { calls, fake, invoke, type FakeChannel } from "./fakeTauri";
 import { answerLicence, rust } from "./licenceFake";
-import { goHome, openSettings, press } from "./navigate";
+import { goHome, KEY_FIELD, openSettings, press } from "./navigate";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -35,7 +35,7 @@ async function openPlans(button = "Add licence key") {
 
 /** Types `key` in the key field of the Plans page and presses Activate; returns the field. */
 function enterKey(page: HTMLElement, key: string) {
-  const field = within(page).getByLabelText<HTMLInputElement>("Already bought? Paste your key");
+  const field = within(page).getByLabelText<HTMLInputElement>(KEY_FIELD);
   fireEvent.change(field, { target: { value: key } });
   fireEvent.click(within(page).getByRole("button", { name: "Activate" }));
   return field;
@@ -187,6 +187,14 @@ describe("Settings, Plan", () => {
 });
 
 describe("Plans", () => {
+  it("has the focus in the key field from Add licence key, and not from See plans", async () => {
+    const page = await openPlans();
+    expect(document.activeElement).toBe(within(page).getByLabelText(KEY_FIELD));
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "See plans" }));
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+  });
+
   it("lists the plans in the design's order, each Buy opening its payment page through Rust", async () => {
     const page = await openPlans("See plans");
     expect(within(page).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
@@ -236,12 +244,25 @@ describe("Plans", () => {
     expect(calls("activate_licence")).toEqual([]);
   });
 
+  it("stops saying what was wrong once the key in the field changes", async () => {
+    const page = await openPlans();
+    const field = enterKey(page, "");
+    for (const key of ["bad.key", "good.key"]) {
+      expect((await within(page).findByRole("alert")).textContent).toBeTruthy();
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      fireEvent.change(field, { target: { value: key } });
+      expect(within(page).queryByRole("alert")).toBeNull();
+      expect([field.value, field.hasAttribute("aria-invalid")]).toEqual([key, false]);
+      if (key === "bad.key") fireEvent.click(within(page).getByRole("button", { name: "Activate" }));
+    }
+  });
+
   it("says so while Rust checks the key, and asks once", async () => {
     fake.handlers.set("activate_licence", () => new Promise(() => {}));
     const page = await openPlans();
     enterKey(page, "good.key");
     expect(within(page).getByRole("status").textContent).toBe("Checking your key…");
-    expect(within(page).getByLabelText("Already bought? Paste your key").hasAttribute("aria-describedby")).toBe(false);
+    expect(within(page).getByLabelText(KEY_FIELD).hasAttribute("aria-describedby")).toBe(false);
     expect(within(page).getByRole("button", { name: "Activate" }).hasAttribute("disabled")).toBe(true);
   });
 

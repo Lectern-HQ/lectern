@@ -230,7 +230,7 @@ function StepFirst({ app, step, linkCheck, linkRef, transcribe, another, onLeave
           link={link}
           licence={licence.licence}
           onSeePlans={views.openPlans}
-          onEnterKey={views.openLicenceSettings}
+          onEnterKey={views.openKeyEntry}
           other={leave}
           under={another}
         />

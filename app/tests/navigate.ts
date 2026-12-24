@@ -39,6 +39,9 @@ export async function pasteLink(link = LINK) {
 /** The tick box that must be ticked before anything starts. */
 export const TEACHER = "My teacher allows downloading this recording";
 
+/** The label of the field for a licence key on the Plans page. */
+export const KEY_FIELD = "Already bought? Paste your key";
+
 /** Ticks that the teacher allows downloading. */
 export function allow() {
   fireEvent.click(screen.getByRole("checkbox", { name: TEACHER }));
