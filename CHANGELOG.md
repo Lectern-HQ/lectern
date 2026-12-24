@@ -41,6 +41,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
 - After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key. Add licence key opens Plans with the whole field in view.
 - Your computers in Settings lists this computer first, and "Detect automatically" is no longer cut in the language choice, there and on the home page.
+- On a small screen, such as a Windows laptop at a high scaling, the window opens no taller than the room above the taskbar, and it can be made lower: 720 x 420 instead of 720 x 520.
 
 ## [0.4.2] - 2026-12-22
 

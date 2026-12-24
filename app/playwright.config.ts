@@ -21,10 +21,7 @@ export default defineConfig({
   forbidOnly: true,
   reporter: "line",
   use: { baseURL: `http://localhost:${PORT}` },
-  projects: [
-    { name: "960x640", use: { viewport: WINDOW } },
-    { name: "720x520", use: { viewport: SMALLEST } },
-  ],
+  projects: [WINDOW, SMALLEST].map((viewport) => ({ name: `${viewport.width}x${viewport.height}`, use: { viewport } })),
   webServer: {
     command: `npx vite --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/e2e/index.html`,

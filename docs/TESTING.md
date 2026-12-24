@@ -14,7 +14,7 @@ CI, [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), runs the Rust and
 
 ## End-to-end tests
 
-They open the interface in headless Chromium and click through it the way a person does, at the size the window opens at (960 x 640) and at its smallest (720 x 520). Every test runs at both sizes (the two projects in `app/playwright.config.ts`). The Rust side is faked: the cargo tests cover it.
+They open the interface in headless Chromium and click through it the way a person does, at the size the window opens at (960 x 640) and at its smallest (720 x 420), both read from `app/src-tauri/tauri.conf.json`. Every test runs at both sizes (the two projects in `app/playwright.config.ts`). The Rust side is faked: the cargo tests cover it.
 
 ### Running them
 
@@ -23,7 +23,7 @@ cd app
 npm run e2e                                  # all of them, at both sizes
 npx playwright test e2e/history.spec.ts      # one file
 npx playwright test -g "deletes only"        # tests whose name matches
-npx playwright test --project 720x520        # one window size
+npx playwright test --project 720x420        # one window size
 npx playwright test --headed                 # watch it in a window
 ```
 
@@ -44,7 +44,7 @@ Playwright starts its own Vite server on port 1425, so it works while `npm run t
 | `sendJob`, `finishLecture`, `skipLecture`, `pauseList` | the running lecture's state, and how it ends (`app/tests/fakeQueue.ts`, the list as Rust keeps it, which the interface tests use too) |
 | `sendProgress`, `sendQuitRequest`, `sendAsking`, `sendLink` | send on a command's channel, as Rust does |
 | `calls`, `expectCall` | the arguments the window passed to a command |
-| `expectNothingCutOff` | fails if the window scrolls, or anything reaches past its sides |
+| `expectNothingCutOff` | fails if the window scrolls, if anything reaches past its sides, or if a dialog, a menu or a toast reaches past its top or bottom |
 
 ### Adding a test
 
