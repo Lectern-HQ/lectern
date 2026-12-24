@@ -13,6 +13,8 @@ const UNGUESSABLE_DIGITS: usize = 16;
 const FRESH_PREFIX: &str = ".";
 /// The end of that name; between the two is an [`unguessable`] part.
 const FRESH_SUFFIX: &str = ".new";
+/// The start of the name of the file [`try_in`] makes; the rest is random (see [`unguessable`]).
+pub(crate) const WRITE_CHECK: &str = ".lectern-write-check";
 
 /// Creates the file `path` for writing. Fails if anything is there already, a link too, so
 /// it never writes into a file someone else put in its place.
@@ -31,6 +33,13 @@ pub fn create(path: &Path) -> std::io::Result<File> {
 /// written whole is removed.
 pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     fill(path, |file| file.write_all(contents.as_ref()))
+}
+
+/// Checks that files can be made in `folder`: creates a new, empty one under a random name,
+/// never through a link (see [`create`]), and removes it.
+pub fn try_in(folder: &Path) -> std::io::Result<()> {
+    let probe = folder.join(format!("{WRITE_CHECK}-{}", unguessable()));
+    write(&probe, b"").and_then(|()| std::fs::remove_file(&probe))
 }
 
 /// Copies `source` into the new file `target` (see [`create`]). A copy that fails halfway

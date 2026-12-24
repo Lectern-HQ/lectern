@@ -6,6 +6,7 @@
 import type { DoneLecture, QueueView, QueuedLecture } from "../api/tauri";
 import type { JobFailure } from "./failures";
 import { phrase, sentence } from "./messages";
+import { shownFolder } from "./units";
 
 /** The list without the running lecture's job, whose measures change all the time. */
 export type LectureQueue = Omit<QueueView, "current">;
@@ -201,11 +202,6 @@ export function savedWords(lectures: readonly DoneLecture[]): string {
   const [{ folder }] = lectures;
   const place = lectures.every((lecture) => lecture.folder === folder) ? ` in ${shownFolder(folder)}` : "";
   return `Saved${place} as text and subtitles.`;
-}
-
-/** `~/Documents/Lectern` as `Documents/Lectern`. */
-export function shownFolder(folder: string): string {
-  return folder.replace(/^~[\\/]/, "");
 }
 
 /** What did not work after `lectures` were saved, a sentence each, naming the lecture when there

@@ -37,6 +37,7 @@ impl Fate {
             | JobFailure::Unreachable { .. }
             | JobFailure::DiskFull
             | JobFailure::NotEnoughSpace { .. }
+            | JobFailure::FolderUnusable { .. }
             | JobFailure::ToolMissing { .. }
             | JobFailure::ProcessorTooOld
             | JobFailure::ModelMissing
@@ -79,6 +80,7 @@ mod tests {
             JobFailure::AppBound { browser: detail() },
             JobFailure::SessionExpired { browser: detail() },
             JobFailure::DiskFull,
+            JobFailure::FolderUnusable { folder: detail() },
             JobFailure::ToolMissing { tool: detail() },
             JobFailure::ModelMissing,
             JobFailure::NoPlan,

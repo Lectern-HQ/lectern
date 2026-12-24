@@ -1,4 +1,4 @@
-/** Sizes, lengths, days and shares in the user's words. */
+/** Sizes, folders, lengths, days and shares in the user's words. */
 
 /** A size in kB, MB or GB. */
 export function formatBytes(bytes: number): string {
@@ -6,6 +6,11 @@ export function formatBytes(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
   return `${Math.round(bytes / 1e3)} kB`;
+}
+
+/** `~/Documents/Lectern` as `Documents/Lectern`. */
+export function shownFolder(folder: string): string {
+  return folder.replace(/^~[\\/]/, "");
 }
 
 /** How far a download is: `212 MB of 466 MB`, or `212 MB` while its size is unknown. */

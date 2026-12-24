@@ -53,6 +53,50 @@ impl Drop for TempFolder {
     }
 }
 
+/// A folder this account may neither read nor write in, as after "Don't Allow" on macOS; as it
+/// was before when dropped.
+pub(crate) struct Refused(PathBuf);
+
+impl Refused {
+    /// Refuses `folder`, which exists.
+    pub(crate) fn new(folder: &Path) -> Self {
+        refuse(folder, true);
+        Self(folder.to_owned())
+    }
+}
+
+impl Drop for Refused {
+    fn drop(&mut self) {
+        refuse(&self.0, false);
+    }
+}
+
+/// Has the system refuse `folder` to this account, or not any more.
+#[cfg(unix)]
+fn refuse(folder: &Path, on: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if on { 0o000 } else { 0o700 };
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// Has the system refuse `folder` to this account, or not any more: a rule on its list that denies
+/// everyone (`S-1-1-0`) to list it (RD) and to make files (WD) and folders (AD) in it. Git's bash
+/// run as administrator reads past it (see the Test step in `ci.yml`).
+#[cfg(windows)]
+fn refuse(folder: &Path, on: bool) {
+    let rule: &[&str] = if on {
+        &["/deny", "*S-1-1-0:(RD,WD,AD)"]
+    } else {
+        &["/remove:d", "*S-1-1-0"]
+    };
+    let icacls = std::process::Command::new("icacls")
+        .arg(folder)
+        .args(rule)
+        .output()
+        .unwrap();
+    assert!(icacls.status.success(), "{icacls:?}");
+}
+
 /// A stand-in for a real tool: a shell script in its own folder, which is also its work
 /// folder.
 #[cfg(unix)]

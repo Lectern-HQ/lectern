@@ -36,6 +36,7 @@ describe("failure messages", () => {
         needsAccess: [],
         maxBytes: 12e9,
         maxHours: 6,
+        folder: "~/Uni",
       } as JobFailure);
       expect(message.title, kind).not.toBe("");
       expect(message.body, kind).toMatch(/^[A-Z].*[.!?]$/);
@@ -163,6 +164,12 @@ describe("failure messages", () => {
     });
   });
 
+  it("name the folder that takes no transcript, and what to do about it", () => {
+    expect(failureMessage({ kind: "folderUnusable", folder: "~/Documents/Lectern Transcripts" }).body).toBe(
+      "This computer does not let Lectern write in Documents/Lectern Transcripts. Allow it in your computer's privacy settings, or choose another folder in Settings, then try again.",
+    );
+  });
+
   it("name the limit a recording is over, and offer no Retry", () => {
     const long = failureMessage({ kind: "tooLong", maxHours: 6 });
     expect(long.title).toBe("This recording is too long");
@@ -212,7 +219,7 @@ describe("failure messages", () => {
   it("offer only actions the window knows, each with its words", () => {
     const known = [
       ...["logIn", "useBrowserLogin", "useAnotherBrowser", "openSystemSettings", "pasteLink"],
-      ...["tryAgain", "downloadApp", "downloadModel", "backToLectures"],
+      ...["tryAgain", "chooseFolder", "downloadApp", "downloadModel", "backToLectures"],
     ];
     for (const { kind, buttons } of shared) {
       for (const { action, label } of buttons) {

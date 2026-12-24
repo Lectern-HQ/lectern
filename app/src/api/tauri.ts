@@ -181,6 +181,14 @@ export interface HistoryRow {
   duration: number;
 }
 
+/** A folder with transcripts Rust cannot read (`Unread` in `history/mod.rs`). */
+export interface UnreadFolder {
+  /** The folder, as Rust shows it (`~/Documents/...`). */
+  folder: string;
+  /** Whether the system refuses the app the folder; else it is not there. */
+  refused: boolean;
+}
+
 /** Whether the speech models are installed (`ModelStatus` in `commands/models.rs`). */
 export interface ModelStatus {
   /** Whether to welcome the user before the download: the app was never used here. */
@@ -274,6 +282,11 @@ export function exportTranscript(format: ExportFormat, id: number): Promise<stri
 /** The transcripts made before, newest first; one whose files are gone is left out. */
 export function historyRows(): Promise<HistoryRow[]> {
   return invoke<HistoryRow[]>("history_rows");
+}
+
+/** The folders whose transcripts {@link historyRows} leaves out, as Rust cannot read them. */
+export function unreadFolders(): Promise<UnreadFolder[]> {
+  return invoke<UnreadFolder[]>("unread_folders");
 }
 
 /** The transcript with `id`, read back by Rust. */

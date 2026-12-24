@@ -7,7 +7,7 @@
 import shared from "../../shared/failures.json";
 import type { UpdateProblem } from "../api/tauri";
 import { PHRASES, fieldsOf, fill, phrase, sentence } from "./messages";
-import { formatBytes } from "./units";
+import { formatBytes, shownFolder } from "./units";
 
 /** Why a job stopped, tagged by `kind`, as the Rust side sends it. */
 export type JobFailure =
@@ -82,6 +82,11 @@ export type JobFailure =
       freeBytes: number;
     }
   | {
+      kind: "folderUnusable";
+      /** The folder transcripts are saved in, as Rust shows it (`~/Documents/...`). */
+      folder: string;
+    }
+  | {
       kind: "toolMissing";
       /** The missing program, for example `ffmpeg`. */
       tool: string;
@@ -120,6 +125,7 @@ interface FailureText {
 }
 
 /** What a failure's button does. `logIn` opens the site inside the app and then goes on;
+ *  `chooseFolder` goes to Settings, where the folder for transcripts is chosen;
  *  `useBrowserLogin` and `useAnotherBrowser` go to that setting, the first as a small link under
  *  the buttons. */
 export type FailureButtonAction =
@@ -129,6 +135,7 @@ export type FailureButtonAction =
   | "openSystemSettings"
   | "pasteLink"
   | "tryAgain"
+  | "chooseFolder"
   | "downloadApp"
   | "downloadModel"
   | "backToLectures";
@@ -190,10 +197,11 @@ function byKind(kind: string): FailureText | undefined {
 }
 
 /** A field of the failure as words: lists joined with commas, sizes (`...Bytes`) in MB or
- *  GB, other numbers as they are, missing fields empty. */
+ *  GB, other numbers as they are, the folder as the window writes it, missing fields empty. */
 function fieldText(failure: JobFailure, field: string): string {
   const raw: unknown = (failure as Record<string, unknown>)[field];
   if (Array.isArray(raw)) return raw.join(", ");
   if (typeof raw === "number") return field.endsWith("Bytes") ? formatBytes(raw) : String(raw);
-  return typeof raw === "string" ? raw : "";
+  if (typeof raw !== "string") return "";
+  return field === "folder" ? shownFolder(raw) : raw;
 }

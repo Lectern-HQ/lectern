@@ -327,6 +327,9 @@ mod tests {
                 needed_bytes: 0,
                 free_bytes: 0,
             },
+            JobFailure::FolderUnusable {
+                folder: String::new(),
+            },
             JobFailure::ToolMissing {
                 tool: String::new(),
             },
@@ -379,6 +382,7 @@ mod tests {
                 | JobFailure::Unreachable { .. }
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
+                | JobFailure::FolderUnusable { .. }
                 | JobFailure::ToolMissing { .. }
                 | JobFailure::ProcessorTooOld
                 | JobFailure::ModelMissing
@@ -409,6 +413,7 @@ mod tests {
             "tooLong.maxHours",
             "notEnoughSpace.neededBytes",
             "notEnoughSpace.freeBytes",
+            "folderUnusable.folder",
             "toolMissing.tool",
             "modelDownloadFailed.detail",
         ] {

@@ -87,6 +87,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::transcript::export_transcript,
         commands::transcript::show_transcript,
         commands::history::history_rows,
+        commands::history::unread_folders,
         commands::history::open_history,
         commands::history::delete_history,
         commands::in_app_login::log_in_inside,

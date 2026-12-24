@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { JobFailure } from "../src/job/failures";
-import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON, queued, skipped, USABLE_LINK, WILL_LOG_IN } from "./answers";
+import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON, GENERAL, queued, skipped, USABLE_LINK, WILL_LOG_IN } from "./answers";
 import { answerQueue, list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { answerLicence } from "./licenceFake";
@@ -65,6 +65,11 @@ describe("a problem that stops the list", () => {
     [{ kind: "unreachable" }, "The lecture site cannot be reached", ["Try again", OTHER]],
     [{ kind: "diskFull" }, "Your disk is full", ["Try again", OTHER]],
     [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space", ["Try again", OTHER]],
+    [
+      { kind: "folderUnusable", folder: "~/Documents/Lectern Transcripts" },
+      "Lectern cannot save your transcripts",
+      ["Try again", "Choose another folder", OTHER],
+    ],
     [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete", ["Download from lecternstudy.com", OTHER]],
     [{ kind: "processorTooOld" }, "This computer cannot transcribe", ["Back to your lectures"]],
     [{ kind: "other", detail: "boom" }, "The transcription stopped", ["Try again", OTHER]],
@@ -189,6 +194,20 @@ describe("a problem that stops the list", () => {
     goHome();
     await pressButton("Try again");
     expect(calls("start_queue")).toHaveLength(1);
+  });
+
+  it("goes on with every lecture after another folder was chosen in Settings", async () => {
+    fake.handlers.set("general_settings", () => GENERAL);
+    fake.handlers.set("choose_output_folder", () => ({ ...GENERAL, outputFolder: "~/Uni" }));
+    await pausedBy({ kind: "folderUnusable", folder: GENERAL.outputFolder }, 3);
+    await pressButton("Choose another folder");
+    fireEvent.click(await screen.findByRole("button", { name: /^Change/ }));
+    await waitFor(() => expect(calls("choose_output_folder")).toHaveLength(1));
+    goHome();
+    expect(calls("start_queue")).toEqual([]);
+    await pressButton("Try again");
+    expect(calls("start_queue")).toHaveLength(1);
+    expect(screen.getByText(/^Lecture 1 of 3, /, { selector: ".status-top p" })).toBeTruthy();
   });
 
   it("opens Full Disk Access in System Settings, and the website for a new copy", async () => {

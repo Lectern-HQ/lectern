@@ -21,17 +21,18 @@ export interface Saved<T> {
  */
 export function useSaved<T>(key: string | undefined, load: () => Promise<T>): Saved<T> {
   const loaded = useLoaded(key, load);
-  const [saved, setSaved] = useState<T>();
+  const [saved, setSaved] = useState<{ key?: string; value: T }>();
   const save = useCallback(
     (saving: Promise<T>) =>
       saving.then(
         (value) => {
-          setSaved(value);
+          setSaved({ key, value });
           return undefined;
         },
         (reason: unknown) => String(reason),
       ),
-    [],
+    [key],
   );
-  return { value: saved ?? loaded, save };
+  // What was saved under another key is older than what this one loads.
+  return { value: saved && saved.key === key ? saved.value : loaded, save };
 }

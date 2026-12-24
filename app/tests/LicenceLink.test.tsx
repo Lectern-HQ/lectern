@@ -27,6 +27,7 @@ beforeEach(() => {
   fake.handlers.set("watch_licence_links", () => undefined);
   fake.handlers.set("cancel_link", () => undefined);
   fake.handlers.set("history_rows", () => []);
+  fake.handlers.set("unread_folders", () => []);
   fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("licence_status", () => licence);
   fake.handlers.set("renew_licence", () => licence);

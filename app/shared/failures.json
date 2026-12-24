@@ -155,6 +155,15 @@
     ]
   },
   {
+    "kind": "folderUnusable",
+    "title": "{app} cannot save your transcripts",
+    "body": "This computer does not let {app} write in {folder}. Allow it in your computer's privacy settings, or choose another folder in Settings, then try again.",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "chooseFolder", "label": "Choose another folder" }
+    ]
+  },
+  {
     "kind": "toolMissing",
     "title": "{app} is incomplete",
     "body": "Part of the app is missing ({tool}). Install {app} again.",

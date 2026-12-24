@@ -11,7 +11,8 @@
 .lectures-none { margin: 12px 0 0; color: var(--text2); }
 .lectures-none:empty { display: none; }
 .lectures-empty { outline: none; }
-.lectures-unreadable { margin: 10px 0 14px; color: var(--text2); text-wrap: pretty; }
+.lectures-unread { margin: 10px 0 14px; }
+.lectures-unread p { margin: 0 0 14px; color: var(--text2); text-wrap: pretty; overflow-wrap: anywhere; }
 
 /* A long list keeps its heading and search in sight. */
 .lectures-long { margin-top: 28px; }

@@ -5,6 +5,7 @@
 
 mod migrate;
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -48,7 +49,7 @@ pub struct Entry {
 impl Entry {
     /// The folder its files are in.
     pub fn folder(&self) -> &Path {
-        self.files.json.parent().unwrap_or(Path::new(""))
+        self.files.folder()
     }
 
     /// The transcript read back from its files, for the window; `folder_shown` is its
@@ -110,6 +111,35 @@ pub fn folders<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<PathBuf>, String> {
     Ok(each_once(std::iter::once(now).chain(before)))
 }
 
+/// A folder with the user's transcripts that Lectern cannot read, so the home page says why they
+/// are not listed.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Unread {
+    /// The folder, as the window shows it.
+    pub folder: String,
+    /// Whether the system refuses Lectern the folder (on macOS after "Don't Allow"); else it is
+    /// not there: moved, renamed, deleted, or on a disk that is not connected.
+    pub refused: bool,
+}
+
+/// Those of the [`folders`] the home page names, as they cannot be read. One the system refuses
+/// always is: it is there, and the user can allow it. One that is not there is only while it is
+/// where the user's transcripts should be ([`places::expected_dir`]), so a folder deleted long
+/// ago is passed over once another is chosen in Settings.
+pub fn unread<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Unread>, String> {
+    let expected = places::expected_dir(app)?;
+    let all = each_once(folders(app)?.into_iter().chain(expected.clone()));
+    let unread = all.iter().filter_map(|folder| {
+        let error = std::fs::read_dir(folder).err()?;
+        let refused = error.kind() == ErrorKind::PermissionDenied;
+        (refused || expected.as_ref() == Some(folder)).then(|| Unread {
+            folder: places::shown_path(app, folder),
+            refused,
+        })
+    });
+    Ok(unread.collect())
+}
+
 /// Every transcript in `folders`, newest first. Only the top of each folder is read; a
 /// folder that is gone, and a `.json` that is not Lectern's or is damaged, are passed over.
 /// The same transcript in two folders is listed once, from the first folder.
@@ -120,7 +150,7 @@ pub fn entries(folders: &[PathBuf]) -> Vec<Entry> {
     found
 }
 
-/// The transcripts at the top of `folder`; none if it cannot be read.
+/// The transcripts at the top of `folder`; none if it cannot be read, which [`unread`] tells.
 fn in_folder(folder: &Path) -> Vec<Entry> {
     let Ok(listing) = std::fs::read_dir(folder) else {
         return Vec::new();
@@ -164,7 +194,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::steps::save::{about_of, write_old_json};
     use crate::steps::transcribe::Segment;
-    use crate::testing::TempFolder;
+    use crate::testing::{Refused, TempFolder};
 
     /// A transcript made at `made`, titled `title`, saved in `dir` as a job leaves it.
     pub(crate) fn saved(dir: &Path, made: u64, title: &str) -> Transcript {
@@ -227,6 +257,65 @@ pub(crate) mod tests {
             std::fs::read_to_string(dir.join("notes.txt")).unwrap(),
             "mine"
         );
+    }
+
+    /// The folders the home page of `app` names: how each is shown, and whether it is refused.
+    fn named<R: Runtime>(app: &AppHandle<R>) -> Vec<(String, bool)> {
+        let unread = unread(app).unwrap();
+        unread.into_iter().map(|u| (u.folder, u.refused)).collect()
+    }
+
+    #[test]
+    fn a_folder_the_system_refuses_is_named_and_the_others_are_still_listed() {
+        let dir = TempFolder::new("history-refused");
+        let [now, before] = [dir.join("now"), dir.join("before")];
+        saved(&now, 1, "Algebra");
+        saved(&before, 2, "Physics");
+        let app = settings::tests::app();
+        let handle = app.handle();
+        settings::choose_output_folder(handle, &now).unwrap();
+        settings::remember_history_folder(handle, &before).unwrap();
+        assert_eq!(named(handle), []);
+        for (refused, other) in [(&before, "Algebra"), (&now, "Physics")] {
+            let _refused = Refused::new(refused);
+            let shown = places::shown_path(handle, refused);
+            assert_eq!(named(handle), [(shown, true)]);
+            assert_eq!(titles(&rows(&folders(handle).unwrap())), [other]);
+        }
+        assert_eq!(named(handle), []);
+    }
+
+    #[test]
+    fn a_folder_that_is_gone_is_named_until_it_is_back_or_another_is_chosen() {
+        let dir = TempFolder::new("history-gone");
+        let [chosen, renamed] = [dir.join("chosen"), dir.join("renamed")];
+        saved(&chosen, 1, "Algebra");
+        let app = settings::tests::app();
+        let handle = app.handle();
+        settings::choose_output_folder(handle, &chosen).unwrap();
+        settings::remember_history_folder(handle, &chosen).unwrap();
+        std::fs::rename(&chosen, &renamed).unwrap();
+        let shown = places::shown_path(handle, &chosen);
+        assert_eq!(named(handle), [(shown, false)]);
+        std::fs::rename(&renamed, &chosen).unwrap();
+        assert_eq!(named(handle), []);
+        std::fs::rename(&chosen, &renamed).unwrap();
+        settings::choose_output_folder(handle, &renamed).unwrap();
+        assert_eq!(named(handle), [], "the old folder is not named forever");
+        assert_eq!(titles(&rows(&folders(handle).unwrap())), ["Algebra"]);
+    }
+
+    /// Only looks for the default folder of the test app, which is never made.
+    #[test]
+    fn the_default_folder_is_named_only_once_a_transcript_was_saved_there() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let default = places::output_dir(handle).unwrap();
+        assert!(!default.exists());
+        assert_eq!(named(handle), [], "a new user has no folder yet");
+        settings::remember_history_folder(handle, &default).unwrap();
+        let shown = places::output_shown(handle).unwrap();
+        assert_eq!(named(handle), [(shown, false)]);
     }
 
     #[test]

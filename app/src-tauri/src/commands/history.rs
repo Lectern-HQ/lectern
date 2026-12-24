@@ -4,7 +4,7 @@
 use tauri::{AppHandle, Runtime};
 
 use super::off_main;
-use crate::history::{self, Row};
+use crate::history::{self, Row, Unread};
 use crate::job::Transcript;
 use crate::places;
 
@@ -13,6 +13,13 @@ use crate::places;
 #[tauri::command]
 pub async fn history_rows<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Row>, String> {
     off_main(&app, |app| Ok(history::rows(&history::folders(app)?))).await?
+}
+
+/// The folders whose transcripts are missing from [`history_rows`], as they cannot be read. On a
+/// worker thread: macOS can hold the read until the user answers its question.
+#[tauri::command]
+pub async fn unread_folders<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Unread>, String> {
+    off_main(&app, history::unread).await?
 }
 
 /// The transcript with `id`, read back from its files on a worker thread: finding it reads

@@ -38,6 +38,7 @@ export function ProblemTop({ app, top }: TopProps<"problem">) {
   const does: WaysOut = {
     logIn: () => problemLogin.logIn(lecture.link, goOn),
     tryAgain: goOn,
+    chooseFolder: views.openSettings,
     useAnotherBrowser: views.openBrowserSettings,
     pasteLink: lectures.clear,
     backToLectures: lectures.clear,
