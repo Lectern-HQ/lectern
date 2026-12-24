@@ -1,4 +1,4 @@
-//! The licence on the Settings screen's Licence tab, the Plans screen and the main screen, and
+//! The licence in Settings, on the Plans page and on the main screen, and
 //! the key a `lectern://` link opened (`links.rs`). Each change returns the licence as it now
 //! stands.
 
@@ -89,8 +89,8 @@ pub async fn remove_licence<R: Runtime>(app: AppHandle<R>) -> Result<LicenceView
     current(&app).await
 }
 
-/// The Macs the saved key is active on, newest first, with this Mac marked and the frees
-/// left this year. Sends the saved key itself, which proves the purchase, to the licence
+/// The Macs the saved key is active on, this Mac first and marked, then newest first, and the
+/// frees left this year. Sends the saved key itself, which proves the purchase, to the licence
 /// service. Refuses with the words to show when there is no key or no answer.
 #[tauri::command]
 pub async fn licence_macs<R: Runtime>(app: AppHandle<R>) -> Result<MacsView, String> {

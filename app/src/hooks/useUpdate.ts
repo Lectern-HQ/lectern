@@ -15,8 +15,6 @@ import { useLoaded } from "./useLoaded";
 export interface Updates {
   /** What Rust said at the last check; `undefined` while checking, `null` when it failed. */
   status: UpdateStatus | null | undefined;
-  /** When Rust last answered a check, unless that check is under way or failed. */
-  checkedAt?: Date;
   /** The download's progress once installing. */
   progress?: ModelProgress;
   /** Why the install failed, if it did. */
@@ -36,27 +34,18 @@ const FIRST_CHECK = 0;
  *  Rust answers at once is still seen. */
 const CHECKING_SHOWN_MS = 600;
 
-/** What one check found, and when Rust answered. */
-interface Checked {
-  /** Rust's answer. */
-  status: UpdateStatus;
-  /** When it came. */
-  at: Date;
-}
-
-/** Asks Rust for check `round`, noting when it answered. One asked for by hand takes at least
+/** Asks Rust for check `round`. One asked for by hand takes at least
  *  {@link CHECKING_SHOWN_MS}; the first, when the app opens, does not wait. */
-async function checkRound(round: number): Promise<Checked> {
+async function checkRound(round: number): Promise<UpdateStatus> {
   const shown = new Promise((done) => setTimeout(done, round === FIRST_CHECK ? 0 : CHECKING_SHOWN_MS));
   const [status] = await Promise.all([checkUpdate(), shown]);
-  return { status, at: new Date() };
+  return status;
 }
 
 /** Checks for a newer version when the app opens and when asked, and installs it when asked. */
 export function useUpdate(): Updates {
   const [round, setRound] = useState(FIRST_CHECK);
-  const checked = useLoaded(round, checkRound);
-  const status = checked && checked.status;
+  const status = useLoaded(round, checkRound);
   const [progress, setProgress] = useState<ModelProgress>();
   const [problem, setProblem] = useState<UpdateProblem>();
   const install = () => {
@@ -72,5 +61,5 @@ export function useUpdate(): Updates {
   };
   const cancel = () => void cancelJob();
   const check = () => setRound((r) => r + 1);
-  return { status, checkedAt: checked?.at, progress, problem, install, cancel, check };
+  return { status, progress, problem, install, cancel, check };
 }

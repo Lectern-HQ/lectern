@@ -17,21 +17,22 @@ export interface Saved<T> {
 /**
  * Loads `load()` under `key` and shows each save's result. The window never works out a
  * saved value itself; it shows what Rust sends. `load` must be a stable function, such as
- * one from `api/`.
+ * one from `api/`. Nothing is loaded without a `key`.
  */
-export function useSaved<T>(key: string, load: () => Promise<T>): Saved<T> {
+export function useSaved<T>(key: string | undefined, load: () => Promise<T>): Saved<T> {
   const loaded = useLoaded(key, load);
-  const [saved, setSaved] = useState<T>();
+  const [saved, setSaved] = useState<{ key?: string; value: T }>();
   const save = useCallback(
     (saving: Promise<T>) =>
       saving.then(
         (value) => {
-          setSaved(value);
+          setSaved({ key, value });
           return undefined;
         },
         (reason: unknown) => String(reason),
       ),
-    [],
+    [key],
   );
-  return { value: saved ?? loaded, save };
+  // What was saved under another key is older than what this one loads.
+  return { value: saved && saved.key === key ? saved.value : loaded, save };
 }

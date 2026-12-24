@@ -58,6 +58,11 @@ impl SavedFiles {
         (files.json == json).then_some(files)
     }
 
+    /// The folder they are in.
+    pub fn folder(&self) -> &Path {
+        self.json.parent().unwrap_or(Path::new(""))
+    }
+
     /// Every file, for checks that apply to all of them.
     pub fn all(&self) -> [&Path; 4] {
         [&self.txt, &self.srt, &self.vtt, &self.json]
@@ -72,6 +77,20 @@ impl SavedFiles {
             .into_iter()
             .find(|path| path.extension().is_some_and(|ext| ext == format))
     }
+}
+
+/// Checks that [`write`] can write in `out_dir`, before a job that takes hours. A folder made for
+/// the check is removed again: while the user's folder is gone, an empty one in its place would
+/// look as if every transcript were lost.
+pub fn check_folder(out_dir: &Path) -> std::io::Result<()> {
+    let made = !out_dir.exists();
+    std::fs::create_dir_all(out_dir)?;
+    let tried = new_file::try_in(out_dir);
+    if made {
+        // Only an empty folder goes; one that stays does no harm.
+        drop(std::fs::remove_dir(out_dir));
+    }
+    tried
 }
 
 /// Writes the four files into `out_dir` (created if needed), the `.json` with `about`. Each
@@ -227,6 +246,25 @@ mod tests {
         }
         assert_eq!(files.exported("json"), None);
         assert_eq!(files.exported("../x"), None);
+    }
+
+    #[test]
+    fn checking_a_folder_leaves_nothing_there_and_refuses_one_that_cannot_be_written_in() {
+        let dir = TempFolder::new("save-check");
+        let gone = dir.join("gone");
+        check_folder(&gone).unwrap();
+        assert!(!gone.exists(), "a folder made for the check is removed");
+        std::fs::create_dir(&gone).unwrap();
+        check_folder(&gone).unwrap();
+        assert!(gone.is_dir(), "the user's own empty folder stays");
+        assert_eq!(std::fs::read_dir(&gone).unwrap().count(), 0);
+        let refused = crate::testing::Refused::new(&gone);
+        let error = check_folder(&gone).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        drop(refused);
+        let file = dir.join("a file");
+        std::fs::write(&file, "not a folder").unwrap();
+        assert!(check_folder(&file).is_err());
     }
 
     #[test]

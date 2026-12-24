@@ -1,15 +1,12 @@
 {
   "fullDiskAccess": "Full Disk Access, which lets an app read all your files, Mail and Messages included",
   "breakSkipped": "Break skipped, {minutes} min",
-  "noBreak": "No break found",
+  "windowFails": "The window does not work? Use a browser's login",
   "stopDiscards": "{app} will stop now and delete the files it made so far.",
+  "stopOneDiscards": "{app} deletes what it made of this lecture so far.",
   "keepsDownload": "What was downloaded is kept, and the download continues where it stopped next time.",
-  "keepsTranscripts": "Everything you have already transcribed stays here, and you can open it any time.",
-  "logInInside": "Log in inside {app}",
-  "logInInsideLine": "Log in to {host} inside {app}",
-  "signedInInside": "Signed in to {host} in {app}",
-  "signOut": "Sign out",
-  "insideBefore": "You'll log in to your lecture site inside {app}",
-  "insideNote": "You log in to your lecture site inside {app}",
-  "windowsLogins": "Windows protects your browsers' logins for your account, so nothing asks for permission. Chrome, Edge and the other Chromium browsers keep theirs to themselves: with those, you log in to your lecture site once inside {app}, which keeps that login for that site only."
+  "goesOn": "{app} goes on where it stopped.",
+  "keepsTranscripts": "Everything you have already transcribed stays here.",
+  "madeDeleted": "The files {app} made were deleted.",
+  "nothingLeft": "Nothing was uploaded, and the files {app} made were deleted."
 }

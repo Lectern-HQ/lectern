@@ -68,7 +68,7 @@ impl Activation {
 fn too_many_macs() -> String {
     format!(
         "This key is already active on {} computers. To use it here, open Lectern on one \
-         of them and remove the key in Settings > Licence, then try again.",
+         of them and remove the key in Settings, then try again.",
         macs_per_key()
     )
 }
@@ -232,7 +232,7 @@ pub(crate) mod tests {
         assert!(
             says(Activation::TooManyMacs).starts_with("This key is already active on 3 computers.")
         );
-        assert!(says(Activation::TooManyMacs).contains("remove the key in Settings > Licence"));
+        assert!(says(Activation::TooManyMacs).contains("remove the key in Settings"));
         assert!(says(Activation::Revoked).contains("revoked"));
         assert_eq!(says(Activation::Invalid), NOT_VALID);
         assert!(says(Activation::Offline).starts_with("Activating a key needs the internet once."));
@@ -319,6 +319,23 @@ pub(crate) mod tests {
         save_key(handle, FROM_SERVICE_SEMESTER).unwrap();
         block_on(remove(handle, &Client::plain(), &Server::closed_url())).unwrap();
         assert_eq!(saved(handle), None, "removed offline too");
+    }
+
+    #[test]
+    fn a_removal_that_cannot_be_saved_keeps_the_key_and_trying_again_frees_this_mac() {
+        let app = settings::tests::app();
+        let handle = app.handle();
+        let agreed = service(200, "{}");
+        activate_with(handle, &agreed.url(), FROM_SERVICE_SEMESTER).unwrap();
+        let removing = || block_on(remove(handle, &Client::plain(), &agreed.url()));
+        let failed = settings::tests::while_saves_fail(removing);
+        assert!(failed.unwrap_err().contains("could not be saved"));
+        assert_eq!(agreed.bodies().len(), 1, "nothing freed yet");
+        assert_eq!(saved(handle).map(|key| key.plan), Some(Plan::Semester));
+        removing().unwrap();
+        assert_eq!(saved(handle), None);
+        assert_eq!(agreed.bodies().len(), 2, "this Mac is freed");
+        assert_eq!(agreed.bodies()[0], agreed.bodies()[1], "the same ids");
     }
 
     #[test]

@@ -1,72 +1,67 @@
-/* Design tokens from the Lectern design canvas ("Design system: tokens" and lectern.css).
-   Light by default; dark follows the system setting. */
+/* Design tokens from the Lectern design canvas ("Lectern App, Simple"). Light by default;
+   dark follows the system setting. */
 :root {
   color-scheme: light dark;
-  --bg: #f4f4f1;
-  --surface: #ffffff;
-  --sunken: #e9e9e4;
-  --line: #dadad4;
-  --line-strong: #878a86;
-  --text: #121618;
-  --text2: #41484b;
-  --text3: #596064;
-  --accent: #1d2326;
-  --accent-ink: #ffffff;
-  --accent-soft: #e3e6e7;
-  --focus: #1d2326;
-  --ok: #1b6e3f;
-  --ok-soft: #e3f2e8;
-  --warn: #865000;
-  --warn-soft: #fbefd8;
-  --err: #b3261e;
-  --err-soft: #fbe8e6;
-  --scrim: rgba(18, 20, 24, 0.4);
-  --shadow: 0 20px 50px rgba(10, 34, 40, 0.2), 0 2px 8px rgba(10, 34, 40, 0.1);
-  /* The drawing of the macOS dialog */
-  --os-bg: #f3f3f3;
-  --os-line: #c4c4c4;
-  --os-text: #262626;
-  --os-soft: #dadada;
+  --bg: #ffffff;
+  --sunken: #f3f4f4;
+  --line: #e3e6e7;
+  --edge: #868e92;
+  --text: #14191b;
+  --text2: #555d61;
+  /* The yellow a progress bar fills with, and the marks */
+  --hl: #ffe14d;
+  /* A filled button or switch, and what is drawn on it */
+  --on: #14191b;
+  --on-ink: #ffffff;
+  --bad: #a92f1c;
+  --menu: #ffffff;
+  --scrim: rgba(20, 25, 27, 0.38);
+  --shadow: 0 12px 32px rgba(20, 25, 27, 0.16);
 
-  --r-sm: 4px;
-  --r-md: 4px;
-  --r-lg: 8px;
-  /* The sidebar's width, so a toast can center on the main area */
-  --side-w: 188px;
+  /* Corners: menu items, icon buttons, buttons and fields, menus and medium fields,
+     notices and the large field, dialogs */
+  --r-item: 7px;
+  --r-icon: 8px;
+  --r-btn: 10px;
+  --r-menu: 12px;
+  --r-box: 14px;
+  --r-dialog: 16px;
 
-  /* Bricolage Grotesque and Newsreader ship with the app (fonts.css); the rest are fallbacks. */
-  --display: "Bricolage Grotesque", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
-  --sans: "Bricolage Grotesque", ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text",
-    "Segoe UI", system-ui, sans-serif;
-  --serif: "Newsreader", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* Text sizes: notes; body; large buttons; large fields and section titles; a transcript;
+     dialog titles; case titles and prices; page titles; the welcome */
+  --fs-note: 14px;
+  --fs-body: 15px;
+  --fs-large: 16px;
+  --fs-field: 17px;
+  --fs-reading: 18px;
+  --fs-dialog: 19px;
+  --fs-case: 22px;
+  --fs-page: 28px;
+  --fs-welcome: 34px;
+
+  /* The widest a page is: most pages, a transcript, the first run */
+  --w-page: 688px;
+  --w-reading: 728px;
+  --w-first-run: 508px;
+
+  /* Figtree ships with the app (fonts.css); the rest are fallbacks. */
+  --font: "Figtree", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101415;
-    --surface: #181d1f;
-    --sunken: #20272a;
-    --line: #2c3437;
-    --line-strong: #7b8589;
-    --text: #e9eeef;
-    --text2: #b2bcbf;
-    --text3: #94a0a4;
-    --accent: #e9eeef;
-    --accent-ink: #101415;
-    --accent-soft: #262e31;
-    --focus: #e9eeef;
-    --ok: #6fd39a;
-    --ok-soft: #14301f;
-    --warn: #f0bc5e;
-    --warn-soft: #33270e;
-    --err: #ff9c94;
-    --err-soft: #3b1d1b;
-    --scrim: rgba(0, 0, 0, 0.55);
-    --shadow: 0 20px 50px rgba(0, 8, 10, 0.6), 0 2px 8px rgba(0, 8, 10, 0.45);
-    --os-bg: #343435;
-    --os-line: #505052;
-    --os-text: #ededed;
-    --os-soft: #4a4a4c;
+    --bg: #15191a;
+    --sunken: #212729;
+    --line: #2f3639;
+    --edge: #7f898d;
+    --text: #eef1f2;
+    --text2: #a7b0b4;
+    --hl: #6d5a00;
+    --on: #eef1f2;
+    --on-ink: #15191a;
+    --bad: #ff9d8c;
+    --menu: #212729;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   }
 }

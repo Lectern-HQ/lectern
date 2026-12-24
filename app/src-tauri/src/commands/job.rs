@@ -1,19 +1,19 @@
-//! Running a transcription job and stopping it.
+//! Transcribing one lecture of the list (`commands/queue.rs`), and stopping the job that runs.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::ipc::Channel;
+use lectern_cookie_reader::Browser;
 use tauri::{AppHandle, Runtime, State};
 
-use super::exclusive;
+use crate::browsers;
 use crate::in_app_login::{self, CookieStore};
-use crate::job::{self, Events, JobFailure, JobView, Request, Session, Sink, Tools, Transcript};
+use crate::job::{self, Events, JobFailure, Request, Session, Sink, Tools, Transcript};
 use crate::jobs::Jobs;
 use crate::licence::{self, Cover};
 use crate::places::{self, Places};
 use crate::settings;
-use crate::steps::session;
+use crate::steps::session::{self, LoginSource, SiteLogin};
 use crate::steps::transcribe::Whisper;
 use crate::system::models;
 use crate::system::process::Cancel;
@@ -25,44 +25,6 @@ use crate::system::work_lock::{self, WorkLock};
 /// job, or for a moment while it empties the folder at start.
 const ANOTHER_COPY_RUNS_A_JOB: &str =
     "another copy of Lectern is using the work folder; try again once it is done";
-
-/// Runs the job for the lecture at `link`, transcribed in `language` (a code from
-/// `app/shared/languages.json`). The job's whole state goes to `on_event` each time it
-/// changes, ending failed or cancelled if the job did; `cancel_job` stops it. The window
-/// never passes file paths: every file stays in the work folder. Refused when no plan
-/// covers the lecture and the free lectures are used.
-#[tauri::command]
-pub async fn start_job<R: Runtime>(
-    app: AppHandle<R>,
-    jobs: State<'_, Jobs>,
-    link: String,
-    language: String,
-    on_event: Channel<JobView>,
-) -> Result<Transcript, JobFailure> {
-    // The window may have closed; the job goes on until it ends or is cancelled.
-    let mut events = Events::new(move |view| drop(on_event.send(view)));
-    // Decided once here: a plan that ends while the job runs still covers this lecture.
-    let result = match licence::cover(&app, licence::now(&app)) {
-        Some(cover) => {
-            let (running, mut events) = (app.clone(), events.clone());
-            exclusive(&app, &jobs, move |places, cancel| {
-                let asked = Asked {
-                    link: &link,
-                    language: &language,
-                    cover,
-                    on_saved: &|| {},
-                };
-                run_lecture(&running, &places, &cancel, &asked, &mut events)
-            })
-            .await
-        }
-        None => Err(JobFailure::NoPlan),
-    };
-    // A job that could not start (no plan, another one runs, a folder is missing) ends its
-    // state here; one that ran has ended it already, and this changes nothing.
-    events.end(&result);
-    result
-}
 
 /// One lecture to transcribe, for [`run_lecture`].
 pub(super) struct Asked<'a> {
@@ -78,7 +40,7 @@ pub(super) struct Asked<'a> {
 
 /// Transcribes one lecture with the user's settings, sending its state to `events`, and
 /// counts it as its cover says once its transcript is saved. The one way a lecture is
-/// transcribed, alone or from the list (`commands/queue.rs`); the caller holds the job slot.
+/// transcribed; the caller holds the job slot.
 pub(super) fn run_lecture<R: Runtime, F: Sink>(
     app: &AppHandle<R>,
     places: &Places,
@@ -98,36 +60,73 @@ pub(super) fn run_lecture<R: Runtime, F: Sink>(
     };
     // Lectern's own cookie store, where the login made inside is.
     let inside = super::in_app_login::store(app);
+    let browser = settings::browser_to_read(app);
     let request = JobRequest {
         link: asked.link,
         language: asked.language,
-        chosen: settings::chosen_browser(app),
+        browser,
         keep_media: settings::keep_media(app),
         inside: inside.as_deref(),
         on_saved: &on_saved,
+        on_browser_read: &|| match browser {
+            Some(b) if browsers::asks_for_key(b.engine()) => remember_key(app, browser),
+            _ => {}
+        },
     };
-    let result = run_in_work_folder(places, &request, cancel, events);
+    let result = run_in_work_folder(&places.work, cancel, events, |events| {
+        #[cfg(test)]
+        if let Some(job) = tauri::Manager::try_state::<tests::StandIn>(app) {
+            return (job.0)(request.link, request.on_saved);
+        }
+        run_job(places, &request, cancel, events)
+    });
+    if matches!(result, Err(JobFailure::KeychainDenied { .. })) {
+        remember_key(app, None);
+    }
     let uncounted = count.again_if_failed(counting);
     result.map(|transcript| remember(app, transcript.warned(uncounted)))
 }
 
-/// Runs the job in the work folder, which no other copy of the app may use meanwhile, and
+/// Remembers that the key of `browser` was read, or with none that it was refused, so the link
+/// check says whether macOS may ask for it. The job goes on if that cannot be saved.
+fn remember_key<R: Runtime>(app: &AppHandle<R>, browser: Option<Browser>) {
+    if let Err(reason) = settings::remember_key_read(app, browser) {
+        eprintln!("Whether the browser's key was read could not be saved: {reason}");
+    }
+}
+
+/// Runs `job` in the work `folder`, which no other copy of the app may use meanwhile, and
 /// empties the folder after it.
 fn run_in_work_folder<F: Sink>(
-    places: &Places,
-    request: &JobRequest,
+    folder: &Path,
     cancel: &Cancel,
     events: &mut Events<F>,
+    job: impl FnOnce(&mut Events<F>) -> Result<Transcript, JobFailure>,
 ) -> Result<Transcript, JobFailure> {
     // Held until the work folder is emptied below, so no other copy empties it first.
-    let _held = hold_work_folder(&places.work)?;
-    let result = run_job(places, request, cancel, events);
+    let _held = hold_work_folder(folder)?;
+    let result = job(events);
     // The transcript is saved elsewhere; nothing in the work folder is kept. After a
     // failure, the failure is what the user needs to know.
     let cleaned =
-        work::empty(&places.work).map_err(|e| format!("The work folder could not be emptied: {e}"));
-    let result = result.map(|transcript| transcript.warned(cleaned.err()));
-    job::settle(result, cancel, events)
+        work::empty(folder).map_err(|e| format!("The work folder could not be emptied: {e}"));
+    end_job(job::settle(result, cancel, events), cleaned)
+}
+
+/// The `result` of a job whose work folder was emptied or not, as `cleaned` says: only then are
+/// its files known to be deleted.
+fn end_job(
+    result: Result<Transcript, JobFailure>,
+    cleaned: Result<(), String>,
+) -> Result<Transcript, JobFailure> {
+    match (result, cleaned) {
+        (Ok(transcript), cleaned) => Ok(transcript.warned(cleaned.err())),
+        (Err(failure), Ok(())) => Err(failure.with_files_deleted()),
+        (Err(failure), Err(reason)) => {
+            eprintln!("{reason}");
+            Err(failure)
+        }
+    }
 }
 
 /// Takes the work folder's lock for a job, or says that another copy of the app is using
@@ -174,9 +173,8 @@ impl Count {
 /// the output folder changes. The files are saved either way; the returned transcript says
 /// if the folder could not be remembered.
 fn remember<R: Runtime>(app: &AppHandle<R>, transcript: Transcript) -> Transcript {
-    let folder = transcript.files.json.parent().unwrap_or(Path::new(""));
     Transcript {
-        history_error: settings::remember_history_folder(app, folder).err(),
+        history_error: settings::remember_history_folder(app, transcript.files.folder()).err(),
         ..transcript
     }
 }
@@ -194,14 +192,36 @@ struct JobRequest<'a> {
     link: &'a str,
     /// The transcript's language code.
     language: &'a str,
-    /// The browser the user chose, whose login is tried first.
-    chosen: Option<lectern_cookie_reader::Browser>,
+    /// The browser whose login is read first; none unless the user has Lectern read one.
+    browser: Option<Browser>,
     /// Whether to keep the downloaded recording next to the transcript.
     keep_media: bool,
-    /// Lectern's own cookie store, used when the browser's login is not ([`in_app_login`]).
+    /// Lectern's own cookie store, where the login made inside is ([`in_app_login`]).
     inside: Option<&'a dyn CookieStore>,
     /// Counts the lecture, called once the transcript files are saved.
     on_saved: &'a dyn Fn(),
+    /// Called each time the browser's login was read.
+    on_browser_read: &'a dyn Fn(),
+}
+
+impl JobRequest<'_> {
+    /// The login for the job, `refused` once the site refused the one given before.
+    fn login(
+        &self,
+        refused: bool,
+        reading: session::Reading,
+    ) -> Result<SiteLogin, session::SessionError> {
+        let find = if refused {
+            in_app_login::login_after_refusal
+        } else {
+            in_app_login::job_login
+        };
+        let login = find(self.link, self.browser, self.inside, reading)?;
+        if login.source != LoginSource::Inside {
+            (self.on_browser_read)();
+        }
+        Ok(login)
+    }
 }
 
 /// Finds the bundled tools and the models, then runs the job's steps.
@@ -226,13 +246,17 @@ fn run_job<F: Sink>(
         work_dir: &places.work,
         output_dir: &places.output,
         output_shown: &places.output_shown,
+        spare_dir: &places.spare,
+        spare_shown: &places.spare_shown,
         date: &date,
         keep_media: asked.keep_media,
         on_saved: asked.on_saved,
     };
+    // The job asks for a login again only after the site refused the first one.
+    let mut refused = false;
     let session = Session {
-        login: |link: &str, reading: session::Reading| {
-            in_app_login::job_login(link, asked.chosen, asked.inside, reading)
+        login: |_: &str, reading: session::Reading| {
+            asked.login(std::mem::replace(&mut refused, true), reading)
         },
         poll: job::SESSION_POLL,
         patience: job::SESSION_PATIENCE,
@@ -241,60 +265,58 @@ fn run_job<F: Sink>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    use tauri::Manager;
+
+    /// How a job ends for its link, given what to call once its transcript is saved.
+    type Job = dyn Fn(&str, &dyn Fn()) -> Result<Transcript, JobFailure> + Send + Sync;
+
+    /// Managed by a test's app, takes the place of the tools' work in each job: the job slot, the
+    /// licence, the count and the work folder are the real ones.
+    pub struct StandIn(pub Box<Job>);
+
+    /// A login request for a site no browser is logged in to, from the store `inside`, reading
+    /// `browser` first. No other field matters to it.
+    fn asked<'a>(browser: Option<Browser>, inside: &'a dyn CookieStore) -> JobRequest<'a> {
+        JobRequest {
+            link: "https://no-such-site.invalid/1",
+            language: "en",
+            browser,
+            keep_media: false,
+            inside: Some(inside),
+            on_saved: &|| {},
+            on_browser_read: &|| panic!("no browser's login is found"),
+        }
+    }
+
+    /// A store with one cookie for any link.
+    struct OneCookie;
+
+    impl CookieStore for OneCookie {
+        fn cookies_for(
+            &self,
+            _: tauri::Url,
+        ) -> Result<Vec<tauri::webview::Cookie<'static>>, String> {
+            Ok(vec![tauri::webview::Cookie::new("session", "fake")])
+        }
+    }
 
     #[test]
-    fn the_job_command_refuses_a_second_job_and_frees_the_slot_after_a_failure() {
-        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
+    fn a_job_looks_at_no_browser_while_the_setting_is_off() {
         let app = crate::settings::tests::app();
-        app.manage(Jobs::default());
-        let handle = app.handle().clone();
-        let jobs = app.state::<Jobs>();
-        let states = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
-        let sink = states.clone();
-        let channel = Channel::new(move |body| {
-            if let tauri::ipc::InvokeResponseBody::Json(json) = body {
-                let view: serde_json::Value = serde_json::from_str(&json).unwrap();
-                sink.lock().push(view["state"].clone());
-            }
-            Ok(())
-        });
-
-        let running = jobs.begin().unwrap();
-        let refused = tauri::async_runtime::block_on(start_job(
-            handle.clone(),
-            jobs.clone(),
-            "https://no-such-site.invalid/x".into(),
-            "en".into(),
-            channel.clone(),
-        ));
-        assert_eq!(
-            refused.unwrap_err(),
-            JobFailure::other("a job is already running")
-        );
-        assert_eq!(
-            *states.lock(),
-            ["failed"],
-            "the window is told the job ended"
-        );
-        cancel_job(jobs.clone());
-        assert!(running.is_cancelled());
-        jobs.end();
-
-        let failed = tauri::async_runtime::block_on(start_job(
-            handle,
-            jobs.clone(),
-            "http://not-https.example".into(),
-            "en".into(),
-            channel,
-        ));
-        assert!(failed.is_err());
-        assert!(
-            jobs.begin().is_ok(),
-            "the slot is free again after a failure"
-        );
+        let handle = app.handle();
+        settings::choose_browser(handle, "firefox").unwrap();
+        let before = crate::testing::browsers_touched();
+        let off = asked(settings::browser_to_read(handle), &OneCookie);
+        for refused in [false, true] {
+            let login = off.login(refused, &mut |_, _| {}).unwrap();
+            assert_eq!(login.source, LoginSource::Inside);
+        }
+        assert_eq!(crate::testing::browsers_touched(), before);
+        settings::choose_use_browser(handle, true).unwrap();
+        let on = asked(settings::browser_to_read(handle), &OneCookie);
+        on.login(false, &mut |_, _| {}).unwrap();
+        assert!(crate::testing::browsers_touched() > before);
     }
 
     #[test]
@@ -311,28 +333,16 @@ mod tests {
     }
 
     #[test]
-    fn a_job_is_refused_without_a_plan_once_the_free_lectures_are_used() {
-        let app = crate::settings::tests::app();
-        app.manage(Jobs::default());
-        licence::use_up_free_lectures(app.handle());
-        let channel = Channel::new(|_| Ok(()));
-        let refused = tauri::async_runtime::block_on(start_job(
-            app.handle().clone(),
-            app.state::<Jobs>(),
-            "https://mediaserver.unige.ch/play/1".into(),
-            "en".into(),
-            channel,
-        ));
-        assert_eq!(refused.unwrap_err(), JobFailure::NoPlan);
-        assert!(
-            app.state::<Jobs>().begin().is_ok(),
-            "the slot was never taken"
-        );
+    fn a_stopped_job_says_its_files_are_deleted_only_when_they_are() {
+        let stopped = |cleaned| end_job(Err(JobFailure::cancelled()), cleaned).unwrap_err();
         assert_eq!(
-            crate::settings::last_site(app.handle()),
-            None,
-            "nothing was remembered"
+            stopped(Ok(())),
+            JobFailure::Cancelled {
+                files_deleted: true
+            }
         );
+        let kept = stopped(Err("the folder is busy".into()));
+        assert_eq!(kept, JobFailure::cancelled());
     }
 
     #[test]

@@ -30,8 +30,8 @@ export interface Licence {
   activate: (key: string) => Promise<string | undefined>;
   /** Has Rust activate the key link `id` opened, as `activate` does. Resolves to Rust's words if it refused it. */
   activateLink: (id: number) => Promise<string | undefined>;
-  /** Has Rust remove the saved key. */
-  remove: () => Promise<void>;
+  /** Has Rust remove the saved key. Resolves to Rust's reason if it could not. */
+  remove: () => Promise<string | undefined>;
   /** Has Rust open a plan's payment page, or the page to manage a plan, in the browser. */
   open: (page: PlanPage) => void;
   /** Closes the main screen's notice until the app opens again. */
@@ -41,6 +41,8 @@ export interface Licence {
   refresh: () => void;
   /** Whether `refresh` is loading the licence, which may wait on the Keychain's question. */
   refreshing: boolean;
+  /** Whether `refresh` could not load it, so `licence` may be out of date. */
+  stale: boolean;
 }
 
 /** Renewing, and whether Rust is asking the licence service right now. */
@@ -68,27 +70,38 @@ function useRenewal(save: Saved<LicenceView>["save"]) {
   return { renewing, renew };
 }
 
-/** Loading the licence again, one load at a time so the Keychain's questions never pile up. */
-function useRefresh(save: Saved<LicenceView>["save"]) {
+/** Loading the licence again, one load at a time so the Keychain's questions never pile up.
+ *  `save` is the one given, which also says that the licence is up to date again. */
+function useRefresh(put: Saved<LicenceView>["save"]) {
   const [refreshing, setRefreshing] = useState(false);
+  const [stale, setStale] = useState(false);
+  const save = useCallback(
+    async (saving: Promise<LicenceView>) => {
+      const refused = await put(saving);
+      if (refused === undefined) setStale(false);
+      return refused;
+    },
+    [put],
+  );
   const loading = useRef(false);
   const refresh = useCallback(() => {
     if (loading.current) return;
     loading.current = true;
     setRefreshing(true);
-    void save(licenceStatus()).finally(() => {
+    void save(licenceStatus()).then((refused) => {
       loading.current = false;
       setRefreshing(false);
+      setStale(refused !== undefined);
     });
   }, [save]);
-  return { refreshing, refresh };
+  return { refreshing, refresh, stale, save };
 }
 
 /** The licence: loaded from Rust, renewed when the app opens and every hour after. */
 export function useLicence(): Licence {
-  const { value, save } = useSaved(LICENCE, licenceStatus);
+  const { value, save: put } = useSaved(LICENCE, licenceStatus);
+  const { refreshing, refresh, stale, save } = useRefresh(put);
   const { renewing, renew } = useRenewal(save);
-  const { refreshing, refresh } = useRefresh(save);
   const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
     renew();
@@ -106,9 +119,9 @@ export function useLicence(): Licence {
   );
   const activate = useCallback((key: string) => take(activateLicence(key)), [take]);
   const fromLink = useCallback((id: number) => take(activateLink(id)), [take]);
-  const remove = useCallback(() => save(removeLicence()).then(() => undefined), [save]);
+  const remove = useCallback(() => save(removeLicence()), [save]);
   // The browser coming up is the answer; if it does not, pressing again is all there is to do.
   const open = useCallback((page: PlanPage) => void openPlanPage(page).catch(() => undefined), []);
   const dismiss = () => setDismissed(true);
-  return { licence: value, renewing, dismissed, activate, activateLink: fromLink, remove, open, dismiss, refresh, refreshing };
+  return { licence: value, renewing, dismissed, activate, activateLink: fromLink, remove, open, dismiss, refresh, refreshing, stale };
 }

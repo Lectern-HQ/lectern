@@ -9,19 +9,44 @@ import type { JobFailure } from "../job/failures";
 import type { JobView, Silence } from "../job/view";
 import type { LanguageCode } from "../job/languages";
 
-/** Which browser is logged in to a lecture's site. */
+/** Which login a job would use for a link (`LoginCase` in `app/src-tauri/src/steps/session.rs`).
+ *  A login found means a cookie for the site exists, not that the site still accepts it. */
+export type LoginCase =
+  /** The user will log in inside the app. */
+  | { kind: "willLogIn" }
+  /** The app holds a login made inside it for the site. */
+  | { kind: "signedIn" }
+  | {
+      /** The chosen browser has a login for the site. */
+      kind: "browserFound";
+      /** The browser's name. */
+      browser: string;
+      /** Whether macOS may ask first if the app may use the browser's key. A job reads the
+       *  browser first even after a login made inside, so to spare the user that question,
+       *  "Log in here" must call `useBrowserLogin(false)`, then `logInInside`. */
+      asksForKey: boolean;
+    }
+  | {
+      /** The chosen browser has no login for the site. */
+      kind: "browserNotFound";
+      /** The browser's name. */
+      browser: string;
+    }
+  | {
+      /** The chosen browser cannot be checked before the job reads it. */
+      kind: "browserNotChecked";
+      /** The browser's name. */
+      browser: string;
+      /** Whether macOS lets the app read it only with Full Disk Access. */
+      needsAccess: boolean;
+    };
+
+/** Which login a job would use for a lecture's site. */
 export interface LoginStatus {
   /** The lecture's site, for example `mediaserver.unige.ch`. */
   host: string;
-  /** The browser logged in to the site, or null when none is. */
-  browser: string | null;
-  /** Browsers that could not be checked, apart from those below. */
-  unreadable: string[];
-  /** Browsers Lectern can check only with Full Disk Access. */
-  needsAccess: string[];
-  /** Where the login made inside the app replaces the browser's (Rust decides, on Windows),
-   *  whether it is still to be made (`offer`) or made (`signedIn`); absent elsewhere. */
-  inside?: "offer" | "signedIn";
+  /** Which case it is. */
+  login: LoginCase;
 }
 
 /**
@@ -52,26 +77,32 @@ export interface BrowserOption {
   id: string;
   /** The name shown, for example `Google Chrome`. */
   name: string;
-  /** Whether macOS asks for the browser's key in the Keychain at the first read. */
-  keychain: boolean;
   /** Whether macOS protects the browser's data, so Lectern needs Full Disk Access. */
   fullDiskAccess: boolean;
-  /** Whether the user logs in inside the app instead of the app reading this browser's
-   *  login (Chromium browsers on Windows). */
-  inside: boolean;
 }
 
-/** The browser the user chose, and the installed browsers to choose from. */
+/** The browser the user chose, and the ones the app can read here to choose from. */
 export interface BrowserChoice {
-  /** The chosen browser's id, or null on the first run. */
+  /** The chosen browser's id, or null when none that can be read was chosen. */
   chosen: string | null;
-  /** The installed browsers, in the catalog's order. */
+  /** The browsers, in the catalog's order. */
   browsers: BrowserOption[];
-  /** The id to show selected: the default browser if installed, else the first. */
-  guess: string | null;
 }
 
-/** The settings the Settings screen's General tab shows. */
+/** Whether the app reads a browser's login instead of the one made inside it (`BrowserLogin`
+ *  in `commands/browsers.rs`). */
+export interface BrowserLogin {
+  /** Whether it does; off unless the user turned it on. */
+  on: boolean;
+  /** The browsers it can read here and the chosen one, or null while it is off. Without any,
+   *  the user still logs in inside the app. */
+  choice: BrowserChoice | null;
+  /** Whether to say, after an update, that the app no longer reads the user's browser, until
+   *  they answer: OK is `useBrowserLogin(false)`, Keep using my browser `useBrowserLogin(true)`. */
+  noticeDue: boolean;
+}
+
+/** The settings that Settings' Lectures group shows. */
 export interface GeneralSettings {
   /** The default transcript language, or null if the user never chose one. */
   language: LanguageCode | null;
@@ -130,15 +161,13 @@ export interface Transcript {
   duration: number;
   /** The folder they were saved in, as shown to the user (`~/Documents/...`). */
   folder: string;
-  /** Its id in History, when it was made, which export and Show in Finder name it by. */
+  /** Its id in the list of lectures, when it was made, which export and Show in Finder name it by. */
   historyId: number;
-  /** Why History may not find a new transcript after the output folder changes, or null. Its files are saved either way. */
-  historyError: string | null;
   /** What did not work after the files were saved, such as keeping the recording. The transcript is saved either way. */
   warnings: string[];
 }
 
-/** One transcript made before, as the History screen lists it (`Row` in `history.rs`). No path. */
+/** One transcript made before, as the home page lists it (`Row` in `history.rs`). No path. */
 export interface HistoryRow {
   /** Its id, to open or delete it. */
   id: number;
@@ -152,16 +181,30 @@ export interface HistoryRow {
   duration: number;
 }
 
-/** Whether the speech models are installed (`Status` in `app/src-tauri/src/system/install.rs`). */
+/** A folder with transcripts Rust cannot read (`Unread` in `history/mod.rs`). */
+export interface UnreadFolder {
+  /** The folder, as Rust shows it (`~/Documents/...`). */
+  folder: string;
+  /** Whether the system refuses the app the folder; else it is not there. */
+  refused: boolean;
+}
+
+/** Whether the speech models are installed (`ModelStatus` in `commands/models.rs`). */
 export interface ModelStatus {
+  /** Whether to welcome the user before the download: the app was never used here. */
+  welcome: boolean;
   /** Whether every model is in place. */
   installed: boolean;
   /** Bytes still to download; an interrupted download counts what it already has. */
   downloadBytes: number;
+  /** Bytes an interrupted download left, which the next one goes on from. */
+  partBytes: number;
   /** Bytes of all the models, installed or not. */
   totalBytes: number;
   /** Free space on the disk that holds the models, or null when the system does not say. */
   freeBytes: number | null;
+  /** Why missing models are not downloaded on this computer, which could not run them, or null. */
+  refusal: JobFailure | null;
 }
 
 /** How far a download is (the speech models or an update), in bytes. */
@@ -174,19 +217,27 @@ export interface ModelProgress {
   minutesLeft: number | null;
 }
 
-/** Whether `link` can be used, and which browser is logged in to its site. Reads no cookie values. */
+/** Whether `link` can be used, and which login its job would use. Looks at a browser only while
+ *  the user has the app read one, and then reads no cookie values. */
 export function checkLink(link: string): Promise<LinkCheck> {
   return invoke<LinkCheck>("check_link", { link });
 }
 
-/** The browser the user chose and the installed browsers, with the best guess. No dialog. */
-export function browsers(): Promise<BrowserChoice> {
-  return invoke<BrowserChoice>("browsers");
+/** Saves the browser the user chose, by its id, and returns the setting as Rust now has it. */
+export function chooseBrowser(id: string): Promise<BrowserLogin> {
+  return invoke<BrowserLogin>("choose_browser", { id });
 }
 
-/** Saves the browser the user chose, by its id, and returns the choice as Rust now has it. */
-export function chooseBrowser(id: string): Promise<BrowserChoice> {
-  return invoke<BrowserChoice>("choose_browser", { id });
+/** Whether the app reads a browser's login, and which browser. No dialog; looks at no browser
+ *  while it is off. */
+export function browserLogin(): Promise<BrowserLogin> {
+  return invoke<BrowserLogin>("browser_login");
+}
+
+/** Saves whether the app reads a browser's login, and returns the setting as Rust now has it.
+ *  Also answers the notice after an update. */
+export function useBrowserLogin(on: boolean): Promise<BrowserLogin> {
+  return invoke<BrowserLogin>("use_browser_login", { on });
 }
 
 /** The default transcript language and the output folder. No dialog. */
@@ -205,25 +256,11 @@ export function chooseKeepMedia(keep: boolean): Promise<GeneralSettings> {
 }
 
 /**
- * Opens the lecture's site in a window of the app's own for the user to log in, where the browser's
- * login is not read or cannot be. Resolves once that window closes: true if the app now holds
+ * Opens the lecture's site in a window of the app's own for the user to log in. Resolves once that window closes: true if the app now holds
  * a login for the site, so the job can run again.
  */
 export function logInInside(link: string): Promise<boolean> {
   return invoke<boolean>("log_in_inside", { link });
-}
-
-/** How the login made inside the app stands before any link is pasted, where it replaces
- *  the browser's login. */
-export interface InsideBefore {
-  /** The last lecture site when the app holds a login for it, else null. */
-  signedIn: string | null;
-}
-
-/** How the login inside stands before a link, for the chosen (or guessed) browser; null
- *  where the browser's login is read. */
-export function loginBefore(): Promise<InsideBefore | null> {
-  return invoke<InsideBefore | null>("login_before");
 }
 
 /** Forgets every login made inside the app. */
@@ -247,6 +284,11 @@ export function historyRows(): Promise<HistoryRow[]> {
   return invoke<HistoryRow[]>("history_rows");
 }
 
+/** The folders whose transcripts {@link historyRows} leaves out, as Rust cannot read them. */
+export function unreadFolders(): Promise<UnreadFolder[]> {
+  return invoke<UnreadFolder[]>("unread_folders");
+}
+
 /** The transcript with `id`, read back by Rust. */
 export function openHistory(id: number): Promise<Transcript> {
   return invoke<Transcript>("open_history", { id });
@@ -262,7 +304,8 @@ export function showTranscript(id: number): Promise<void> {
   return invoke("show_transcript", { id });
 }
 
-/** The last lecture site and the browsers with a login for it. Reads no cookie values, no dialog. */
+/** The last lecture site and the browsers with a login for it, none while the app reads no
+ *  browser. Reads no cookie values, no dialog. */
 export function siteLogins(): Promise<SiteLogins> {
   return invoke<SiteLogins>("site_logins");
 }
@@ -274,11 +317,6 @@ export function siteLogins(): Promise<SiteLogins> {
  */
 export function chooseOutputFolder(): Promise<GeneralSettings> {
   return invoke<GeneralSettings>("choose_output_folder");
-}
-
-/** Runs a job; `onState` receives the job's whole state each time Rust changes it. Rejects with a failure. */
-export function startJob(link: string, language: LanguageCode, onState: (view: JobView) => void): Promise<Transcript> {
-  return invokeStreaming<Transcript, JobView>("start_job", { link, language }, "onEvent", onState);
 }
 
 /**
@@ -294,8 +332,8 @@ export function quitApp(): Promise<void> {
   return invoke("quit_app");
 }
 
-/** Stops the running job, if any. The job's promise then rejects. While the list of lectures
- *  runs, stops all of it; every lecture not done yet stays in the list. */
+/** Stops the running download of the model or an update, whose promise then rejects, or the whole
+ *  list of lectures: every one not done yet stays in it. */
 export function cancelJob(): Promise<void> {
   return invoke("cancel_job");
 }
@@ -322,9 +360,13 @@ export interface SkippedLecture extends QueuedLecture {
 export interface DoneLecture {
   /** Its number in the list. */
   id: number;
+  /** The lecture's page: its link without what can hold a private token. */
+  page: string;
   /** The lecture's title from the site. */
   title: string;
-  /** The transcript's id in History, to open it. */
+  /** The folder it was saved in, as shown to the user (`~/Documents/...`). */
+  folder: string;
+  /** The transcript's id in the list of lectures, to open it. */
   historyId: number;
   /** What did not work after the transcript was saved. */
   warnings: string[];
@@ -334,13 +376,17 @@ export interface DoneLecture {
 export interface QueueView {
   /** Whether the list runs. */
   running: boolean;
+  /** Whether the lectures waiting are those of the last time the app was open, not started since. */
+  reopened: boolean;
   /** The lectures not done yet, in order; the one being transcribed is the first. */
   waiting: QueuedLecture[];
   /** The lecture being transcribed and its job's state, or null. */
   current: { id: number; job: JobView } | null;
-  /** Why the list paused on its first lecture, or null: the user stopped it, or did not start it yet. */
+  /** Why the list stopped before its first lecture, `cancelled` when the user stopped all of it, or
+   *  null: it was not started yet, or that lecture was removed since. */
   pausedBy: JobFailure | null;
-  /** The lectures skipped since the app opened or the list was cleared. */
+  /** The lectures skipped since the app opened or the list was cleared, or the only one, once the
+   *  user stopped it. */
   didNotWork: SkippedLecture[];
   /** The lectures done since the app opened or the list was cleared. */
   done: DoneLecture[];
@@ -353,11 +399,11 @@ export function watchQueue(onQueue: (queue: QueueView) => void): Promise<void> {
   return invokeStreaming<void, QueueView>("watch_queue", {}, "onQueue", onQueue);
 }
 
-/** Adds a lecture at the end of the list and saves it. Starts nothing, but a list that runs goes
- *  on to it. Wait for each add before the next one: the order they arrive in is the order they
- *  run in. Rejects with the reason: an unusable link, no permission from the teacher, or a
- *  list that could not be saved. */
-export function addToQueue(link: string, language: LanguageCode, teacherAllows: boolean): Promise<void> {
+/** Adds a lecture at the end of the list and saves it. Starts nothing: resolves to whether to call
+ *  `startQueue` for it, which is not while the list runs or waits for the user. Wait for each add
+ *  before the next one: the order they arrive in is the order they run in. Rejects with the
+ *  reason: an unusable link, no permission from the teacher, or a list that could not be saved. */
+export function addToQueue(link: string, language: LanguageCode, teacherAllows: boolean): Promise<boolean> {
   return invoke("add_to_queue", { link, language, teacherAllows });
 }
 
@@ -371,8 +417,8 @@ export function clearQueue(): Promise<void> {
   return invoke("clear_queue");
 }
 
-/** Transcribes the list from its first lecture, also to go on after a pause. Resolves when it
- *  ends, pauses or is stopped (`watchQueue` says which); rejects with a failure if another job runs. */
+/** Transcribes the list from its first lecture, also to go on after a pause. Does nothing while it
+ *  runs. Resolves when it ends, or pauses, also when it could not start: `watchQueue` says why. */
 export function startQueue(): Promise<void> {
   return invoke("start_queue");
 }
@@ -535,7 +581,7 @@ export interface MacRow {
 
 /** The Macs the saved key is active on (`MacsView` in `licence/macs.rs`). */
 export interface MacsView {
-  /** The Macs, newest first. */
+  /** This Mac, then the others, newest first. */
   macs: MacRow[];
   /** How many Macs one key works on. */
   macsPerKey: number;
@@ -575,4 +621,10 @@ export function platform(): Promise<string> {
  *  passes a link. Rejects with the reason when it cannot, for example on another system. */
 export function openFullDiskAccessSettings(): Promise<void> {
   return invoke("open_full_disk_access_settings");
+}
+
+/** Has Rust open a new email to the support address in the user's mail app; the window never
+ *  passes a link. Rejects with the reason when it cannot. */
+export function openFeedbackEmail(): Promise<void> {
+  return invoke("open_feedback_email");
 }

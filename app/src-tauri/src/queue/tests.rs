@@ -47,6 +47,17 @@ fn transcript(dir: &TempFolder, lecture: &Lecture) -> Transcript {
     crate::history::tests::saved(dir, 1, &name(lecture))
 }
 
+/// Runs `queue` as `start_queue` does, each lecture with `transcribe`.
+fn drive(
+    queue: &Queue,
+    whole: &Cancel,
+    transcribe: impl FnMut(&Turn) -> Result<Transcript, JobFailure>,
+) {
+    assert!(queue.begin());
+    queue.run(whole, transcribe);
+    assert!(!queue.end(None));
+}
+
 /// Runs `queue` with jobs that end as `end` says for each name; the names tried, in order.
 fn run(
     queue: &Queue,
@@ -54,7 +65,7 @@ fn run(
     end: impl Fn(&str) -> Result<(), JobFailure>,
 ) -> Vec<String> {
     let mut tried = Vec::new();
-    queue.run(&Cancel::default(), |turn| {
+    drive(queue, &Cancel::default(), |turn| {
         let name = name(&turn.lecture);
         tried.push(name.clone());
         end(&name).map(|()| transcript(dir, &turn.lecture))
@@ -65,7 +76,7 @@ fn run(
 /// How a job ends once its `cancel` was pressed, as `job::settle` says.
 fn stopped(cancel: &Cancel) -> Result<Transcript, JobFailure> {
     assert!(cancel.is_cancelled());
-    Err(JobFailure::Cancelled)
+    Err(JobFailure::cancelled())
 }
 
 #[test]
@@ -73,7 +84,7 @@ fn lectures_are_done_in_the_order_added_and_each_leaves_the_disk_at_once() {
     let dir = TempFolder::new("queue-order");
     let queue = list_of(&dir, &["one", "two", "three"]);
     let mut left = Vec::new();
-    queue.run(&Cancel::default(), |turn| {
+    drive(&queue, &Cancel::default(), |turn| {
         left.push(on_disk(&dir));
         Ok(transcript(&dir, &turn.lecture))
     });
@@ -128,6 +139,24 @@ fn a_problem_for_every_lecture_pauses_on_that_one_and_going_on_starts_there() {
 }
 
 #[test]
+fn a_list_paused_for_a_login_goes_on_with_all_its_lectures_once_logged_in_inside() {
+    for missing in [
+        JobFailure::NotLoggedInInside { browser: None },
+        JobFailure::InsideLoginExpired,
+    ] {
+        let dir = TempFolder::new("queue-login");
+        let queue = list_of(&dir, &["one", "two", "three"]);
+        let tried = run(&queue, &dir, |_| Err(missing.clone()));
+        assert_eq!(tried, ["one"], "one login is asked for, not three");
+        assert_eq!(view(&queue).paused_by, Some(missing));
+        assert_eq!(on_disk(&dir), ["one", "two", "three"], "nothing is lost");
+        assert_eq!(run(&queue, &dir, |_| Ok(())), ["one", "two", "three"]);
+        assert!(view(&queue).did_not_work.is_empty());
+        assert!(on_disk(&dir).is_empty());
+    }
+}
+
+#[test]
 fn removing_the_lecture_the_list_paused_on_lets_the_next_one_go_first() {
     let dir = TempFolder::new("queue-remove");
     let queue = list_of(&dir, &["one", "two", "three"]);
@@ -144,11 +173,29 @@ fn removing_the_lecture_the_list_paused_on_lets_the_next_one_go_first() {
 }
 
 #[test]
+fn removing_a_lecture_as_the_list_stops_never_starts_the_next() {
+    for (names, left) in [(&["one", "two"][..], &["two"][..]), (&["one"], &[])] {
+        let dir = TempFolder::new("queue-remove-stopping");
+        let queue = list_of(&dir, names);
+        let whole = Cancel::default();
+        whole.cancel();
+        assert!(queue.begin());
+        queue.run(&whole, |_| panic!("the list was stopped"));
+        // The list still holds the job slot here.
+        queue.remove(1).unwrap();
+        assert!(!queue.end(None), "nothing goes on");
+        assert_eq!(on_disk(&dir), left);
+        let why = (!left.is_empty()).then(JobFailure::cancelled);
+        assert_eq!(view(&queue).paused_by, why);
+    }
+}
+
+#[test]
 fn stopping_one_lecture_drops_it_and_the_rest_go_on() {
     let dir = TempFolder::new("queue-stop-one");
     let queue = list_of(&dir, &["one", "two"]);
     let mut tried = Vec::new();
-    queue.run(&Cancel::default(), |turn| {
+    drive(&queue, &Cancel::default(), |turn| {
         tried.push(name(&turn.lecture));
         // The first lecture's number both times: the second stop arrives too late.
         queue.stop(1);
@@ -169,11 +216,39 @@ fn stopping_one_lecture_drops_it_and_the_rest_go_on() {
 }
 
 #[test]
-fn stopping_all_keeps_every_lecture_not_done_and_says_no_failure() {
+fn stopping_the_only_lecture_takes_its_link_off_the_disk_and_keeps_it_to_start_again() {
+    let dir = TempFolder::new("queue-stop-only");
+    let queue = list_of(&dir, &["one"]);
+    drive(&queue, &Cancel::default(), |turn| {
+        queue.stop(turn.id);
+        stopped(&turn.cancel)
+    });
+    let view = view(&queue);
+    assert!(view.waiting.is_empty() && view.paused_by.is_none());
+    assert_eq!(view.did_not_work.len(), 1);
+    assert_eq!(view.did_not_work[0].failure, JobFailure::cancelled());
+    assert_eq!(name(&view.did_not_work[0].entry.lecture), "one");
+    assert!(on_disk(&dir).is_empty());
+}
+
+#[test]
+fn a_quit_keeps_the_link_of_the_only_lecture() {
+    let dir = TempFolder::new("queue-quit-only");
+    let queue = list_of(&dir, &["one"]);
+    let whole = Cancel::default();
+    drive(&queue, &whole, |turn| {
+        whole.cancel();
+        stopped(&turn.cancel)
+    });
+    assert_eq!(on_disk(&dir), ["one"]);
+}
+
+#[test]
+fn stopping_all_keeps_every_lecture_not_done_and_says_the_user_stopped_it() {
     let dir = TempFolder::new("queue-stop-all");
     let queue = list_of(&dir, &["one", "two", "three"]);
     let whole = Cancel::default();
-    queue.run(&whole, |turn| {
+    drive(&queue, &whole, |turn| {
         if turn.id == 1 {
             return Ok(transcript(&dir, &turn.lecture));
         }
@@ -183,9 +258,56 @@ fn stopping_all_keeps_every_lecture_not_done_and_says_no_failure() {
         stopped(&turn.cancel)
     });
     let view = view(&queue);
-    assert!(!view.running && view.current.is_none());
-    assert_eq!(view.paused_by, None);
+    assert!(!view.running && view.current.is_none() && !view.reopened);
+    assert_eq!(view.paused_by, Some(JobFailure::cancelled()));
     assert_eq!(waiting(&queue), ["two", "three"]);
+}
+
+#[test]
+fn stopping_all_between_two_lectures_stops_before_the_next() {
+    let dir = TempFolder::new("queue-stop-between");
+    let queue = list_of(&dir, &["one", "two"]);
+    let whole = Cancel::default();
+    let mut tried = 0;
+    drive(&queue, &whole, |turn| {
+        tried += 1;
+        whole.cancel();
+        Ok(transcript(&dir, &turn.lecture))
+    });
+    assert_eq!(tried, 1);
+    assert_eq!(view(&queue).paused_by, Some(JobFailure::cancelled()));
+    assert_eq!(on_disk(&dir), ["two"]);
+}
+
+#[test]
+fn a_lecture_added_as_the_list_ends_has_it_go_on() {
+    let dir = TempFolder::new("queue-late");
+    let queue = list_of(&dir, &["one"]);
+    assert!(queue.begin());
+    let done = |turn: &Turn| Ok(transcript(&dir, &turn.lecture));
+    queue.run(&Cancel::default(), done);
+    // Nothing waited any more, and the job slot is not free yet.
+    queue.add(lecture("two")).unwrap();
+    assert!(!queue.begin(), "its own start finds the list running");
+    assert!(queue.end(None), "so this run goes on to it");
+    queue.run(&Cancel::default(), done);
+    assert!(!queue.end(None));
+    assert_eq!(view(&queue).done.len(), 2);
+}
+
+#[test]
+fn only_a_lecture_added_to_an_empty_list_that_does_not_run_starts_it() {
+    let dir = TempFolder::new("queue-add-starts");
+    let queue = opened(&dir);
+    assert!(queue.add(lecture("one")).unwrap());
+    assert!(!queue.add(lecture("two")).unwrap(), "one waits already");
+    assert!(queue.begin());
+    queue.run(&Cancel::default(), |_| Err(JobFailure::DiskFull));
+    // Paused, and the window is not told yet: a start now would try the lecture again.
+    assert!(!queue.add(lecture("three")).unwrap());
+    assert!(!queue.end(None));
+    assert!(!queue.add(lecture("four")).unwrap());
+    assert_eq!(view(&queue).paused_by, Some(JobFailure::DiskFull));
 }
 
 #[test]
@@ -193,7 +315,7 @@ fn after_a_quit_the_running_lecture_and_the_rest_are_there_and_nothing_runs() {
     let dir = TempFolder::new("queue-reopen");
     let queue = list_of(&dir, &["one", "two"]);
     let whole = Cancel::default();
-    queue.run(&whole, |turn| {
+    drive(&queue, &whole, |turn| {
         whole.cancel();
         stopped(&turn.cancel)
     });
@@ -202,17 +324,19 @@ fn after_a_quit_the_running_lecture_and_the_rest_are_there_and_nothing_runs() {
     assert_eq!(waiting(&reopened), ["one", "two"]);
     let view = view(&reopened);
     assert!(!view.running && view.current.is_none() && view.paused_by.is_none());
+    assert!(view.reopened);
     reopened.add(lecture("three")).unwrap();
     let ids: Vec<u64> = self::view(&reopened).waiting.iter().map(|e| e.id).collect();
     assert_eq!(ids, [1, 2, 3]);
     assert_eq!(run(&reopened, &dir, |_| Ok(())), ["one", "two", "three"]);
+    assert!(!self::view(&reopened).reopened);
 }
 
 #[test]
 fn a_lecture_leaves_the_disk_once_its_transcript_is_saved_though_its_job_still_ends() {
     let dir = TempFolder::new("queue-saved");
     let queue = list_of(&dir, &["one", "two"]);
-    queue.run(&Cancel::default(), |turn| {
+    drive(&queue, &Cancel::default(), |turn| {
         turn.saved();
         assert_eq!(waiting(&queue)[0], name(&turn.lecture), "still shown");
         assert!(!on_disk(&dir).contains(&name(&turn.lecture)));
@@ -233,7 +357,7 @@ fn a_lecture_leaves_the_disk_once_its_transcript_is_saved_though_its_job_still_e
 fn a_running_list_is_not_cleared_nor_its_running_lecture_removed() {
     let dir = TempFolder::new("queue-clear");
     let queue = list_of(&dir, &["one", "two", "three"]);
-    queue.run(&Cancel::default(), |turn| {
+    drive(&queue, &Cancel::default(), |turn| {
         assert_eq!(queue.clear().unwrap_err(), STOP_FIRST);
         assert_eq!(queue.remove(turn.id).unwrap_err(), STOP_LECTURE_FIRST);
         if turn.id == 1 {
@@ -261,13 +385,13 @@ fn a_list_that_cannot_be_saved_says_so_and_never_loses_a_lecture() {
     // A file in the folder's place: nothing can be saved there.
     std::fs::rename(&folder, &aside).unwrap();
     std::fs::write(&folder, "x").unwrap();
-    for refused in [queue.add(lecture("three")), queue.remove(2)] {
+    for refused in [queue.add(lecture("three")).map(drop), queue.remove(2)] {
         let reason = refused.unwrap_err();
         assert!(reason.starts_with("the list of lectures could not be saved"));
         assert!(!reason.contains("SECRET"));
     }
     assert_eq!(waiting(&queue), ["one", "two"], "nothing changed");
-    queue.run(&Cancel::default(), |turn| match turn.id {
+    drive(&queue, &Cancel::default(), |turn| match turn.id {
         1 => Ok(transcript(&dir, &turn.lecture)),
         _ => Err(JobFailure::DiskFull),
     });
@@ -280,15 +404,19 @@ fn a_list_that_cannot_be_saved_says_so_and_never_loses_a_lecture() {
 }
 
 #[test]
-fn a_job_that_panics_leaves_the_list_stopped_with_the_lecture() {
+fn a_run_that_breaks_off_stops_on_its_lecture_with_the_reason() {
     let dir = TempFolder::new("queue-panic");
     let queue = list_of(&dir, &["one"]);
+    assert!(queue.begin());
     let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         queue.run(&Cancel::default(), |_| panic!("a bug"));
     }));
     assert!(panicked.is_err());
+    let broke_off = JobFailure::other("the work stopped unexpectedly");
+    assert!(!queue.end(Some(broke_off.clone())));
     let view = view(&queue);
     assert!(!view.running && view.current.is_none());
+    assert_eq!(view.paused_by, Some(broke_off));
     assert_eq!(on_disk(&dir), ["one"]);
 }
 
@@ -311,10 +439,10 @@ fn the_window_is_sent_the_whole_list_in_the_shape_it_reads() {
     let [one, two, three] = [entry(1, "one"), entry(2, "two"), entry(3, "three")];
     assert_eq!(
         sent.lock()[0],
-        json!({"running": false, "waiting": [one, two, three], "current": null,
+        json!({"running": false, "reopened": false, "waiting": [one, two, three], "current": null,
             "pausedBy": null, "didNotWork": [], "done": [], "saveError": null})
     );
-    queue.run(&Cancel::default(), |turn| match turn.id {
+    drive(&queue, &Cancel::default(), |turn| match turn.id {
         1 => {
             crate::job::Events::new(turn.show()).started(crate::job::StepId::Login);
             let made = transcript(&dir, &turn.lecture);
@@ -328,19 +456,18 @@ fn the_window_is_sent_the_whole_list_in_the_shape_it_reads() {
         2 => Err(JobFailure::UnsupportedSite),
         _ => Err(JobFailure::DiskFull),
     });
-    let running = sent.lock()[2].clone();
+    let running = sent.lock()[3].clone();
     assert_eq!(running["running"], true);
     assert_eq!(running["current"]["id"], 1);
     assert_eq!(running["current"]["job"]["steps"][0]["state"], "running");
-    let before = sent.lock().len();
-    queue.tell();
     let mut skipped = two;
     skipped["failure"] = json!({"kind": "unsupportedSite"});
-    let done = json!({"id": 1, "title": "one", "historyId": 1,
-        "warnings": ["not kept", "no folder"]});
+    let done = json!({"id": 1, "page": "https://no-such-site.invalid/one", "title": "one",
+        "folder": "~/Out", "historyId": 1, "warnings": ["not kept",
+            "Your lectures may not list it once the output folder changes: no folder"]});
     assert_eq!(
-        sent.lock()[before],
-        json!({"running": false, "waiting": [three], "current": null,
+        *sent.lock().last().unwrap(),
+        json!({"running": false, "reopened": false, "waiting": [three], "current": null,
             "pausedBy": {"kind": "diskFull"}, "didNotWork": [skipped], "done": [done],
             "saveError": null})
     );

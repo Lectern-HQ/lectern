@@ -65,7 +65,7 @@ impl std::fmt::Display for UpdateError {
 impl From<UpdateError> for JobFailure {
     fn from(error: UpdateError) -> Self {
         match error {
-            UpdateError::Cancelled => JobFailure::Cancelled,
+            UpdateError::Cancelled => JobFailure::cancelled(),
             UpdateError::Failed(failure) => failure.into(),
             UpdateError::TooLarge => UpdateFailure::new(UpdateProblem::Other, error).into(),
         }
@@ -378,7 +378,7 @@ mod tests {
         );
         assert!(matches!(
             JobFailure::from(UpdateError::Cancelled),
-            JobFailure::Cancelled
+            JobFailure::Cancelled { .. }
         ));
     }
 

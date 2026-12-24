@@ -140,6 +140,9 @@ pub struct StepView {
 pub struct JobView {
     /// Where the job is.
     pub state: JobState,
+    /// The lecture's title from the site, once the download has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// Every step, in order.
     pub steps: Vec<StepView>,
 }
@@ -149,6 +152,7 @@ impl Default for JobView {
     fn default() -> Self {
         Self {
             state: JobState::Running,
+            title: None,
             steps: StepId::ALL
                 .iter()
                 .map(|&id| StepView {
@@ -207,7 +211,7 @@ impl JobView {
             return;
         }
         let (step, job) = match failure {
-            JobFailure::Cancelled => (StepState::Cancelled, JobState::Cancelled),
+            JobFailure::Cancelled { .. } => (StepState::Cancelled, JobState::Cancelled),
             _ => (StepState::Failed, JobState::Failed),
         };
         for s in self
@@ -349,7 +353,7 @@ mod tests {
     #[test]
     fn a_cancel_marks_the_running_step_and_the_job_cancelled() {
         let mut view = running(StepId::Download);
-        view.stop(&JobFailure::Cancelled);
+        view.stop(&JobFailure::cancelled());
         assert_eq!(state(&view, StepId::Download), StepState::Cancelled);
         assert_eq!(view.state, JobState::Cancelled);
     }

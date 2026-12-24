@@ -31,7 +31,8 @@ pub struct Current {
     pub job: JobView,
 }
 
-/// A lecture that was skipped. Kept in memory only: its link is no longer on disk.
+/// A lecture that was skipped, or the only one, once the user stopped it. Kept in memory only, to
+/// be tried again: its link is no longer on disk.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Skipped {
     /// The lecture.
@@ -41,14 +42,19 @@ pub struct Skipped {
     pub failure: JobFailure,
 }
 
-/// A lecture whose transcript is saved, without its link.
+/// A lecture whose transcript is saved. Kept in memory only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Done {
     /// Its number in the list.
     pub id: u64,
+    /// The lecture's page: its link cut at the first `?`, `#` or `;` ([`Link::page`]), as the
+    /// query, the fragment and a path parameter can hold a private token.
+    pub page: String,
     /// The lecture's title from the site.
     pub title: String,
+    /// The folder it was saved in, as shown to the user (`~/Documents/...`).
+    pub folder: String,
     /// The transcript's id in History, to open it.
     pub history_id: u64,
     /// What did not work after the transcript was saved, in words for the window.
@@ -60,16 +66,20 @@ pub struct Done {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueView {
-    /// Whether the list runs.
+    /// Whether the list runs. False only once the job slot is free, so it can go on at once.
     pub running: bool,
+    /// Whether the lectures waiting are those of the last time Lectern was open, and the list
+    /// was not started since.
+    pub reopened: bool,
     /// The lectures not done yet, in order; the one being transcribed is the first.
     pub waiting: Vec<Entry>,
     /// The lecture being transcribed.
     pub current: Option<Current>,
-    /// Why the list paused on its first lecture; none when the user stopped it, or when it was
-    /// not started since Lectern opened.
+    /// Why the list stopped before its first lecture, `Cancelled` when the user stopped all of
+    /// it; none once that lecture was removed.
     pub paused_by: Option<JobFailure>,
-    /// The lectures skipped since Lectern opened, or since the list was cleared.
+    /// The lectures skipped since Lectern opened or since the list was cleared, or the only one,
+    /// once the user stopped it.
     pub did_not_work: Vec<Skipped>,
     /// The lectures done since Lectern opened, or since the list was cleared.
     pub done: Vec<Done>,
@@ -129,23 +139,36 @@ impl State {
         let id = entry.id;
         let failure = match result {
             Ok(transcript) => {
-                self.view.done.push(done(id, transcript));
+                self.view.done.push(done(&entry, transcript));
                 return self.forget(id);
             }
             Err(failure) => failure,
         };
         match Fate::of(&failure) {
-            Fate::Stopped if stopped => self.view.running = false,
-            Fate::Stopped => self.forget(id),
+            Fate::Stopped if stopped => self.view.paused_by = Some(failure),
+            Fate::Stopped => {
+                if self.is_only() {
+                    self.view.did_not_work.push(Skipped { entry, failure });
+                }
+                self.forget(id);
+            }
             Fate::Skip => {
                 self.view.did_not_work.push(Skipped { entry, failure });
                 self.forget(id);
             }
-            Fate::Pause => {
-                self.view.running = false;
-                self.view.paused_by = Some(failure);
-            }
+            Fate::Pause => self.view.paused_by = Some(failure),
         }
+    }
+
+    /// Whether the list is about one lecture alone, not done yet.
+    fn is_only(&self) -> bool {
+        let QueueView {
+            waiting,
+            done,
+            did_not_work,
+            ..
+        } = &self.view;
+        waiting.len() == 1 && done.is_empty() && did_not_work.is_empty()
     }
 
     /// No lecture is being transcribed any more.
@@ -175,13 +198,17 @@ impl State {
     }
 }
 
-/// The lecture `id` as done, with its `transcript`'s warnings.
-fn done(id: u64, transcript: Transcript) -> Done {
-    let warnings = transcript.warnings.into_iter();
+/// The lecture of `entry` as done, with its `transcript`'s warnings.
+fn done(entry: &Entry, transcript: Transcript) -> Done {
+    let unlisted = transcript
+        .history_error
+        .map(|e| format!("Your lectures may not list it once the output folder changes: {e}"));
     Done {
-        id,
+        id: entry.id,
+        page: entry.lecture.link.page().into(),
         title: transcript.title,
+        folder: transcript.folder,
         history_id: transcript.history_id,
-        warnings: warnings.chain(transcript.history_error).collect(),
+        warnings: transcript.warnings.into_iter().chain(unlisted).collect(),
     }
 }

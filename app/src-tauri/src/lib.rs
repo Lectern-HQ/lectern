@@ -47,7 +47,6 @@ pub fn run() {
         }))
         // After single-instance, which hands it a link that started a second copy.
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_store::Builder::new().build())
         // Only Rust opens dialogs (the folder for transcripts); the window has no dialog
         // permission, which the test below checks.
         .plugin(tauri_plugin_dialog::init())
@@ -69,7 +68,6 @@ pub fn run() {
 /// The commands the window may call, each named by its file in `commands`.
 fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
-        commands::job::start_job,
         commands::job::cancel_job,
         commands::queue::watch_queue,
         commands::queue::add_to_queue,
@@ -78,8 +76,9 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::queue::stop_lecture,
         commands::queue::start_queue,
         commands::browsers::check_link,
-        commands::browsers::browsers,
         commands::browsers::choose_browser,
+        commands::browsers::browser_login,
+        commands::browsers::use_browser_login,
         commands::settings::general_settings,
         commands::settings::choose_language,
         commands::settings::choose_output_folder,
@@ -88,11 +87,11 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::transcript::export_transcript,
         commands::transcript::show_transcript,
         commands::history::history_rows,
+        commands::history::unread_folders,
         commands::history::open_history,
         commands::history::delete_history,
         commands::in_app_login::log_in_inside,
         commands::in_app_login::sign_out_inside,
-        commands::in_app_login::login_before,
         commands::models::model_status,
         commands::models::install_models,
         commands::quit::watch_quit,
@@ -110,6 +109,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::licence::activate_link,
         commands::licence::cancel_link,
         commands::system_settings::open_full_disk_access_settings,
+        commands::feedback::open_feedback_email,
         commands::platform::platform
     ])
 }
@@ -125,8 +125,8 @@ fn with_state(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry>
         .manage(links::Links::default())
 }
 
-/// At start: empties the work folder, moves an old History into the transcripts, opens the
-/// saved list of lectures (starting none), names the
+/// At start: empties the work folder, removes unfinished saves of the settings, moves an old
+/// History into the transcripts, opens the saved list of lectures (starting none), names the
 /// window after the app and listens for `lectern://` links.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     // First, before any cookie is read: the cookie files an earlier run left.
@@ -135,6 +135,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         lectern_cookie_reader::clean_up_on_signals,
     );
     places::clean_work_dir_at_start(app.handle());
+    // Before the old History, the first that can save a setting.
+    settings::clean_up_at_start(app.handle());
     history::move_old_history_at_start(app.handle());
     queue::open_at_start(app.handle());
     let name = app.package_info().name.clone();

@@ -11,6 +11,9 @@ use crate::system::{models, work, work_lock};
 /// saved, after the app's name: `Lectern Transcripts`.
 const OUTPUT_SUFFIX: &str = " Transcripts";
 
+/// The folder in the app's data folder for a transcript its own folder did not take.
+const SPARE: &str = "Transcripts";
+
 /// Where a job works, saves, and finds the speech models.
 pub struct Places {
     /// The private work folder, emptied after each job and at start.
@@ -20,6 +23,11 @@ pub struct Places {
     pub output: PathBuf,
     /// `output` as the window shows it, the home folder written `~`.
     pub output_shown: String,
+    /// Where a transcript is saved when `output` fails after the work is done: a folder of the
+    /// app's own, which no disk or permission takes away.
+    pub spare: PathBuf,
+    /// `spare` as the window shows it.
+    pub spare_shown: String,
     /// Folders that may hold the speech models, in the order they are searched.
     pub models: Vec<PathBuf>,
 }
@@ -30,10 +38,13 @@ impl Places {
         let data = data_dir(app)?;
         let dev_models = std::env::var_os("LECTERN_MODELS_DIR").map(PathBuf::from);
         let output = output_dir(app)?;
+        let spare = data.join(SPARE);
         Ok(Self {
             work: work_dir(app)?,
             output_shown: output_shown(app)?,
             output,
+            spare_shown: shown_path(app, &spare),
+            spare,
             models: models::search_folders(&data, dev_models),
         })
     }
@@ -126,6 +137,18 @@ fn shown(dir: &Path, home: Option<&Path>) -> String {
         Some(inside) => Path::new("~").join(inside).display().to_string(),
         None => dir.display().to_string(),
     }
+}
+
+/// Where the user's transcripts should be: the folder chosen in Settings, even if it is gone;
+/// with none chosen, the default folder once a transcript was saved there.
+pub fn expected_dir<R: Runtime>(app: &AppHandle<R>) -> Result<Option<PathBuf>, String> {
+    let chosen = settings::chosen_folder(app);
+    if chosen.is_some() {
+        return Ok(chosen);
+    }
+    let default = default_output_dir(app)?;
+    let used = settings::history_folders(app).contains(&default);
+    Ok(used.then_some(default))
 }
 
 /// Where transcripts are saved: the folder chosen in Settings, else the default.

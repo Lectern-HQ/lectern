@@ -34,6 +34,8 @@ pub struct Status {
     pub installed: bool,
     /// Bytes still to download (an earlier, interrupted download counts as done).
     pub download_bytes: u64,
+    /// Bytes an interrupted download left, which the next one goes on from.
+    pub part_bytes: u64,
     /// Bytes of all the models, installed or not, for Settings.
     pub total_bytes: u64,
     /// Free space on the disk that holds the models, if the system says.
@@ -98,9 +100,11 @@ impl From<std::io::Error> for InstallError {
 /// be hashed.
 pub fn status(folders: &[PathBuf], models: &[Model]) -> Result<Status, InstallError> {
     let (dir, missing) = to_download(folders, models, Model::may_be_in)?;
+    let part_bytes = missing.iter().map(|m| part_bytes(dir, m)).sum();
     Ok(Status {
         installed: missing.is_empty(),
         download_bytes: left_to_download(dir, &missing),
+        part_bytes,
         total_bytes: models.iter().map(|m| m.bytes).sum(),
         free_bytes: free_space(dir),
     })
@@ -190,13 +194,17 @@ fn no_models_folder() -> InstallError {
 
 /// Bytes still to download for `missing`, counting what their `.part` files hold.
 fn left_to_download(dir: &Path, missing: &[&Model]) -> u64 {
-    missing
-        .iter()
-        .map(|m| {
-            let have = std::fs::metadata(part_path(dir, m)).map_or(0, |meta| meta.len());
-            m.bytes.saturating_sub(have)
-        })
-        .sum()
+    missing.iter().map(|m| m.bytes - part_bytes(dir, m)).sum()
+}
+
+/// Bytes of `model` its `.part` file holds; none when it is longer than the model, as the next
+/// download then starts over (`fetch::fetch`).
+fn part_bytes(dir: &Path, model: &Model) -> u64 {
+    std::fs::metadata(part_path(dir, model))
+        .map(|meta| meta.len())
+        .ok()
+        .filter(|have| *have <= model.bytes)
+        .unwrap_or(0)
 }
 
 /// Refuses to start when `left` bytes (plus the margin) do not fit in `free`.
@@ -471,14 +479,30 @@ mod tests {
         let model = model_on(&server, "a.bin", &body);
         let dir = TempFolder::new("install-resume");
         std::fs::write(part_path(&dir, &model), &body[..20_000]).unwrap();
-        assert_eq!(
-            status(&[dir.to_path_buf()], std::slice::from_ref(&model))
-                .unwrap()
-                .download_bytes,
-            30_000
-        );
+        let before = status(&[dir.to_path_buf()], std::slice::from_ref(&model)).unwrap();
+        assert_eq!((before.part_bytes, before.download_bytes), (20_000, 30_000));
         run(&dir, std::slice::from_ref(&model)).0.unwrap();
         assert_eq!(server.ranges(), [Some("bytes=20000-".into())]);
+    }
+
+    #[test]
+    fn only_an_interrupted_download_counts_as_begun() {
+        let models = [
+            fakes::model(Role::VoiceDetection, "small.bin", "", &[1; 10]),
+            fakes::model(Role::Speech, "large.bin", "", &[2; 100]),
+        ];
+        let dir = TempFolder::new("status-begun");
+        let begun = || {
+            let status = status(&[dir.to_path_buf()], &models).unwrap();
+            (status.part_bytes, status.download_bytes)
+        };
+        assert_eq!(begun(), (0, 110));
+        fakes::place(&dir, &models[0], &[1; 10]);
+        assert_eq!(begun(), (0, 100), "the other model's file is no download");
+        std::fs::write(part_path(&dir, &models[1]), [2; 40]).unwrap();
+        assert_eq!(begun(), (40, 60));
+        std::fs::write(part_path(&dir, &models[1]), [2; 101]).unwrap();
+        assert_eq!(begun(), (0, 100), "too long, so it starts over");
     }
 
     #[test]

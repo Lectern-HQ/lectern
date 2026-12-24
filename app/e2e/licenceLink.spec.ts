@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 
 import { NO_PLAN, plan, TOO_MANY_MACS } from "../tests/answers";
-import { answer, calls, CHANNEL, expectCall, expectNothingCutOff, openApp, refuse, sendLink, sidebar } from "./app";
+import { answer, calls, CHANNEL, expectCall, expectNothingCutOff, openApp, openPage, refuse, sendLink } from "./app";
 
 /** The key a link opened, as Rust sends it. */
 const LINK_KEY = { id: 1, plan: "yearly", email: "sam@example.com", replaces: false } as const;
@@ -12,7 +12,7 @@ const LINK_KEY = { id: 1, plan: "yearly", email: "sam@example.com", replaces: fa
 test("asks before activating a key from a link, drops it on Cancel and activates it on Activate", async ({ page }) => {
   await openApp(page);
   await expectCall(page, "watch_licence_links", { onLink: CHANNEL });
-  await sidebar(page, "History").click();
+  await openPage(page, "Settings");
   await sendLink(page, LINK_KEY);
   const dialog = page.getByRole("alertdialog", { name: "Activate this licence?" });
   await expect(dialog).toContainText("with a Yearly licence for sam@example.com.");
@@ -29,12 +29,12 @@ test("asks before activating a key from a link, drops it on Cancel and activates
   await expect(dialog).toContainText("It replaces the key saved on this computer.");
   await dialog.getByRole("button", { name: "Activate" }).click();
   await expectCall(page, "activate_link", { id: 2 });
-  const banner = page.getByRole("status").filter({ hasText: "Licence activated" });
-  await expect(banner).toContainText("Your Yearly plan for sam@example.com is active on this computer.");
+  const notice = page.getByRole("status").filter({ hasText: "Licence activated" });
+  await expect(notice).toContainText("Your Yearly plan for sam@example.com is active on this computer.");
   await expect(page.getByLabel("Lecture link")).toBeVisible();
   await expectNothingCutOff(page);
-  await banner.getByRole("button", { name: "Dismiss" }).click();
-  await expect(banner).toHaveCount(0);
+  await notice.getByRole("button", { name: "OK" }).click();
+  await expect(notice).toHaveCount(0);
 });
 
 test("says why Rust did not activate a key from a link, in the words a pasted key gets", async ({ page }) => {

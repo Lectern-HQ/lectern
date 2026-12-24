@@ -5,73 +5,105 @@
 
 import type {
   BrowserChoice,
+  BrowserLogin,
+  DoneLecture,
   GeneralSettings,
   HistoryRow,
   LicenceView,
   LinkCheck,
+  LoginCase,
   MacsView,
   ModelStatus,
   PlanView,
+  QueuedLecture,
+  SkippedLecture,
   Transcript,
+  UnreadFolder,
 } from "../src/api/tauri";
+import type { JobFailure } from "../src/job/failures";
 
 /** A lecture's link, as the user pastes it. */
 export const LINK = "https://mediaserver.unige.ch/play/311754";
 
-/** `check_link` for a link Dia is logged in to. */
-export const USABLE_LINK: LinkCheck = {
-  kind: "usable",
-  host: "mediaserver.unige.ch",
-  browser: "Dia",
-  unreadable: [],
-  needsAccess: [],
-};
+/** `check_link` for a link whose site the user is signed in to inside the app, so a job starts at once. */
+export const USABLE_LINK: LinkCheck = { kind: "usable", host: "mediaserver.unige.ch", login: { kind: "signedIn" } };
 
-/** `check_link` for a link no browser is logged in to. */
-export const NO_LOGIN_LINK: LinkCheck = { ...USABLE_LINK, browser: null };
+/** `check_link` for a link whose login case is `login`. */
+export function linkWith(login: LoginCase): LinkCheck {
+  return { kind: "usable", host: "mediaserver.unige.ch", login };
+}
+
+/** `check_link` before the first login inside the app. */
+export const WILL_LOG_IN = linkWith({ kind: "willLogIn" });
+
+/** `check_link` while Chrome's login is read and macOS may ask for its key. */
+export const ASKS_FOR_KEY = linkWith({ kind: "browserFound", browser: "Google Chrome", asksForKey: true });
 
 /** `check_link` for text that is no web address. */
 export const NOT_A_LINK: LinkCheck = { kind: "unusable", problem: { kind: "notALink" } };
 
 /** `model_status` once the speech models are installed. */
-export const MODELS_INSTALLED: ModelStatus = { installed: true, downloadBytes: 0, totalBytes: 1_624_000_000, freeBytes: null };
+export const MODELS_INSTALLED: ModelStatus = {
+  welcome: false,
+  installed: true,
+  downloadBytes: 0,
+  partBytes: 0,
+  totalBytes: 1_624_000_000,
+  freeBytes: null,
+  refusal: null,
+};
 
-/** `model_status` before the speech models are downloaded, with 50 GB free. */
+/** `model_status` when the speech models are gone from a computer Lectern was used on, with
+ *  50 GB free. */
 export const MODELS_MISSING: ModelStatus = {
+  welcome: false,
   installed: false,
   downloadBytes: 1_625_000_000,
+  partBytes: 0,
   totalBytes: 1_625_000_000,
   freeBytes: 50_000_000_000,
+  refusal: null,
 };
 
-/** `browsers` on the first run: nothing chosen yet, Safari the best guess. */
-export const FIRST_RUN: BrowserChoice = {
-  chosen: null,
-  browsers: [
-    { id: "dia", name: "Dia", keychain: true, fullDiskAccess: false, inside: false },
-    { id: "safari", name: "Safari", keychain: false, fullDiskAccess: true, inside: false },
-    { id: "chrome", name: "Google Chrome", keychain: true, fullDiskAccess: true, inside: false },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
-  ],
-  guess: "safari",
-};
+/** `model_status` for someone who never used Lectern: the first run. */
+export const MODELS_NEW: ModelStatus = { ...MODELS_MISSING, welcome: true };
 
-/** `browsers` on a first run on Windows: no browser asks for anything, Edge the best guess. */
-export const WINDOWS_FIRST_RUN: BrowserChoice = {
-  chosen: null,
-  browsers: [
-    { id: "edge", name: "Microsoft Edge", keychain: false, fullDiskAccess: false, inside: true },
-    { id: "chrome", name: "Google Chrome", keychain: false, fullDiskAccess: false, inside: true },
-    { id: "firefox", name: "Firefox", keychain: false, fullDiskAccess: false, inside: false },
-  ],
-  guess: "edge",
+/** `model_status` after a download that stopped at 640 MB. */
+export const MODELS_BEGUN: ModelStatus = { ...MODELS_MISSING, downloadBytes: 985_000_000, partBytes: 640_000_000 };
+
+/** `status`, asked on a computer whose processor cannot run the speech model. */
+export function onOldProcessor(status: ModelStatus): ModelStatus {
+  return { ...status, refusal: { kind: "processorTooOld" } };
+}
+
+/** What Lectern says on that computer, as a job does. */
+export const OLD_PROCESSOR = {
+  title: "This computer cannot transcribe",
+  body: "Its processor is too old to run the speech model.",
 };
 
 /** Where Windows saves transcripts, shown whole as Rust sends it there. */
 export const WINDOWS_FOLDER = "C:\\Users\\Camille Dupont-Rousseau\\Documents\\Lectern Transcripts";
 
-/** `browsers` when Lectern finds no browser it can read. */
-export const NO_BROWSERS: BrowserChoice = { chosen: null, browsers: [], guess: null };
+/** The browsers when Lectern finds no browser it can read. */
+export const NO_BROWSERS: BrowserChoice = { chosen: null, browsers: [] };
+
+/** `browser_login` as it is unless the user turned it on: no browser is looked at. */
+export const BROWSER_LOGIN_OFF: BrowserLogin = { on: false, choice: null, noticeDue: false };
+
+/** `browser_login` once turned on, with Arc chosen among the browsers Lectern can read. */
+export const BROWSER_LOGIN_ON: BrowserLogin = {
+  on: true,
+  choice: {
+    chosen: "arc",
+    browsers: [
+      { id: "arc", name: "Arc", fullDiskAccess: false },
+      { id: "safari", name: "Safari", fullDiskAccess: true },
+      { id: "firefox", name: "Firefox", fullDiskAccess: false },
+    ],
+  },
+  noticeDue: false,
+};
 
 /** `general_settings` before the user changed any. */
 export const GENERAL: GeneralSettings = {
@@ -90,9 +122,12 @@ export const NO_PLAN: LicenceView = {
   notice: null,
 };
 
+/** What Rust says when the key entered does not check out. */
+export const NOT_VALID = "This key is not valid. Check that you copied all of it, then try again.";
+
 /** What Rust says when the key entered is already active on 3 other Macs. */
 export const TOO_MANY_MACS =
-  "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings > Licence, then try again.";
+  "This key is already active on 3 computers. To use it here, open Lectern on one of them and remove the key in Settings, then try again.";
 
 /** What Rust says when the key entered was revoked. */
 export const KEY_REVOKED = "This key has been revoked, so it cannot be activated.";
@@ -131,10 +166,10 @@ export const ONE_MAC: MacsView = { ...TWO_MACS, macs: TWO_MACS.macs.slice(0, 1),
 
 /** What Rust says when the key freed as many Macs as it may this year. */
 export const FREE_LIMIT =
-  "This key has freed as many computers as it may this year. You can free another on 6 November 2027. Removing the key on that computer frees it without counting.";
+  "No removals left this year. You can remove another on 6 November 2027. Until then, remove the key on the computer itself: that does not count.";
 
 /** What Rust says when the licence service could not be reached for the key's Macs. */
-export const MACS_OFFLINE = "Your computers could not be loaded without the internet. Check your connection, then try again.";
+export const MACS_OFFLINE = "They could not be loaded without the internet. Check your connection, then try again.";
 
 /** `licence_status` after a Yearly plan ended on 19 March 2027, with the free lectures used. */
 export const PLAN_ENDED: LicenceView = { ...FREE_USED, plan: plan({ ended: true }) };
@@ -144,6 +179,24 @@ export const HISTORY_ROWS: HistoryRow[] = [
   { id: 2, title: "Macroeconomics II, Lecture 7", language: "en", date: "2026-10-13", duration: 6300 },
   { id: 1, title: "Droit des obligations, cours 5", language: "fr", date: "2026-10-02", duration: 7320 },
 ];
+
+/** `history_rows`: `count` lectures, newest first, a few each week back from 22 December 2026. */
+export function manyLectures(count: number): HistoryRow[] {
+  const newest = Date.UTC(2026, 11, 22);
+  return Array.from({ length: count }, (_, i) => ({
+    id: count - i,
+    title: `Macroeconomics II, lecture ${count - i}`,
+    language: "en",
+    date: new Date(newest - i * 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    duration: 5520,
+  }));
+}
+
+/** `unread_folders` after the default folder was renamed, or is on a disk not connected. */
+export const GONE_FOLDER: UnreadFolder = { folder: "~/Documents/Lectern Transcripts", refused: false };
+
+/** `unread_folders` after the user said no when macOS asked for the Documents folder. */
+export const REFUSED_FOLDER: UnreadFolder = { ...GONE_FOLDER, refused: true };
 
 /** The transcript Rust sends back for `row`, one paragraph long. */
 export function transcriptOf(row: HistoryRow): Transcript {
@@ -160,7 +213,6 @@ export function transcriptOf(row: HistoryRow): Transcript {
     duration: row.duration,
     folder: "~/Documents/Lectern Transcripts",
     historyId: row.id,
-    historyError: null,
     warnings: [],
   };
 }
@@ -188,7 +240,27 @@ export const TRANSCRIPT: Transcript = {
   duration: 6300,
   folder: "~/Documents/Lectern Transcripts",
   historyId: 7,
-  historyError: null,
   warnings: [],
 };
 
+/** The waiting lecture `id`, with a token in its link that must never show. */
+export function queued(id: number, link = `https://mediaserver.unige.ch/play/${id}?token=SECRET`): QueuedLecture {
+  return { id, link, language: "en", teacherAllows: true };
+}
+
+/** The lecture `id` that did not work because of `failure`. */
+export function skipped(id: number, failure: JobFailure = { kind: "protectedStream" }): SkippedLecture {
+  return { ...queued(id), failure };
+}
+
+/** The lecture `id`, done, with its transcript's id in the user's lectures 100 more. */
+export function doneLecture(id: number, title = `Lecture ${id}`): DoneLecture {
+  return {
+    id,
+    page: `https://mediaserver.unige.ch/play/${id}`,
+    title,
+    folder: "~/Documents/Lectern",
+    historyId: 100 + id,
+    warnings: [],
+  };
+}

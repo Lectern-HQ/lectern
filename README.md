@@ -2,20 +2,20 @@
 
 A desktop app that turns a university lecture recording you can already watch into a timestamped transcript, entirely on your computer.
 
-Paste the lecture's link. Lectern uses the login of the browser you watch lectures in, downloads the recording, transcribes it with Whisper, skips the break, and saves `.txt`, `.srt`, `.vtt` and `.json` files to `~/Documents/Lectern Transcripts` (or the folder chosen in Settings). When the browser's login cannot be used, you log in to the lecture site once in a window inside Lectern instead.
+Paste the lecture's link. You log in to the lecture site once in a window inside Lectern, which then downloads the recording, transcribes it with Whisper, skips the break, and saves `.txt`, `.srt`, `.vtt` and `.json` files to `~/Documents/Lectern Transcripts` (or the folder chosen in Settings). Where that window does not work, a setting has Lectern use your browser's login instead.
 
 Only use Lectern on recordings you are allowed to download, for your own study. Before every download Lectern asks whether the teacher allows downloads, and downloads nothing if not ([decision 10](docs/decisions/0010-teacher-download-permission.md)).
 
-Status: in development. Changes are listed in [CHANGELOG.md](CHANGELOG.md). The Mac app is released; Windows has test builds only, not a release yet.
+Status: released for Mac and Windows. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## What stays on your computer
 
-Everything about your lectures: the cookies, the browser's key, the recording, the audio and the transcript. There are no accounts and no Lectern server. Lectern reads only the cookies for the lecture's site, keeps them on disk only for one download, and empties its work folder after each job. The network is used for the download itself (with your own session) and, on the first run, for the speech models, whose checksums are verified. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#what-stays-on-the-computer-and-what-is-sent).
+Everything about your lectures: the login, the recording, the audio and the transcript. There are no accounts, and nothing about your lectures is sent to us. The login you make inside Lectern is kept until you sign out. Lectern gives the download only the cookies for the lecture's site, in a private file deleted right after it, and empties its work folder after each job. The network is used for the download itself (with your own session), for the speech models on the first run (their checksums are verified), to check for updates, and for your licence key. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#what-stays-on-the-computer-and-what-is-sent).
 
 ## Supported computers
 
 - macOS 13 Ventura or later, on Apple Silicon or Intel (much slower to transcribe on Intel). One app serves both.
-- Windows 10 and 11 (x64): test builds only, no release yet.
+- Windows 10 or 11, 64-bit (x64), on a processor with AVX2. Lectern says so when it opens if yours is too old.
 - No Windows on ARM ([decision 9](docs/decisions/0009-supported-computers.md)).
 
 Lectern works with any lecture platform whose player yt-dlp can read with your login. It has been tested on the University of Geneva's media server.
@@ -24,11 +24,17 @@ Lectern works with any lecture platform whose player yt-dlp can read with your l
 
 1. Open `Lectern_mac_universal.dmg` from the release and drag Lectern to Applications.
 2. Open Lectern.
-3. On the first download, allow Lectern to use the browser's "Safe Storage" key in the Keychain.
+3. The first time you transcribe, log in to your lecture site in the window Lectern opens.
 
 A DMG built on your own Mac with `npm run dmg` is not notarized, so macOS refuses it the first time: open System Settings > Privacy & Security and choose Open Anyway, then open Lectern again.
 
-Windows has no release yet. From 0.4.2, each release has a Windows installer too; it can also be built by hand, see [docs/RELEASING.md](docs/RELEASING.md#windows-build).
+## Installing on Windows
+
+1. Open `Lectern_windows_setup.exe` from the release.
+2. The installer is not signed yet, so Windows shows a blue window: choose More info, then Run anyway. It needs no administrator password.
+3. Open Lectern. The first time you transcribe, log in to your lecture site in the window Lectern opens.
+
+The installer can also be built by hand, see [docs/RELEASING.md](docs/RELEASING.md#windows-build).
 
 ## For developers
 

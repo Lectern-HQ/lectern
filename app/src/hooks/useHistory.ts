@@ -1,60 +1,95 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
-import { deleteHistory, historyRows, type ExportFormat, type HistoryRow, type Transcript } from "../api/tauri";
-import { usePastTranscript } from "./usePastTranscript";
+import {
+  deleteHistory,
+  historyRows,
+  openHistory,
+  unreadFolders,
+  type ExportFormat,
+  type HistoryRow,
+  type Transcript,
+  type UnreadFolder,
+} from "../api/tauri";
+import type { ToastNote } from "../components/Toast";
+import { sentence } from "../job/messages";
 import { useSaved } from "./useSaved";
-import type { Notice } from "../components/Toast";
 import { useTranscriptActions } from "./useTranscriptActions";
 
-/** History as Rust keeps it, and what the user can do with a row. */
+/** What Rust read: the lectures, and the folders with more of them that it could not read. */
+interface Read {
+  /** The lectures, newest first. */
+  rows: HistoryRow[];
+  /** The folders that could not be read. */
+  unread: UnreadFolder[];
+}
+
+/** Has Rust read every folder, then say which it could not: one after the other, so macOS asks
+ *  for a folder once. */
+async function readLectures(): Promise<Read> {
+  const rows = await historyRows();
+  return { rows, unread: await unreadFolders() };
+}
+
+/** The lectures transcribed before, as Rust lists them, and what the user can do with one. */
 export interface History {
-  /** The transcripts made before, newest first; `undefined` while loading, `null` if History could not be read. */
+  /** The lectures, newest first; `undefined` while loading, `null` if they could not be read. */
   rows: HistoryRow[] | null | undefined;
-  /** The transcript opened for reading, if any. */
-  reading?: Transcript;
-  /** Why reading, opening or deleting failed, for the status line. */
+  /** The folders whose lectures are missing from `rows`, as Rust could not read them. */
+  unread: UnreadFolder[];
+  /** Why opening or deleting one failed, as a sentence. */
   problem?: string;
-  /** How the last copy or export went, for the toast. */
-  notice?: Notice;
+  /** How the last copy, export or Show in Finder went, for the toast. */
+  notice?: ToastNote;
   /** Opens a transcript for reading. */
   open: (id: number) => void;
-  /** Goes back from the transcript to the list. */
-  close: () => void;
   /** Copies a transcript's text. */
   copy: (id: number) => void;
   /** Has Rust export a transcript as `format`. */
   exportAs: (id: number, format: ExportFormat) => void;
+  /** Has Rust show a transcript's file in the Finder, or Explorer on Windows. */
+  show: (id: number) => void;
   /** Has Rust delete a transcript's files; the list shows what Rust says is left. */
   remove: (id: number) => void;
   /** Reads the list from Rust again, after it could not be read. */
   reload: () => void;
+  /** Reads it again while it shows, once a lecture was added. */
+  refresh: () => void;
 }
 
-/** History from Rust. Rows are named by id: Copy reads the transcript from Rust, Export
- *  has Rust export that transcript's own file. */
-export function useHistory(): History {
-  const { value, save } = useSaved("history", historyRows);
-  const [reading, setReading] = useState<Transcript>();
-  const past = usePastTranscript();
-  const actions = useTranscriptActions();
-  /** Shows the list Rust sends back, or why it could not. */
-  const show = (rows: Promise<HistoryRow[]>) => {
-    past.clear();
-    void save(rows).then((reason) => reason && past.report(reason));
+/** The lectures from Rust, each named by its id, never by a path. Open calls `onRead` with
+ *  the transcript Rust read back, and a deleted one is told to `onRemoved`. */
+export function useHistory(onRead: (transcript: Transcript) => void, onRemoved: (id: number) => void): History {
+  const [reads, setReads] = useState(0);
+  const { value, save } = useSaved(`history ${reads}`, readLectures);
+  const unread = value?.unread ?? [];
+  const [problem, setProblem] = useState<string>();
+  const { notice, copy, exportAs, show } = useTranscriptActions();
+  const report = (reason: unknown) => setProblem(sentence(reason));
+  const refresh = useCallback(
+    () => void save(readLectures()).then((reason) => reason !== undefined && setProblem(sentence(reason))),
+    [save],
+  );
+  /** Has Rust read transcript `id` back, then calls `then` with it. */
+  const read = (id: number, then: (transcript: Transcript) => void) => {
+    setProblem(undefined);
+    openHistory(id).then(then, report);
+  };
+  const remove = (id: number) => {
+    setProblem(undefined);
+    const left = deleteHistory(id).then((rows) => ({ rows, unread }));
+    void save(left).then((reason) => (reason === undefined ? onRemoved(id) : report(reason)));
   };
   return {
-    rows: value,
-    reading,
-    problem: past.problem,
-    notice: actions.notice,
-    open: (id) => past.open(id, setReading),
-    close: () => setReading(undefined),
-    copy: (id) => past.open(id, (transcript) => actions.copy(transcript.text)),
-    exportAs: (id, format) => {
-      past.clear();
-      actions.exportAs(format, id);
-    },
-    remove: (id) => show(deleteHistory(id)),
-    reload: () => show(historyRows()),
+    rows: value && value.rows,
+    unread,
+    problem,
+    notice,
+    open: (id) => read(id, onRead),
+    copy: (id) => read(id, (transcript) => copy(transcript.text)),
+    exportAs: (id, format) => exportAs(format, id),
+    show,
+    remove,
+    reload: () => setReads((n) => n + 1),
+    refresh,
   };
 }

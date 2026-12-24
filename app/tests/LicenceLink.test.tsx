@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { LicenceView, LinkKey } from "../src/api/tauri";
-import { MODELS_INSTALLED, NO_PLAN, plan, TOO_MANY_MACS, USABLE_LINK } from "./answers";
-import { fake, invoke } from "./fakeTauri";
+import { doneLecture, MODELS_INSTALLED, NO_KEYCHAIN, NO_PLAN, plan, queued, TOO_MANY_MACS, USABLE_LINK } from "./answers";
+import { answerQueue } from "./fakeQueue";
+import { calls, fake, invoke } from "./fakeTauri";
+import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -24,6 +26,8 @@ beforeEach(() => {
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("watch_licence_links", () => undefined);
   fake.handlers.set("cancel_link", () => undefined);
+  fake.handlers.set("history_rows", () => []);
+  fake.handlers.set("unread_folders", () => []);
   fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("licence_status", () => licence);
   fake.handlers.set("renew_licence", () => licence);
@@ -34,11 +38,6 @@ afterEach(() => {
   cleanup();
   invoke.mockClear();
 });
-
-/** The calls made to Rust under `command`, with their arguments. */
-function calls(command: string) {
-  return invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
-}
 
 /** Opens the app and sends `key` once the window listens for links, as Rust does. */
 async function openWithLink(key = LINK_KEY) {
@@ -68,16 +67,16 @@ describe("a key from a lectern:// link", () => {
     await waitFor(() => expect(calls("activate_link")).toEqual([{ id: 2 }]));
   });
 
-  it("shows Licence activated on the main screen after Activate, until dismissed", async () => {
+  it("shows Licence activated on the main screen after Activate, until OK", async () => {
     const dialog = await openWithLink();
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
-    const banner = await screen.findByText("Licence activated");
-    const status = banner.closest<HTMLElement>("[role=status]")!;
+    const notice = await screen.findByText("Licence activated");
+    const status = notice.closest<HTMLElement>("[role=status]")!;
     expect(status.textContent).toContain("Your Semester plan for elodie@example.com is active on this computer.");
     expect(screen.getByLabelText("Lecture link")).toBeTruthy();
     expect(calls("renew_licence").length).toBeGreaterThan(1);
-    fireEvent.click(within(status).getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(within(status).getByRole("button", { name: "OK" }));
     expect(screen.queryByText("Licence activated")).toBeNull();
   });
 
@@ -88,5 +87,17 @@ describe("a key from a lectern:// link", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("The licence was not activated");
     expect(alert.textContent).toContain(`${TOO_MANY_MACS} Paid and still stuck? Write to support@lecternstudy.com.`);
+  });
+
+  it.each([
+    ["is done", NO_PLAN, queueView({ done: [doneLecture(1)] })],
+    ["waits for a licence that cannot be read", NO_KEYCHAIN, queueView({ waiting: [queued(1)], pausedBy: { kind: "noPlan" } })],
+  ])("says so also while the page is about a lecture that %s", async (_, now, queue) => {
+    licence = now;
+    answerQueue(queue);
+    fake.handlers.set("activate_link", () => Promise.reject(TOO_MANY_MACS));
+    const dialog = await openWithLink();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Activate" }));
+    expect(await screen.findByText("The licence was not activated")).toBeTruthy();
   });
 });

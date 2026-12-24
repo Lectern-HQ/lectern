@@ -33,11 +33,6 @@ export function phrase(name: string, fields: Readonly<Record<string, string | nu
   return fill(PHRASES[name] ?? "", (field) => String(fields[field] ?? PHRASES[field] ?? ""));
 }
 
-/** The line for a skipped break of `minutes`, as the saved `.txt` also says it. */
-export function breakSkipped(minutes: number): string {
-  return phrase("breakSkipped", { minutes });
-}
-
 /** Turns words from the Rust side (a text, or the reason a call was refused) into a sentence for the user. */
 export function sentence(words: unknown): string {
   const text = words == null ? "" : String(words);

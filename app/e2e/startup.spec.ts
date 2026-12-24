@@ -4,9 +4,9 @@ import { test } from "@playwright/test";
 
 import { CHANNEL, expectCall, openApp } from "./app";
 
-test("loads the browsers, the settings, the model, the licence and History, and listens", async ({ page }) => {
+test("loads the settings, the model, the licence and the lectures, and listens", async ({ page }) => {
   await openApp(page);
-  for (const command of ["browsers", "general_settings", "model_status", "licence_status", "history_rows", "check_update"]) {
+  for (const command of ["browser_login", "general_settings", "model_status", "licence_status", "history_rows", "check_update"]) {
     await expectCall(page, command);
   }
   await expectCall(page, "renew_licence", { onAsking: CHANNEL });

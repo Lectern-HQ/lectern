@@ -267,12 +267,15 @@ pub fn check_language(language: &str) -> Result<(), TranscribeError> {
 }
 
 /// Refuses a processor whisper.cpp cannot run on: its x86_64 builds (Windows, Intel Macs)
-/// need AVX2 and would crash without it. The job checks it before anything runs.
+/// need AVX2 and would crash without it. Checked before the models are downloaded, and by the
+/// job before anything runs.
 pub fn check_processor() -> Result<(), TranscribeError> {
     #[cfg(target_arch = "x86_64")]
     let can_run = std::arch::is_x86_feature_detected!("avx2");
     #[cfg(not(target_arch = "x86_64"))]
     let can_run = true;
+    #[cfg(test)]
+    let can_run = can_run && !tests::processor_is_old();
     if can_run {
         Ok(())
     } else {
@@ -355,8 +358,26 @@ fn run_once<F: FnMut(f64) + Send + 'static>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    thread_local! {
+        /// Whether [`check_processor`] finds an old processor on this test's thread.
+        static OLD_PROCESSOR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Whether this test's thread runs as on a processor without AVX2.
+    pub(super) fn processor_is_old() -> bool {
+        OLD_PROCESSOR.get()
+    }
+
+    /// Runs `run` as on a processor without AVX2.
+    pub(crate) fn on_an_old_processor<T>(run: impl FnOnce() -> T) -> T {
+        OLD_PROCESSOR.set(true);
+        let result = run();
+        OLD_PROCESSOR.set(false);
+        result
+    }
 
     fn segment(start: f64, end: f64) -> Segment {
         Segment {
@@ -567,6 +588,10 @@ mod tests {
     #[test]
     fn the_processors_ci_runs_on_can_run_the_speech_model() {
         assert_eq!(check_processor(), Ok(()));
+        assert_eq!(
+            on_an_old_processor(check_processor),
+            Err(TranscribeError::ProcessorTooOld)
+        );
     }
 
     #[cfg(unix)]

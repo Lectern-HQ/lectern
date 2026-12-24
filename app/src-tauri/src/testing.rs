@@ -9,6 +9,22 @@ use std::path::{Path, PathBuf};
 /// all share: a job holds that folder's lock, so the start's emptying would skip it.
 pub(crate) static TEST_APP_WORK_FOLDER: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
+thread_local! {
+    /// How often this test's thread looked at a browser of this computer.
+    static BROWSERS_TOUCHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Notes that a browser of this computer is looked at. Called by every function that asks the
+/// cookie library to look, so a test can check that nothing does.
+pub(crate) fn browser_touched() {
+    BROWSERS_TOUCHED.set(browsers_touched() + 1);
+}
+
+/// How often this test's thread has looked at a browser so far.
+pub(crate) fn browsers_touched() -> usize {
+    BROWSERS_TOUCHED.get()
+}
+
 /// A fresh, empty folder under the system's temporary folder, removed when dropped. Use it
 /// like a `Path` (`folder.join("a.wav")`).
 pub(crate) struct TempFolder(PathBuf);
@@ -35,6 +51,50 @@ impl Drop for TempFolder {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// A folder this account may neither read nor write in, as after "Don't Allow" on macOS; as it
+/// was before when dropped.
+pub(crate) struct Refused(PathBuf);
+
+impl Refused {
+    /// Refuses `folder`, which exists.
+    pub(crate) fn new(folder: &Path) -> Self {
+        refuse(folder, true);
+        Self(folder.to_owned())
+    }
+}
+
+impl Drop for Refused {
+    fn drop(&mut self) {
+        refuse(&self.0, false);
+    }
+}
+
+/// Has the system refuse `folder` to this account, or not any more.
+#[cfg(unix)]
+fn refuse(folder: &Path, on: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = if on { 0o000 } else { 0o700 };
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// Has the system refuse `folder` to this account, or not any more: a rule on its list that denies
+/// everyone (`S-1-1-0`) to list it (RD) and to make files (WD) and folders (AD) in it. Git's bash
+/// run as administrator reads past it (see the Test step in `ci.yml`).
+#[cfg(windows)]
+fn refuse(folder: &Path, on: bool) {
+    let rule: &[&str] = if on {
+        &["/deny", "*S-1-1-0:(RD,WD,AD)"]
+    } else {
+        &["/remove:d", "*S-1-1-0"]
+    };
+    let icacls = std::process::Command::new("icacls")
+        .arg(folder)
+        .args(rule)
+        .output()
+        .unwrap();
+    assert!(icacls.status.success(), "{icacls:?}");
 }
 
 /// A stand-in for a real tool: a shell script in its own folder, which is also its work

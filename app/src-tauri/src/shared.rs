@@ -94,10 +94,12 @@ pub fn break_skipped(minutes: u32) -> String {
         .replace("{minutes}", &minutes.to_string())
 }
 
-/// `app/shared/plans.json`: only the pages Rust opens and the licence limits; the window
-/// reads the rest.
+/// `app/shared/plans.json`: only the support address, the pages Rust opens and the licence
+/// limits; the window reads the rest.
 #[derive(Debug, Deserialize)]
 struct Plans {
+    /// The address users write to.
+    support: String,
     /// The page where a buyer manages or cancels a plan.
     manage: String,
     /// The website's download section, for a copy that cannot update itself.
@@ -150,6 +152,11 @@ pub fn plan_page(page: &str) -> Option<&'static str> {
         .iter()
         .find(|p| p.id == page)
         .map(|p| p.link.as_str())
+}
+
+/// The address users write to, for feedback too.
+pub fn support_address() -> &'static str {
+    &PLANS.support
 }
 
 /// How many lectures are transcribed free before a plan is needed.
@@ -213,18 +220,18 @@ mod tests {
     struct Failure {
         /// The kind, as `JobFailure` is tagged in JSON.
         kind: String,
-        /// The banner's first line.
+        /// The notice's first line.
         title: String,
         /// The explanation.
         body: String,
-        /// The failed step's short reason, if the entry has one.
-        step: Option<String>,
+        /// The reason in one line, if the entry has one.
+        short: Option<String>,
     }
 
     impl Failure {
-        /// The `{field}` names in the title, the body and the step, in that order.
+        /// The `{field}` names in the title, the body and the short reason, in that order.
         fn fields(&self) -> Vec<&str> {
-            [Some(&self.title), Some(&self.body), self.step.as_ref()]
+            [Some(&self.title), Some(&self.body), self.short.as_ref()]
                 .into_iter()
                 .flatten()
                 .flat_map(|text| placeholders(text))
@@ -310,11 +317,18 @@ mod tests {
             JobFailure::TooLong { max_hours: 0 },
             JobFailure::NotFound {
                 detail: String::new(),
+                files_deleted: false,
+            },
+            JobFailure::Unreachable {
+                files_deleted: false,
             },
             JobFailure::DiskFull,
             JobFailure::NotEnoughSpace {
                 needed_bytes: 0,
                 free_bytes: 0,
+            },
+            JobFailure::FolderUnusable {
+                folder: String::new(),
             },
             JobFailure::ToolMissing {
                 tool: String::new(),
@@ -328,7 +342,7 @@ mod tests {
             JobFailure::UpdateFailed {
                 problem: crate::updates::UpdateProblem::Other,
             },
-            JobFailure::Cancelled,
+            JobFailure::cancelled(),
             JobFailure::other(""),
         ]
     }
@@ -365,15 +379,17 @@ mod tests {
                 | JobFailure::TooBig { .. }
                 | JobFailure::TooLong { .. }
                 | JobFailure::NotFound { .. }
+                | JobFailure::Unreachable { .. }
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
+                | JobFailure::FolderUnusable { .. }
                 | JobFailure::ToolMissing { .. }
                 | JobFailure::ProcessorTooOld
                 | JobFailure::ModelMissing
                 | JobFailure::ModelDownloadFailed { .. }
                 | JobFailure::NoPlan
                 | JobFailure::UpdateFailed { .. }
-                | JobFailure::Cancelled
+                | JobFailure::Cancelled { .. }
                 | JobFailure::Other { .. } => {}
             }
         }
@@ -397,6 +413,7 @@ mod tests {
             "tooLong.maxHours",
             "notEnoughSpace.neededBytes",
             "notEnoughSpace.freeBytes",
+            "folderUnusable.folder",
             "toolMissing.tool",
             "modelDownloadFailed.detail",
         ] {

@@ -1,8 +1,6 @@
 //! Why a job stopped, sent to the window tagged by `kind`. Every step's error is mapped to
 //! one kind here, in one place. The kinds, what the window says for each and whether it
-//! offers Retry are listed in `app/shared/failures.json`.
-
-use std::path::Path;
+//! offers to try again are listed in `app/shared/failures.json`.
 
 use serde::Serialize;
 
@@ -25,11 +23,11 @@ use crate::updates::UpdateProblem;
     rename_all_fields = "camelCase"
 )]
 pub enum JobFailure {
-    /// No browser profile is logged in to the lecture's site.
+    /// The chosen browser is not logged in to the lecture's site.
     NotLoggedIn {
         /// The lecture's site.
         host: String,
-        /// The browser to log in with, if one could be suggested.
+        /// The browser the user chose.
         browser: Option<String>,
         /// Browsers that could not be checked, by name.
         unreadable: Vec<String>,
@@ -51,10 +49,9 @@ pub enum JobFailure {
         /// The browser logged in to the site.
         browser: String,
     },
-    /// Lectern logs in inside instead of reading the browser, and the user has not logged
-    /// in to the site inside Lectern yet (`in_app_login`).
+    /// The user has not logged in to the site inside Lectern yet (`in_app_login`).
     NotLoggedInInside {
-        /// The browser it replaces; none when no browser's login could be used.
+        /// The browser that was to be read but could not be; none when no browser is read.
         browser: Option<String>,
     },
     /// The user said no to the Keychain dialog.
@@ -86,10 +83,18 @@ pub enum JobFailure {
         /// The longest recording the app transcribes, in hours.
         max_hours: u32,
     },
-    /// The site has no such page or recording (any more).
+    /// The site has no such page (any more), or no recording yt-dlp can read on it.
     NotFound {
         /// What yt-dlp said, links shortened.
         detail: String,
+        /// Whether the files the job made are known to be deleted.
+        files_deleted: bool,
+    },
+    /// The lecture site could not be reached, or the connection to it was lost: no internet, or
+    /// the site does not answer.
+    Unreachable {
+        /// Whether the files the job made are known to be deleted.
+        files_deleted: bool,
     },
     /// The disk is full.
     DiskFull,
@@ -100,6 +105,12 @@ pub enum JobFailure {
         needed_bytes: u64,
         /// Bytes free.
         free_bytes: u64,
+    },
+    /// Transcripts cannot be saved in their folder: checked before the download, or found out as
+    /// the transcript was saved.
+    FolderUnusable {
+        /// The folder, as the window shows it.
+        folder: String,
     },
     /// A bundled tool is missing from the app.
     ToolMissing {
@@ -123,12 +134,17 @@ pub enum JobFailure {
         problem: UpdateProblem,
     },
     /// The user pressed Cancel.
-    Cancelled,
+    Cancelled {
+        /// Whether a job had started and the files it made are known to be deleted.
+        files_deleted: bool,
+    },
     /// Anything else, in words from the step that failed. Never holds cookie values or
     /// signed links: the steps shorten links before they get here.
     Other {
         /// What happened.
         detail: String,
+        /// Whether a job had started and the files it made are known to be deleted.
+        files_deleted: bool,
     },
 }
 
@@ -137,6 +153,32 @@ impl JobFailure {
     pub fn other(detail: impl std::fmt::Display) -> Self {
         JobFailure::Other {
             detail: detail.to_string(),
+            files_deleted: false,
+        }
+    }
+
+    /// The user pressed Cancel, and no file is known to be deleted.
+    pub fn cancelled() -> Self {
+        JobFailure::Cancelled {
+            files_deleted: false,
+        }
+    }
+
+    /// The failure of a job whose files are deleted, for the kinds whose text says so.
+    pub fn with_files_deleted(self) -> Self {
+        let files_deleted = true;
+        match self {
+            JobFailure::NotFound { detail, .. } => JobFailure::NotFound {
+                detail,
+                files_deleted,
+            },
+            JobFailure::Other { detail, .. } => JobFailure::Other {
+                detail,
+                files_deleted,
+            },
+            JobFailure::Unreachable { .. } => JobFailure::Unreachable { files_deleted },
+            JobFailure::Cancelled { .. } => JobFailure::Cancelled { files_deleted },
+            other => other,
         }
     }
 
@@ -157,26 +199,30 @@ impl JobFailure {
             },
             (DownloadError::NotFound(e), _) => JobFailure::NotFound {
                 detail: e.to_string(),
+                files_deleted: false,
+            },
+            (DownloadError::Unreachable, _) => JobFailure::Unreachable {
+                files_deleted: false,
             },
             (DownloadError::Tool(e), _) => e.into(),
             (other, _) => JobFailure::other(format!("the download failed: {other}")),
         }
     }
 
-    /// The save step's failure: writing the transcript into `folder` failed.
-    pub fn of_saving(error: std::io::Error, folder: &Path) -> Self {
-        if is_disk_full(&error) {
+    /// The failure of writing in `folder`, as the window shows it, where transcripts are saved.
+    pub fn of_saving(error: &std::io::Error, folder: &str) -> Self {
+        if is_disk_full(error) {
             return JobFailure::DiskFull;
         }
-        JobFailure::other(format!(
-            "the transcript could not be saved in {}: {error}",
-            folder.display()
-        ))
+        eprintln!("Transcripts cannot be saved in {folder}: {error}");
+        JobFailure::FolderUnusable {
+            folder: folder.into(),
+        }
     }
 }
 
 /// Whether a file error means the disk is full.
-fn is_disk_full(error: &std::io::Error) -> bool {
+pub fn is_disk_full(error: &std::io::Error) -> bool {
     error.kind() == std::io::ErrorKind::StorageFull || process::says_disk_full(&error.to_string())
 }
 
@@ -211,7 +257,7 @@ impl From<SessionError> for JobFailure {
 impl From<ToolError> for JobFailure {
     fn from(error: ToolError) -> Self {
         match error {
-            ToolError::Cancelled => JobFailure::Cancelled,
+            ToolError::Cancelled => JobFailure::cancelled(),
             ToolError::DiskFull => JobFailure::DiskFull,
             other => JobFailure::other(other),
         }
@@ -258,7 +304,7 @@ impl From<InstallError> for JobFailure {
                 needed_bytes: needed,
                 free_bytes: free,
             },
-            InstallError::Fetch(FetchError::Cancelled) => JobFailure::Cancelled,
+            InstallError::Fetch(FetchError::Cancelled) => JobFailure::cancelled(),
             InstallError::Fetch(FetchError::File(e)) | InstallError::Folder(e)
                 if is_disk_full(&e) =>
             {
@@ -318,7 +364,7 @@ mod tests {
         assert_eq!(refused(Refusal::KeychainDenied)["kind"], "keychainDenied");
         assert_eq!(
             serde_json::to_value(JobFailure::other("x")).unwrap(),
-            json!({"kind": "other", "detail": "x"})
+            json!({"kind": "other", "detail": "x", "filesDeleted": false})
         );
         assert_eq!(
             serde_json::to_value(JobFailure::DiskFull).unwrap(),
@@ -354,7 +400,7 @@ mod tests {
         );
         assert_eq!(
             of(DownloadError::Tool(ToolError::Cancelled)),
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         );
         assert_eq!(
             of(DownloadError::Tool(ToolError::Stopped {
@@ -369,7 +415,11 @@ mod tests {
                 reason: "ERROR: HTTP Error 404".into()
             })))
             .unwrap(),
-            json!({"kind": "notFound", "detail": "yt-dlp stopped: ERROR: HTTP Error 404"})
+            json!({"kind": "notFound", "detail": "yt-dlp stopped: ERROR: HTTP Error 404", "filesDeleted": false})
+        );
+        assert_eq!(
+            serde_json::to_value(of(DownloadError::Unreachable)).unwrap(),
+            json!({"kind": "unreachable", "filesDeleted": false})
         );
         assert_eq!(
             of(DownloadError::UnsupportedStream),
@@ -386,15 +436,35 @@ mod tests {
     }
 
     #[test]
+    fn only_the_kinds_whose_text_says_so_keep_that_the_files_are_deleted() {
+        let deleted = |f: JobFailure| serde_json::to_value(f.with_files_deleted()).unwrap();
+        assert_eq!(deleted(JobFailure::other("x"))["filesDeleted"], true);
+        let gone = JobFailure::NotFound {
+            detail: "x".into(),
+            files_deleted: false,
+        };
+        assert_eq!(deleted(gone)["filesDeleted"], true);
+        let unreachable = JobFailure::Unreachable {
+            files_deleted: false,
+        };
+        assert_eq!(deleted(unreachable)["filesDeleted"], true);
+        assert_eq!(deleted(JobFailure::cancelled())["filesDeleted"], true);
+        assert_eq!(
+            JobFailure::DiskFull.with_files_deleted(),
+            JobFailure::DiskFull
+        );
+    }
+
+    #[test]
     fn step_errors_map_to_their_kinds() {
         assert_eq!(
             JobFailure::from(SessionError::Cookies("denied".into())),
-            JobFailure::other("your browser login could not be read: denied")
+            JobFailure::other("your login could not be read: denied")
         );
         assert_eq!(JobFailure::from(ToolError::DiskFull), JobFailure::DiskFull);
         assert_eq!(
             JobFailure::from(ToolError::Cancelled),
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         );
         assert_eq!(
             JobFailure::from(ToolError::Stopped {
@@ -461,20 +531,20 @@ mod tests {
 
     #[test]
     fn a_full_disk_while_saving_is_its_own_kind() {
-        let folder = Path::new("/out");
+        let of = |error| JobFailure::of_saving(&error, "~/Out");
         let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
-        assert_eq!(JobFailure::of_saving(full, folder), JobFailure::DiskFull);
+        assert_eq!(of(full), JobFailure::DiskFull);
         // ENOSPC on macOS and Linux; ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL on Windows.
         let codes: &[i32] = if cfg!(windows) { &[112, 39] } else { &[28] };
         for &code in codes {
             let os_full = std::io::Error::from_raw_os_error(code);
-            assert_eq!(JobFailure::of_saving(os_full, folder), JobFailure::DiskFull);
+            assert_eq!(of(os_full), JobFailure::DiskFull);
         }
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-        let JobFailure::Other { detail } = JobFailure::of_saving(denied, folder) else {
-            panic!("a refused write is not a full disk");
-        };
-        assert!(detail.starts_with("the transcript could not be saved in /out"));
+        assert_eq!(
+            serde_json::to_value(of(denied)).unwrap(),
+            json!({"kind": "folderUnusable", "folder": "~/Out"})
+        );
     }
 
     #[test]
@@ -498,7 +568,7 @@ mod tests {
         );
         assert_eq!(
             of(InstallError::Fetch(FetchError::Cancelled)),
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         );
         assert_eq!(
             of(InstallError::Fetch(FetchError::File(full()))),

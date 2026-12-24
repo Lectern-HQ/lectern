@@ -14,3 +14,8 @@ export class FakeChannel<T> {
 
 /** Tauri's `invoke`, answered by the fake and recorded for the tests to check. */
 export const invoke = vi.fn(answer);
+
+/** The calls made to Rust under `command`, with their arguments. */
+export function calls(command: string) {
+  return invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args);
+}

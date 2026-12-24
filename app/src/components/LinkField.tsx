@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 
-import { Icon } from "./Icons";
+import type { LinkCheck } from "../api/tauri";
+import { TextField } from "./TextField";
 
 /** Props of {@link LinkField}. */
 interface Props {
@@ -8,31 +9,31 @@ interface Props {
   value: string;
   /** Called with the new text on each change. */
   onChange: (value: string) => void;
+  /** Rust's check of the link, which the field's edge shows. */
+  check: LinkCheck | null | undefined;
+  /** Whether it is for one more lecture, under the ones that run or wait: a smaller field. */
+  another: boolean;
+  /** Whether it takes the focus as it shows. */
+  autoFocus: boolean;
   /** The field itself, for the screen to move focus back to it. */
   inputRef?: Ref<HTMLInputElement>;
 }
 
-/** The large ruled line where the lecture link is pasted, with where the link comes from above it. */
-export function LinkField({ value, onChange, inputRef }: Props) {
+/** The field where the lecture link is pasted. */
+export function LinkField({ value, onChange, check, another, autoFocus, inputRef }: Props) {
+  const typed = value.trim() ? "good" : undefined;
   return (
-    <div className="link-group">
-      <p className="t-small text2 link-how">
-        Open the lecture in your browser, copy its address from the top bar, and paste it here.
-      </p>
-      <label className="hero-field">
-        <Icon name="link" />
-        <input
-          ref={inputRef}
-          className="bare"
-          type="text"
-          placeholder="Paste a lecture link"
-          aria-label="Lecture link"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          spellCheck={false}
-          autoFocus
-        />
-      </label>
-    </div>
+    <TextField
+      ref={inputRef}
+      size={another ? "medium" : "large"}
+      className="link-field"
+      state={check?.kind === "unusable" ? "bad" : typed}
+      placeholder={another ? "Paste another lecture link" : "Copy it from the address bar of your browser"}
+      aria-label={another ? "Another lecture link" : "Lecture link"}
+      clearLabel="Clear the link"
+      value={value}
+      onChange={onChange}
+      autoFocus={autoFocus}
+    />
   );
 }

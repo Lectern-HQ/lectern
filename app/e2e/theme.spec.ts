@@ -3,8 +3,23 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { FIRST_RUN } from "../tests/answers";
-import { expectNothingCutOff, openApp, sendState, sidebar, startTranscribing } from "./app";
+import { LINK, MODELS_BEGUN, MODELS_NEW, NOT_A_LINK, onOldProcessor, REFUSED_FOLDER, WILL_LOG_IN } from "../tests/answers";
+import {
+  answer,
+  askToTranscribe,
+  expectNothingCutOff,
+  finishLecture,
+  goBack,
+  NOT_READABLE,
+  openApp,
+  openPage,
+  pauseList,
+  sendJob,
+  skipLecture,
+  startTranscribing,
+  stop,
+  transcribe,
+} from "./app";
 
 /** The least contrast for text (WCAG AA for text under 18.66px bold or 24px). */
 const MIN_CONTRAST = 4.5;
@@ -12,14 +27,52 @@ const MIN_CONTRAST = 4.5;
 /** Each main screen: how to reach it from the main screen, and something it shows. */
 const SCREENS: [name: string, open: (page: Page) => Promise<unknown>][] = [
   ["Transcribe", async () => undefined],
-  ["Progress", async (page) => {
+  ["Running", async (page) => {
     await startTranscribing(page);
-    await sendState(page, "download", "running", { kind: "progress", done: 233e6, total: 466e6 });
+    await sendJob(page, "transcribe", { kind: "progress", done: 0.27, total: 1, minutesLeft: 6 });
   }],
-  ["Transcript", (page) => page.getByRole("region", { name: "Recent" }).getByRole("button", { name: /Macroeconomics II/ }).click()],
-  ["History", (page) => sidebar(page, "History").click()],
-  ["Plans", (page) => sidebar(page, "Plans").click()],
-  ["Settings", (page) => sidebar(page, "Settings").click()],
+  ["Ready", async (page) => {
+    await startTranscribing(page);
+    await finishLecture(page, { warnings: ["the recording could not be kept"] });
+  }],
+  ["Problem", async (page) => {
+    await startTranscribing(page);
+    await pauseList(page, { kind: "diskFull" });
+  }],
+  ["List", async (page) => {
+    await startTranscribing(page);
+    await page.getByLabel("Another lecture link").fill(LINK);
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await skipLecture(page, NOT_READABLE);
+  }],
+  ["Refused folder", async (page) => {
+    await answer(page, "unread_folders", [REFUSED_FOLDER]);
+    await openPage(page, "Settings");
+    await goBack(page);
+    await page.getByRole("alert").waitFor();
+  }],
+  ["Stop", async (page) => {
+    await startTranscribing(page);
+    await stop(page).click();
+  }],
+  ["Transcript", (page) => page.getByRole("button", { name: "Macroeconomics II, Lecture 7", exact: true }).click()],
+  ["Link", (page) => page.getByLabel("Lecture link").fill(LINK)],
+  ["Bad link", async (page) => {
+    await answer(page, "check_link", NOT_A_LINK);
+    await page.getByLabel("Lecture link").fill("lecture seven");
+    await page.getByRole("alert").waitFor();
+  }],
+  ["Missing tick", async (page) => {
+    await page.getByLabel("Lecture link").fill(LINK);
+    await transcribe(page).click();
+  }],
+  ["Login", async (page) => {
+    await answer(page, "check_link", WILL_LOG_IN);
+    await askToTranscribe(page);
+  }],
+  ["Plans", (page) => openPage(page, "Plans")],
+  ["Settings", (page) => openPage(page, "Settings")],
 ];
 
 /** The text on screen whose contrast with its background is under `min`, as `ratio: text`. */
@@ -79,10 +132,16 @@ for (const scheme of ["light", "dark"] as const) {
       });
     }
 
-    test("draws the welcome with readable text", async ({ page }) => {
-      await openApp(page, { browsers: FIRST_RUN });
-      await expect(page.getByText("Everything stays on your computer.")).toBeVisible();
-      expect(await lowContrast(page, MIN_CONTRAST)).toEqual([]);
-    });
+    for (const [name, model_status] of [
+      ["welcome", MODELS_NEW],
+      ["paused download", MODELS_BEGUN],
+      ["refused download", onOldProcessor(MODELS_NEW)],
+    ] as const) {
+      test(`draws the ${name} with readable text`, async ({ page }) => {
+        await openApp(page, { model_status });
+        await expect(page.getByRole("heading")).toBeVisible();
+        expect(await lowContrast(page, MIN_CONTRAST)).toEqual([]);
+      });
+    }
   });
 }

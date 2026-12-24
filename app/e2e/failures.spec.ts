@@ -1,93 +1,183 @@
-/** A job that fails: why and what to do, Retry with the same job, and the ways out. */
+/** A lecture that did not work: why, what to do, and the ways out. The words and the buttons of
+ *  each problem are checked in `tests/Problems.test.tsx`. */
 
 import { expect, test } from "@playwright/test";
 
-import { LINK } from "../tests/answers";
-import { CHANNEL, calls, expectCall, expectNothingCutOff, fail, openApp, sendDone, sendState, startTranscribing } from "./app";
+import type { JobFailure } from "../src/job/failures";
+import { BROWSER_LOGIN_ON, GENERAL, LINK } from "../tests/answers";
+import {
+  answer,
+  calls,
+  expectCall,
+  expectNothingCutOff,
+  finishLecture,
+  goBack,
+  NOT_READABLE,
+  openApp,
+  openList,
+  pauseList,
+  skipLecture,
+  startTranscribing,
+  stop,
+} from "./app";
 
-test("shows why a step failed and what to do, and retries the same job", async ({ page }) => {
+/** The longest detail found in yt-dlp that a student can still see: YouTube asks to sign in. */
+const SIGN_IN =
+  "yt-dlp stopped: ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser or --cookies " +
+  "for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass " +
+  "cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting " +
+  "YouTube cookies";
+
+/** Problems that stop the list, those with the longest words among them, and their titles. */
+const STOPS: [JobFailure, string][] = [
+  [
+    { kind: "notLoggedIn", host: "mediaserver.unige.ch", browser: "Arc", unreadable: ["Firefox"], needsAccess: ["Safari"] },
+    "Log in to your lecture site",
+  ],
+  [{ kind: "needsAccess", browser: "Safari" }, "Lectern cannot read Safari"],
+  [{ kind: "browserOpen", browser: "Microsoft Edge" }, "Close Microsoft Edge first"],
+  [{ kind: "appBound", browser: "Google Chrome" }, "Google Chrome keeps its login to itself"],
+  [{ kind: "keychainDenied", browser: "Dia" }, "Lectern could not read your login"],
+  [{ kind: "sessionExpired", browser: "Dia" }, "Your login has expired"],
+  [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space"],
+  [{ kind: "folderUnusable", folder: "/Volumes/A disk with a long name/University/Second year/Transcripts" }, "Lectern cannot save your transcripts"],
+  [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete"],
+  [{ kind: "processorTooOld" }, "This computer cannot transcribe"],
+  [{ kind: "unreachable", filesDeleted: true }, "The lecture site cannot be reached"],
+  [{ kind: "other", detail: SIGN_IN, filesDeleted: true }, "The transcription stopped"],
+];
+
+test("shows why each problem stopped the lecture, with nothing cut off", async ({ page }) => {
   await openApp(page);
-  await page.getByLabel("Transcript language").selectOption("de");
   await startTranscribing(page);
-  await sendState(page, "download", "failed");
-  await fail(page, "start_job", { kind: "sessionExpired", browser: "Dia" });
-  await expect(page.getByText("Your login has expired")).toBeVisible();
-  await expect(page.getByText(/^Open any lecture in Dia, then try again\./)).toBeVisible();
-  await expect(page.getByText("Failed", { exact: true })).toBeVisible();
-  await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Retry" }).click();
-  await expect.poll(async () => (await calls(page, "start_job")).length).toBe(2);
-  await expectCall(page, "start_job", { link: LINK, language: "de", onEvent: CHANNEL });
-  await expect(page.getByRole("heading", { name: "Transcribing your lecture" })).toBeVisible();
+  for (const [failure, title] of STOPS) {
+    await pauseList(page, failure);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(page.getByLabel("Lecture link")).toHaveCount(0);
+    await expectNothingCutOff(page);
+  }
 });
 
-test("on a Mac, logs in inside Lectern when the Keychain was refused, then runs the job again", async ({ page }) => {
+test("tries the same lecture again, with its language", async ({ page }) => {
+  await openApp(page);
+  await page.getByLabel("Lecture link").fill(LINK);
+  await page.getByLabel("Spoken language").selectOption("de");
+  await startTranscribing(page);
+  await pauseList(page, { kind: "sessionExpired", browser: "Dia" });
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+  expect(await calls(page, "start_queue")).toHaveLength(2);
+  expect(await calls(page, "add_to_queue")).toEqual([{ link: LINK, language: "de", teacherAllows: true }]);
+});
+
+test("logs in inside Lectern when the Keychain was refused, then goes on by itself", async ({ page }) => {
   await openApp(page, { log_in_inside: true });
   await startTranscribing(page);
-  await sendState(page, "login", "failed");
-  await fail(page, "start_job", { kind: "keychainDenied", browser: "Dia" });
-  await expect(page.getByText(/choose Allow in the dialog, or log in to the site inside Lectern\./)).toBeVisible();
-  await expect(page.getByText(/cookies\.txt/)).toHaveCount(0);
-  await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Log in inside Lectern" }).click();
+  await pauseList(page, { kind: "keychainDenied", browser: "Dia" });
+  await page.getByRole("button", { name: "Log in here" }).click();
   await expectCall(page, "log_in_inside", { link: LINK });
-  await expect.poll(async () => (await calls(page, "start_job")).length).toBe(2);
+  await expect(stop(page)).toBeVisible();
 });
 
-test("leads to System Settings or another browser when Full Disk Access is needed", async ({ page }) => {
-  await openApp(page, { open_full_disk_access_settings: null });
+test("leads to System Settings or another browser when Full Disk Access is needed, then goes on", async ({ page }) => {
+  await openApp(page, { open_full_disk_access_settings: null, browser_login: BROWSER_LOGIN_ON, choose_browser: BROWSER_LOGIN_ON });
   await startTranscribing(page);
-  await fail(page, "start_job", { kind: "needsAccess", browser: "Safari" });
+  await pauseList(page, { kind: "needsAccess", browser: "Safari" });
   await page.getByRole("button", { name: "Open System Settings" }).click();
   await expectCall(page, "open_full_disk_access_settings");
   await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Choose another browser" }).click();
-  await expect(page.getByRole("tab", { name: "Browser" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Use another browser" }).click();
+  await expect(page.getByRole("heading", { name: "Logins" })).toBeFocused();
+  await page.getByRole("combobox", { name: "Browser" }).selectOption("firefox");
+  await expectCall(page, "choose_browser", { id: "firefox" });
+  await goBack(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
 });
 
-test("offers no Retry when trying again cannot help, only Back to start", async ({ page }) => {
-  await openApp(page);
-  await startTranscribing(page);
-  await fail(page, "start_job", { kind: "protectedStream" });
-  await expect(page.getByText("This recording is protected")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Back to start" }).click();
-  await expect(page.getByLabel("Lecture link")).toBeVisible();
-});
+for (const waiting of [1, 3]) {
+  test(`goes on with ${waiting} waiting once a browser's login is turned on in Settings`, async ({ page }) => {
+    await openList(page, waiting);
+    await pauseList(page, { kind: "notLoggedInInside", browser: null });
+    await expectNothingCutOff(page);
+    await page.getByRole("button", { name: "The window does not work? Use a browser's login" }).click();
+    await answer(page, "use_browser_login", BROWSER_LOGIN_ON);
+    await page.getByRole("switch", { name: "Use a browser's login instead" }).click();
+    await expect(page.getByRole("combobox", { name: "Browser" })).toBeVisible();
+    await goBack(page);
+    expect(await calls(page, "start_queue")).toHaveLength(1);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(stop(page)).toBeVisible();
+    expect(await calls(page, "start_queue")).toHaveLength(2);
+  });
+}
 
-test("says a processor too old for the speech model plainly, with no Retry", async ({ page }) => {
-  await openApp(page);
-  await startTranscribing(page);
-  await fail(page, "start_job", { kind: "processorTooOld" });
-  await expect(page.getByText("This computer cannot transcribe")).toBeVisible();
-  await expect(page.getByText("This computer's processor is too old to run Lectern's speech model.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+test("says without internet only what to do, keeps every link, and goes on once it is back", async ({ page }) => {
+  await openList(page, 3);
+  await pauseList(page, { kind: "unreachable", filesDeleted: true });
+  await expect(page.getByRole("heading", { level: 1, name: "The lecture site cannot be reached" })).toBeVisible();
+  const words = "Check your internet connection, then try again. Nothing was uploaded, and the files Lectern made were deleted.";
+  await expect(page.getByText(words, { exact: true })).toBeVisible();
   await expectNothingCutOff(page);
-  await page.getByRole("button", { name: "Back to start" }).click();
-  await expect(page.getByLabel("Lecture link")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+  expect(await calls(page, "start_queue")).toHaveLength(2);
 });
 
-test("shows a full disk whichever comes first, Rust's last state or the result", async ({ page }) => {
+test("says plainly that no recording could be read at the link, and tries it again", async ({ page }) => {
   await openApp(page);
   await startTranscribing(page);
-  await fail(page, "start_job", { kind: "diskFull" });
-  await sendState(page, "save", "failed");
-  await expect(page.getByText("Your disk is full")).toBeVisible();
-  await expect(page.getByText("Not enough disk space")).toBeVisible();
+  await skipLecture(page, NOT_READABLE);
+  await expect(page.getByRole("heading", { level: 1, name: "No recording could be read at this link" })).toBeVisible();
+  await expect(page.getByText(/^Check that the link opens the lecture, or try again later\. What happened: yt-dlp stopped/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Paste another link" })).toBeVisible();
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
 });
 
-test("shows a plain message from Rust as a sentence, even after Done", async ({ page }) => {
+test("offers only another link when trying again cannot help", async ({ page }) => {
   await openApp(page);
   await startTranscribing(page);
-  await sendDone(page);
-  await fail(page, "start_job", "the work folder could not be emptied: busy");
-  await expect(page.getByText("The work folder could not be emptied: busy.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await skipLecture(page, { kind: "protectedStream" });
+  await expect(page.getByText("This recording is protected")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Paste another link" }).click();
+  await expect(page.getByLabel("Lecture link")).toBeFocused();
 });
 
-test("reports an unexpected error without a message plainly", async ({ page }) => {
+test("says a processor too old for the speech model plainly, with no Try again", async ({ page }) => {
   await openApp(page);
   await startTranscribing(page);
-  await fail(page, "start_job", {});
-  await expect(page.getByText("Something went wrong.")).toBeVisible();
+  await pauseList(page, { kind: "processorTooOld" });
+  await expect(page.getByRole("heading", { name: "This computer cannot transcribe" })).toBeVisible();
+  await expect(page.getByText("Its processor is too old to run the speech model.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expectNothingCutOff(page);
+});
+
+test("keeps every link while the folder cannot be used, and leads to Settings to choose another", async ({ page }) => {
+  await openList(page, 3);
+  await pauseList(page, { kind: "folderUnusable", folder: GENERAL.outputFolder });
+  await expect(page.getByText(/^This computer does not let Lectern write in Documents\/Lectern Transcripts\. /)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Next" }).getByRole("listitem")).toHaveCount(3);
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Choose another folder" }).click();
+  await expect(page.getByText("Documents/Lectern Transcripts")).toBeInViewport({ ratio: 1 });
+  await goBack(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+});
+
+test("says where a transcript is when its folder went away before it was saved", async ({ page }) => {
+  await openApp(page);
+  await startTranscribing(page);
+  const warnings = [
+    "The transcript could not be saved in /Volumes/Uni/Transcripts, so Lectern keeps it in a folder of its own. It is in your lectures, where you can save a copy",
+  ];
+  await finishLecture(page, { folder: "~/Library/Application Support/com.lecternstudy.lectern/Transcripts", warnings });
+  await expect(page.getByText(/^The transcript could not be saved in \/Volumes\/Uni\/Transcripts, .* save a copy\.$/)).toBeVisible();
+  await expect(page.getByText(/Saved in Library\/Application Support\/com\.lecternstudy\.lectern\/Transcripts /)).toBeVisible();
+  await expectNothingCutOff(page);
 });

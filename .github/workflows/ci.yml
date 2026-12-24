@@ -41,7 +41,10 @@ jobs:
         run: cargo fmt --check
       - name: Lint
         run: cargo clippy --all-targets --locked -- -D warnings
+      # Not in Git's bash: on Windows it turns on the administrator's right to read any folder
+      # (SeBackupPrivilege), so a folder the tests have the system refuse could still be read.
       - name: Test
+        shell: pwsh
         run: cargo test --locked
 
   app-ui:

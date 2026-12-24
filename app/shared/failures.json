@@ -1,181 +1,232 @@
 [
   {
     "kind": "notLoggedIn",
-    "title": "You are not logged in",
-    "body": "No browser is logged in to {host}. Log in to {host} in {browser}, then try again, or log in to the site inside {app}.[ {app} could check {needsAccess} only with {fullDiskAccess}, so logging in with another browser is the better choice.][ {app} could not check {unreadable}.]",
-    "step": "Not logged in to the site",
+    "title": "Log in to your lecture site",
+    "body": "{app} found no login for {host} in {browser}. Log in here, or log in to the site in {browser}, then try again.[ {app} could check {needsAccess} only with {fullDiskAccess}.][ {app} could not check {unreadable}.]",
     "defaults": { "browser": "your browser" },
-    "retry": true,
-    "actions": ["logInInside", "chooseBrowser"]
+    "buttons": [
+      { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "useAnotherBrowser", "label": "Use another browser" }
+    ]
   },
   {
     "kind": "needsAccess",
     "title": "{app} cannot read {browser}",
-    "body": "Your Mac protects the login in {browser}. The simplest way is to log in to the site inside {app}, or in another browser. Otherwise {app} needs {fullDiskAccess}: turn it on for {app} in System Settings > Privacy & Security > Full Disk Access, then quit and reopen {app}.",
-    "step": "Cannot read the login",
-    "retry": true,
-    "actions": ["logInInside", "chooseBrowser"]
+    "body": "Your Mac protects the login in {browser}. The simplest way is to log in here, inside {app}. Otherwise {app} needs {fullDiskAccess}. Turn it on in System Settings, then quit and reopen {app}.",
+    "buttons": [
+      { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "openSystemSettings", "label": "Open System Settings" },
+      { "action": "useBrowserLogin", "label": "Use another browser" }
+    ]
   },
   {
     "kind": "browserOpen",
     "title": "Close {browser} first",
-    "body": "{browser} is open and keeps its login locked. Close every {browser} window, then try again, or log in to the site inside {app}.",
-    "step": "Browser is open",
-    "retry": true,
-    "actions": ["logInInside"]
+    "body": "{browser} is open and keeps its login locked. Close every {browser} window, then try again. Or log in here, inside {app}.",
+    "buttons": [
+      { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "{browser} is closed, try again" }
+    ]
   },
   {
     "kind": "appBound",
     "title": "{browser} keeps its login to itself",
-    "body": "{browser} lets no other app read its login. Log in to the site inside {app}, or in another browser, then try again.",
-    "step": "Browser keeps its login private",
-    "retry": true,
-    "actions": ["logInInside", "chooseBrowser"]
+    "body": "{browser} lets no other app read its login. Log in here, or log in with another browser.",
+    "buttons": [
+      { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "useAnotherBrowser", "label": "Use another browser" }
+    ]
   },
   {
     "kind": "notLoggedInInside",
-    "title": "Log in to the site inside {app}",
-    "body": "[{app} cannot use the login of {browser}. ]Log in to the site once inside {app}: it opens the site in a window of its own and keeps that login for this site only.",
-    "step": "Not logged in to the site",
-    "retry": true,
-    "actions": ["logInInside"]
+    "title": "Log in to your lecture site",
+    "body": "[{app} could not read the login in {browser}. ]{app} opens the site in a window of its own. You log in once, and {app} keeps the login on this computer until you sign out.",
+    "several": "[{app} could not read the login in {browser}. ]{app} opens the site in a window of its own. You log in once, and all {count} lectures go on by themselves. {app} keeps the login on this computer until you sign out.",
+    "buttons": [
+      { "action": "logIn", "label": "Log in" },
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "useBrowserLogin", "label": "{windowFails}" }
+    ]
   },
   {
     "kind": "keychainDenied",
     "title": "{app} could not read your login",
-    "body": "To read your login in {browser}, {app} asks your Mac for the key {browser} keeps in the Keychain. Try again and choose Allow in the dialog, or log in to the site inside {app}.",
-    "step": "Keychain permission refused",
-    "retry": true,
-    "actions": ["logInInside"]
+    "body": "To read your login in {browser}, {app} asks your Mac for the key {browser} keeps in the Keychain. Try again and choose Allow, or log in here.",
+    "buttons": [
+      { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" }
+    ]
   },
   {
     "kind": "sessionExpired",
     "title": "Your login has expired",
-    "body": "Open any lecture in {browser}, then try again. After you log in, {browser} can take up to half a minute to save the new login; {app} waits for it.",
-    "step": "Login expired",
-    "retry": true
+    "body": "Log in to the site again here, and {app} goes on by itself. Or log in to it in {browser}, then try again: {browser} can take up to half a minute to save the new login, and {app} waits for it.",
+    "buttons": [
+      { "action": "logIn", "label": "Log in here" },
+      { "action": "tryAgain", "label": "Try again" }
+    ]
   },
   {
     "kind": "insideLoginExpired",
-    "title": "Your login inside {app} has expired",
-    "body": "Log in to the site again inside {app}; the job goes on once you are logged in.",
-    "step": "Login expired",
-    "retry": true,
-    "actions": ["logInInside"]
+    "title": "Your login has expired",
+    "body": "Log in to the site again, and {app} goes on by itself.",
+    "buttons": [
+      { "action": "logIn", "label": "Log in" }
+    ]
   },
   {
     "kind": "unsupportedSite",
     "title": "This site is not supported",
     "body": "{app} cannot download recordings from this site. Check that the link opens a lecture recording.",
-    "step": "Site not supported",
-    "retry": false,
-    "error": true
+    "short": "{app} cannot download recordings from this site.",
+    "buttons": [
+      { "action": "pasteLink", "label": "Paste another link" }
+    ]
   },
   {
     "kind": "protectedStream",
     "title": "This recording is protected",
     "body": "The site protects this recording against downloading, so {app} cannot transcribe it.",
-    "step": "Recording protected",
-    "retry": false,
-    "error": true
+    "short": "The site protects this recording against downloading.",
+    "buttons": [
+      { "action": "pasteLink", "label": "Paste another link" }
+    ]
   },
   {
     "kind": "unsupportedStream",
     "title": "This recording cannot be downloaded",
     "body": "The site sends this recording in a form {app} does not download.",
-    "step": "Recording format not supported",
-    "retry": false,
-    "error": true
+    "buttons": [
+      { "action": "pasteLink", "label": "Paste another link" }
+    ]
   },
   {
     "kind": "tooBig",
     "title": "This recording is too large",
     "body": "{app} downloads recordings of up to {maxBytes}, and this one is larger.",
-    "step": "Recording too large",
-    "retry": false,
-    "error": true
+    "buttons": [
+      { "action": "pasteLink", "label": "Paste another link" }
+    ]
   },
   {
     "kind": "tooLong",
     "title": "This recording is too long",
     "body": "{app} transcribes recordings of up to {maxHours} hours, and this one says it lasts longer.",
-    "step": "Recording too long",
-    "retry": false,
-    "error": true
+    "buttons": [
+      { "action": "pasteLink", "label": "Paste another link" }
+    ]
   },
   {
     "kind": "notFound",
-    "title": "The transcription stopped",
-    "body": "{detail}",
-    "retry": true
+    "title": "No recording could be read at this link",
+    "body": "Check that the link opens the lecture, or try again later.[ What happened: {detail}]",
+    "short": "No recording could be read at this link.",
+    "after": "nothingLeft",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
+  },
+  {
+    "kind": "unreachable",
+    "title": "The lecture site cannot be reached",
+    "body": "Check your internet connection, then try again.",
+    "after": "nothingLeft",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
   },
   {
     "kind": "diskFull",
     "title": "Your disk is full",
     "body": "Free some space on your disk, then try again.",
-    "step": "Not enough disk space",
-    "retry": true
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
   },
   {
     "kind": "notEnoughSpace",
     "title": "Not enough free disk space",
-    "body": "{app} needs {neededBytes} free and found {freeBytes}. Free some space, then retry.",
-    "step": "Not enough disk space",
-    "retry": true
+    "body": "{app} needs {neededBytes} free and found {freeBytes}. Free some space, then try again.",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
+  },
+  {
+    "kind": "folderUnusable",
+    "title": "{app} cannot save your transcripts",
+    "body": "This computer does not let {app} write in {folder}. Allow it in your computer's privacy settings, or choose another folder in Settings, then try again.",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "chooseFolder", "label": "Choose another folder" }
+    ]
   },
   {
     "kind": "toolMissing",
     "title": "{app} is incomplete",
     "body": "Part of the app is missing ({tool}). Install {app} again.",
-    "step": "A part of the app is missing",
-    "retry": false,
-    "error": true
+    "buttons": [
+      { "action": "downloadApp", "label": "Download from lecternstudy.com" }
+    ]
   },
   {
     "kind": "processorTooOld",
     "title": "This computer cannot transcribe",
-    "body": "This computer's processor is too old to run {app}'s speech model.",
-    "step": "Processor too old",
-    "retry": false,
-    "error": true
+    "body": "Its processor is too old to run the speech model.",
+    "buttons": [
+      { "action": "backToLectures", "label": "Back to your lectures" }
+    ]
   },
   {
     "kind": "modelMissing",
     "title": "The speech model is missing",
-    "body": "The speech model is not installed yet. Go back to the start to download it.",
-    "step": "Speech model not installed",
-    "retry": false
+    "body": "It is not installed on this computer any more. Download it again to keep transcribing.",
+    "buttons": [
+      { "action": "downloadModel", "label": "Download" }
+    ]
   },
   {
     "kind": "modelDownloadFailed",
     "title": "The speech model could not be downloaded",
-    "body": "Check your internet connection, then retry.[ What happened: {detail}.]",
-    "step": "Download failed",
-    "retry": true
+    "body": "Check your internet connection.[ What happened: {detail}.]",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
   },
   {
     "kind": "noPlan",
     "title": "No plan covers this lecture",
     "body": "To transcribe this lecture, pick a plan. {keepsTranscripts}",
-    "step": "No plan",
-    "retry": false
+    "buttons": []
   },
   {
     "kind": "updateFailed",
-    "title": "{app} could not update itself",
-    "body": "Download the latest version from lecternstudy.com.",
-    "retry": true
+    "title": "The update could not be installed",
+    "body": "{app} keeps working with the version you have. Try again, or download the latest version from lecternstudy.com.",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" },
+      { "action": "downloadApp", "label": "Download from lecternstudy.com" }
+    ]
   },
   {
     "kind": "cancelled",
     "title": "Transcription cancelled",
-    "body": "You stopped the transcription.",
-    "retry": false
+    "body": "You stopped it.",
+    "after": "madeDeleted",
+    "buttons": [
+      { "action": "pasteLink", "label": "Paste another link" },
+      { "action": "tryAgain", "label": "Start again" }
+    ]
   },
   {
     "kind": "other",
     "title": "The transcription stopped",
-    "body": "{detail}",
-    "retry": true
+    "body": "{app} could not finish this lecture. If you are offline, connect to the internet, then try again.[ What happened: {detail}]",
+    "after": "nothingLeft",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
   }
 ]

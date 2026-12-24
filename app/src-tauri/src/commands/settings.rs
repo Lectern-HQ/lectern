@@ -1,4 +1,4 @@
-//! The settings on the Settings screen's General tab. Each save returns the settings as they now stand.
+//! The settings of Settings' Lectures group. Each save returns the settings as they now stand.
 
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::DialogExt;
@@ -7,7 +7,7 @@ use super::{in_background, off_main};
 use crate::places;
 use crate::settings;
 
-/// The settings the Settings screen's General tab shows, read on a worker thread so the
+/// The settings that Settings' Lectures group shows, read on a worker thread so the
 /// window's first screen is never held up. Shows no permission dialog.
 #[tauri::command]
 pub async fn general_settings<R: Runtime>(app: AppHandle<R>) -> Result<GeneralSettings, String> {

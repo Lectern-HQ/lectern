@@ -1,6 +1,6 @@
 # 11. Log in inside Lectern instead of reading a Chromium browser on Windows
 
-Status: accepted, 2026-12-03. Replaces [decision 4](0004-no-login-inside-the-app.md) for Chromium browsers on Windows. Extended to macOS, and the `cookies.txt` route removed, by [decision 12](0012-sign-in-window-instead-of-cookies-txt.md).
+Status: replaced by [decision 15](0015-log-in-inside-by-default.md), 2026-12-22, on when it is used; the login window, its store and Sign out below still hold. Accepted, 2026-12-03. Replaces [decision 4](0004-no-login-inside-the-app.md) for Chromium browsers on Windows. Extended to macOS, and the `cookies.txt` route removed, by [decision 12](0012-sign-in-window-instead-of-cookies-txt.md).
 
 ## Context
 

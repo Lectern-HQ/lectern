@@ -34,17 +34,19 @@ impl Fate {
             | JobFailure::KeychainDenied { .. }
             | JobFailure::SessionExpired { .. }
             | JobFailure::InsideLoginExpired
+            | JobFailure::Unreachable { .. }
             | JobFailure::DiskFull
             | JobFailure::NotEnoughSpace { .. }
+            | JobFailure::FolderUnusable { .. }
             | JobFailure::ToolMissing { .. }
             | JobFailure::ProcessorTooOld
             | JobFailure::ModelMissing
             | JobFailure::ModelDownloadFailed { .. }
             | JobFailure::NoPlan
             | JobFailure::UpdateFailed { .. }
-            // No internet is one of these, and so is anything not known to be the lecture's own.
+            // Anything not known to be the lecture's own; some of it may be the network too.
             | JobFailure::Other { .. } => Fate::Pause,
-            JobFailure::Cancelled => Fate::Stopped,
+            JobFailure::Cancelled { .. } => Fate::Stopped,
         }
     }
 }
@@ -62,21 +64,33 @@ mod tests {
             JobFailure::UnsupportedStream,
             JobFailure::TooBig { max_bytes: 1 },
             JobFailure::TooLong { max_hours: 1 },
-            JobFailure::NotFound { detail: detail() },
+            JobFailure::NotFound {
+                detail: detail(),
+                files_deleted: false,
+            },
         ] {
             assert_eq!(Fate::of(&failure), Fate::Skip, "{failure:?}");
         }
         for failure in [
             JobFailure::NotLoggedInInside { browser: None },
+            JobFailure::InsideLoginExpired,
+            JobFailure::KeychainDenied { browser: detail() },
+            JobFailure::NeedsAccess { browser: detail() },
+            JobFailure::BrowserOpen { browser: detail() },
+            JobFailure::AppBound { browser: detail() },
             JobFailure::SessionExpired { browser: detail() },
             JobFailure::DiskFull,
+            JobFailure::FolderUnusable { folder: detail() },
             JobFailure::ToolMissing { tool: detail() },
             JobFailure::ModelMissing,
             JobFailure::NoPlan,
-            JobFailure::other("yt-dlp stopped: ERROR: Failed to resolve host"),
+            JobFailure::Unreachable {
+                files_deleted: false,
+            },
+            JobFailure::other("yt-dlp stopped: ERROR: No video formats found!"),
         ] {
             assert_eq!(Fate::of(&failure), Fate::Pause, "{failure:?}");
         }
-        assert_eq!(Fate::of(&JobFailure::Cancelled), Fate::Stopped);
+        assert_eq!(Fate::of(&JobFailure::cancelled()), Fate::Stopped);
     }
 }

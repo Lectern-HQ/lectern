@@ -4,13 +4,12 @@ import shared from "../shared/plans.json";
 import { formatPrice, noteFor, PLANS } from "../src/job/plans";
 
 describe("the plans", () => {
-  it("show the design's prices and notes, the semester and yearly ones worked out from the amounts", () => {
+  it("show the design's order, prices and notes, the semester and yearly ones worked out from the amounts", () => {
     expect(PLANS.map(({ id, price, per, note }) => ({ id, price, per, note }))).toEqual([
-      { id: "monthly", price: "€10", per: "a month", note: "Pay month by month and stop whenever you like." },
-      { id: "semester", price: "€50", per: "every 6 months", note: "€8.33 a month, saves €10. One payment covers a whole semester." },
-      { id: "yearly", price: "€90", per: "a year", note: "€7.50 a month, saves €30." },
+      { id: "yearly", price: "€90", per: "a year", note: "€7.50 a month, saves €30. Best value." },
+      { id: "semester", price: "€50", per: "every 6 months", note: "€8.33 a month, saves €10" },
+      { id: "monthly", price: "€10", per: "a month", note: "Stop whenever you like" },
     ]);
-    expect(PLANS.map((plan) => plan.shortNote)).toEqual(["Stop whenever you like", "€8.33 a month, saves €10", "€7.50 a month, saves €30"]);
   });
 
   it("keep the amounts and the months they pay for as numbers in the shared file, and no payment link in the window", () => {

@@ -17,7 +17,7 @@ use lectern_cookie_reader::CookieFile;
 
 use crate::system::time_left::TimeLeft;
 pub use events::{Events, Sink};
-pub use failure::JobFailure;
+pub use failure::{JobFailure, is_disk_full};
 pub use transcript::{Saved, Transcript, duration};
 pub use view::{JobView, StepId};
 
@@ -49,6 +49,10 @@ pub struct Request<'a> {
     pub output_dir: &'a Path,
     /// `output_dir` as the window shows it (`~/Documents/...`).
     pub output_shown: &'a str,
+    /// Where it is saved if `output_dir` does not take it, so hours of work are not lost.
+    pub spare_dir: &'a Path,
+    /// `spare_dir` as the window shows it.
+    pub spare_shown: &'a str,
     /// `YYYY-MM-DD`, the first part of the file names.
     pub date: &'a str,
     /// Whether to keep the downloaded recording next to the transcript.
@@ -135,43 +139,41 @@ where
     let silences = find_silences(&job, &wav, events)?;
     let audio = PreparedAudio { wav, silences };
     let segments = transcribe(&job, &audio, events)?;
-    let title = downloaded
-        .title
-        .unwrap_or_else(|| save::FALLBACK_TITLE.into());
     let recording = &downloaded.file;
-    let keeping = request.keep_media.then_some(recording.as_path());
-    let stem = save::file_stem(request.output_dir, request.date, &title, keeping);
-    let length = duration(&segments, &audio.silences);
-    let about = describe(request, title, recording, &stem, length);
-    let speech = Speech {
+    let made = Made {
+        title: downloaded.title.as_deref().unwrap_or(save::FALLBACK_TITLE),
+        recording,
         segments: &segments,
         silences: &audio.silences,
     };
-    let files = save_files(request, &stem, &about, speech, events)?;
+    let (kept, moved) = save_files(request, &made, events)?;
     (request.on_saved)();
-    let (about, warnings) = keep_recording(request, recording, &stem, &files, about);
+    let (about, warnings) = keep_recording(request, recording, &kept.stem, &kept.files, kept.about);
     events.done(StepId::Save);
     let saved = Saved {
         about,
-        folder: request.output_shown.into(),
-        files,
+        folder: kept.folder.into(),
+        files: kept.files,
         segments,
         silences: audio.silences,
     };
-    Ok(Transcript::from_saved(saved).warned(warnings))
+    Ok(Transcript::from_saved(saved).warned(moved).warned(warnings))
 }
 
-/// What a transcript says about itself, for its `.json` file and History. A kept recording is
-/// named after `stem`, like the transcript files.
-fn describe(request: &Request, title: String, recording: &Path, stem: &str, length: f64) -> About {
+/// What the transcript of `made` says about itself, for its `.json` file and History. A kept
+/// recording is named after `stem`, like the transcript files.
+fn describe(request: &Request, made: &Made, stem: &str) -> About {
+    let media = request
+        .keep_media
+        .then(|| save::kept_name(made.recording, stem));
     About {
         version: save::ABOUT_VERSION,
         made: made_now(),
-        title,
+        title: made.title.into(),
         language: request.language.into(),
         date: request.date.into(),
-        duration: length,
-        media: request.keep_media.then(|| save::kept_name(recording, stem)),
+        duration: duration(made.segments, made.silences),
+        media,
     }
 }
 
@@ -181,13 +183,28 @@ fn made_now() -> u64 {
     u64::try_from(places::since_1970().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// What was said, for the save step.
-#[derive(Clone, Copy)]
-struct Speech<'a> {
+/// What the steps before made of the lecture, for the save step.
+struct Made<'a> {
+    /// The lecture's title.
+    title: &'a str,
+    /// The downloaded recording.
+    recording: &'a Path,
     /// The speech, one segment per stretch.
     segments: &'a [Segment],
     /// The long silences.
     silences: &'a [Silence],
+}
+
+/// A transcript in its folder.
+struct Kept<'a> {
+    /// The name its files share.
+    stem: String,
+    /// What it says about itself.
+    about: About,
+    /// Its four files.
+    files: SavedFiles,
+    /// Their folder, as the window shows it.
+    folder: &'a str,
 }
 
 /// How a job ended, as the window is told: if the user pressed Cancel, the job counts as
@@ -199,7 +216,7 @@ pub fn settle<T, F: Sink>(
 ) -> Result<T, JobFailure> {
     let result = result.map_err(|failure| {
         if cancel.is_cancelled() {
-            JobFailure::Cancelled
+            JobFailure::cancelled()
         } else {
             failure
         }
@@ -252,6 +269,7 @@ where
         }
         (result, _) => result.map_err(|e| JobFailure::of_download(e, &source))?,
     };
+    events.titled(downloaded.title.as_deref());
     events.done(StepId::Download);
     Ok(downloaded)
 }
@@ -271,7 +289,7 @@ where
     let deadline = Instant::now() + session.patience;
     loop {
         if !job.cancel.wait(session.poll) {
-            return Err(JobFailure::Cancelled);
+            return Err(JobFailure::cancelled());
         }
         // The download step's line stays the wait; the login step's is the first login's.
         let again = (session.login)(job.request.link, &mut |_, _| {})?;
@@ -363,24 +381,55 @@ fn transcribe<F: Sink>(
     Ok(segments)
 }
 
-/// The save step's start: writes the four transcript files as `stem`, which is never an
-/// existing transcript's name, the `.json` with `about`.
-fn save_files<F: Sink>(
-    request: &Request,
-    stem: &str,
-    about: &About,
-    speech: Speech,
+/// The save step's start: writes the transcript of `made` into the output folder. If that folder
+/// does not take it, for example as its disk was taken out meanwhile, it goes to the spare one,
+/// and the warning for the window comes with it. Fails only if neither takes it.
+fn save_files<'a, F: Sink>(
+    request: &Request<'a>,
+    made: &Made,
     events: &mut Events<F>,
-) -> Result<SavedFiles, JobFailure> {
+) -> Result<(Kept<'a>, Option<String>), JobFailure> {
     events.started(StepId::Save);
-    save::write(
-        request.output_dir,
+    let failed = match write_files(request, made, request.output_dir, request.output_shown) {
+        Ok(kept) => return Ok((kept, None)),
+        Err(error) => JobFailure::of_saving(&error, request.output_shown),
+    };
+    match write_files(request, made, request.spare_dir, request.spare_shown) {
+        Ok(kept) => Ok((kept, Some(not_in(request.output_shown)))),
+        Err(error) => {
+            eprintln!("Nor in {}: {error}", request.spare_shown);
+            Err(failed)
+        }
+    }
+}
+
+/// The warning that a transcript is not in `folder`, where the user expects it; the window writes
+/// a folder without the `~/`.
+fn not_in(folder: &str) -> String {
+    let folder = folder.strip_prefix("~/").unwrap_or(folder);
+    format!(
+        "The transcript could not be saved in {folder}, so Lectern keeps it in a folder of its own. It is in your lectures, where you can save a copy"
+    )
+}
+
+/// Writes the four files of `made` into `dir`, which the window shows as `folder`, under a name no
+/// transcript there has.
+fn write_files<'a>(
+    request: &Request,
+    made: &Made,
+    dir: &Path,
+    folder: &'a str,
+) -> std::io::Result<Kept<'a>> {
+    let keeping = request.keep_media.then_some(made.recording);
+    let stem = save::file_stem(dir, request.date, made.title, keeping);
+    let about = describe(request, made, &stem);
+    let files = save::write(dir, &stem, &about, made.segments, made.silences)?;
+    Ok(Kept {
         stem,
         about,
-        speech.segments,
-        speech.silences,
-    )
-    .map_err(|e| JobFailure::of_saving(e, request.output_dir))
+        files,
+        folder,
+    })
 }
 
 /// The end of the save step: if the user keeps recordings, moves the downloaded `media`
@@ -396,7 +445,7 @@ fn keep_recording(
     about: About,
 ) -> (About, Vec<String>) {
     let kept = if request.keep_media {
-        save::keep_media(media, request.output_dir, stem).map(drop)
+        save::keep_media(media, files.folder(), stem).map(drop)
     } else {
         Ok(())
     };
@@ -409,7 +458,7 @@ fn keep_recording(
     };
     let renamed = save::add_about(files, &about).err().map(|e| {
         format!(
-            "History may still show the recording as kept, as its file could not be changed: {e}"
+            "Your lectures may still show the recording as kept, as its file could not be changed: {e}"
         )
     });
     let kept = format!("The recording could not be kept: {e}");
@@ -419,7 +468,7 @@ fn keep_recording(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::steps::transcribe::TranscribeError;
+    use crate::steps::transcribe::{TranscribeError, tests::on_an_old_processor};
     use crate::system::models::Models;
     use parking_lot::Mutex;
     use std::sync::Arc;
@@ -492,9 +541,10 @@ mod tests {
         assert!(warnings[0].starts_with("The recording could not be kept: "));
         std::fs::remove_file(&files.json).unwrap();
         let (_, warnings) = keep_recording(&asked, &gone, "s", &files, kept);
-        assert!(warnings[1].starts_with("History may still show the recording as kept"));
+        assert!(warnings[1].starts_with("Your lectures may still show the recording as kept"));
     }
 
+    /// A request for a job in `work_dir`, saved in `output_dir` only.
     fn request<'a>(work_dir: &'a Path, output_dir: &'a Path) -> Request<'a> {
         Request {
             link: "https://a.ch/1",
@@ -503,9 +553,44 @@ mod tests {
             output_dir,
             date: "2026-10-14",
             output_shown: "~/out",
+            spare_dir: output_dir,
+            spare_shown: "~/out",
             keep_media: false,
             on_saved: &|| {},
         }
+    }
+
+    #[test]
+    fn a_folder_lost_during_the_job_has_the_transcript_saved_in_the_spare_one() {
+        let dir = crate::testing::TempFolder::new("job-spare");
+        let [out, spare] = [dir.join("out"), dir.join("spare")];
+        std::fs::create_dir(&out).unwrap();
+        let _refused = crate::testing::Refused::new(&out);
+        let made = Made {
+            title: "Macro",
+            recording: Path::new("/unused/media.mp4"),
+            segments: &[],
+            silences: &[],
+        };
+        let sent = Sent::default();
+        let save = |asked: &Request| {
+            save_files(asked, &made, &mut sent.events())
+                .map(|(kept, warning)| (kept.files, kept.folder.to_owned(), warning))
+        };
+        let neither = save(&request(&dir, &out)).unwrap_err();
+        let folder = "~/out".to_owned();
+        assert_eq!(neither, JobFailure::FolderUnusable { folder });
+        let asked = Request {
+            spare_dir: &spare,
+            spare_shown: "~/spare",
+            ..request(&dir, &out)
+        };
+        let (files, folder, warning) = save(&asked).unwrap();
+        assert_eq!(files.folder(), spare);
+        assert!(files.all().iter().all(|f| f.is_file()));
+        assert_eq!(folder, "~/spare");
+        let said = warning.unwrap();
+        assert!(said.starts_with("The transcript could not be saved in out, so Lectern keeps it"));
     }
 
     /// A login from Arc whose cookie file's path is added to `paths`, to check that it was
@@ -554,7 +639,7 @@ mod tests {
         let cancel = Cancel::default();
         cancel.cancel();
         let result = settle::<(), _>(Err(JobFailure::DiskFull), &cancel, &mut events);
-        assert_eq!(result.unwrap_err(), JobFailure::Cancelled);
+        assert_eq!(result.unwrap_err(), JobFailure::cancelled());
         assert_eq!(sent.trail(), ["login:running", "login:cancelled"]);
         let kept = settle::<(), _>(Err(JobFailure::DiskFull), &Cancel::default(), &mut events);
         assert_eq!(kept.unwrap_err(), JobFailure::DiskFull);
@@ -589,16 +674,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_language_not_offered_stops_the_job_before_the_login() {
+    /// Runs `asked`, which must be refused before the login is read or a step starts, and
+    /// returns why.
+    fn refused_at_once(asked: &Request) -> JobFailure {
         let sent = Sent::default();
-        let asked = Request {
-            language: "xx; rm -rf",
-            on_saved: &|| panic!("a job that saved nothing is not counted"),
-            ..request(Path::new("/unused"), Path::new("/unused"))
-        };
         let err = run(
-            &asked,
+            asked,
             &unused_tools(),
             &Cancel::default(),
             session(|_: &str, _: Reading| -> Result<SiteLogin, SessionError> {
@@ -607,11 +688,30 @@ mod tests {
             &mut sent.events(),
         )
         .unwrap_err();
+        assert!(sent.trail().is_empty());
+        err
+    }
+
+    #[test]
+    fn a_language_not_offered_stops_the_job_before_the_login() {
+        let asked = Request {
+            language: "xx; rm -rf",
+            on_saved: &|| panic!("a job that saved nothing is not counted"),
+            ..request(Path::new("/unused"), Path::new("/unused"))
+        };
         assert_eq!(
-            err,
+            refused_at_once(&asked),
             JobFailure::from(TranscribeError::UnknownLanguage("xx; rm -rf".into()))
         );
-        assert!(sent.trail().is_empty());
+    }
+
+    #[test]
+    fn an_old_processor_stops_the_job_before_the_login() {
+        let asked = request(Path::new("/unused"), Path::new("/unused"));
+        assert_eq!(
+            on_an_old_processor(|| refused_at_once(&asked)),
+            JobFailure::ProcessorTooOld
+        );
     }
 
     #[cfg(unix)]
@@ -719,6 +819,37 @@ mod tests {
             let (result, calls) = run_counting(request(&work, &out), &tools);
             assert!(result.is_err());
             assert!(calls.is_empty());
+        }
+
+        #[test]
+        fn a_lecture_whose_folder_went_away_is_kept_whole_in_the_spare_one_and_counted() {
+            let work = TempFolder::new("job-rescued");
+            let (_fakes, tools) = fake_tools("job-rescued", &work);
+            let [out, spare] = [work.join("out"), work.join("spare")];
+            std::fs::write(&out, b"a file, not a folder").unwrap();
+            let counted = std::cell::Cell::new(0);
+            let asked = Request {
+                keep_media: true,
+                spare_dir: &spare,
+                spare_shown: "~/spare",
+                on_saved: &|| counted.set(counted.get() + 1),
+                ..request(&work, &out)
+            };
+            let transcript = run(
+                &asked,
+                &tools,
+                &Cancel::default(),
+                session(|_: &str, _: Reading| remembered_login(&mut Vec::new())),
+                &mut Sent::default().events(),
+            )
+            .unwrap();
+            assert_eq!(counted.get(), 1);
+            assert_eq!(transcript.folder, "~/spare");
+            assert_eq!(transcript.files.folder(), spare);
+            assert!(spare.join("2026-10-14 Macro (1).mp4").is_file());
+            assert_eq!(transcript.warnings.len(), 1);
+            let listed = crate::history::rows(&[spare]);
+            assert_eq!(listed.len(), 1, "it is in the user's lectures");
         }
 
         #[test]
@@ -841,6 +972,13 @@ mod tests {
             );
             let last = sent.0.lock().last().cloned().unwrap();
             assert_eq!(last.state, JobState::Done);
+            let titled: Vec<bool> = sent.0.lock().iter().map(|v| v.title.is_some()).collect();
+            let known_from = titled.iter().position(|&t| t).unwrap();
+            assert_eq!(
+                sent.0.lock()[known_from].steps[1].state,
+                view::StepState::Running
+            );
+            assert_eq!(last.title.as_deref(), Some("Macro (1)"));
         }
 
         #[test]
@@ -1057,7 +1195,7 @@ mod tests {
             )
             .unwrap_err();
             canceller.join().unwrap();
-            assert_eq!(err, JobFailure::Cancelled);
+            assert_eq!(err, JobFailure::cancelled());
             assert_eq!(logins, 1);
             assert!(started.elapsed() < Duration::from_secs(10));
         }

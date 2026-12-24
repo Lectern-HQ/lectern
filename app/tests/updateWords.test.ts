@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { UpdateProblem } from "../src/api/tauri";
 import type { Updates } from "../src/hooks/useUpdate";
 import { setPlatform } from "../src/job/platform";
-import { checkLabel, checkMessage, checkProblem, offersDownload, updateView } from "../src/job/updateView";
+import { checkLabel, checkNote, checkProblem, offersDownload, updateView } from "../src/job/updateView";
 
 /** The updates of a failed install, as the hook holds them. */
 function failedWith(problem: UpdateProblem): Updates {
@@ -26,9 +26,7 @@ describe("a failed update install (#340)", () => {
 
   it("says a copy that cannot check updates cannot update itself, with the download and no Retry", () => {
     const view = updateView(failedWith("cannotVerify"), "0.5.0");
-    expect(view.body).toContain("This copy of Lectern cannot update itself.");
-    expect(view.body).toContain("download the latest version from lecternstudy.com");
-    expect(view.body).not.toContain("internet");
+    expect(view.body).toBe("This copy of Lectern cannot update itself. Lectern keeps working with the version you have.");
     expect(view.action).toBeUndefined();
     expect(view.download).toBe(true);
   });
@@ -56,13 +54,13 @@ describe("a failed update install (#340)", () => {
 describe("a failed update check", () => {
   it("names the reason Rust gives, and offers the download for all but a connection problem", () => {
     const offline = { kind: "failed", problem: "offline" } as const;
-    expect(checkMessage(offline)).toBe(
+    expect(checkNote(offline)).toBe(
       "Lectern could not check for updates. Check your internet connection, then try again.",
     );
-    expect(checkLabel(offline)).toBe("Retry");
+    expect(checkLabel(offline)).toBe("Try again");
     expect(offersDownload(checkProblem(offline))).toBe(false);
     const other = { kind: "failed", problem: "other" } as const;
-    expect(checkMessage(other)).toContain("Something went wrong.");
+    expect(checkNote(other)).toContain("Something went wrong.");
     expect(offersDownload(checkProblem(other))).toBe(true);
   });
 
