@@ -108,6 +108,7 @@
           "-DGGML_VULKAN=ON"
         ],
         "patches": ["patches/whisper-vulkan-loader.patch"],
+        "resource": "whisper-cli.rc",
         "loadedAtRunTime": ["vulkan-1.dll"],
         "notices": [
           {

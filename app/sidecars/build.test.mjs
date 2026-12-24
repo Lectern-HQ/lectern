@@ -139,6 +139,15 @@ test("the Windows whisper.cpp uses Vulkan, loads vulkan-1.dll itself and ships t
   assert.equal(mac.options.includes("-DGGML_VULKAN=ON"), false);
 });
 
+test("the Windows whisper-cli has a manifest that makes it read paths as UTF-8", () => {
+  const whisper = WINDOWS_TOOLS.find((tool) => tool.program === "whisper-cli");
+  const [, manifest] = readFileSync(join(import.meta.dirname, whisper.resource), "utf8").match(/^1 24 "(.+)"/m);
+  assert.match(readFileSync(join(import.meta.dirname, manifest), "utf8"), /<activeCodePage [^>]+>UTF-8</);
+  // build.mjs links it with the flags of a release build.
+  assert.ok(whisper.options.includes("-DCMAKE_BUILD_TYPE=Release"));
+  assert.equal(PINS.tools.find((tool) => tool.program === "whisper-cli").resource, undefined);
+});
+
 test("a macOS program must hold every pinned architecture", () => {
   const wanted = Object.keys(PINS.architectures);
   assert.deepEqual(wanted, ["arm64", "x86_64"]);
