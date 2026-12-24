@@ -15,6 +15,7 @@ export function PrivacyScreen() {
       <PrivacyList title="Your logins" items={LOGINS} />
       <PrivacyList title="Stays on your computer" items={staysHere(vault)} />
       <PrivacyList title="Sent to our licence service, once you have a key" items={sentForLicence(vault)} note={SERVICE_KEEPS} />
+      <PrivacyList title="When you write to us" items={[FEEDBACK]} />
       <PrivacyList title="Downloads" items={DOWNLOADS} />
     </div>
   );
@@ -54,6 +55,9 @@ function sentForLicence(vault: string): string[] {
     "Your key, which holds your email, when you show your computers or remove another one, with the random id of the one you remove. The service does not keep your key.",
   ];
 }
+
+/** What Write to us in Settings puts in the email (`commands/feedback.rs`). */
+const FEEDBACK = `${APP_NAME} opens an email in your own mail app, with its version and your system in the subject. Nothing is sent until you send it.`;
 
 /** What is asked of other servers. */
 const DOWNLOADS: readonly string[] = [

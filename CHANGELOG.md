@@ -7,6 +7,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 ### Added
 - Several lectures, one after another: while Lectern transcribes one, paste another link and press Add. One that does not work is skipped with its reason, and the rest go on. A problem that would stop all of them, such as a login, pauses the list, and after you log in once all of them go on by themselves.
 - Stop asks if you mean this lecture or all of them. If you quit, Lectern keeps the links that are not done, on this computer only, and starts nothing by itself the next time it opens.
+- Write to us, in Settings under App, opens an email to support in your own mail app, with Lectern's version and your system in its subject. The address is there to copy too.
 
 ### Changed
 - While Lectern works, the home page shows the lecture's title, a thin yellow bar that fills, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
