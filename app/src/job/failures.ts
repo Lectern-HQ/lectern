@@ -86,7 +86,7 @@ export type JobFailure =
       tool: string;
     }
   | {
-      /** `notFound`: the site has no such page or recording; shown as `other` is. */
+      /** `notFound`: the site has no such page, or no recording that can be read on it. */
       kind: "notFound" | "other";
       /** What happened, in words from the step that failed. */
       detail: string;

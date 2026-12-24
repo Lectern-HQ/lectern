@@ -37,7 +37,7 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - When your licence key cannot be removed, Settings says why. Before, nothing happened.
 - When a setting or your licence key cannot be saved or removed, for example because the disk is full, Lectern goes on with what it had before. Trying to remove the key again now also frees this computer.
 - A full disk or a crash while Lectern saves your settings no longer loses them or your licence key.
-- Failures say in fewer words what happened and what to do.
+- Failures say in fewer words what happened and what to do. When no recording can be read at a link, or a transcription stops for a reason Lectern has no words of its own for, it says what to do first, then what the tool reported.
 - The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
 - After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key. Add licence key opens Plans with the whole field in view.
 - Your computers in Settings lists this computer first, and "Detect automatically" is no longer cut in the language choice, there and on the home page.

@@ -85,7 +85,7 @@ pub enum JobFailure {
         /// The longest recording the app transcribes, in hours.
         max_hours: u32,
     },
-    /// The site has no such page or recording (any more).
+    /// The site has no such page (any more), or no recording yt-dlp can read on it.
     NotFound {
         /// What yt-dlp said, links shortened.
         detail: String,

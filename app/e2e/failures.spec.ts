@@ -5,7 +5,27 @@ import { expect, test } from "@playwright/test";
 
 import type { JobFailure } from "../src/job/failures";
 import { BROWSER_LOGIN_ON, LINK } from "../tests/answers";
-import { answer, calls, expectCall, expectNothingCutOff, goBack, openApp, openList, pauseList, skipLecture, startTranscribing, stop } from "./app";
+import {
+  answer,
+  calls,
+  expectCall,
+  expectNothingCutOff,
+  goBack,
+  NOT_READABLE,
+  openApp,
+  openList,
+  pauseList,
+  skipLecture,
+  startTranscribing,
+  stop,
+} from "./app";
+
+/** What yt-dlp says without internet, the longest detail a student is likely to see. */
+const OFFLINE =
+  "yt-dlp stopped: ERROR: [generic] lecture: Unable to download webpage: HTTPSConnection(host='mediaserver.unige.ch', port=443): " +
+  "Failed to resolve 'mediaserver.unige.ch' ([Errno 8] nodename nor servname provided, or not known) (caused by " +
+  "TransportError(\"HTTPSConnection(host='mediaserver.unige.ch', port=443): Failed to resolve 'mediaserver.unige.ch' " +
+  "([Errno 8] nodename nor servname provided, or not known)\"))";
 
 /** Problems that stop the list, those with the longest words among them, and their titles. */
 const STOPS: [JobFailure, string][] = [
@@ -21,7 +41,7 @@ const STOPS: [JobFailure, string][] = [
   [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space"],
   [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete"],
   [{ kind: "processorTooOld" }, "This computer cannot transcribe"],
-  [{ kind: "other", detail: "the site answered with an error (500)", filesDeleted: true }, "The transcription stopped"],
+  [{ kind: "other", detail: OFFLINE, filesDeleted: true }, "The transcription stopped"],
 ];
 
 test("shows why each problem stopped the lecture, with nothing cut off", async ({ page }) => {
@@ -88,6 +108,18 @@ for (const waiting of [1, 3]) {
     expect(await calls(page, "start_queue")).toHaveLength(2);
   });
 }
+
+test("says plainly that no recording could be read at the link, and tries it again", async ({ page }) => {
+  await openApp(page);
+  await startTranscribing(page);
+  await skipLecture(page, NOT_READABLE);
+  await expect(page.getByRole("heading", { level: 1, name: "No recording could be read at this link" })).toBeVisible();
+  await expect(page.getByText(/^Check that the link opens the lecture, or try again later\. What happened: yt-dlp stopped/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Paste another link" })).toBeVisible();
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+});
 
 test("offers only another link when trying again cannot help", async ({ page }) => {
   await openApp(page);

@@ -58,6 +58,13 @@ const PROTECTED: &[&str] = &["drm protected", "drm-protected"];
 const NEEDS_FFMPEG: &[&str] = &["ffmpeg could not be found", "ffmpeg is not installed"];
 /// What yt-dlp says when the site has no such page or recording (any more). Lower case.
 const NOT_FOUND: &[&str] = &["http error 404", "http error 410"];
+/// How yt-dlp ends an error its reader for a site did not expect: it asks to report it and to
+/// update yt-dlp. It opened the page and could not read it, unless [`MAYBE_NETWORK`]. Lower case.
+const REPORT_REQUEST: &str = "please report this issue on";
+/// What such an error also says when the network may be at fault: its cause, as yt-dlp 2026.08.19
+/// does not expect a proxy's or a certificate's error either, or that there are no formats, which
+/// is also all it says when a stream's own list did not load. Lower case.
+const MAYBE_NETWORK: &[&str] = &["(caused by", "no video formats found"];
 /// How yt-dlp starts the line it prints when it skips a file over `--max-filesize`, after
 /// a carriage return. Only a line that starts so counts: `--no-quiet` also prints text the
 /// site chooses.
@@ -97,7 +104,8 @@ pub enum DownloadError {
     UnsupportedStream,
     /// The recording is larger than [`MAX_DOWNLOAD_BYTES`].
     TooBig,
-    /// The site has no such page or recording: how yt-dlp stopped, links shortened.
+    /// The site has no such page, or no recording yt-dlp can read on it: how yt-dlp stopped, links
+    /// shortened.
     NotFound(ToolError),
     /// yt-dlp ended without saying where it saved the file.
     NoFile,
@@ -305,16 +313,29 @@ fn unsupported_page(line: &str) -> Option<String> {
 }
 
 /// Why yt-dlp (`program`) failed when [`site_reason`] knows no reason: the site has no such
-/// recording, by the last line of its error output, or the tool's own failure.
+/// recording or none yt-dlp can read, by the last line of its error output, or the tool's own
+/// failure.
 fn tool_failure(program: &Path, stderr: &str) -> DownloadError {
-    match process::failure(program, stderr) {
-        stopped @ ToolError::Stopped { .. }
-            if process::mentions_any(&process::last_line(stderr), NOT_FOUND) =>
-        {
-            DownloadError::NotFound(stopped)
-        }
-        other => DownloadError::Tool(other),
+    let (tool, reason) = match process::failure(program, stderr) {
+        ToolError::Stopped { tool, reason } => (tool, reason),
+        other => return DownloadError::Tool(other),
+    };
+    let says = |phrases| process::mentions_any(&reason, phrases);
+    let not_found = says(NOT_FOUND) || (says(&[REPORT_REQUEST]) && !says(MAYBE_NETWORK));
+    let reason = without_report_request(&reason);
+    let stopped = ToolError::Stopped { tool, reason };
+    if not_found {
+        DownloadError::NotFound(stopped)
+    } else {
+        DownloadError::Tool(stopped)
     }
+}
+
+/// `reason` without [`REPORT_REQUEST`] and what follows it, which is not for the student.
+fn without_report_request(reason: &str) -> String {
+    let request = reason.to_ascii_lowercase().find(REPORT_REQUEST);
+    let kept = &reason[..request.unwrap_or(reason.len())];
+    kept.trim_end_matches([';', ',', ' ']).to_owned()
 }
 
 /// Runs yt-dlp (`program`) with `args` in the target's work folder and returns the
@@ -368,8 +389,14 @@ pub fn run(
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+
+    /// What yt-dlp 2026.08.19 prints for a page it opened and found no recording on.
+    pub const UNREADABLE_PAGE: &str = "ERROR: [wikimedia.org] No_such_lecture.ogg: Unable to extract video info; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U";
+    /// What it prints when the proxy does not answer (shortened): a network failure, with the
+    /// same request to report it.
+    pub const DEAD_PROXY: &str = r#"ERROR: [wikimedia.org] Lecture.ogg: Unable to download JSON metadata: ('Unable to connect to proxy', NewConnectionError("Connection refused")) (caused by ProxyError('Unable to connect to proxy')); please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U"#;
 
     #[test]
     fn progress_lines_are_read_with_the_size_or_the_estimate() {
@@ -593,6 +620,48 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn a_page_yt_dlp_opened_but_could_not_read_is_not_found_and_a_network_failure_never_is() {
+        let of = |line: &str| tool_failure(Path::new("yt-dlp"), &format!("{line}\n"));
+        let stopped = |reason: &str| ToolError::Stopped {
+            tool: "yt-dlp".into(),
+            reason: reason.into(),
+        };
+        assert_eq!(
+            of(UNREADABLE_PAGE),
+            DownloadError::NotFound(stopped(
+                "ERROR: [wikimedia.org] No_such_lecture.ogg: Unable to extract video info"
+            ))
+        );
+        let (_, request) = UNREADABLE_PAGE.split_once("; ").unwrap();
+        // As yt-dlp 2026.08.19 says them: no internet, a timeout, a certificate that is not the
+        // site's (a Wi-Fi login page), and a stream whose own list may not have loaded.
+        for (line, kept) in [
+            (
+                "ERROR: [generic] x: Unable to download webpage: Failed to resolve 'a.ch' (caused by TransportError(\"Failed to resolve 'a.ch'\"))".to_owned(),
+                "Failed to resolve 'a.ch'\"))",
+            ),
+            (
+                "ERROR: [generic] x: Unable to download webpage: Connection to a.ch timed out. (caused by TransportError('timed out'))".to_owned(),
+                "TransportError('timed out'))",
+            ),
+            (DEAD_PROXY.to_owned(), "ProxyError('Unable to connect to proxy'))"),
+            (
+                format!("ERROR: [generic] x: Unable to download webpage: certificate verify failed (caused by CertificateVerifyError('certificate verify failed')); {request}"),
+                "CertificateVerifyError('certificate verify failed'))",
+            ),
+            (
+                format!("ERROR: [Opencast] x: No video formats found!; {request}"),
+                "No video formats found!",
+            ),
+        ] {
+            let DownloadError::Tool(ToolError::Stopped { reason, .. }) = of(&line) else {
+                panic!("not the lecture's own: {line}");
+            };
+            assert!(reason.ends_with(kept), "{reason}");
+        }
     }
 
     #[test]
