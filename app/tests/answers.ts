@@ -18,6 +18,7 @@ import type {
   QueuedLecture,
   SkippedLecture,
   Transcript,
+  UnreadFolder,
 } from "../src/api/tauri";
 import type { JobFailure } from "../src/job/failures";
 
@@ -190,6 +191,12 @@ export function manyLectures(count: number): HistoryRow[] {
     duration: 5520,
   }));
 }
+
+/** `unread_folders` after the default folder was renamed, or is on a disk not connected. */
+export const GONE_FOLDER: UnreadFolder = { folder: "~/Documents/Lectern Transcripts", refused: false };
+
+/** `unread_folders` after the user said no when macOS asked for the Documents folder. */
+export const REFUSED_FOLDER: UnreadFolder = { ...GONE_FOLDER, refused: true };
 
 /** The transcript Rust sends back for `row`, one paragraph long. */
 export function transcriptOf(row: HistoryRow): Transcript {

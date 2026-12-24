@@ -173,9 +173,8 @@ impl Count {
 /// the output folder changes. The files are saved either way; the returned transcript says
 /// if the folder could not be remembered.
 fn remember<R: Runtime>(app: &AppHandle<R>, transcript: Transcript) -> Transcript {
-    let folder = transcript.files.json.parent().unwrap_or(Path::new(""));
     Transcript {
-        history_error: settings::remember_history_folder(app, folder).err(),
+        history_error: settings::remember_history_folder(app, transcript.files.folder()).err(),
         ..transcript
     }
 }
@@ -247,6 +246,8 @@ fn run_job<F: Sink>(
         work_dir: &places.work,
         output_dir: &places.output,
         output_shown: &places.output_shown,
+        spare_dir: &places.spare,
+        spare_shown: &places.spare_shown,
         date: &date,
         keep_media: asked.keep_media,
         on_saved: asked.on_saved,

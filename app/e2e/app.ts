@@ -23,6 +23,7 @@ const READY: Record<string, unknown> = {
   general_settings: GENERAL,
   licence_status: NO_PLAN,
   history_rows: HISTORY_ROWS,
+  unread_folders: [],
   open_history: TRANSCRIPT,
   site_logins: { site: "mediaserver.unige.ch", loggedIn: ["dia"] },
   check_update: { kind: "upToDate" },

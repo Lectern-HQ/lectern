@@ -4,8 +4,8 @@
 import { expect, test } from "@playwright/test";
 
 import type { JobFailure } from "../src/job/failures";
-import { BROWSER_LOGIN_ON, LINK } from "../tests/answers";
-import { answer, calls, expectCall, expectNothingCutOff, goBack, openApp, openList, pauseList, skipLecture, startTranscribing, stop } from "./app";
+import { BROWSER_LOGIN_ON, GENERAL, LINK } from "../tests/answers";
+import { answer, calls, expectCall, expectNothingCutOff, finishLecture, goBack, openApp, openList, pauseList, skipLecture, startTranscribing, stop } from "./app";
 
 /** Problems that stop the list, those with the longest words among them, and their titles. */
 const STOPS: [JobFailure, string][] = [
@@ -19,6 +19,7 @@ const STOPS: [JobFailure, string][] = [
   [{ kind: "keychainDenied", browser: "Dia" }, "Lectern could not read your login"],
   [{ kind: "sessionExpired", browser: "Dia" }, "Your login has expired"],
   [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space"],
+  [{ kind: "folderUnusable", folder: "/Volumes/A disk with a long name/University/Second year/Transcripts" }, "Lectern cannot save your transcripts"],
   [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete"],
   [{ kind: "processorTooOld" }, "This computer cannot transcribe"],
   [{ kind: "other", detail: "the site answered with an error (500)", filesDeleted: true }, "The transcription stopped"],
@@ -107,5 +108,30 @@ test("says a processor too old for the speech model plainly, with no Try again",
   await expect(page.getByRole("heading", { name: "This computer cannot transcribe" })).toBeVisible();
   await expect(page.getByText("Its processor is too old to run the speech model.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  await expectNothingCutOff(page);
+});
+
+test("keeps every link while the folder cannot be used, and leads to Settings to choose another", async ({ page }) => {
+  await openList(page, 3);
+  await pauseList(page, { kind: "folderUnusable", folder: GENERAL.outputFolder });
+  await expect(page.getByText(/^This computer does not let Lectern write in Documents\/Lectern Transcripts\. /)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Next" }).getByRole("listitem")).toHaveCount(3);
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Choose another folder" }).click();
+  await expect(page.getByText("Documents/Lectern Transcripts")).toBeInViewport({ ratio: 1 });
+  await goBack(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+});
+
+test("says where a transcript is when its folder went away before it was saved", async ({ page }) => {
+  await openApp(page);
+  await startTranscribing(page);
+  const warnings = [
+    "The transcript could not be saved in /Volumes/Uni/Transcripts, so Lectern keeps it in a folder of its own. It is in your lectures, where you can save a copy",
+  ];
+  await finishLecture(page, { folder: "~/Library/Application Support/com.lecternstudy.lectern/Transcripts", warnings });
+  await expect(page.getByText(/^The transcript could not be saved in \/Volumes\/Uni\/Transcripts, .* save a copy\.$/)).toBeVisible();
+  await expect(page.getByText(/Saved in Library\/Application Support\/com\.lecternstudy\.lectern\/Transcripts /)).toBeVisible();
   await expectNothingCutOff(page);
 });

@@ -14,6 +14,9 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - After a lecture stopped for a login, Try again goes on with it once you turned on a browser's login or picked another browser in Settings.
 - A screen reader is told when your transcripts are ready.
 - After you stop a lecture, Lectern says that its files were deleted only when they were.
+- A folder with your transcripts that Lectern cannot read, because your computer refuses it or because it is gone, is named on the home page with Try again. Before, the app looked empty. The transcripts in other folders are still listed.
+- Before it downloads anything, Lectern checks that it can save in your folder for transcripts. If it cannot, it says which folder and what to do, and keeps every link.
+- If that folder goes away while Lectern works, the transcript is kept in a folder of Lectern's own and listed with your lectures. Before, it was lost.
 - A simpler look, in light and dark: one typeface (Figtree, OFL, shipped with the app like the two it replaces), a header with a way back on each page instead of the sidebar, and the same buttons, fields, notices, menus and questions everywhere. The app is about 300 kB smaller for it.
 - Every lecture is on the home page, under the link: open, copy, save, show or delete each from its menu, and search their titles there. A long list is cut into months. The History page is gone.
 - Privacy is a page of its own, opened from Settings. Plans opens from Settings and wherever a plan is needed.

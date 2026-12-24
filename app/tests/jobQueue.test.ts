@@ -8,12 +8,12 @@ import {
   quitWords,
   runningLine,
   savedWords,
-  shownFolder,
   stopWords,
   topOf,
   waitingWords,
   warningsOf,
 } from "../src/job/queue";
+import { shownFolder } from "../src/job/units";
 import { doneLecture, queued, skipped } from "./answers";
 
 /** The top for `queue`, not being started. */

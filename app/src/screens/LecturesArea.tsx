@@ -15,16 +15,17 @@ import { useFocusWhenRowGoes } from "../hooks/useFocusWhenRowGoes";
 import { useHistory, type History } from "../hooks/useHistory";
 import { placeOf, useReturnTo, type ListPlace } from "../hooks/useListPlace";
 import { EXPORTS } from "../job/exports";
-import { LONG_LIST } from "../job/lectures";
+import { LONG_LIST, unreadWords } from "../job/lectures";
 import { showInFolderLabel } from "../job/platform";
-import { isAll, newTranscripts, shownFolder } from "../job/queue";
+import { isAll, newTranscripts } from "../job/queue";
 import { matches } from "../job/search";
+import { shownFolder } from "../job/units";
 
 /** Props of {@link LecturesArea}. */
 interface Props {
   /** The app's state. */
   app: AppState;
-  /** Shown instead of the list while there are no lectures. */
+  /** Shown instead of the list while there are no lectures, and no folder that may hold some. */
   empty?: ReactNode;
 }
 
@@ -37,7 +38,7 @@ export function LecturesArea({ app, empty }: Props) {
     (transcript) => views.openTranscript(transcript, placeOf(transcript.historyId)),
     (id) => isAll(queue, id) && lectures.clear(),
   );
-  const { rows, refresh } = history;
+  const { rows, unread, refresh } = history;
   const focus = useFocusWhenRowGoes<HTMLDivElement & HTMLHeadingElement>(rows?.length ?? 0);
   // Read when the page opened; a lecture done since is not in it yet.
   const made = useRef(queue.done.length);
@@ -46,7 +47,18 @@ export function LecturesArea({ app, empty }: Props) {
     made.current = queue.done.length;
   }, [queue.done.length, refresh]);
   if (rows === undefined) return <LecturesLoading />;
-  if (rows === null) return <LecturesUnreadable folder={settings.general?.outputFolder} onRetry={history.reload} />;
+  const reasons = rows === null ? [unreadableWords(settings.general?.outputFolder)] : unread.map(unreadWords);
+  const missing = reasons.length > 0 && <Unreadable reasons={reasons} onRetry={history.reload} />;
+  if (rows === null || (rows.length === 0 && missing)) {
+    return (
+      <section className="lectures">
+        <h2 ref={focus} tabIndex={-1}>
+          Your lectures
+        </h2>
+        {missing}
+      </section>
+    );
+  }
   return (
     <>
       {rows.length === 0 ? (
@@ -54,7 +66,9 @@ export function LecturesArea({ app, empty }: Props) {
           {empty}
         </div>
       ) : (
-        <Lectures rows={rows} fresh={newTranscripts(queue)} history={history} draft={draft} place={views.place} heading={focus} />
+        <Lectures rows={rows} fresh={newTranscripts(queue)} history={history} draft={draft} place={views.place} heading={focus}>
+          {missing}
+        </Lectures>
       )}
       <Toast note={history.notice} />
     </>
@@ -75,11 +89,13 @@ interface LecturesProps {
   place?: ListPlace;
   /** Takes the focus when a line goes. */
   heading: Ref<HTMLHeadingElement>;
+  /** Shown above them: why some are missing. */
+  children?: ReactNode;
 }
 
 /** The lectures with their search. Deleting one asks first, then the focus goes to the
  *  heading, as the line it was on is gone. */
-function Lectures({ rows, fresh, history, draft, place, heading }: LecturesProps) {
+function Lectures({ rows, fresh, history, draft, place, heading, children }: LecturesProps) {
   useReturnTo(place);
   const [deleting, setDeleting] = useState<HistoryRow>();
   const { query = "" } = draft;
@@ -93,6 +109,7 @@ function Lectures({ rows, fresh, history, draft, place, heading }: LecturesProps
         </h2>
         <LectureSearch query={draft.query} onChange={draft.setQuery} />
       </div>
+      {children}
       {history.problem && (
         <p className="problem lectures-problem" role="alert">
           {history.problem}
@@ -215,24 +232,31 @@ function LecturesLoading() {
   );
 }
 
-/** Props of {@link LecturesUnreadable}. */
+/** Why no list could be read at all; `folder` is where transcripts are saved (`~/Documents/...`),
+ *  once known. */
+function unreadableWords(folder?: string): string {
+  const place = folder ? `folder ${shownFolder(folder)}` : "folder for your transcripts";
+  return `Lectern could not read your list of transcripts. Check that the ${place} still exists, then try again.`;
+}
+
+/** Props of {@link Unreadable}. */
 interface UnreadableProps {
-  /** Where transcripts are saved (`~/Documents/...`), once known. */
-  folder?: string;
+  /** Why, a sentence or more for each folder. */
+  reasons: readonly string[];
   /** Reads the list again. */
   onRetry: () => void;
 }
 
-/** Why the lectures are missing, with a way to read them again. */
-function LecturesUnreadable({ folder, onRetry }: UnreadableProps) {
-  const place = folder ? `folder ${shownFolder(folder)}` : "folder for your transcripts";
+/** Why lectures are missing, with a way to read them again. */
+function Unreadable({ reasons, onRetry }: UnreadableProps) {
   return (
-    <section className="lectures">
-      <h2>Your lectures</h2>
-      <p className="lectures-unreadable" role="alert">
-        Lectern could not read your list of transcripts. Check that the {place} still exists, then try again.
-      </p>
+    <div className="lectures-unread">
+      <div role="alert">
+        {reasons.map((reason) => (
+          <p key={reason}>{reason}</p>
+        ))}
+      </div>
       <Button onClick={onRetry}>Try again</Button>
-    </section>
+    </div>
   );
 }

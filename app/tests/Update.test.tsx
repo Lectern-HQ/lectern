@@ -19,6 +19,7 @@ beforeEach(() => {
   fake.handlers.clear();
   fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("history_rows", () => HISTORY_ROWS);
+  fake.handlers.set("unread_folders", () => []);
   fake.handlers.set("check_update", () => ({ kind: "available", version: "0.2.0" }));
   fake.handlers.set(
     "install_update",

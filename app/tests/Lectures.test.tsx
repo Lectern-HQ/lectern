@@ -3,9 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import type { HistoryRow } from "../src/api/tauri";
-import { GENERAL, HISTORY_ROWS, manyLectures, MODELS_INSTALLED, transcriptOf } from "./answers";
+import { unreadWords } from "../src/job/lectures";
+import { setPlatform } from "../src/job/platform";
+import { GENERAL, GONE_FOLDER, HISTORY_ROWS, manyLectures, MODELS_INSTALLED, queued, REFUSED_FOLDER, transcriptOf } from "./answers";
+import { answerQueue, list } from "./fakeQueue";
 import { calls, fake, invoke } from "./fakeTauri";
 import { goHome, openSettings } from "./navigate";
+import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const tauri = await import("./fakeTauri");
@@ -24,6 +28,7 @@ beforeEach(() => {
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("general_settings", () => GENERAL);
   fake.handlers.set("history_rows", () => HISTORY_ROWS);
+  fake.handlers.set("unread_folders", () => []);
   fake.handlers.set("open_history", (args) => transcriptOf(HISTORY_ROWS.find((r) => r.id === args.id)!));
   fake.handlers.set("delete_history", (args) => HISTORY_ROWS.filter((r) => r.id !== args.id));
   fake.handlers.set("export_transcript", () => "~/Downloads/a.srt");
@@ -261,5 +266,60 @@ describe("no lectures to list", () => {
     fake.handlers.set("history_rows", () => HISTORY_ROWS);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: MACRO })).toBeTruthy();
+  });
+});
+
+describe("a folder with transcripts that cannot be read", () => {
+  it("is named instead of the first steps of a new user, and read again on Try again", async () => {
+    fake.handlers.set("history_rows", () => []);
+    fake.handlers.set("unread_folders", () => [GONE_FOLDER]);
+    render(<App />);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Lectern cannot find the folder Documents/Lectern Transcripts, so its transcripts are not listed. If it is on another disk, connect that disk and try again. If you moved, renamed or deleted it, choose the folder to use in Settings.",
+    );
+    expect(screen.getByRole("heading", { name: "Your lectures" })).toBeTruthy();
+    expect(screen.queryByText("Paste it above and press Transcribe.")).toBeNull();
+    expect(screen.queryByText(/Finished transcripts will appear here/)).toBeNull();
+    fake.handlers.set("history_rows", () => HISTORY_ROWS);
+    fake.handlers.set("unread_folders", () => []);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: MACRO })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is named above the transcripts of the other folders, also after one is deleted", async () => {
+    fake.handlers.set("unread_folders", () => [REFUSED_FOLDER]);
+    const lectures = await openHome();
+    expect(within(lectures).getByRole("alert").textContent).toContain("Your Mac does not let Lectern read the folder");
+    pick(MACRO, "Delete");
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: MACRO })).toBeNull());
+    expect(screen.getByRole("button", { name: DROIT })).toBeTruthy();
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("is read again on Try again after a lecture was done too", async () => {
+    answerQueue(queueView({ waiting: [queued(1)] }));
+    fake.handlers.set("unread_folders", () => [GONE_FOLDER]);
+    await openHome();
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    await waitFor(() => expect(calls("start_queue")).toHaveLength(1));
+    act(() => list.finish());
+    await waitFor(() => expect(calls("unread_folders")).toHaveLength(2));
+    fake.handlers.set("unread_folders", () => []);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: MACRO })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is worded for the system that refuses it", () => {
+    expect(unreadWords(REFUSED_FOLDER)).toBe(
+      "Your Mac does not let Lectern read the folder Documents/Lectern Transcripts, so its transcripts are not listed. Allow it in System Settings, under Privacy & Security, Files and Folders, then try again.",
+    );
+    setPlatform("windows");
+    expect(unreadWords({ folder: "D:\\Uni", refused: true })).toBe(
+      "Windows does not let Lectern read the folder D:\\Uni, so its transcripts are not listed. Allow your account to read it in the folder's Properties, under Security, then try again.",
+    );
+    setPlatform("macos");
   });
 });

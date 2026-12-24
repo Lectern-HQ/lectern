@@ -3,12 +3,13 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { LINK, MODELS_BEGUN, MODELS_NEW, NOT_A_LINK, onOldProcessor, WILL_LOG_IN } from "../tests/answers";
+import { LINK, MODELS_BEGUN, MODELS_NEW, NOT_A_LINK, onOldProcessor, REFUSED_FOLDER, WILL_LOG_IN } from "../tests/answers";
 import {
   answer,
   askToTranscribe,
   expectNothingCutOff,
   finishLecture,
+  goBack,
   openApp,
   openPage,
   pauseList,
@@ -43,6 +44,12 @@ const SCREENS: [name: string, open: (page: Page) => Promise<unknown>][] = [
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await skipLecture(page, { kind: "protectedStream" });
+  }],
+  ["Refused folder", async (page) => {
+    await answer(page, "unread_folders", [REFUSED_FOLDER]);
+    await openPage(page, "Settings");
+    await goBack(page);
+    await page.getByRole("alert").waitFor();
   }],
   ["Stop", async (page) => {
     await startTranscribing(page);

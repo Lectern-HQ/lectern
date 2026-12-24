@@ -13,6 +13,7 @@ use crate::jobs::Jobs;
 use crate::licence;
 use crate::places::Places;
 use crate::queue::{Lecture, Queue, QueueView, Turn};
+use crate::steps::save;
 
 /// Sends `on_queue` the whole list now and each time it changes. The window calls it once, at
 /// start.
@@ -75,10 +76,13 @@ pub async fn start_queue<R: Runtime>(app: AppHandle<R>) {
 }
 
 /// Transcribes the lecture whose `turn` it is. Whether a plan covers it and the folders are
-/// decided as it starts, so a plan that ends while it runs still covers it.
+/// decided as it starts, so a plan that ends while it runs still covers it. A folder that takes no
+/// transcript stops it here, before hours of work.
 fn transcribe<R: Runtime>(app: &AppHandle<R>, turn: &Turn) -> Result<Transcript, JobFailure> {
     let cover = licence::cover(app, licence::now(app)).ok_or(JobFailure::NoPlan)?;
     let places = Places::of(app).map_err(JobFailure::other)?;
+    save::check_folder(&places.output)
+        .map_err(|e| JobFailure::of_saving(&e, &places.output_shown))?;
     let asked = Asked {
         link: turn.lecture.link.as_str(),
         language: &turn.lecture.language,
@@ -98,7 +102,7 @@ mod tests {
     use crate::licence::renewal::Renewals;
     use crate::links::{Links, tests::arrive_for_tests};
     use crate::queue::tests::opened;
-    use crate::testing::TempFolder;
+    use crate::testing::{Refused, TempFolder};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tauri::async_runtime::block_on;
@@ -106,9 +110,10 @@ mod tests {
     /// A usable link no job here ever opens.
     const LINK: &str = "https://no-such-site.invalid/1?token=SECRET";
 
-    /// A test app with the job slot and a list saved in `dir`.
+    /// A test app with the job slot and a list saved in `dir`, where its transcripts go too.
     fn app(dir: &TempFolder) -> tauri::App<tauri::test::MockRuntime> {
         let app = crate::settings::tests::app();
+        crate::settings::choose_output_folder(app.handle(), dir).unwrap();
         app.manage(Jobs::default());
         app.manage(opened(dir));
         app
@@ -260,6 +265,44 @@ mod tests {
         assert_eq!(last.lock()["waiting"], serde_json::json!([]));
         clear_queue(queue).unwrap();
         assert_eq!(last.lock()["pausedBy"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_folder_that_refuses_transcripts_pauses_the_list_before_any_download_and_keeps_every_link()
+    {
+        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
+        let dir = TempFolder::new("queue-refused-folder");
+        let out = dir.join("out");
+        std::fs::create_dir(&out).unwrap();
+        let app = app(&dir);
+        crate::settings::choose_output_folder(app.handle(), &out).unwrap();
+        let queue = app.state::<Queue>();
+        let (last, channel) = last_sent();
+        watch_queue(queue.clone(), channel);
+        let (jobs, made) = (Arc::new(AtomicUsize::new(0)), saved(&dir, 1, "Algebra"));
+        let ran = jobs.clone();
+        app.manage(StandIn(Box::new(move |_, on_saved| {
+            ran.fetch_add(1, Ordering::Relaxed);
+            on_saved();
+            Ok(made.clone())
+        })));
+        add(&queue, "one");
+        add(&queue, "two");
+        let refused = Refused::new(&out);
+        start(&app);
+        let paused = last.lock().clone();
+        let shown = crate::places::shown_path(app.handle(), &out);
+        assert_eq!(
+            paused["pausedBy"],
+            serde_json::json!({"kind": "folderUnusable", "folder": shown})
+        );
+        assert_eq!(paused["waiting"].as_array().unwrap().len(), 2);
+        assert_eq!(paused["didNotWork"], serde_json::json!([]));
+        assert_eq!(jobs.load(Ordering::Relaxed), 0, "nothing is downloaded");
+        assert_eq!(free_left(&app), 3, "nothing is counted");
+        drop(refused);
+        start(&app);
+        assert_eq!(last.lock()["done"].as_array().unwrap().len(), 2);
     }
 
     #[test]

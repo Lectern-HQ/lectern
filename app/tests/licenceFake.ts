@@ -17,6 +17,7 @@ export function answerLicence() {
   fake.handlers.set("model_status", () => MODELS_INSTALLED);
   fake.handlers.set("watch_quit", () => undefined);
   fake.handlers.set("history_rows", () => HISTORY_ROWS);
+  fake.handlers.set("unread_folders", () => []);
   fake.handlers.set("check_link", () => USABLE_LINK);
   fake.handlers.set("licence_status", () => rust.licence);
   fake.handlers.set("renew_licence", () => rust.licence);

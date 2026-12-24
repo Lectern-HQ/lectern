@@ -46,9 +46,6 @@ const LICENCE_KEY: &str = "licenceKey";
 /// earlier version of Lectern for Windows kept it.
 #[cfg(any(test, not(target_os = "macos")))]
 const LICENCE_RECORD: &str = "licenceRecord";
-/// The start of the file's name written and removed to check that Lectern can write in a
-/// chosen folder; the rest of the name is random (see [`new_file::unguessable`]).
-const WRITE_CHECK: &str = ".lectern-write-check";
 /// Why a folder of another account is refused as the output folder.
 const ANOTHER_ACCOUNTS: &str =
     "this folder belongs to another account on this computer: choose a folder of your own";
@@ -205,8 +202,13 @@ pub fn remember_site<R: Runtime>(app: &AppHandle<R>, link: &str) -> Result<(), S
 /// The folder the user chose for transcripts, if any and if it still exists (a removed
 /// disk or a deleted folder counts as no choice).
 pub fn output_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    chosen_folder(app).filter(|folder| folder.is_dir())
+}
+
+/// The folder the user chose for transcripts, if any, even if it is gone.
+pub fn chosen_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     let folder = PathBuf::from(text(app, OUTPUT)?);
-    (folder.is_absolute() && folder.is_dir()).then_some(folder)
+    folder.is_absolute().then_some(folder)
 }
 
 /// Saves `folder` as where transcripts go, if Lectern can write there.
@@ -294,17 +296,13 @@ fn path_text(folder: &Path) -> Result<&str, String> {
         .ok_or_else(|| "the folder's name cannot be saved".to_owned())
 }
 
-/// Whether `folder` is an existing folder Lectern can write in: creates a new, empty file
-/// there under a random name, never through a link (see [`new_file::create`]), and removes it.
+/// Whether `folder` is an existing folder Lectern can write in (see [`new_file::try_in`]).
 fn check_writable(folder: &Path) -> Result<(), String> {
     if !folder.is_absolute() || !folder.is_dir() {
         return Err("the folder does not exist".into());
     }
     check_not_shared(folder)?;
-    let probe = folder.join(format!("{WRITE_CHECK}-{}", new_file::unguessable()));
-    new_file::write(&probe, b"")
-        .and_then(|()| std::fs::remove_file(&probe))
-        .map_err(|e| format!("cannot write in this folder: {e}"))
+    new_file::try_in(folder).map_err(|e| format!("cannot write in this folder: {e}"))
 }
 
 /// Refuses `folder` when another account could plant links in it: it is another account's,
@@ -743,7 +741,7 @@ pub mod tests {
         let folder = crate::testing::TempFolder::new("settings-link");
         let outside = crate::testing::TempFolder::new("settings-link-outside");
         let victim = outside.join("victim");
-        std::os::unix::fs::symlink(&victim, folder.join(WRITE_CHECK)).unwrap();
+        std::os::unix::fs::symlink(&victim, folder.join(new_file::WRITE_CHECK)).unwrap();
         choose_output_folder(app.handle(), &folder).unwrap();
         assert!(
             std::fs::symlink_metadata(&victim).is_err(),

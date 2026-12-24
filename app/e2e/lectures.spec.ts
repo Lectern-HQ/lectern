@@ -3,7 +3,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { HISTORY_ROWS, manyLectures, transcriptOf } from "../tests/answers";
+import { GONE_FOLDER, HISTORY_ROWS, manyLectures, REFUSED_FOLDER, transcriptOf } from "../tests/answers";
 import { answer, calls, expectCall, expectNothingCutOff, finish, goBack, hold, openApp } from "./app";
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] });
@@ -155,4 +155,24 @@ test("says while the lectures load, and when Rust could not read them, with Try 
   await answer(page, "history_rows", HISTORY_ROWS);
   await finish(page, "history_rows", HISTORY_ROWS);
   await expect(lecture(page, MACRO)).toBeVisible();
+});
+
+test("names a folder that is gone instead of the first steps, and lists its lectures once it is back", async ({ page }) => {
+  await openApp(page, { history_rows: [], unread_folders: [GONE_FOLDER] });
+  await expect(page.getByRole("alert")).toContainText("Lectern cannot find the folder Documents/Lectern Transcripts");
+  await expect(page.getByText("Open the lecture in your browser.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 1 });
+  await expectNothingCutOff(page);
+  await answer(page, "history_rows", HISTORY_ROWS);
+  await answer(page, "unread_folders", []);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(lecture(page, MACRO)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("names a folder the Mac refuses above the lectures of the others", async ({ page }) => {
+  await openApp(page, { unread_folders: [REFUSED_FOLDER] });
+  await expect(page.getByRole("alert")).toContainText("Your Mac does not let Lectern read the folder Documents/Lectern Transcripts");
+  await expect(lecture(page, MACRO)).toBeVisible();
+  await expectNothingCutOff(page);
 });

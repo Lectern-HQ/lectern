@@ -2,8 +2,6 @@
 //! one kind here, in one place. The kinds, what the window says for each and whether it
 //! offers to try again are listed in `app/shared/failures.json`.
 
-use std::path::Path;
-
 use serde::Serialize;
 
 use crate::steps::audio::{AudioError, MAX_LECTURE_HOURS};
@@ -102,6 +100,12 @@ pub enum JobFailure {
         /// Bytes free.
         free_bytes: u64,
     },
+    /// Transcripts cannot be saved in their folder: checked before the download, or found out as
+    /// the transcript was saved.
+    FolderUnusable {
+        /// The folder, as the window shows it.
+        folder: String,
+    },
     /// A bundled tool is missing from the app.
     ToolMissing {
         /// The program's file name, for example `ffmpeg`.
@@ -195,15 +199,15 @@ impl JobFailure {
         }
     }
 
-    /// The save step's failure: writing the transcript into `folder` failed.
-    pub fn of_saving(error: std::io::Error, folder: &Path) -> Self {
-        if is_disk_full(&error) {
+    /// The failure of writing in `folder`, as the window shows it, where transcripts are saved.
+    pub fn of_saving(error: &std::io::Error, folder: &str) -> Self {
+        if is_disk_full(error) {
             return JobFailure::DiskFull;
         }
-        JobFailure::other(format!(
-            "the transcript could not be saved in {}: {error}",
-            folder.display()
-        ))
+        eprintln!("Transcripts cannot be saved in {folder}: {error}");
+        JobFailure::FolderUnusable {
+            folder: folder.into(),
+        }
     }
 }
 
@@ -509,20 +513,20 @@ mod tests {
 
     #[test]
     fn a_full_disk_while_saving_is_its_own_kind() {
-        let folder = Path::new("/out");
+        let of = |error| JobFailure::of_saving(&error, "~/Out");
         let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
-        assert_eq!(JobFailure::of_saving(full, folder), JobFailure::DiskFull);
+        assert_eq!(of(full), JobFailure::DiskFull);
         // ENOSPC on macOS and Linux; ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL on Windows.
         let codes: &[i32] = if cfg!(windows) { &[112, 39] } else { &[28] };
         for &code in codes {
             let os_full = std::io::Error::from_raw_os_error(code);
-            assert_eq!(JobFailure::of_saving(os_full, folder), JobFailure::DiskFull);
+            assert_eq!(of(os_full), JobFailure::DiskFull);
         }
         let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
-        let JobFailure::Other { detail, .. } = JobFailure::of_saving(denied, folder) else {
-            panic!("a refused write is not a full disk");
-        };
-        assert!(detail.starts_with("the transcript could not be saved in /out"));
+        assert_eq!(
+            serde_json::to_value(of(denied)).unwrap(),
+            json!({"kind": "folderUnusable", "folder": "~/Out"})
+        );
     }
 
     #[test]
