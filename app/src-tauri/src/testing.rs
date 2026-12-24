@@ -80,7 +80,8 @@ fn refuse(folder: &Path, on: bool) {
 }
 
 /// Has the system refuse `folder` to this account, or not any more: a rule on its list that denies
-/// everyone (`S-1-1-0`) to list it (RD) and to make files (WD) and folders (AD) in it.
+/// everyone (`S-1-1-0`) to list it (RD) and to make files (WD) and folders (AD) in it. Git's bash
+/// run as administrator reads past it (see the Test step in `ci.yml`).
 #[cfg(windows)]
 fn refuse(folder: &Path, on: bool) {
     let rule: &[&str] = if on {
