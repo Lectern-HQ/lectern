@@ -11,7 +11,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 
 /** The scripts under test, copied into each sandbox. */
-const SCRIPTS = ["update-test.sh", "website.sh", "release-version.mjs"].map((name) => join(import.meta.dirname, name));
+const SCRIPTS = ["update-test.sh", "release-common.sh", "website.sh", "release-version.mjs"].map((name) => join(import.meta.dirname, name));
 /** The live feed in the sandbox's tauri.conf.json, and the test feed next to it. */
 const LIVE = "https://example.invalid/updates/latest.json";
 const TEST_FEED = "https://example.invalid/updates/test/latest.json";

@@ -11,25 +11,20 @@
 # Last, it waits until the feed the app reads names the version. The release comes first
 # because latest.json links to the archive in it.
 set -e
-root=${0:A:h:h}
-bundle=$root/app/src-tauri/target/release/bundle
+fail_prefix=publish
+source ${0:A:h}/release-common.sh
 # The website's files this script writes, relative to site_dir.
 site_files=(public/updates/latest.json src/content/CHANGELOG.md src/content/app-plans.json
   src/content/app-languages.json)
-feed_url=$(node -p "require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]")
-
-fail() { print -u2 "publish: $1"; exit 1; }
+feed_url=$(node -p "require('$tauri_conf').plugins.updater.endpoints[0]")
 
 source $root/scripts/website.sh
-
-# Prints the SHA-256 of the file $1, in lower-case hex.
-sha256_of() { print -r -- ${${(z)"$(shasum -a 256 $1)"}[1]}; }
 
 # Checks that the files of version $1 are built, that latest.json names it, the DMG's link
 # and the Windows installer with its signature, and that the DMG's SHA-256 in latest.json is
 # that of the DMG to upload.
 check_built() {
-  for file in $archive $feed $dmg $exe $exe.sig; do
+  for file in $update_archive $feed $dmg $exe $exe.sig; do
     [[ -f $file ]] || fail "$file is missing: run scripts/release.sh prepare $1 first"
   done
   node $root/scripts/release-version.mjs windows $feed $1 $exe.sig >/dev/null ||
@@ -83,7 +78,7 @@ release() {
   fi
   local notes=$(mktemp)
   node -p "require('$feed').notes" >$notes
-  gh release create v$1 -R $site_repo --title "Lectern $1" --notes-file $notes $archive $dmg $exe
+  gh release create v$1 -R $site_repo --title "Lectern $1" --notes-file $notes $update_archive $dmg $exe
   rm $notes
 }
 
@@ -129,10 +124,6 @@ publish_feed() {
 
 version=$1
 [[ -n $version ]] || fail "usage: publish-update.sh <version>"
-archive=$bundle/updates/Lectern_mac_universal.app.tar.gz
-feed=$bundle/updates/latest.json
-dmg=$bundle/dmg/Lectern_mac_universal.dmg
-exe=$bundle/updates/Lectern_windows_setup.exe
 check_built $version
 check_site
 release $version

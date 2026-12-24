@@ -14,9 +14,8 @@
 # the live feed. Run again after a failure, each step already done is skipped. The steps are
 # those of docs/RELEASING.md; the file edits are in scripts/release-version.mjs.
 set -e
-root=${0:A:h:h}
-bundle=$root/app/src-tauri/target/release/bundle
-app_repo=${LECTERN_APP_REPO:-Lectern-HQ/lectern}
+fail_prefix=release
+source ${0:A:h}/release-common.sh
 service_dir=${LECTERN_SERVICE_DIR:-$root/../licence-worker}
 service_url=https://licence.lecternstudy.com
 versions=$root/scripts/release-version.mjs
@@ -40,16 +39,10 @@ publish  publishes the DMG, the Windows installer and the update with scripts/pu
          (which checks and pulls the website first), then checks the live feed.
 Run again after a failure, each command skips the steps already done."
 
-# Prints $1 as the reason the script stops, and stops it.
-fail() { print -u2 "release: $1"; exit 1; }
-
 source $root/scripts/github-run.sh
 
 # Prints the step about to run.
 step() { print "\n==> $1"; }
-
-# Prints the SHA-256 of the file $1, in lower-case hex.
-sha256_of() { print -r -- ${${(z)"$(shasum -a 256 $1)"}[1]}; }
 
 # Prints the file $1 as it is on origin/dev.
 on_dev() { git -C $root show origin/dev:$1; }
@@ -256,7 +249,7 @@ check_answers() {
 # installer taken, and both answer at their links. The query only skips GitHub's cache for
 # this check.
 check_live() {
-  local feed_url=$(node -p "require('$root/app/src-tauri/tauri.conf.json').plugins.updater.endpoints[0]")
+  local feed_url=$(node -p "require('$tauri_conf').plugins.updater.endpoints[0]")
   local live=$(mktemp) url windows_url
   curl -sf "$feed_url?check=$RANDOM$RANDOM" >$live || fail "could not read $feed_url"
   url=$(node $versions feed $live $1 $(sha256_of $dmg)) || fail "$feed_url does not announce this DMG"
@@ -309,9 +302,6 @@ done
 (( ${#args} == 2 )) || fail $usage
 version=$args[2]
 node $versions compare $version 0.0.0 >/dev/null || exit 1
-dmg=$bundle/dmg/Lectern_mac_universal.dmg
-feed=$bundle/updates/latest.json
-exe=$bundle/updates/Lectern_windows_setup.exe
 case $args[1] in
   prepare) prepare $version ;;
   publish) [[ -z $no_service ]] || fail "--no-service is only for prepare"; publish $version ;;
