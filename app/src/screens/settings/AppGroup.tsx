@@ -20,13 +20,15 @@ interface Props {
   modelBytes?: number;
   /** Shows what Lectern reads and sends. */
   onReadPrivacy: () => void;
+  /** As in `SettingGroup`. */
+  arrive: boolean;
 }
 
 /** The app itself: its version and updates, the speech model, Privacy and Feedback. */
-export function AppGroup({ updates, modelBytes, onReadPrivacy }: Props) {
+export function AppGroup({ updates, modelBytes, onReadPrivacy, arrive }: Props) {
   const { status } = updates;
   return (
-    <SettingGroup title="App">
+    <SettingGroup title="App" arrive={arrive}>
       <VersionRow updates={updates} />
       {status?.kind === "available" && <AvailableVersion updates={updates} version={status.version} />}
       <SettingRow label="Speech model" note={modelBytes ? `Installed, ${formatBytes(modelBytes)}` : "Installed"} />

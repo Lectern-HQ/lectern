@@ -56,12 +56,16 @@ describe("useView", () => {
     expect([now().view, now().plansAtKey]).toEqual(["plans", false]);
   });
 
-  it.each(["openPlans", "openKeyEntry"] as const)("goes back to the plan in Settings after %s there", (opens) => {
+  it.each([
+    ["openPlans", "plan"],
+    ["openKeyEntry", "plan"],
+    ["openPrivacy", "app"],
+  ] as const)("goes back to its group in Settings after %s there", (opens, group) => {
     const { now, go } = start();
     go((v) => v.openSettings());
     go((v) => v[opens]());
     go((v) => v.back());
-    expect([now().view, now().settingsGroup]).toEqual(["settings", "plan"]);
+    expect([now().view, now().settingsGroup]).toEqual(["settings", group]);
   });
 
   it("opens Settings at the group asked for, and at its top otherwise", () => {

@@ -19,7 +19,12 @@ export function SettingsArea({ app }: { app: AppState }) {
         onAddKey={views.openKeyEntry}
         arrive={views.settingsGroup === "plan"}
       />
-      <AppGroup updates={updates} modelBytes={models.status?.totalBytes} onReadPrivacy={views.openPrivacy} />
+      <AppGroup
+        updates={updates}
+        modelBytes={models.status?.totalBytes}
+        onReadPrivacy={views.openPrivacy}
+        arrive={views.settingsGroup === "app"}
+      />
       <p className="settings-end">Settings are saved on this computer only.</p>
     </AppShell>
   );
