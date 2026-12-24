@@ -312,6 +312,9 @@ mod tests {
                 detail: String::new(),
                 files_deleted: false,
             },
+            JobFailure::Unreachable {
+                files_deleted: false,
+            },
             JobFailure::DiskFull,
             JobFailure::NotEnoughSpace {
                 needed_bytes: 0,
@@ -366,6 +369,7 @@ mod tests {
                 | JobFailure::TooBig { .. }
                 | JobFailure::TooLong { .. }
                 | JobFailure::NotFound { .. }
+                | JobFailure::Unreachable { .. }
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::ToolMissing { .. }

@@ -34,6 +34,7 @@ impl Fate {
             | JobFailure::KeychainDenied { .. }
             | JobFailure::SessionExpired { .. }
             | JobFailure::InsideLoginExpired
+            | JobFailure::Unreachable { .. }
             | JobFailure::DiskFull
             | JobFailure::NotEnoughSpace { .. }
             | JobFailure::ToolMissing { .. }
@@ -42,7 +43,7 @@ impl Fate {
             | JobFailure::ModelDownloadFailed { .. }
             | JobFailure::NoPlan
             | JobFailure::UpdateFailed { .. }
-            // No internet is one of these, and so is anything not known to be the lecture's own.
+            // Anything not known to be the lecture's own; some of it may be the network too.
             | JobFailure::Other { .. } => Fate::Pause,
             JobFailure::Cancelled { .. } => Fate::Stopped,
         }
@@ -81,7 +82,10 @@ mod tests {
             JobFailure::ToolMissing { tool: detail() },
             JobFailure::ModelMissing,
             JobFailure::NoPlan,
-            JobFailure::other("yt-dlp stopped: ERROR: Failed to resolve host"),
+            JobFailure::Unreachable {
+                files_deleted: false,
+            },
+            JobFailure::other("yt-dlp stopped: ERROR: No video formats found!"),
         ] {
             assert_eq!(Fate::of(&failure), Fate::Pause, "{failure:?}");
         }

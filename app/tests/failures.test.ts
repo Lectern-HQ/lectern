@@ -17,6 +17,9 @@ describe("failures from the Rust side", () => {
   });
 });
 
+/** What a failure without words of its own says first. */
+const OTHER = "Lectern could not finish this lecture. If you are offline, connect to the internet, then try again.";
+
 /** Whether `failure` offers to try again. */
 const retries = (failure: JobFailure) => failureMessage(failure).buttons.some(({ action }) => action === "tryAgain");
 
@@ -182,9 +185,28 @@ describe("failure messages", () => {
     expect(message.buttons).toEqual([]);
   });
 
-  it("say the same for a recording the site no longer has as for any other failure", () => {
+  it("say in plain words what happened and what to do before what the tool said", () => {
     const detail = "yt-dlp stopped: ERROR: HTTP Error 404: Not Found";
-    expect(failureMessage({ kind: "notFound", detail })).toEqual(failureMessage({ kind: "other", detail }));
+    expect(failureMessage({ kind: "notFound", detail })).toMatchObject({
+      title: "No recording could be read at this link",
+      body: `Check that the link opens the lecture, or try again later. What happened: ${detail}.`,
+      buttons: [{ action: "tryAgain", label: "Try again" }],
+    });
+    expect(failureMessage({ kind: "other", detail })).toMatchObject({
+      title: "The transcription stopped",
+      body: `${OTHER} What happened: ${detail}.`,
+      buttons: [{ action: "tryAgain", label: "Try again" }],
+    });
+  });
+
+  it("say that the lecture site cannot be reached without a word of the tool's", () => {
+    expect(failureMessage({ kind: "unreachable", filesDeleted: true })).toEqual({
+      title: "The lecture site cannot be reached",
+      body: "Check your internet connection, then try again. Nothing was uploaded, and the files Lectern made were deleted.",
+      short: "Check your internet connection, then try again.",
+      buttons: [{ action: "tryAgain", label: "Try again" }],
+    });
+    expect(failureMessage({ kind: "unreachable", filesDeleted: false }).body).toBe("Check your internet connection, then try again.");
   });
 
   it("offer only actions the window knows, each with its words", () => {
@@ -204,18 +226,19 @@ describe("failure messages", () => {
 
   it("say the files were deleted only when Rust says so", () => {
     for (const kind of ["other", "notFound"] as const) {
+      const { body } = failureMessage({ kind, detail: "the site did not answer", filesDeleted: false });
+      expect(body).toMatch(/ What happened: the site did not answer\.$/);
       expect(failureMessage({ kind, detail: "the site did not answer", filesDeleted: true }).body).toBe(
-        "The site did not answer. Nothing was uploaded, and the files Lectern made were deleted.",
+        `${body} Nothing was uploaded, and the files Lectern made were deleted.`,
       );
-      expect(failureMessage({ kind, detail: "the site did not answer", filesDeleted: false }).body).toBe("The site did not answer.");
     }
   });
 
   it("show other details as given, without filling braces in them", () => {
     expect(failureMessage({ kind: "other", detail: "unreadable output: expected {host}" }).body).toBe(
-      "Unreadable output: expected {host}.",
+      `${OTHER} What happened: unreadable output: expected {host}.`,
     );
-    expect(failureMessage({ kind: "other", detail: "" }).body).toBe("Something went wrong.");
+    expect(failureMessage({ kind: "other", detail: "" }).body).toBe(OTHER);
   });
 
   it("say in one line why a lecture of the list did not work, without what comes after", () => {
@@ -223,7 +246,7 @@ describe("failure messages", () => {
     expect(short({ kind: "protectedStream" })).toBe("The site protects this recording against downloading.");
     expect(short({ kind: "unsupportedSite" })).toBe("Lectern cannot download recordings from this site.");
     expect(short({ kind: "tooBig", maxBytes: 12e9 })).toBe("Lectern downloads recordings of up to 12 GB, and this one is larger.");
-    expect(short({ kind: "notFound", detail: "the page is gone", filesDeleted: true })).toBe("The page is gone.");
+    expect(short({ kind: "notFound", detail: "the page is gone", filesDeleted: true })).toBe("No recording could be read at this link.");
   });
 
   it("say that one login is enough for all the lectures that wait", () => {

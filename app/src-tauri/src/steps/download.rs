@@ -58,6 +58,41 @@ const PROTECTED: &[&str] = &["drm protected", "drm-protected"];
 const NEEDS_FFMPEG: &[&str] = &["ffmpeg could not be found", "ffmpeg is not installed"];
 /// What yt-dlp says when the site has no such page or recording (any more). Lower case.
 const NOT_FOUND: &[&str] = &["http error 404", "http error 410"];
+/// How yt-dlp ends an error its reader for a site did not expect: it asks to report it and to
+/// update yt-dlp. It opened the page and could not read it, unless [`MAYBE_NETWORK`]. Lower case.
+const REPORT_REQUEST: &str = "please report this issue on";
+/// How yt-dlp starts the cause of an error, which repeats what stands before it. Lower case.
+const CAUSE: &str = "(caused by";
+/// What such an error also says when the network may be at fault: its cause, as yt-dlp 2026.08.19
+/// does not expect a proxy's or a certificate's error either, or that there are no formats, which
+/// is also all it says when a stream's own list did not load. Lower case.
+const MAYBE_NETWORK: &[&str] = &[CAUSE, "no video formats found"];
+/// How yt-dlp 2026.08.19 marks an error of the connection: the class it gives as the cause or,
+/// while the recording downloads, the words before the error. Lower case.
+const CONNECTION_ERROR: &[&str] = &[
+    "(caused by transporterror(",
+    "(caused by proxyerror(",
+    "[download] got error: ",
+    "unable to download video data: ",
+];
+/// What such an error says when the site was not reached or the connection was lost, first by
+/// urllib3 and then by curl, the two libraries yt-dlp connects with. A certificate it does not
+/// trust is not among them: a Wi-Fi login page causes that, but so do a wrong clock and the site
+/// itself, and yt-dlp does not say which. Lower case.
+const NOT_REACHED: &[&str] = &[
+    "failed to resolve '",
+    "failed to establish a new connection",
+    "(connect timeout=",
+    "read timed out.",
+    "connectionreseterror(",
+    "remotedisconnected(",
+    "curl: (5) could not resolve proxy",
+    "curl: (6) could not resolve host",
+    "curl: (7) failed to connect",
+    "curl: (28) ",
+    "curl: (52) empty reply",
+    "curl: (56) recv failure",
+];
 /// How yt-dlp starts the line it prints when it skips a file over `--max-filesize`, after
 /// a carriage return. Only a line that starts so counts: `--no-quiet` also prints text the
 /// site chooses.
@@ -97,8 +132,11 @@ pub enum DownloadError {
     UnsupportedStream,
     /// The recording is larger than [`MAX_DOWNLOAD_BYTES`].
     TooBig,
-    /// The site has no such page or recording: how yt-dlp stopped, links shortened.
+    /// The site has no such page, or no recording yt-dlp can read on it: how yt-dlp stopped, links
+    /// shortened.
     NotFound(ToolError),
+    /// The site could not be reached, or the connection to it was lost.
+    Unreachable,
     /// yt-dlp ended without saying where it saved the file.
     NoFile,
     /// yt-dlp named a file outside the work folder; it is not used.
@@ -126,6 +164,7 @@ impl std::fmt::Display for DownloadError {
             DownloadError::FileOutside => {
                 write!(f, "yt-dlp named a file outside the work folder")
             }
+            DownloadError::Unreachable => write!(f, "the lecture site could not be reached"),
             DownloadError::NotFound(e) | DownloadError::Tool(e) => write!(f, "{e}"),
         }
     }
@@ -304,17 +343,37 @@ fn unsupported_page(line: &str) -> Option<String> {
     lower[at..].split_whitespace().next().map(str::to_owned)
 }
 
-/// Why yt-dlp (`program`) failed when [`site_reason`] knows no reason: the site has no such
-/// recording, by the last line of its error output, or the tool's own failure.
+/// Why yt-dlp (`program`) failed when [`site_reason`] knows no reason, by the last line of its
+/// error output: the site cannot be reached, it has no such recording or none yt-dlp can read, or
+/// the tool's own failure.
 fn tool_failure(program: &Path, stderr: &str) -> DownloadError {
-    match process::failure(program, stderr) {
-        stopped @ ToolError::Stopped { .. }
-            if process::mentions_any(&process::last_line(stderr), NOT_FOUND) =>
-        {
-            DownloadError::NotFound(stopped)
-        }
-        other => DownloadError::Tool(other),
+    let (tool, reason) = match process::failure(program, stderr) {
+        ToolError::Stopped { tool, reason } => (tool, reason),
+        other => return DownloadError::Tool(other),
+    };
+    let says = |phrases| process::mentions_any(&reason, phrases);
+    if says(CONNECTION_ERROR) && says(NOT_REACHED) {
+        return DownloadError::Unreachable;
     }
+    let not_found = says(NOT_FOUND) || (says(&[REPORT_REQUEST]) && !says(MAYBE_NETWORK));
+    let reason = without_repeats(&reason);
+    let stopped = ToolError::Stopped { tool, reason };
+    if not_found {
+        DownloadError::NotFound(stopped)
+    } else {
+        DownloadError::Tool(stopped)
+    }
+}
+
+/// `reason` up to its [`CAUSE`] or [`REPORT_REQUEST`], which say nothing more to the student.
+fn without_repeats(reason: &str) -> String {
+    let lower = reason.to_ascii_lowercase();
+    let end = [CAUSE, REPORT_REQUEST]
+        .iter()
+        .filter_map(|m| lower.find(m))
+        .min();
+    let kept = &reason[..end.unwrap_or(reason.len())];
+    kept.trim_end_matches([';', ',', ' ']).to_owned()
 }
 
 /// Runs yt-dlp (`program`) with `args` in the target's work folder and returns the
@@ -368,8 +427,15 @@ pub fn run(
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+
+    /// What yt-dlp 2026.08.19 prints for a page it opened and found no recording on.
+    pub const UNREADABLE_PAGE: &str = "ERROR: [wikimedia.org] No_such_lecture.ogg: Unable to extract video info; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U";
+    /// What yt-dlp 2026.08.19 says, one line each, when it cannot reach the site or loses the
+    /// connection while it reads the page: no internet first, then every other way it was made to
+    /// fail, with each of its two network libraries, directly and over a proxy.
+    pub const CANNOT_REACH: &str = include_str!("unreachable.txt");
 
     #[test]
     fn progress_lines_are_read_with_the_size_or_the_estimate() {
@@ -595,6 +661,79 @@ mod tests {
         );
     }
 
+    /// Why yt-dlp failed when `line` is the last thing it said.
+    fn failed_saying(line: &str) -> DownloadError {
+        tool_failure(Path::new("yt-dlp"), &format!("{line}\n"))
+    }
+
+    #[test]
+    fn a_page_yt_dlp_opened_but_could_not_read_is_not_found() {
+        let reason = "ERROR: [wikimedia.org] No_such_lecture.ogg: Unable to extract video info";
+        assert_eq!(
+            failed_saying(UNREADABLE_PAGE),
+            DownloadError::NotFound(ToolError::Stopped {
+                tool: "yt-dlp".into(),
+                reason: reason.into()
+            })
+        );
+    }
+
+    #[test]
+    fn a_site_that_cannot_be_reached_is_known_however_yt_dlp_says_it() {
+        // Once the recording is downloading, yt-dlp names no cause.
+        let refused = "HTTPConnection(host='127.0.0.1', port=8942): Failed to establish a new connection: [Errno 61] Connection refused";
+        let downloading = [
+            format!("ERROR: \r[download] Got error: {refused}. Giving up after 10 retries"),
+            format!("ERROR: unable to download video data: {refused}"),
+        ];
+        let lines = CANNOT_REACH.lines().map(str::to_owned).chain(downloading);
+        for line in lines {
+            assert_eq!(failed_saying(&line), DownloadError::Unreachable, "{line}");
+        }
+    }
+
+    #[test]
+    fn any_other_failure_is_the_tools_own_and_says_its_words_once() {
+        let (_, request) = UNREADABLE_PAGE.split_once("; ").unwrap();
+        // As yt-dlp 2026.08.19 says them: a certificate it does not trust, a site that answers with
+        // an error of its own or stops halfway, a stream whose own list may not have loaded, and a
+        // site's own words. The causes are shortened.
+        let certificate = "ERROR: [generic] x: Unable to download webpage: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)";
+        let answered =
+            "ERROR: [generic] x: Unable to download webpage: HTTP Error 522: Connection timed out";
+        let halfway =
+            "ERROR: [generic] x: Error reading response: 3006 bytes read, 96994 more expected";
+        let gave_up = "ERROR: \r[download] Got error: HTTP Error 522: Connection timed out. Giving up after 10 retries";
+        let no_formats = "ERROR: [Opencast] x: No video formats found!";
+        let sites_words = "ERROR: [vimeo] x: The site said: Read timed out.";
+        for (said, more) in [
+            (
+                certificate,
+                format!(
+                    " (caused by CertificateVerifyError('certificate verify failed')); {request}"
+                ),
+            ),
+            (
+                answered,
+                " (caused by <HTTPError 522: Connection timed out>)".into(),
+            ),
+            (
+                halfway,
+                format!(" (caused by <IncompleteRead: 3006 bytes read>); {request}"),
+            ),
+            (gave_up, String::new()),
+            (no_formats, format!("; {request}")),
+            (sites_words, String::new()),
+        ] {
+            let stopped = ToolError::Stopped {
+                tool: "yt-dlp".into(),
+                reason: said.into(),
+            };
+            let line = format!("{said}{more}");
+            assert_eq!(failed_saying(&line), DownloadError::Tool(stopped));
+        }
+    }
+
     #[test]
     fn every_error_says_what_happened() {
         let words: Vec<String> = [
@@ -604,6 +743,7 @@ mod tests {
             DownloadError::NoFile,
             DownloadError::TooBig,
             DownloadError::UnsupportedStream,
+            DownloadError::Unreachable,
             DownloadError::from(ToolError::DiskFull),
         ]
         .iter()
@@ -618,6 +758,7 @@ mod tests {
                 "yt-dlp did not say where it saved the file",
                 "the recording is larger than 12 GB",
                 "the site sends the recording in a form only ffmpeg could download",
+                "the lecture site could not be reached",
                 "the disk is full"
             ]
         );
