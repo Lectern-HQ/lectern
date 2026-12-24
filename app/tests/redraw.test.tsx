@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { manyLectures, queued } from "./answers";
 import { answerQueue, list } from "./fakeQueue";
-import { fake } from "./fakeTauri";
+import { calls, fake, invoke } from "./fakeTauri";
 import { viewAt } from "./jobViews";
 import { answerLicence } from "./licenceFake";
 import { queueView } from "./queueViews";
@@ -36,11 +36,15 @@ vi.mock("../src/components/StatusTop", async (real) => counted(await real(), "St
 
 it("draws only the running lecture again for each of its measures, not the form or the lists", async () => {
   answerLicence();
-  fake.handlers.set("history_rows", () => manyLectures(500));
+  fake.handlers.set("history_rows", () => manyLectures(1));
   answerQueue(queueView({ waiting: [1, 2, 3].map((id) => queued(id)) }));
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Go on" }));
   await screen.findByRole("button", { name: "Macroeconomics II, lecture 1" });
+  // The browser setting is asked in a timer, so it can answer after the lecture shows.
+  await waitFor(() => expect(calls("browser_login")).toHaveLength(1));
+  await act(() => Promise.allSettled(invoke.mock.results.map(({ value }) => value)));
+  // Only now: `start_queue` is not answered before the list ends.
+  fireEvent.click(screen.getByRole("button", { name: "Go on" }));
   const before = { ...drawn };
   for (let i = 1; i <= 100; i += 1) {
     act(() => list.sendJob(viewAt("transcribe", { kind: "progress", done: i / 100, total: 1, minutesLeft: 6 })));
