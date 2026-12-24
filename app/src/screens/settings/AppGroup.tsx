@@ -1,10 +1,14 @@
+import { useState } from "react";
+
+import { openFeedbackEmail } from "../../api/tauri";
 import { Button } from "../../components/Button";
 import { DownloadLatest } from "../../components/DownloadLatest";
 import { Notice } from "../../components/Notice";
-import { SettingGroup, SettingRow } from "../../components/SettingRow";
+import { BadNote, SettingGroup, SettingRow } from "../../components/SettingRow";
 import { UpdateActions, UpdateTitle } from "../../components/UpdateParts";
 import type { Updates } from "../../hooks/useUpdate";
 import { APP_NAME, APP_VERSION } from "../../job/messages";
+import { SUPPORT_EMAIL } from "../../job/plans";
 import { formatBytes } from "../../job/units";
 import { checkLabel, checkNote, checkProblem, offersDownload, updateView, versionName } from "../../job/updateView";
 
@@ -18,7 +22,7 @@ interface Props {
   onReadPrivacy: () => void;
 }
 
-/** The app itself: its version and updates, the speech model and Privacy. */
+/** The app itself: its version and updates, the speech model, Privacy and Feedback. */
 export function AppGroup({ updates, modelBytes, onReadPrivacy }: Props) {
   const { status } = updates;
   return (
@@ -29,7 +33,32 @@ export function AppGroup({ updates, modelBytes, onReadPrivacy }: Props) {
       <SettingRow label="Privacy" note={`What ${APP_NAME} reads and what it sends`}>
         <Button onClick={onReadPrivacy}>Read</Button>
       </SettingRow>
+      <FeedbackRow />
     </SettingGroup>
+  );
+}
+
+/** A new email to the support address in the user's own mail app. The address is always in the
+ *  row, for someone without one. */
+function FeedbackRow() {
+  const [failed, setFailed] = useState(false);
+  const write = () => {
+    setFailed(false);
+    openFeedbackEmail().catch(() => setFailed(true));
+  };
+  return (
+    <SettingRow
+      label="Feedback"
+      note={
+        failed ? (
+          <BadNote>Your mail app did not open. You can still write to {SUPPORT_EMAIL}.</BadNote>
+        ) : (
+          `Problems and ideas are welcome at ${SUPPORT_EMAIL}.`
+        )
+      }
+    >
+      <Button onClick={write}>Write to us</Button>
+    </SettingRow>
   );
 }
 

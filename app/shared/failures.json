@@ -121,8 +121,18 @@
   },
   {
     "kind": "notFound",
-    "title": "The transcription stopped",
-    "body": "{detail}",
+    "title": "No recording could be read at this link",
+    "body": "Check that the link opens the lecture, or try again later.[ What happened: {detail}]",
+    "short": "No recording could be read at this link.",
+    "after": "nothingLeft",
+    "buttons": [
+      { "action": "tryAgain", "label": "Try again" }
+    ]
+  },
+  {
+    "kind": "unreachable",
+    "title": "The lecture site cannot be reached",
+    "body": "Check your internet connection, then try again.",
     "after": "nothingLeft",
     "buttons": [
       { "action": "tryAgain", "label": "Try again" }
@@ -213,7 +223,7 @@
   {
     "kind": "other",
     "title": "The transcription stopped",
-    "body": "{detail}",
+    "body": "{app} could not finish this lecture. If you are offline, connect to the internet, then try again.[ What happened: {detail}]",
     "after": "nothingLeft",
     "buttons": [
       { "action": "tryAgain", "label": "Try again" }

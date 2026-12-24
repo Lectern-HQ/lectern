@@ -87,6 +87,38 @@ test("searches titles with the keyboard, and Escape closes the search", async ({
   await expect(lecture(page, MACRO)).toBeVisible();
 });
 
+/** How thick the focus ring is, drawn along the inside of the line's edge. */
+const RING = 2;
+
+/** How far from the line's ends the ring is straight. */
+const CORNER = 16;
+
+test("draws the focus ring round the whole line, uncovered by the line under it, and one at a time", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openApp(page);
+  const title = lecture(page, MACRO);
+  const line = page.getByRole("listitem").filter({ has: title });
+  const more = page.getByRole("button", { name: `More for ${MACRO}` });
+  const { x, y, width, height } = (await line.boundingBox())!;
+  const clip = { x: x + CORNER, y: Math.round(y + height) - RING, width: width - 2 * CORNER, height: RING };
+  const without = await page.screenshot({ clip });
+
+  await page.getByRole("button", { name: "Search your lectures" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(title).toBeFocused();
+  await expect(line).toHaveCSS("outline-style", "solid");
+  await expect(title).toHaveCSS("outline-style", "none");
+  const ring = await page.screenshot({ clip });
+  expect(ring.equals(without)).toBe(false);
+  await lecture(page, DROIT).hover();
+  expect((await page.screenshot({ clip })).equals(ring)).toBe(true);
+
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
+  await expect(more).toHaveCSS("outline-style", "solid");
+  await expect(line).toHaveCSS("outline-style", "none");
+});
+
 test("cuts a long list into months, with the search in reach while it scrolls", async ({ page }) => {
   await openApp(page, { history_rows: manyLectures(52) });
   await expect(page.getByRole("heading", { level: 2 })).toHaveText("Your lectures 52");

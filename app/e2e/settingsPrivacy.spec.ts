@@ -8,7 +8,7 @@ import { openPrivacy } from "./settings";
 
 test("opens from Settings and leads back there", async ({ page }) => {
   const main = await openPrivacy(page);
-  await expect(main.getByRole("heading", { level: 2 })).toHaveCount(5);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveCount(6);
   await expectNothingCutOff(page);
   await goBack(page, "Settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();

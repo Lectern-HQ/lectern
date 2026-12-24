@@ -266,6 +266,7 @@ describe("the list after it ran", () => {
     expect(screen.getByRole("button", { name: HISTORY_ROWS[0].title }).querySelector("mark")).toBeNull();
     act(() => list.finish());
     expect(screen.getByRole("heading", { name: "2 transcripts are ready" })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Transcribe another" }));
     expect(await screen.findByLabelText("Lecture link")).toBeTruthy();
     expect(document.querySelector("mark")).toBeNull();

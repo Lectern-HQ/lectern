@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import type { BrowserLogin, GeneralSettings } from "../src/api/tauri";
 import { setPlatform } from "../src/job/platform";
 import { APP_VERSION } from "../src/job/messages";
+import { SUPPORT_EMAIL } from "../src/job/plans";
 import { BROWSER_LOGIN_OFF, BROWSER_LOGIN_ON, GENERAL, MODELS_INSTALLED, NO_BROWSERS, USABLE_LINK } from "./answers";
 import { calls, fake, invoke } from "./fakeTauri";
 import * as navigate from "./navigate";
@@ -260,6 +261,26 @@ describe("Settings", () => {
     fireEvent.click(within(group).getByRole("button", { name: "Install and restart" }));
     expect(calls("install_update")).toHaveLength(1);
     expect(within(group).getByRole("progressbar", { name: "Downloading Lectern 9.0.0" })).toBeTruthy();
+  });
+
+  it("opens an email to support, whose address stays in the row when the mail app does not open", async () => {
+    let opens = true;
+    fake.handlers.set("open_feedback_email", () => (opens ? undefined : Promise.reject("no mail app")));
+    const group = await openSettings("App");
+    expect(within(group).getByText("Feedback")).toBeTruthy();
+    expect(within(group).getByText(`Problems and ideas are welcome at ${SUPPORT_EMAIL}.`)).toBeTruthy();
+    const write = within(group).getByRole("button", { name: "Write to us" });
+    fireEvent.click(write);
+    await waitFor(() => expect(calls("open_feedback_email")).toHaveLength(1));
+    expect(within(group).queryByRole("alert")).toBeNull();
+    opens = false;
+    fireEvent.click(write);
+    expect((await within(group).findByRole("alert")).textContent).toBe(
+      `Your mail app did not open. You can still write to ${SUPPORT_EMAIL}.`,
+    );
+    opens = true;
+    fireEvent.click(write);
+    await waitFor(() => expect(within(group).queryByRole("alert")).toBeNull());
   });
 
   it("opens the Privacy page, which leads back to Settings", async () => {

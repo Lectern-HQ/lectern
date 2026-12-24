@@ -109,6 +109,7 @@ fn with_commands(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
         commands::licence::activate_link,
         commands::licence::cancel_link,
         commands::system_settings::open_full_disk_access_settings,
+        commands::feedback::open_feedback_email,
         commands::platform::platform
     ])
 }

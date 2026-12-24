@@ -62,6 +62,7 @@ describe("a problem that stops the list", () => {
     [{ kind: "keychainDenied", ...DIA }, "Lectern could not read your login", ["Log in here", "Try again", OTHER]],
     [{ kind: "sessionExpired", ...DIA }, "Your login has expired", ["Log in here", "Try again", OTHER]],
     [{ kind: "insideLoginExpired" }, "Your login has expired", ["Log in", OTHER]],
+    [{ kind: "unreachable" }, "The lecture site cannot be reached", ["Try again", OTHER]],
     [{ kind: "diskFull" }, "Your disk is full", ["Try again", OTHER]],
     [{ kind: "notEnoughSpace", neededBytes: 2e9, freeBytes: 1e9 }, "Not enough free disk space", ["Try again", OTHER]],
     [
@@ -85,7 +86,7 @@ describe("a problem that stops the list", () => {
     await pausedBy({ kind: "other", detail: "boom", filesDeleted: false });
     expect(screen.queryByText(/Nothing was uploaded/)).toBeNull();
     act(() => list.show(queueView({ waiting: [queued(1)], pausedBy: { kind: "other", detail: "boom", filesDeleted: true } })));
-    expect(screen.getByText("Boom. Nothing was uploaded, and the files Lectern made were deleted.")).toBeTruthy();
+    expect(screen.getByText(/ What happened: boom\. Nothing was uploaded, and the files Lectern made were deleted\.$/)).toBeTruthy();
   });
 
   it("goes on by itself with every lecture after one login", async () => {
@@ -240,6 +241,14 @@ describe("the one lecture with a problem of its own", () => {
     expect(screen.queryByText("Did not work")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: OTHER }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Lecture link")));
+  });
+
+  it("says plainly that no recording could be read at the link, with both ways on", async () => {
+    answerQueue(queueView({ didNotWork: [skipped(1, { kind: "notFound", detail: "yt-dlp stopped: ERROR: HTTP Error 404: Not Found" })] }));
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1, name: "No recording could be read at this link" })).toBeTruthy();
+    expect(screen.getByText(/^Check that the link opens the lecture, or try again later\. What happened: yt-dlp stopped/)).toBeTruthy();
+    expect(waysOut()).toEqual(["Try again", OTHER]);
   });
 
   it("is tried again with its language, in place of the one that failed", async () => {

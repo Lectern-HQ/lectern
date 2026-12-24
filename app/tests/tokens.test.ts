@@ -1,12 +1,22 @@
-/** Every `var(--name)` in the styles is a token of `tokens.css`, or one of the two that
- *  `HighlightTitle` sets itself; a misspelt one would silently draw nothing. */
+/** Every `var(--name)` in the styles is a token of `tokens.css`; a misspelt one would silently
+ *  draw nothing. */
 
 import { describe, expect, it } from "vitest";
 
 const SHEETS = import.meta.glob<string>("../src/styles/*.css", { query: "?raw", import: "default", eager: true });
 
-/** Set on the element that uses them, not in `tokens.css`. */
-const SET_IN_PLACE = ["--done", "--rest"];
+/** The least contrast for what is not text (WCAG AA): the progress bar's edge, as its yellow alone
+ *  is lost on a light page. */
+const MIN_EDGE_CONTRAST = 3;
+
+/** How light the colour `hex` is, as WCAG counts it, from 0 to 1. */
+function luminance(hex: string): number {
+  const [r, g, b] = [0, 2, 4].map((at) => {
+    const part = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
 
 describe("the design's tokens", () => {
   const all = Object.values(SHEETS).join("\n");
@@ -14,10 +24,19 @@ describe("the design's tokens", () => {
   const used = new Set([...all.matchAll(/var\((--[\w-]+)/g)].map(([, name]) => name));
 
   it("are defined when used", () => {
-    expect([...used].filter((name) => !defined.has(name) && !SET_IN_PLACE.includes(name))).toEqual([]);
+    expect([...used].filter((name) => !defined.has(name))).toEqual([]);
   });
 
   it("are used when defined", () => {
     expect([...defined].filter((name) => !used.has(name))).toEqual([]);
+  });
+
+  it.each(["light", "dark"])("draw an edge that shows on the page and on a notice, in %s", (theme) => {
+    const [light, dark] = SHEETS["../src/styles/tokens.css"].split("@media");
+    const lightness = (token: string) => luminance(new RegExp(`${token}: #(\\w{6})`).exec(theme === "dark" ? dark : light)![1]);
+    for (const ground of ["--bg", "--sunken"]) {
+      const [low, high] = [lightness("--edge"), lightness(ground)].sort((a, b) => a - b);
+      expect((high + 0.05) / (low + 0.05), ground).toBeGreaterThanOrEqual(MIN_EDGE_CONTRAST);
+    }
   });
 });

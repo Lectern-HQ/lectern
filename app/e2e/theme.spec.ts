@@ -10,6 +10,7 @@ import {
   expectNothingCutOff,
   finishLecture,
   goBack,
+  NOT_READABLE,
   openApp,
   openPage,
   pauseList,
@@ -43,7 +44,7 @@ const SCREENS: [name: string, open: (page: Page) => Promise<unknown>][] = [
     await page.getByLabel("Another lecture link").fill(LINK);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await skipLecture(page, { kind: "protectedStream" });
+    await skipLecture(page, NOT_READABLE);
   }],
   ["Refused folder", async (page) => {
     await answer(page, "unread_folders", [REFUSED_FOLDER]);

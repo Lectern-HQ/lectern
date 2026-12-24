@@ -7,9 +7,10 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 ### Added
 - Several lectures, one after another: while Lectern transcribes one, paste another link and press Add. One that does not work is skipped with its reason, and the rest go on. A problem that would stop all of them, such as a login, pauses the list, and after you log in once all of them go on by themselves.
 - Stop asks if you mean this lecture or all of them. If you quit, Lectern keeps the links that are not done, on this computer only, and starts nothing by itself the next time it opens.
+- Write to us, in Settings under App, opens an email to support in your own mail app, with Lectern's version and your system in its subject. The address is there to copy too.
 
 ### Changed
-- While Lectern works, the home page shows the lecture's title filling with yellow, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
+- While Lectern works, the home page shows the lecture's title, a thin yellow bar that fills, the percent and the time left, with your lectures and the link field under it. The page with the list of steps is gone.
 - When a lecture does not work, the page says why with the ways out as buttons, the best one first.
 - After a lecture stopped for a login, Try again goes on with it once you turned on a browser's login or picked another browser in Settings.
 - A screen reader is told when your transcripts are ready.
@@ -40,10 +41,11 @@ All notable changes to the Lectern app. The format follows [Keep a Changelog](ht
 - When your licence key cannot be removed, Settings says why. Before, nothing happened.
 - When a setting or your licence key cannot be saved or removed, for example because the disk is full, Lectern goes on with what it had before. Trying to remove the key again now also frees this computer.
 - A full disk or a crash while Lectern saves your settings no longer loses them or your licence key.
-- Failures say in fewer words what happened and what to do.
+- Failures say in fewer words what happened and what to do. Without internet, or when the lecture site does not answer, Lectern says that the site cannot be reached and to check your connection. When no recording can be read at a link, or a transcription stops for a reason Lectern has no words of its own for, it says what to do first, then what the tool reported.
 - The Privacy page in Settings says everything Lectern keeps and sends, one fact per line: where the speech model comes from, the check for updates, what each licence request sends and what the licence service keeps, and that a login made inside Lectern is kept, with the login page's own, until you sign out.
-- After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key. Add licence key opens Plans with the whole field in view.
+- After a refused licence key, the whole reason is in view in any window size, and the field is ready for another key; the reason goes once you change the key. Add licence key and I have a key open Plans at the field, ready to paste.
 - Your computers in Settings lists this computer first, and "Detect automatically" is no longer cut in the language choice, there and on the home page.
+- On a small screen, such as a Windows laptop at a high scaling, the window opens no taller than the room above the taskbar, and it can be made lower: 720 x 420 instead of 720 x 520.
 
 ## [0.4.2] - 2026-12-22
 

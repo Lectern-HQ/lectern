@@ -5,7 +5,28 @@ import { expect, test } from "@playwright/test";
 
 import type { JobFailure } from "../src/job/failures";
 import { BROWSER_LOGIN_ON, GENERAL, LINK } from "../tests/answers";
-import { answer, calls, expectCall, expectNothingCutOff, finishLecture, goBack, openApp, openList, pauseList, skipLecture, startTranscribing, stop } from "./app";
+import {
+  answer,
+  calls,
+  expectCall,
+  expectNothingCutOff,
+  finishLecture,
+  goBack,
+  NOT_READABLE,
+  openApp,
+  openList,
+  pauseList,
+  skipLecture,
+  startTranscribing,
+  stop,
+} from "./app";
+
+/** The longest detail found in yt-dlp that a student can still see: YouTube asks to sign in. */
+const SIGN_IN =
+  "yt-dlp stopped: ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser or --cookies " +
+  "for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass " +
+  "cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting " +
+  "YouTube cookies";
 
 /** Problems that stop the list, those with the longest words among them, and their titles. */
 const STOPS: [JobFailure, string][] = [
@@ -22,7 +43,8 @@ const STOPS: [JobFailure, string][] = [
   [{ kind: "folderUnusable", folder: "/Volumes/A disk with a long name/University/Second year/Transcripts" }, "Lectern cannot save your transcripts"],
   [{ kind: "toolMissing", tool: "ffmpeg" }, "Lectern is incomplete"],
   [{ kind: "processorTooOld" }, "This computer cannot transcribe"],
-  [{ kind: "other", detail: "the site answered with an error (500)", filesDeleted: true }, "The transcription stopped"],
+  [{ kind: "unreachable", filesDeleted: true }, "The lecture site cannot be reached"],
+  [{ kind: "other", detail: SIGN_IN, filesDeleted: true }, "The transcription stopped"],
 ];
 
 test("shows why each problem stopped the lecture, with nothing cut off", async ({ page }) => {
@@ -89,6 +111,30 @@ for (const waiting of [1, 3]) {
     expect(await calls(page, "start_queue")).toHaveLength(2);
   });
 }
+
+test("says without internet only what to do, keeps every link, and goes on once it is back", async ({ page }) => {
+  await openList(page, 3);
+  await pauseList(page, { kind: "unreachable", filesDeleted: true });
+  await expect(page.getByRole("heading", { level: 1, name: "The lecture site cannot be reached" })).toBeVisible();
+  const words = "Check your internet connection, then try again. Nothing was uploaded, and the files Lectern made were deleted.";
+  await expect(page.getByText(words, { exact: true })).toBeVisible();
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+  expect(await calls(page, "start_queue")).toHaveLength(2);
+});
+
+test("says plainly that no recording could be read at the link, and tries it again", async ({ page }) => {
+  await openApp(page);
+  await startTranscribing(page);
+  await skipLecture(page, NOT_READABLE);
+  await expect(page.getByRole("heading", { level: 1, name: "No recording could be read at this link" })).toBeVisible();
+  await expect(page.getByText(/^Check that the link opens the lecture, or try again later\. What happened: yt-dlp stopped/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Paste another link" })).toBeVisible();
+  await expectNothingCutOff(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(stop(page)).toBeVisible();
+});
 
 test("offers only another link when trying again cannot help", async ({ page }) => {
   await openApp(page);

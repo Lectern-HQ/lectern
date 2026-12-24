@@ -95,7 +95,7 @@ function NoPlanTop({ app: { licence, views }, link, onGoOn, leave }: NoPlanProps
         link={link}
         licence={licence.licence}
         onSeePlans={views.openPlans}
-        onEnterKey={views.openLicenceSettings}
+        onEnterKey={views.openKeyEntry}
         onTryAgain={onGoOn}
         other={leave}
       />

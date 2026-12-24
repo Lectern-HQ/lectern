@@ -18,8 +18,10 @@ async function openPlans(page: Page) {
 /** The room kept between the key field and the window's bottom edge, in pixels. */
 const ROOM_BELOW = 28;
 
-test("opens at the key field from Add licence key, and at the plans from See plans", async ({ page }) => {
+test("opens at the key field from Add licence key, at the plans from See plans, and goes back to the plan in Settings", async ({ page }) => {
   const field = await openPlans(page);
+  const group = page.getByRole("heading", { name: "Plan", exact: true });
+  await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });
   const activate = page.getByRole("button", { name: "Activate" });
   await expect(activate).toBeInViewport({ ratio: 1 });
@@ -27,9 +29,16 @@ test("opens at the key field from Add licence key, and at the plans from See pla
   // The page scrolls by whole pixels, and its boxes do not end on one.
   expect(Math.round(page.viewportSize()!.height - y - height)).toBeGreaterThanOrEqual(ROOM_BELOW);
   await goBack(page, "Settings");
+  await expect(group).toBeFocused();
+  await expect(group).toBeInViewport({ ratio: 1 });
+  await goBack(page);
+  await openPage(page, "Settings");
   await page.getByRole("button", { name: "See plans" }).click();
   await expect(page.getByRole("heading", { name: "Choose a plan" })).toBeInViewport({ ratio: 1 });
   expect(await page.locator(".app").evaluate((app) => app.scrollTop)).toBe(0);
+  await goBack(page, "Settings");
+  await expect(group).toBeFocused();
+  await expect(group).toBeInViewport({ ratio: 1 });
 });
 
 test("offers three plans, each Buy opening its page through Rust", async ({ page }) => {
@@ -88,6 +97,7 @@ test("shows the whole line while a key is checked, and when there is none to che
   await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
   await hold(page, "activate_licence");
   await field.fill("good.key");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await field.press("Enter");
   await expect(page.getByRole("status")).toHaveText("Checking your key…");
   await expect(page.getByRole("status")).toBeInViewport({ ratio: 1 });

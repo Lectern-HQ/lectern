@@ -94,10 +94,12 @@ pub fn break_skipped(minutes: u32) -> String {
         .replace("{minutes}", &minutes.to_string())
 }
 
-/// `app/shared/plans.json`: only the pages Rust opens and the licence limits; the window
-/// reads the rest.
+/// `app/shared/plans.json`: only the support address, the pages Rust opens and the licence
+/// limits; the window reads the rest.
 #[derive(Debug, Deserialize)]
 struct Plans {
+    /// The address users write to.
+    support: String,
     /// The page where a buyer manages or cancels a plan.
     manage: String,
     /// The website's download section, for a copy that cannot update itself.
@@ -150,6 +152,11 @@ pub fn plan_page(page: &str) -> Option<&'static str> {
         .iter()
         .find(|p| p.id == page)
         .map(|p| p.link.as_str())
+}
+
+/// The address users write to, for feedback too.
+pub fn support_address() -> &'static str {
+    &PLANS.support
 }
 
 /// How many lectures are transcribed free before a plan is needed.
@@ -312,6 +319,9 @@ mod tests {
                 detail: String::new(),
                 files_deleted: false,
             },
+            JobFailure::Unreachable {
+                files_deleted: false,
+            },
             JobFailure::DiskFull,
             JobFailure::NotEnoughSpace {
                 needed_bytes: 0,
@@ -369,6 +379,7 @@ mod tests {
                 | JobFailure::TooBig { .. }
                 | JobFailure::TooLong { .. }
                 | JobFailure::NotFound { .. }
+                | JobFailure::Unreachable { .. }
                 | JobFailure::DiskFull
                 | JobFailure::NotEnoughSpace { .. }
                 | JobFailure::FolderUnusable { .. }

@@ -201,6 +201,79 @@ mod tests {
         assert_eq!(slots, 2, "one slot for the first two, one for those added");
     }
 
+    /// The list `one`, `two`, `three` as `start_queue` leaves it when `two` is downloaded by a
+    /// yt-dlp that stops saying `line`; the others are done.
+    #[cfg(unix)]
+    fn list_after_the_second_says(line: &str) -> serde_json::Value {
+        use crate::steps::download::{self, Target};
+        let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
+        let dir = TempFolder::new("queue-second");
+        let script = format!("cat >&2 <<'END'\n{line}\nEND\nexit 1");
+        let yt_dlp = crate::testing::FakeTool::new("queue-ytdlp", &script);
+        let made = saved(&dir, 1, "Algebra");
+        let app = app(&dir);
+        app.manage(StandIn(Box::new(move |link, on_saved| {
+            if !link.contains("/two") {
+                on_saved();
+                return Ok(made.clone());
+            }
+            let work_dir = yt_dlp.program().work_dir;
+            let target = Target { link, work_dir };
+            let ran = download::run(&yt_dlp.path(), &[], &Default::default(), &target, |_| {});
+            let source = crate::steps::session::LoginSource::Inside;
+            Err(JobFailure::of_download(ran.unwrap_err(), &source))
+        })));
+        let queue = app.state::<Queue>();
+        let (last, channel) = last_sent();
+        watch_queue(queue.clone(), channel);
+        for name in ["one", "two", "three"] {
+            add(&queue, name);
+        }
+        start(&app);
+        last.lock().clone()
+    }
+
+    /// The names of the lectures in the part `list` of the list `sent` to the window.
+    #[cfg(unix)]
+    fn names(sent: &serde_json::Value, list: &str) -> Vec<String> {
+        let link = |lecture: &serde_json::Value| lecture["link"].as_str().unwrap().to_owned();
+        let name = |link: String| {
+            link.rsplit('/')
+                .next()
+                .unwrap()
+                .replace("?token=SECRET", "")
+        };
+        let lectures = sent[list].as_array().unwrap();
+        lectures.iter().map(link).map(name).collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_page_that_cannot_be_read_is_named_and_the_list_goes_on_past_it() {
+        let sent = list_after_the_second_says(crate::steps::download::tests::UNREADABLE_PAGE);
+        assert_eq!(sent["pausedBy"], serde_json::Value::Null);
+        assert_eq!(sent["done"].as_array().unwrap().len(), 2);
+        assert_eq!(names(&sent, "didNotWork"), ["two"]);
+        let said = "tool stopped: ERROR: [wikimedia.org] No_such_lecture.ogg: Unable to extract video info";
+        assert_eq!(
+            sent["didNotWork"][0]["failure"],
+            serde_json::json!({"kind": "notFound", "detail": said, "filesDeleted": true})
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_site_that_cannot_be_reached_pauses_the_list_and_keeps_every_link() {
+        let no_internet = crate::steps::download::tests::CANNOT_REACH.lines().next();
+        let sent = list_after_the_second_says(no_internet.unwrap());
+        assert_eq!(
+            sent["pausedBy"],
+            serde_json::json!({"kind": "unreachable", "filesDeleted": true})
+        );
+        assert_eq!(names(&sent, "didNotWork"), [""; 0]);
+        assert_eq!(names(&sent, "waiting"), ["two", "three"]);
+    }
+
     #[test]
     fn a_count_that_failed_as_the_transcript_was_saved_is_made_up_for_once() {
         let _alone = crate::testing::TEST_APP_WORK_FOLDER.lock();
