@@ -5,7 +5,7 @@ name: Windows build
 # (the repository's secrets TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD;
 # without them it stops at once), and keeps both as the run's artifacts. scripts/release.sh
 # takes the installer and its .sig from the run of the commit it releases. Runs only when
-# started by hand: the repository is private and Windows minutes count double.
+# started by hand.
 # With `update_test_feed` set, it makes an update test build instead: the installer checks that
 # feed, not the live one, optionally built as `update_test_version`, and is kept as
 # lectern-windows-update-test, never taken by scripts/release.sh (docs/RELEASING.md, Testing a
@@ -175,7 +175,7 @@ jobs:
           if-no-files-found: error
 
   # whisper.cpp's speed and word error rate on public French speech (scripts/whisper-bench.mjs),
-  # one job per model and thread count. On the private repository's runner (1 core, 2 logical
+  # one job per model and thread count. On the runner measured (1 core, 2 logical
   # processors) a run takes about an hour per minute of speech: whisper.cpp's voice detection
   # always uses 4 threads, and on 2 processors it crawls (decision 14).
   bench:

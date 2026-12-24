@@ -1,6 +1,6 @@
 # 8. Pricing
 
-Status: accepted, 2026-10-13. Prices to be confirmed with real buyers during the beta.
+Status: accepted, 2026-10-13. The prices and plans below were changed on 2026-11-08 (#317, see the updates under Consequences); today's are in `app/shared/plans.json`.
 
 ## Context
 

@@ -25,7 +25,7 @@ pub fn lower(command: &mut Command) -> &mut Command {
     }
 }
 
-/// Windows support comes with the Windows build; until then a tool runs at normal priority.
+/// On Windows a tool runs at normal priority.
 #[cfg(not(unix))]
 pub fn lower(command: &mut Command) -> &mut Command {
     command
