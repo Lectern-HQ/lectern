@@ -237,10 +237,17 @@ function configure(tool, arch) {
 
 /**
  * The CMake flags for this platform: on macOS the pinned macOS and architecture `arch`, with
- * the tool's own flags for it (tools.json `architectureOptions`).
+ * the tool's own flags for it (tools.json `architectureOptions`); on Windows the tool's
+ * `resource` (a file in this folder), compiled here and linked into the program.
  */
 function cmakeFlags(tool, arch) {
-  if (WINDOWS) return [];
+  if (WINDOWS) {
+    const object = join(CACHE, `${tool.program}-resource.o`);
+    // From this folder, as the resource names its manifest relative to it.
+    run("windres", [tool.resource, object], { cwd: HERE });
+    // Quoted and with forward slashes: the flag goes into a command line as it is.
+    return [`-DCMAKE_EXE_LINKER_FLAGS_RELEASE="${object.replaceAll("\\", "/")}"`];
+  }
   const own = tool.architectureOptions?.[arch] ?? [];
   return [`-DCMAKE_OSX_DEPLOYMENT_TARGET=${PINS.macosMin}`, `-DCMAKE_OSX_ARCHITECTURES=${arch}`, ...own];
 }
