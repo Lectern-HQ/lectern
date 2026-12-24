@@ -5,9 +5,8 @@ import { describe, expect, it } from "vitest";
 
 const SHEETS = import.meta.glob<string>("../src/styles/*.css", { query: "?raw", import: "default", eager: true });
 
-/** The least contrast for what is not text (WCAG AA): the progress bar's edge, as its yellow alone
- *  is lost on a light page. */
-const MIN_EDGE_CONTRAST = 3;
+/** The least contrast for what is not text (WCAG AA). */
+const MIN_CONTRAST = 3;
 
 /** How light the colour `hex` is, as WCAG counts it, from 0 to 1. */
 function luminance(hex: string): number {
@@ -31,12 +30,17 @@ describe("the design's tokens", () => {
     expect([...defined].filter((name) => !used.has(name))).toEqual([]);
   });
 
-  it.each(["light", "dark"])("draw an edge that shows on the page and on a notice, in %s", (theme) => {
+  it.each([
+    ["light", "an edge", "--edge", ["--bg", "--sunken"]],
+    ["dark", "an edge", "--edge", ["--bg", "--sunken"]],
+    ["light", "a progress bar's fill", "--on", ["--line"]],
+    ["dark", "a progress bar's fill", "--on", ["--line"]],
+  ])("in %s, draw %s that shows on what is behind it", (theme, _what, token, grounds) => {
     const [light, dark] = SHEETS["../src/styles/tokens.css"].split("@media");
-    const lightness = (token: string) => luminance(new RegExp(`${token}: #(\\w{6})`).exec(theme === "dark" ? dark : light)![1]);
-    for (const ground of ["--bg", "--sunken"]) {
-      const [low, high] = [lightness("--edge"), lightness(ground)].sort((a, b) => a - b);
-      expect((high + 0.05) / (low + 0.05), ground).toBeGreaterThanOrEqual(MIN_EDGE_CONTRAST);
+    const lightness = (name: string) => luminance(new RegExp(`${name}: #(\\w{6})`).exec(theme === "dark" ? dark : light)![1]);
+    for (const ground of grounds) {
+      const [low, high] = [lightness(token), lightness(ground)].sort((a, b) => a - b);
+      expect((high + 0.05) / (low + 0.05), ground).toBeGreaterThanOrEqual(MIN_CONTRAST);
     }
   });
 });
