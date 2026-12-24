@@ -2,10 +2,10 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { doneLecture, HISTORY_ROWS, MODELS_INSTALLED, USABLE_LINK } from "./answers";
+import { doneLecture, HISTORY_ROWS, MODELS_INSTALLED, queued, USABLE_LINK } from "./answers";
 import { answerQueue, list } from "./fakeQueue";
 import { fake, invoke } from "./fakeTauri";
-import { allow, pasteLink, pressTranscribe } from "./navigate";
+import { allow, openSettings, pasteLink, pressTranscribe } from "./navigate";
 import { queueView } from "./queueViews";
 
 vi.mock("@tauri-apps/api/core", async () => {
@@ -103,6 +103,23 @@ describe("a newer version on the home page", () => {
     pressTranscribe();
     await screen.findByRole("heading", { name: "Your lecture" });
     expect(screen.queryByRole("button", { name: "Update to 0.2.0" })).toBeNull();
+  });
+
+  it("is not installed from Settings while lectures run", async () => {
+    answerQueue(queueView({ running: true, waiting: [queued(1)] }));
+    render(<App />);
+    const group = await openSettings("App");
+    expect(await within(group).findByText(/It can be installed once your lectures are done\./)).toBeTruthy();
+    expect(within(group).queryByRole("button", { name: "Install and restart" })).toBeNull();
+  });
+
+  it("is not retried while lectures run", async () => {
+    answerQueue();
+    await install();
+    await act(async () => failInstall({ kind: "updateFailed", problem: "offline" }));
+    act(() => list.show(queueView({ running: true, waiting: [queued(1)] })));
+    expect(screen.getByRole("alert").textContent).toContain("It can be installed once your lectures are done.");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("is not offered when updates are not set up, the app is up to date, or the check failed", async () => {

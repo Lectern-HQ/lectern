@@ -24,9 +24,9 @@ export interface LicenceLink {
 /**
  * Listens, once, for keys a `lectern://` link opened. Rust checks each key and holds a link
  * that arrives during a job until it ends; a newer link replaces the question. Activate goes
- * through `licence`, as a pasted key does, and `onActivated` runs once the key is active.
+ * through `licence`, as a pasted key does, and `onAnswered` runs once Rust has answered, active or not.
  */
-export function useLicenceLink(licence: Licence, onActivated: () => void): LicenceLink {
+export function useLicenceLink(licence: Licence, onAnswered: () => void): LicenceLink {
   const [asking, setAsking] = useState<LinkKey>();
   const [outcome, setOutcome] = useState<LinkOutcome>();
   useWatch(() => watchLicenceLinks(setAsking));
@@ -37,9 +37,9 @@ export function useLicenceLink(licence: Licence, onActivated: () => void): Licen
     setOutcome(undefined);
     void activateLink(asking.id).then((refused) => {
       setOutcome(refused === undefined ? { kind: "activated", key: asking } : { kind: "refused", words: refused });
-      if (refused === undefined) onActivated();
+      onAnswered();
     });
-  }, [asking, activateLink, onActivated]);
+  }, [asking, activateLink, onAnswered]);
   const cancel = useCallback(() => {
     if (asking) void cancelLink(asking.id).catch(() => undefined);
     setAsking(undefined);

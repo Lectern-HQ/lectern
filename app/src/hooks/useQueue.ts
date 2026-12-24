@@ -46,6 +46,11 @@ export interface Lectures {
   stopAll: () => void;
 }
 
+/** Whether lectures run or are about to: what a quit or an update's restart would stop. */
+export function transcribing({ queue, starting }: Lectures): boolean {
+  return queue.running || starting;
+}
+
 /** The list Rust sends, set only when it changed, and the running job that comes with it. */
 function useSentQueue(onRunning: () => void) {
   const [queue, setQueue] = useState(EMPTY_QUEUE);

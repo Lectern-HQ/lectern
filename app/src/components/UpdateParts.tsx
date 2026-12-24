@@ -21,16 +21,18 @@ interface Props {
   onInstall: () => void;
   /** Stops the download. */
   onCancel: () => void;
+  /** The install button's look; `primary` in Settings. */
+  tone?: "primary" | "outline";
 }
 
-/** An update's buttons: Cancel while it downloads, else its install or Retry, and the website's
+/** An update's buttons: Cancel while it downloads, else its install or Try again, and the website's
  *  download when the view offers them. */
-export function UpdateActions({ view, onInstall, onCancel }: Props) {
+export function UpdateActions({ view, onInstall, onCancel, tone = "primary" }: Props) {
   if (view.share !== undefined) return <Button onClick={onCancel}>Cancel</Button>;
   return (
     <>
       {view.action && (
-        <Button tone="primary" onClick={onInstall}>
+        <Button tone={tone} onClick={onInstall}>
           {view.action}
         </Button>
       )}

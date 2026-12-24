@@ -14,7 +14,7 @@ export interface UpdateView {
   /** The download's share done, from 0 to 1, while installing. */
   share?: number;
   /** The button's label, or nothing while installing or when trying again cannot help. */
-  action?: "Install and restart" | "Retry";
+  action?: "Install and restart" | "Try again";
   /** Whether to offer the website's download, for a copy that cannot update itself. */
   download?: boolean;
 }
@@ -54,8 +54,9 @@ export function versionName(version: string): string {
   return `${APP_NAME} ${version}`;
 }
 
-/** What to show for `version` as the install stands in `updates`: available, downloading, or failed. */
-export function updateView(updates: Updates, version: string): UpdateView {
+/** What to show for `version` as the install stands in `updates`: available, downloading, or failed.
+ *  While lectures run (`waits`), nothing installs it: the restart would stop them. */
+export function updateView(updates: Updates, version: string, waits: boolean = false): UpdateView {
   const { progress, problem } = updates;
   const name = versionName(version);
   const restarts = `${APP_NAME} restarts with the new version when it is installed.`;
@@ -67,20 +68,21 @@ export function updateView(updates: Updates, version: string): UpdateView {
       share: progress.total ? progress.done / progress.total : 0,
     };
   }
+  const later = waits ? " It can be installed once your lectures are done." : "";
   if (problem) {
     return {
       tone: "warn",
       title: `${name} could not be installed`,
-      body: `${problemAdvice(problem)} ${APP_NAME} keeps working with the version you have.`,
-      action: retries(problem) ? "Retry" : undefined,
+      body: `${problemAdvice(problem)} ${APP_NAME} keeps working with the version you have.${retries(problem) ? later : ""}`,
+      action: retries(problem) && !waits ? "Try again" : undefined,
       download: offersDownload(problem),
     };
   }
   return {
     tone: "info",
     title: `${name} is available`,
-    body: restarts,
-    action: "Install and restart",
+    body: `${restarts}${later}`,
+    action: waits ? undefined : "Install and restart",
   };
 }
 

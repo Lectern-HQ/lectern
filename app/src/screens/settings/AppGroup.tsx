@@ -16,6 +16,8 @@ import { checkLabel, checkNote, checkProblem, offersDownload, updateView, versio
 interface Props {
   /** The app's updates, checked again from here. */
   updates: Updates;
+  /** Whether an update must wait for the lectures to be done. */
+  waits: boolean;
   /** The speech model's size in bytes, once Rust has said. */
   modelBytes?: number;
   /** Shows what Lectern reads and sends. */
@@ -25,12 +27,12 @@ interface Props {
 }
 
 /** The app itself: its version and updates, the speech model, Privacy and Feedback. */
-export function AppGroup({ updates, modelBytes, onReadPrivacy, arrive }: Props) {
+export function AppGroup({ updates, waits, modelBytes, onReadPrivacy, arrive }: Props) {
   const { status } = updates;
   return (
     <SettingGroup title="App" arrive={arrive}>
       <VersionRow updates={updates} />
-      {status?.kind === "available" && <AvailableVersion updates={updates} version={status.version} />}
+      {status?.kind === "available" && <AvailableVersion updates={updates} version={status.version} waits={waits} />}
       <SettingRow label="Speech model" note={modelBytes ? `Installed, ${formatBytes(modelBytes)}` : "Installed"} />
       <SettingRow label="Privacy" note={`What ${APP_NAME} reads and what it sends`}>
         <Button onClick={onReadPrivacy}>Read</Button>
@@ -66,7 +68,7 @@ function FeedbackRow() {
 
 /** This version, what the last check found and checking again. Only the version while updates
  *  are not set up, since then nothing is ever checked. */
-function VersionRow({ updates: { status, check } }: { updates: Updates }) {
+function VersionRow({ updates: { status, progress, check } }: { updates: Updates }) {
   const label = versionName(APP_VERSION);
   if (status?.kind === "notSetUp") return <SettingRow label={label} />;
   const problem = checkProblem(status);
@@ -84,7 +86,7 @@ function VersionRow({ updates: { status, check } }: { updates: Updates }) {
       }
     >
       <div className="actions setting-actions">
-        <Button onClick={check} disabled={status === undefined}>
+        <Button onClick={check} disabled={status === undefined || progress !== undefined}>
           {checkLabel(status)}
         </Button>
         {offersDownload(problem) && <DownloadLatest />}
@@ -94,8 +96,8 @@ function VersionRow({ updates: { status, check } }: { updates: Updates }) {
 }
 
 /** The published version, as the update notice words it: available, downloading, or failed. */
-function AvailableVersion({ updates, version }: { updates: Updates; version: string }) {
-  const view = updateView(updates, version);
+function AvailableVersion({ updates, version, waits }: { updates: Updates; version: string; waits: boolean }) {
+  const view = updateView(updates, version, waits);
   return (
     <div className="setting-notice">
       <Notice

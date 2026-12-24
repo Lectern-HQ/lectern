@@ -7,6 +7,7 @@ import { Notice } from "../components/Notice";
 import { UpdateNotice } from "../components/UpdateNotice";
 import type { AppState } from "../hooks/useApp";
 import type { LoginBrowser } from "../hooks/useLoginBrowser";
+import { transcribing } from "../hooks/useQueue";
 import { needsVault } from "../job/licence";
 import { APP_NAME, sentence } from "../job/messages";
 import type { Top } from "../job/queue";
@@ -34,7 +35,7 @@ export function HomeNotices({ app, browser, onLoginChanged, top }: Props) {
     return <KeychainNotice licence={licence} onEnterKey={views.openKeyEntry} />;
   }
   if (link.outcome) return <LinkOutcomeNotice link={link} />;
-  if (updates.progress || updates.problem) return <UpdateNotice updates={updates} />;
+  if (updates.progress || updates.problem) return <UpdateNotice updates={updates} waits={transcribing(app.lectures)} />;
   if (top.kind !== "form") return null;
   if (browser.login?.noticeDue) {
     return <LoginNotice browser={browser} onChanged={onLoginChanged} onChooseBrowser={views.openBrowserSettings} />;

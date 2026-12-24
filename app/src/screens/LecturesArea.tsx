@@ -16,6 +16,7 @@ import { useHistory, type History } from "../hooks/useHistory";
 import { placeOf, useReturnTo, type ListPlace } from "../hooks/useListPlace";
 import { EXPORTS } from "../job/exports";
 import { LONG_LIST, unreadWords } from "../job/lectures";
+import { APP_NAME } from "../job/messages";
 import { showInFolderLabel } from "../job/platform";
 import { isAll, newTranscripts } from "../job/queue";
 import { matches } from "../job/search";
@@ -236,7 +237,7 @@ function LecturesLoading() {
  *  once known. */
 function unreadableWords(folder?: string): string {
   const place = folder ? `folder ${shownFolder(folder)}` : "folder for your transcripts";
-  return `Lectern could not read your list of transcripts. Check that the ${place} still exists, then try again.`;
+  return `${APP_NAME} could not read your list of transcripts. Check that the ${place} still exists, then try again.`;
 }
 
 /** Props of {@link Unreadable}. */
