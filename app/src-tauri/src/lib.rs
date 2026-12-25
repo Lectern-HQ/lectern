@@ -59,8 +59,10 @@ pub fn run() {
     let builder = builder
         .menu(window::menu::build)
         .on_menu_event(window::menu::on_event);
+    let mut context = tauri::generate_context!();
+    window::centre_on_windows(context.config_mut());
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the app window could not be opened")
         .run(on_run_event);
 }

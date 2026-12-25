@@ -4,13 +4,22 @@
 //! work runs. On Windows, closing the window quits, after asking while work runs. Opening
 //! the app a second time shows the running window.
 
-use tauri::{AppHandle, Manager, Runtime, Window, WindowEvent};
+use tauri::{AppHandle, Config, Manager, Runtime, Window, WindowEvent};
 
 use crate::jobs::Jobs;
 use crate::quit::{QuitWatch, ask_first};
 
 /// The window's label in tauri.conf.json.
 pub const MAIN: &str = "main";
+
+/// Opens the window in the middle of the screen's usable area on Windows, which would else
+/// place it by itself, partly behind the taskbar on a small screen. Not on macOS: the system
+/// centres it already, and Tauri would move it by its title bar once it shows.
+pub fn centre_on_windows(config: &mut Config) {
+    for window in &mut config.app.windows {
+        window.center = cfg!(windows);
+    }
+}
 
 /// Brings the main window to the front: after a Dock click, a second launch, or a quit
 /// that waits for the user's answer.
@@ -128,5 +137,15 @@ mod tests {
             assert!(width <= screen_width, "{screen}: too wide");
             assert!(height <= screen_height, "{screen}: too tall");
         }
+    }
+
+    #[test]
+    fn only_windows_is_told_where_the_window_opens() {
+        let mut config: Config = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        centre_on_windows(&mut config);
+        let window = &config.app.windows[0];
+        assert_eq!(window.label, MAIN);
+        assert_eq!(window.center, cfg!(windows));
+        assert_eq!((window.x, window.y), (None, None), "no fixed place");
     }
 }
